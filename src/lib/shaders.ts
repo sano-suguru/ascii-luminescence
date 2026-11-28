@@ -199,7 +199,7 @@ void main(){
   vec3 col;
   if(a>=0.03){
     float emis=(deep?(w.b>0.5?0.12:0.06):(w.b>0.5?0.24:0.16))*(0.7+0.6*(0.5+0.5*wv));
-    col=wc*(0.8+0.4*hh)*(lit+vec3(emis))*(1.0+0.8*fr)+gl*1.6;
+    col=wc*(0.8+0.4*hh)*(lit+vec3(emis))*(1.0+0.8*fr)+gl*0.7;
     if(w.a>0.5){ float ap=0.5+0.5*sin(uTime*0.9+ctr.x*0.7+ctr.y*0.5+hh*6.0); col+=vec3(0.15,0.9,0.55)*(0.25+0.55*ap*ap); }
   } else {
     // 文字の間：ごく暗い水の色と、うすい光の筋と、斜めから見た時に映る霧の色
@@ -215,7 +215,7 @@ void main(){
     if(L.x>0.5){ int k=int(L.x-0.5); gs3+=glint(vW,ns,Vs,uSLP[k].xyz,uSL[k],uSLP[k].w*1.6); }
     if(L.z>0.5){ int k=int(L.z-0.5); gs3+=glint(vW,ns,Vs,uSLP[k].xyz,uSL[k],uSLP[k].w*1.6); }
     float sm=max(max(gs3.r,gs3.g),gs3.b); gs3*=1.0/(1.0+sm*0.6);
-    col=base*(0.5+lit*0.6)+gs3*0.18+uFogColor*fr*0.08;
+    col=base*(0.5+lit*0.6)+gs3*0.1+uFogColor*fr*0.08;
     a=1.0;
   }
   float dd=distance(cameraPosition,vW); float fog=1.0-exp(-uFogDen*uFogDen*dd*dd);
