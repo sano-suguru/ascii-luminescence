@@ -8,6 +8,7 @@
 //   --weapon blade                  右手の武器（RUNE_DEF の攻撃の鍵）
 //   --at 0,0.5,1,…                  当たってから写す時刻（ゲームの秒）
 //   --dist 4,9                      写す時にプレイヤーが立つ、生き物からの距離（その距離に近くて生き物が見える床。当てるのは waterScene が選んだ 3.5〜5.5 の所から）
+//   燃えや毒で倒れたら、そこで写すのをやめる。
 //   --away                          照準を生き物から外して写す（照準の先の生き物は明るく描くので、外した時の見え方も見る）
 //   --hud                           画面に重ねた表示も写す（ふだんは隠す）
 //   --rev <版>                      前の版（例 origin/main）とも同じ場面で写し、性質ごとに前（上）と今（下）を並べる（同じ所に置くため、src/lib/testapi.ts は今の物を使う）
@@ -142,17 +143,19 @@ async function shootAll(root, suffix) {
             });
             rows.push({ tag, file, ...st });
           };
-          // 離れた所から生き物（当たって押し返された後の今の位置の、高さ 1 の所）を見る。--away なら少し横を見る
+          // 離れた所から生き物（当たって押し返された後の今の位置の、高さ 1 の所）を見る。--away なら少し横を見る。生き物が倒れていれば false
           const lookFar = () =>
             pg.evaluate(
               ([p, away]) => {
-                const { x, z } = __test.mob(0);
+                const m = __test.mob(0);
+                if (!m) return false;
                 // 向きは目の位置から決まり、目は次の1歩で移った所に着くので、移ったら1歩進めてから向く
                 if (Math.hypot(__test.state().pos[0] - p.x, __test.state().pos[1] - p.z) > 0.01) {
                   dbg.step(p.x, p.z);
                   __test.advance(1 / 30);
                 }
-                dbg.look(x + (away ? 1.6 : 0), 1, z);
+                dbg.look(m.x + (away ? 1.6 : 0), 1, m.z);
+                return true;
               },
               [moved, away],
             );
@@ -179,7 +182,11 @@ async function shootAll(root, suffix) {
             const wait = t0 + at - now - 1 / 30;
             if (wait > 0.001) await advance(pg, wait);
             // 振った後しばらくは、向きが当てた時の向きに戻されるので、写すたびに向き直す
-            await lookFar();
+            if (!(await lookFar())) {
+              // 燃えや毒で倒れた：そこで写すのをやめる（並べた1枚では、その後の枡は黒のまま）
+              s.fell = at;
+              break;
+            }
             await frames(pg, 1);
             await snap(`t${at.toFixed(1).padStart(4, '0')}`);
           }
@@ -235,7 +242,11 @@ for (const [name, g] of Object.entries(now)) {
     rows: g.rows.map(({ file, ...r }) => r),
     ...(o ? { old: o.rows.map(({ file, ...r }) => r) } : {}),
   };
-  console.log(`${name}（離れた距離 ${g.setup.dist}）${o ? '（上が前の版・下が今）' : ''}`);
+  // 当てた性質の状態に一度もならなかったか（効き目が弱い生き物など）
+  const never = !g.rows.some((r) => r[{ fire: 'burn', poison: 'poison', ice: 'chill', thunder: 'shock' }[name.split('-')[0]]] > 0);
+  console.log(
+    `${name}（離れた距離 ${g.setup.dist}${g.setup.fell !== undefined ? `。${g.setup.fell} 秒までに倒れた` : ''}${never ? '。この状態にならなかった' : ''}）${o ? '（上が前の版・下が今）' : ''}`,
+  );
   for (const r of g.rows)
     console.log(`  ${r.tag.padEnd(7)} 体力 ${r.hp}  燃える ${r.burn}  毒 ${r.poison}  冷え ${r.chill}  痺れ ${r.shock}`);
 }

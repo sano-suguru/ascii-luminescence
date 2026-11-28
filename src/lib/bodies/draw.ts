@@ -141,13 +141,15 @@ function glowBoost(m: Mon, k: number): number {
 export type Ail = 'burn' | 'poison' | 'chill';
 /**
  * 状態異常の体の色：寄せる色 col（3つの平均の明るさにそろえてから混ぜるので、明るさは変えない）と、寄せる強さの山 k。
- * 燃える体は、下から上へ昇る波で強さを揺らし、毒の体は、点ごとにずれてゆっくり脈打つように強さを揺らし、暗くする（AIL_POISON_DIM。まだらに見える）
+ * 燃える体は、下から上へ昇る波で強さを揺らし、少し暗くし（AIL_BURN_DIM。床の火の明かりと光のにじみで、金色に飛ばないように）、毒の体は、点ごとにずれてゆっくり脈打つように強さを揺らし、暗くする（AIL_POISON_DIM。まだらに見える）
  */
 export const AIL_TINT = {
-  burn: { col: [1.75, 0.5, 0.1], k: 0.75 },
+  burn: { col: [1.9, 0.38, 0.08], k: 0.8 },
   poison: { col: [0.55, 1.5, 0.2], k: 0.75 },
   chill: { col: [0.45, 0.82, 1.45], k: 0.85 },
 } as const;
+/** 燃える体を暗くする割合の山 */
+export const AIL_BURN_DIM = 0.25;
 /** 毒の体が脈打つ時に暗くする割合の山 */
 export const AIL_POISON_DIM = 0.45;
 /** 残りの秒がこれより短くなると、体の色を元の色へ戻していく */
@@ -164,11 +166,11 @@ export function tintCol(c: readonly number[], col: readonly number[], k: number)
     f = (j: 0 | 1 | 2) => nth(c, j) * (1 - k) + (nth(col, j) * lum * k) / fl;
   return [f(0), f(1), f(2)];
 }
-/** 頭の上の状態異常の印：状態、文字、色（燃える・毒・凍えるの順に、左から並べる） */
+/** 頭の上の状態異常の印：状態、文字、色、大きさの倍率（燃える・毒・凍えるの順に、左から並べる。^ は細く小さく見えるので大きめ） */
 export const AIL_MARK = [
-  ['burn', '^', [2.4, 1.0, 0.25]],
-  ['poison', 'o', [1.1, 2.1, 0.35]],
-  ['chill', '*', [0.7, 1.25, 2.2]],
+  ['burn', '^', [2.6, 0.75, 0.15], 1.45],
+  ['poison', 'o', [1.1, 2.1, 0.35], 1],
+  ['chill', '*', [0.7, 1.25, 2.2], 1],
 ] as const;
 /** 印の大きさと、並べる間 */
 export const AIL_MARK_SIZE = 0.42,
@@ -196,10 +198,10 @@ export function drawAilMarks(m: Mob, t: number): number {
     rz = len > 1e-6 ? vx / len : 0,
     y = (m.y ?? 0) + markY(m) + 0.4,
     near = clamp(dp / 4, 0.5, 1);
-  on.forEach(([k, g, col], n) => {
+  on.forEach(([k, g, col, sz], n) => {
     const off = (n - (on.length - 1) / 2) * AIL_MARK_GAP,
       b = (st[k] ?? 0) < AIL_BLINK ? 0.5 + 0.5 * Math.sin(t * 18) : 1;
-    dyn(m.x + rx * off, y, m.z + rz * off, G(g), AIL_MARK_SIZE, col[0] * near * b, col[1] * near * b, col[2] * near * b);
+    dyn(m.x + rx * off, y, m.z + rz * off, G(g), AIL_MARK_SIZE * sz, col[0] * near * b, col[1] * near * b, col[2] * near * b);
   });
   return on.length;
 }
@@ -623,7 +625,10 @@ export function drawMonster0(m: Mon, t: number): void {
       k *= 1 - (AIL_POISON_DIM * pk) / AIL_TINT.poison.k;
     }
     // 燃える体は、下から上へ昇る波で揺らす
-    if (tBurn > 0) cc = tintCol(cc, AIL_TINT.burn.col, tBurn * (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 11 - p.y * 7 + p.ph * 5))));
+    if (tBurn > 0) {
+      cc = tintCol(cc, AIL_TINT.burn.col, tBurn * (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 11 - p.y * 7 + p.ph * 5))));
+      k *= 1 - (AIL_BURN_DIM * tBurn) / AIL_TINT.burn.k;
+    }
     if (p.part === 'flame') g = G(nth(['^', "'", '^', '*'], ((t * 12 + p.ph * 3) | 0) % 4));
     const jx = fj ? (mr() - 0.5) * fj : 0,
       jy = fj ? (mr() - 0.5) * fj : 0,
