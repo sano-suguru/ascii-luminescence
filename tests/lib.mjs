@@ -304,3 +304,79 @@ export const sceneCam = (pg, s, view) =>
     },
     [s, view],
   );
+
+// 見る所を選ぶ（tools/scene.mjs と tests/world.mjs が使う）。まとまり patch（__test.find の1つ）の部品 parts を、見え方 view で、一番よく見える角度を探す。見る点の高さは lookY（__test.find が返す）。
+// view：eye（岸に立ち、目の高さから見たい物を見る）・across（岸に立ち、見たい物の向こうを水平に近く見渡す）・high（岸の上の高い所から見下ろす）。
+// 立つ所は、まとまりのまわりの歩ける床（patch.shore）から、見る点（まとまりの真ん中に一番近いマス。大きなまとまりでは、立つ所から 5 入ったマス）を囲む8つの向きごとに1つずつ選ぶ（2.5〜14 の、5 に近い所）。
+// 角度ごとに、プレイヤーをそこに立たせて向かせ、__test.cam でカメラを置き、1フレーム描いてから __test.measure で測る。
+// 隠された割合が maxHidden 以下で、画面に占める割合が minCover 以上の角度のうち、画面に占める割合が一番大きい物を選ぶ（high は一番高い物の中で）。
+// {ok, setup（立つ所 stand・カメラ pos・見る点 at。setView で置き直せる）, m（測った結果。mask は外す）, tried（試した角度ごとの結果と、捨てたわけ）} を返す。選べなければ ok は false
+export async function pickView(pg, patch, parts, view, { maxHidden = 0.2, minCover = 0.02, lookY = 0 } = {}) {
+  const cands = await pg.evaluate(
+    ([patch, view, lookY]) => {
+      const EYE = 1.62,
+        cell = (i) => __test.cell(i),
+        cells = patch.cells.map(cell),
+        shore = patch.shore.map(cell),
+        near = (pts, x, z) => pts.reduce((a, c) => (Math.hypot(c.x - x, c.z - z) < Math.hypot(a.x - x, a.z - z) ? c : a));
+      if (!shore.length) return [];
+      let [cx, cz] = patch.center,
+        anchor = near(cells, cx, cz);
+      // 大きなまとまりで、真ん中から 14 以内に立つ所が無ければ、真ん中に一番近い立つ所から、真ん中へ 5 入った所を見る点にする
+      const s0 = near(shore, cx, cz),
+        d0 = Math.hypot(anchor.x - s0.x, anchor.z - s0.z);
+      const dc = Math.hypot(cx - s0.x, cz - s0.z) || 1;
+      if (d0 > 14) anchor = near(cells, s0.x + ((cx - s0.x) / dc) * 5, s0.z + ((cz - s0.z) / dc) * 5);
+      const sectors = new Map();
+      for (const s of shore) {
+        const d = Math.hypot(s.x - anchor.x, s.z - anchor.z);
+        if (d < 2.5 || d > 14) continue;
+        const k = Math.round(Math.atan2(s.z - anchor.z, s.x - anchor.x) / (Math.PI / 4)) & 7,
+          old = sectors.get(k);
+        // 向きごとに、見る点から 5 に一番近い所
+        if (!old || Math.abs(d - 5) < Math.abs(old.d - 5)) sectors.set(k, { s, d });
+      }
+      const out = [];
+      for (const { s, d } of sectors.values()) {
+        const ux = (anchor.x - s.x) / d,
+          uz = (anchor.z - s.z) / d,
+          stand = [s.x, s.z];
+        if (view === 'eye') out.push({ stand, pos: [s.x, EYE, s.z], at: [anchor.x, lookY, anchor.z] });
+        else if (view === 'across') out.push({ stand, pos: [s.x, EYE, s.z], at: [anchor.x + ux * 10, 0.9, anchor.z + uz * 10] });
+        else for (const y of [6, 4.5, 3.2]) out.push({ stand, pos: [s.x - ux * 1.5, y, s.z - uz * 1.5], at: [anchor.x, lookY, anchor.z] });
+      }
+      return out;
+    },
+    [patch, view, lookY],
+  );
+  const tried = [];
+  let best = null;
+  for (const c of cands) {
+    const why = await setView(pg, c);
+    if (why) {
+      tried.push({ ...c, why });
+      continue;
+    }
+    await frames(pg, 1);
+    const m = await pg.evaluate(([cells, parts]) => __test.measure({ cells, parts }), [patch.cells, parts]);
+    if (typeof m === 'string') throw new Error(`__test.measure：${m}`);
+    delete m.mask;
+    const why2 = m.hidden === null ? '写らない' : m.hidden > maxHidden ? '隠された' : m.cover < minCover ? '小さい' : null;
+    tried.push({ ...c, cover: m.cover, hidden: m.hidden, ...(why2 ? { why: why2 } : {}) });
+    // 高い所からの見え方は、通った中で一番高い物を選ぶ（低い物ほど大きく写るので、画面に占める割合だけで選ぶと、いつも一番低くなる）
+    const better = !best || (view === 'high' && c.pos[1] !== best.setup.pos[1] ? c.pos[1] > best.setup.pos[1] : m.cover > best.m.cover);
+    if (!why2 && better) best = { setup: c, m };
+  }
+  return best ? { ok: true, ...best, tried } : { ok: false, tried };
+}
+// 見る角度 setup（pickView の setup）に置き直す：プレイヤーを立たせて見る点へ向かせ、カメラを置き、見えるマスを数え直す。置けなければ、わけの文
+export const setView = (pg, setup) =>
+  pg.evaluate((c) => {
+    dbg.step(c.stand[0], c.stand[1]);
+    dbg.look(c.at[0], c.at[1], c.at[2]);
+    const r = __test.cam({ pos: c.pos, at: c.at });
+    if (typeof r === 'string') return 'カメラを置けない（岩の中か、壁が近い）';
+    if (!r.clear) return '見る点まで岩がある';
+    __test.fov();
+    return null;
+  }, setup);

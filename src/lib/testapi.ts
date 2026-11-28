@@ -16,6 +16,7 @@ import { computeFOV, generate, interAt, levelSeed } from './levels.ts';
 import { ceilAt } from './lightmap.ts';
 import { applySize, testTick, tick, withTestCam } from './loop.ts';
 import { jagged } from './math.ts';
+import { findPatches, measure, PATCH_KINDS, PICK_PARTS, type PickPart } from './measure.ts';
 import { makeMonster, summon } from './monsters.ts';
 import { dCol, dPar, dPos, P } from './particles.ts';
 import { BLESS } from './progress.ts';
@@ -286,6 +287,19 @@ export function initTestApi(): void {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- 受け取った pos・at は、上で3つの数と確かめた
         gfx.testCam = { pos: o.pos.slice() as [number, number, number], at: o.at.slice() as [number, number, number], lvl: here.D };
         return { pos: gfx.testCam.pos, at: gfx.testCam.at, clear };
+      },
+      // 測る描画（src/lib/measure.ts）：見たい物（マス cells の上の、部品 parts。'static'・'water'・'dyn'）が、今のカメラで画面に占める割合と、手前の物に隠された割合。
+      // 置いた文字は最後に描いたフレームの物なので、frames で描いてから呼ぶ。w は測る絵の横の画素
+      measure(o: { cells: number[]; parts: PickPart[]; w?: number }) {
+        if (!Array.isArray(o?.cells) || !Array.isArray(o.parts)) return 'cells and parts must be arrays';
+        const bad = o.parts.filter((p) => !Object.hasOwn(PICK_PARTS, p));
+        if (bad.length) return 'unknown parts: ' + bad.join(',') + '（' + Object.keys(PICK_PARTS).join('・') + '）';
+        if (o.w !== undefined && !(Number.isInteger(o.w) && o.w > 0)) return 'w must be a positive integer';
+        return measure(o.cells, o.parts, o.w);
+      },
+      // 見る物の種類 kind（water・deep・river・lava・bog・ice・tall・light）のマスがまとまっている所を、大きい順に max 個。測る部品 parts と見る点の高さ lookY も返す
+      find(kind: string, max?: number) {
+        return findPatches(kind, max) ?? 'unknown kind: ' + kind + '（' + PATCH_KINDS.join('・') + '）';
       },
       // true when the hand started charging, or attacked at once (a weapon with no charge, such as the short sword)
       press(h: 'L' | 'R') {

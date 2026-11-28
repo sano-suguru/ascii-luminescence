@@ -194,7 +194,7 @@ describe('タイトル・文字の並び・シェーダー・小さな関数：�
       SH.PT_TOTAL,
       SH.P0,
     ];
-    expect(fingerprint(v)).toEqual(['8e3421e7', 12927]);
+    expect(fingerprint(v)).toEqual(['d1d2ab30', 14419]);
   });
   it('表示の大きさ・名前と説明・音・ルーンの表', () => {
     const v = asJson([

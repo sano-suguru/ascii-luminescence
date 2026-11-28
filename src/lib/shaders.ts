@@ -2,11 +2,27 @@
 // シェーダーのソースは、three.js の ShaderMaterial に渡す GLSL。迷宮の大きさ（MW・MH・CELL）と灯りの数（NSL・NDL）をソースに埋め込む。
 import { CELL, MH, MW, NDL, NSL } from './world.ts';
 
-/** どのシェーダーも使う関数（hash と、文字の絵の表の中の座標 glyphUV） */
+/**
+ * どのシェーダーも使う関数（hash と、文字の絵の表の中の座標 glyphUV）と、測る描画の値。
+ * 測る描画（src/lib/measure.ts）：uPick が 0 ならふだんどおり。1 なら、色の代わりに、見たい物を白・ほかの物を黒で描く。2 なら、見たい物だけを白で描く。
+ * 見たい物は、描く部品の印（PICK_STATIC・PICK_WATER・PICK_DYN）とマスで決める：マスの印の絵 uPickMask の赤に、そのマスで見たい部品の印の和が入っている。
+ * pickOf(点, 印) は、点のあるマスで、その部品が見たい物なら 1
+ */
 export const GLSL_COMMON = `
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 vec2 glyphUV(float g, vec2 uv){ uv=uv*0.94+0.03; float cx=mod(g,16.0); float cy=floor(g/16.0); return vec2((cx+uv.x)/16.0, 1.0-(cy+1.0-uv.y)/7.0); }
+uniform float uPick; uniform sampler2D uPickMask;
+float pickOf(vec3 p, float bit){
+  vec2 c=floor(p.xz/${CELL}.0);
+  if(c.x<0.0||c.y<0.0||c.x>=${MW}.0||c.y>=${MH}.0) return 0.0;
+  float m=floor(texture2D(uPickMask,(c+0.5)/vec2(${MW}.0,${MH}.0)).r*255.0+0.5);
+  return mod(floor(m/bit),2.0);
+}
 `;
+/** 測る描画で、描く部品ごとの印（マスの印の絵の赤に、和で入れる）：迷宮の動かない文字・水面・置いた文字 */
+export const PICK_STATIC = 1,
+  PICK_WATER = 2,
+  PICK_DYN = 4;
 /**
  * 迷宮の動かない文字（壁・床・備品など）の頂点シェーダー。文字1つは四角1枚（頂点4つ）で、i で始まる値は文字ごとの値（4つの頂点に同じ値。
  * iM0・iM1・iM2・iM3 は文字の置き方の行列の列。src/lib/build.ts の buildWorld が写す）
@@ -16,7 +32,7 @@ export const STATIC_VS = `
 #define NDL ${NDL}
 attribute float iGlyph; attribute vec3 iColor; attribute vec4 iEmit; attribute vec3 iLI; attribute vec3 iLW; attribute vec3 iM0; attribute vec3 iM1; attribute vec3 iM2; attribute vec3 iM3;
 uniform float uTime; uniform vec3 uSL[NSL]; uniform vec4 uDLP[NDL]; uniform vec3 uDLC[NDL]; uniform float uFogDen; uniform float uRamp[16]; uniform float uAmb; uniform sampler2D uCell; uniform float uCollT; uniform vec3 uCamP; uniform vec3 uCutP; uniform float uCut;
-varying vec2 vUv; varying vec3 vCol; varying float vFog;
+varying vec2 vUv; varying vec3 vCol; varying float vFog; varying float vPick;
 ${GLSL_COMMON}
 void main(){
   float kind=iEmit.z; float ph=iEmit.y;
@@ -114,6 +130,7 @@ void main(){
   if(kind>12.5&&kind<13.5&&evf>15.0&&evf<25.0) vCol*=0.55;
   if(cutG>0.5) vCol*=0.22; else if(cutG<-0.5) vCol=vCol*1.35+vec3(0.08,0.06,0.04);
   vUv=glyphUV(g,uv);
+  vPick=uPick>0.5?pickOf(ctr,${PICK_STATIC}.0):0.0;
   vec4 mv=viewMatrix*wp;
   float dd=length(mv.xyz);
   vFog=1.0-exp(-uFogDen*uFogDen*dd*dd);
@@ -162,23 +179,25 @@ void main(){
   if(w.a>0.5){ float ap=0.5+0.5*sin(uTime*0.9+ctr.x*0.7+ctr.y*0.5+hh*6.0); col+=vec3(0.15,0.9,0.55)*(0.25+0.55*ap*ap); }
   float dd=distance(cameraPosition,vW); float fog=1.0-exp(-uFogDen*uFogDen*dd*dd);
   gl_FragColor=vec4(mix(col,uFogColor,fog),a);
+  if(uPick>0.5){ float pk=pickOf(vW,${PICK_WATER}.0); if(uPick>1.5&&pk<0.5) discard; gl_FragColor=vec4(vec3(pk),1.0); }
 }`;
 /** 文字のフラグメントシェーダー */
 export const GLYPH_FS = `
-uniform sampler2D uAtlas; uniform vec3 uFogColor;
-varying vec2 vUv; varying vec3 vCol; varying float vFog;
+uniform sampler2D uAtlas; uniform vec3 uFogColor; uniform float uPick;
+varying vec2 vUv; varying vec3 vCol; varying float vFog; varying float vPick;
 void main(){
   float a=texture2D(uAtlas,vUv,-0.6).a;
   float fw=max(fwidth(a),0.04);
   a=clamp((a-0.42)/fw+0.5,0.0,1.0);
   if(a<0.03) discard;
   gl_FragColor=vec4(mix(vCol,uFogColor,vFog),a);
+  if(uPick>0.5){ if(uPick>1.5&&vPick<0.5) discard; gl_FragColor=vec4(vec3(vPick),1.0); }
 }`;
 /** dyn の文字（その時だけ描く文字）の頂点シェーダー */
 export const DYN_VS = `
 attribute vec3 iPos; attribute vec3 iCol; attribute vec4 iP;
 uniform float uFogDen;
-varying vec2 vUv; varying vec3 vCol; varying float vFog;
+varying vec2 vUv; varying vec3 vCol; varying float vFog; varying float vPick;
 ${GLSL_COMMON}
 void main(){
   vec2 p=position.xy*iP.y;
@@ -191,6 +210,7 @@ void main(){
     mv=viewMatrix*vec4(w,1.0);
   }
   vCol=iCol; vUv=glyphUV(iP.x,uv);
+  vPick=uPick>0.5?pickOf(iPos,${PICK_DYN}.0):0.0;
   float dd=length(mv.xyz); vFog=1.0-exp(-uFogDen*uFogDen*dd*dd);
   gl_Position=projectionMatrix*mv;
 }`;
