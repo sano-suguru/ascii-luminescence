@@ -137,7 +137,7 @@ void main(){
   gl_Position=projectionMatrix*mv;
 }`;
 /**
- * 水面：1枚の板に、フラグメントシェーダーで '~' '-' '=' の文字を描く。文字の間は、ごく暗い水の色で塗る（深い所ほど暗い）。
+ * 水面：1枚の板に、フラグメントシェーダーで '~' '-' '=' の文字を描く。文字の間は、ごく暗い水の色で半透明に塗る（深い所ほど暗い。水面より下の魚や底の文字がうっすら透ける）。
  * 文字ごとに、波の傾きから水面の向きを決め、近い灯り（水面の絵のマスごとの2つ uWaterL と、その位置 uSLP）と動く灯りの光が目へ跳ね返る所を、
  * 明るく・少し大きくする（灯りの下から目の方へ伸びる、光の筋になる）。筋は文字の間にも、うすく敷く。低い目線の遠くの水面ほど、霧の色を映して明るい
  */
@@ -189,18 +189,20 @@ void main(){
   vec2 ctr=(si+0.5)*sub;
   float hh=hash(si*0.37+1.3);
   lp+=vec2(hash(si+7.1),hash(si+3.3))*0.36-0.18;
+  // 文字の真ん中の、世界の位置（ctr は、1行おきに半分ずらした座標の物）。光の筋はここで数える
+  vec2 cw=vec2(ctr.x-mod(si.y,2.0)*0.5*sub,ctr.y);
   // 波の高さ wv と、その傾き gr（文字ごと。水面の向きにする）
   // 文字を選ぶ境 hiT・loT は、波の高さの散らばりに合わせる（重ねた波は、端の値が出にくい。'-' と '=' が、1つの波の時と同じくらいの割合で出るように）
   vec3 wa=waveAt(ctr); float wv=wa.x; vec2 gr=wa.yz; float hiT=0.25, loT=-0.34;
   // 文字の横の向き（流れのある水では、流れの向き。文字を流れに沿って置く）
-  vec2 ax=vec2(1.0,0.0);
-  if(w.g>0.0005){ float an=(w.g-0.001)*6.2831; vec2 fd=vec2(cos(an),sin(an)), sd=vec2(-fd.y,fd.x); ax=fd;
+  vec2 ax=vec2(1.0,0.0); bool flow=false;
+  if(w.g>0.0005){ float an=(w.g-0.001)*6.2831; vec2 fd=vec2(cos(an),sin(an)), sd=vec2(-fd.y,fd.x); ax=fd; flow=true;
     float ph2=dot(ctr,fd)*1.8-uTime*3.2+sin(dot(ctr,sd)*0.7+uTime*0.4)*0.9;
     wv=sin(ph2); gr=cos(ph2)*fd*1.8; hiT=0.62; loT=-0.75; }
   vec2 tw=vec2(hash(si+5.7),hash(si+9.1))-0.5;
   vec2 tl=-gr*0.1+tw*0.3+0.05*vec2(sin(uTime*2.3+hh*6.2831),cos(uTime*1.9+hh*6.2831));
   vec3 nrm=normalize(vec3(tl.x,1.0,tl.y));
-  vec3 P=vec3(ctr.x,vW.y,ctr.y), V=normalize(cameraPosition-P);
+  vec3 P=vec3(cw.x,vW.y,cw.y), V=normalize(cameraPosition-P);
   vec4 L=texture2D(uWaterL,(cc+0.5)/csz);
   vec3 lit=vec3(0.0), gl=glintCells(P,nrm,V);
   if(L.x>0.5) lit+=uSL[int(L.x-0.5)]*L.y;
@@ -215,11 +217,12 @@ void main(){
   vec3 wc=deep?vec3(0.1,0.22,0.55):(w.b>0.5?vec3(0.22,0.72,1.0):vec3(0.28,0.62,1.0));
   float g=wv>hiT?13.0:(wv<loT?29.0:94.0);
   if(gm>0.35) g=29.0;
-  float scale=(deep?0.58:0.5)/sub*(0.75+0.5*hash(si+11.7))*(1.0+0.35*clamp(gm,0.0,1.0));
+  float scale=(deep?0.58:0.5)/sub*(0.75+0.5*hash(si+11.7))*(flow?1.0:1.0+0.35*clamp(gm,0.0,1.0)); // 流れに沿って傾けた文字は、大きくすると枠からはみ出して端が切れるので大きくしない
   vec2 q=lp-0.5; q=vec2(dot(q,ax),dot(q,vec2(-ax.y,ax.x)));
   vec2 uv=q/scale+0.5; uv.y=1.0-uv.y;
-  float a=0.0;
-  if(uv.x>=0.0&&uv.y>=0.0&&uv.x<=1.0&&uv.y<=1.0){ a=texture2D(uAtlas,glyphUV(g,uv),-0.6).a; float fw=max(fwidth(a),0.04); a=clamp((a-0.42)/fw+0.5,0.0,1.0); }
+  // 文字の絵を読むのと fwidth は、枠の外の点でも同じように行い、後で枠の外を 0 にする（画素ごとに違う if の中で読むと、隣の画素との差が決まらない）
+  float inb=step(0.0,uv.x)*step(0.0,uv.y)*step(uv.x,1.0)*step(uv.y,1.0);
+  float a=texture2D(uAtlas,glyphUV(g,clamp(uv,0.0,1.0)),-0.6).a; float fw=max(fwidth(a),0.04); a=clamp((a-0.42)/fw+0.5,0.0,1.0)*inb;
   vec3 col;
   if(a>=0.03){
     float wn=clamp(wv*0.62/hiT,-1.0,1.0); // 波の高さを、1つの波の時の幅にそろえた物
@@ -235,11 +238,17 @@ void main(){
     float dk=mix(mix(d00,d10,ft.x),mix(d01,d11,ft.x),ft.y);
     vec3 base=mix(vec3(0.28,0.62,1.0)*0.015,vec3(0.1,0.22,0.55)*0.011,dk);
     // 文字の間の光の筋は、文字ごとの向きでなく、その点のなめらかな波の向きで数える（文字の形の四角いまだらにならないように）
-    vec2 gs=waveAt(vW.xz).yz*0.1;
-    vec3 ns=normalize(vec3(-gs.x,1.0,-gs.y)), gs3=glintCells(vW,ns,normalize(cameraPosition-vW));
+    // 流れのある水では、文字と同じ流れの波から向きを出す（止まった水の波だと、筋が流れと食い違って動く）。遠い所（小さくしか写らない）では数えない（重いので）
+    vec3 gs3=vec3(0.0);
+    if(distance(cameraPosition,vW)<24.0){
+      vec2 gs=waveAt(vW.xz).yz*0.1;
+      if(flow){ vec2 sd=vec2(-ax.y,ax.x); float pf=dot(vW.xz,ax)*1.8-uTime*3.2+sin(dot(vW.xz,sd)*0.7+uTime*0.4)*0.9; gs=cos(pf)*ax*1.8*0.1; }
+      gs3=glintCells(vW,normalize(vec3(-gs.x,1.0,-gs.y)),normalize(cameraPosition-vW));
+    }
     float sm=max(max(gs3.r,gs3.g),gs3.b); gs3*=1.0/(1.0+sm*0.6);
     col=base*(0.5+lit*0.6)+gs3*0.1+uFogColor*fr*0.08;
-    a=1.0;
+    // 半分ほど透けさせる（水面より下の魚や、深い水の底の文字が、うっすら見えるように）
+    a=0.55;
   }
   float dd=distance(cameraPosition,vW); float fog=1.0-exp(-uFogDen*uFogDen*dd*dd);
   gl_FragColor=vec4(mix(col,uFogColor,fog),a);

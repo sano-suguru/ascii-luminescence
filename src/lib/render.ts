@@ -90,7 +90,11 @@ export function makeWater(): void {
     vertexShader: WATER_VS,
     fragmentShader: WATER_FS,
     side: T.DoubleSide,
-    alphaToCoverage: true,
+    // 文字の間を半透明に塗るので、混ぜて描く（ほかの文字より後に描く）。水面と同じ高さの物（床の目印など）に負けるように、奥行きをわずかに奥へずらす
+    transparent: true,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
     extensions: { derivatives: true },
   });
   const geo = new T.PlaneGeometry(MW * CELL, MH * CELL);
