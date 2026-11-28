@@ -11,7 +11,7 @@ import { flowW, sstep } from './math.ts';
 import { setNoiseSeed, vnoise } from './noise.ts';
 import { R, RI, keyedRand, pick, rand, withVisualRand } from './random.ts';
 import { clamp } from './rng.ts';
-import { gfx, here, hudInfo } from './state.ts';
+import { gfx, here, hudInfo, SLP } from './state.ts';
 import { T, fogCol } from './three.ts';
 import { ARTS, VAULTS } from './vaults.ts';
 import {
@@ -75,6 +75,15 @@ export function updateWater(): void {
   const W2 = must(gfx.waterTex).image.data,
     L2 = must(gfx.waterLTex).image.data;
   for (let i = 0; i < NCELL; i++) writeWater(i, W2, L2);
+  // 階の灯りの位置（水面に映る灯りの筋）。灯りの番号は、水面の絵のマスごとの近い灯りの番号と同じ
+  SLP.fill(0);
+  level().lights.forEach((L, i) => {
+    if (i * 4 + 3 >= SLP.length) return;
+    SLP[i * 4] = L.x;
+    SLP[i * 4 + 1] = L.y;
+    SLP[i * 4 + 2] = L.z;
+    SLP[i * 4 + 3] = L.rad;
+  });
   must(gfx.waterTex).needsUpdate = true;
   must(gfx.waterLTex).needsUpdate = true;
 }

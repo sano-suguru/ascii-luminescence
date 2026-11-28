@@ -6,7 +6,7 @@ import { RAMP_CH, RUNE_CHARS } from './glyphs.ts';
 import { dCol, dPar, dPos, ptCol, ptGly, ptPos, ptSize } from './particles.ts';
 import { RUNE_FONT } from './runes.ts';
 import { WATER_FS, WATER_VS } from './shaders.ts';
-import { buf, cellData, DLC, DLP, gfx, hudInfo, SL, ui } from './state.ts';
+import { buf, cellData, DLC, DLP, gfx, hudInfo, SL, SLP, ui } from './state.ts';
 import { fogCol, T } from './three.ts';
 import type { Camera } from 'three';
 import { CELL, MH, MW, NCELL } from './world.ts';
@@ -83,6 +83,7 @@ export function makeWater(): void {
       uFogColor: must(gfx.U, '分け合う値').uFogColor,
       uPick: must(gfx.U, '分け合う値').uPick,
       uPickMask: must(gfx.U, '分け合う値').uPickMask,
+      uSLP: { value: SLP },
       uWater: { value: gfx.waterTex },
       uWaterL: { value: gfx.waterLTex },
     },

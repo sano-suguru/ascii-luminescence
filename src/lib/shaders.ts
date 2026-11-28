@@ -136,7 +136,11 @@ void main(){
   vFog=1.0-exp(-uFogDen*uFogDen*dd*dd);
   gl_Position=projectionMatrix*mv;
 }`;
-// 水面：1枚の板に、フラグメントシェーダーで '~' の文字を描く
+/**
+ * 水面：1枚の板に、フラグメントシェーダーで '~' '-' '=' の文字を描く。文字の間は、ごく暗い水の色で塗る（深い所ほど暗い）。
+ * 文字ごとに、波の傾きから水面の向きを決め、近い灯り（水面の絵のマスごとの2つ uWaterL と、その位置 uSLP）と動く灯りの光が目へ跳ね返る所を、
+ * 明るく・少し大きくする（灯りの下から目の方へ伸びる、光の筋になる）。筋は文字の間にも、うすく敷く。低い目線の遠くの水面ほど、霧の色を映して明るい
+ */
 export const WATER_VS = `
 varying vec3 vW;
 void main(){ vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
@@ -144,9 +148,15 @@ export const WATER_FS = `
 #define NSL ${NSL}
 #define NDL ${NDL}
 uniform sampler2D uAtlas; uniform sampler2D uWater; uniform sampler2D uWaterL; uniform float uTime;
-uniform vec3 uSL[NSL]; uniform vec4 uDLP[NDL]; uniform vec3 uDLC[NDL]; uniform float uFogDen; uniform vec3 uFogColor;
+uniform vec3 uSL[NSL]; uniform vec4 uSLP[NSL]; uniform vec4 uDLP[NDL]; uniform vec3 uDLC[NDL]; uniform float uFogDen; uniform vec3 uFogColor;
 varying vec3 vW;
 ${GLSL_COMMON}
+// 灯り lp（位置）の色 lc の光が、水面の点 p で、向き n の水面に跳ね返って目 v へ届く強さ（光の筋）
+vec3 glint(vec3 p, vec3 n, vec3 v, vec3 lp, vec3 lc, float reach){
+  vec3 d=lp-p; float dist=length(d);
+  float h=max(dot(n,normalize(v+d/max(dist,0.001))),0.0);
+  return lc*pow(h,28.0)*clamp(1.4-dist/max(reach*2.2,0.001),0.0,1.0);
+}
 void main(){
   vec2 csz=vec2(${MW}.0,${MH}.0); vec2 cc=floor(vW.xz/${CELL}.0);
   if(cc.x<0.0||cc.y<0.0||cc.x>=csz.x||cc.y>=csz.y) discard;
@@ -158,25 +168,56 @@ void main(){
   vec2 ctr=(si+0.5)*sub;
   float hh=hash(si*0.37+1.3);
   lp+=vec2(hash(si+7.1),hash(si+3.3))*0.36-0.18;
-  float wv=sin(ctr.x*2.1+ctr.y*1.3-uTime*1.8);
-  if(w.g>0.0005){ float an=(w.g-0.001)*6.2831; vec2 fd=vec2(cos(an),sin(an)); wv=sin(dot(ctr,fd)*1.8-uTime*3.2+sin(dot(ctr,vec2(-fd.y,fd.x))*0.7+uTime*0.4)*0.9); }
-  float g=wv>0.62?13.0:(wv<-0.75?29.0:94.0);
-  float scale=(deep?0.58:0.5)/sub*(0.75+0.5*hash(si+11.7));
-  vec2 uv=(lp-0.5)/scale+0.5; uv.y=1.0-uv.y;
-  if(uv.x<0.0||uv.y<0.0||uv.x>1.0||uv.y>1.0) discard;
-  float a=texture2D(uAtlas,glyphUV(g,uv),-0.6).a;
-  float fw=max(fwidth(a),0.04); a=clamp((a-0.42)/fw+0.5,0.0,1.0);
-  if(a<0.03) discard;
+  // 波の高さ wv と、その傾き gr（文字ごと。水面の向きにする）
+  float ph=ctr.x*2.1+ctr.y*1.3-uTime*1.8;
+  float wv=sin(ph); vec2 gr=cos(ph)*vec2(2.1,1.3);
+  if(w.g>0.0005){ float an=(w.g-0.001)*6.2831; vec2 fd=vec2(cos(an),sin(an)), sd=vec2(-fd.y,fd.x);
+    float ph2=dot(ctr,fd)*1.8-uTime*3.2+sin(dot(ctr,sd)*0.7+uTime*0.4)*0.9;
+    wv=sin(ph2); gr=cos(ph2)*fd*1.8; }
+  vec2 tw=vec2(hash(si+5.7),hash(si+9.1))-0.5;
+  vec2 tl=-gr*0.1+tw*0.3+0.05*vec2(sin(uTime*2.3+hh*6.2831),cos(uTime*1.9+hh*6.2831));
+  vec3 nrm=normalize(vec3(tl.x,1.0,tl.y));
+  vec3 P=vec3(ctr.x,vW.y,ctr.y), V=normalize(cameraPosition-P);
   vec4 L=texture2D(uWaterL,(cc+0.5)/csz);
-  vec3 lit=vec3(0.0);
-  if(L.x>0.5) lit+=uSL[int(L.x-0.5)]*L.y;
-  if(L.z>0.5) lit+=uSL[int(L.z-0.5)]*L.w;
-  for(int i=0;i<NDL;i++){ vec3 d=uDLP[i].xyz-vW; float dist=length(d); float x=clamp(1.0-dist/max(uDLP[i].w,0.001),0.0,1.0); lit+=uDLC[i]*x*x*(max(d.y/max(dist,0.001),0.0)*0.6+0.4); }
+  vec3 lit=vec3(0.0), gl=vec3(0.0);
+  if(L.x>0.5){ int k=int(L.x-0.5); lit+=uSL[k]*L.y; gl+=glint(P,nrm,V,uSLP[k].xyz,uSL[k],uSLP[k].w*1.6); }
+  if(L.z>0.5){ int k=int(L.z-0.5); lit+=uSL[k]*L.w; gl+=glint(P,nrm,V,uSLP[k].xyz,uSL[k],uSLP[k].w*1.6); }
+  for(int i=0;i<NDL;i++){ vec3 d=uDLP[i].xyz-vW; float dist=length(d); float x=clamp(1.0-dist/max(uDLP[i].w,0.001),0.0,1.0); lit+=uDLC[i]*x*x*(max(d.y/max(dist,0.001),0.0)*0.6+0.4);
+    // 0番の手元の灯りは目のすぐそばなので、映ると足元が四角く光るだけになる。筋には数えない
+    if(i>0) gl+=glint(P,nrm,V,uDLP[i].xyz,uDLC[i],uDLP[i].w); }
   float lm=max(max(lit.r,lit.g),lit.b); lit*=1.55/(1.0+lm*0.8);
+  float gm=max(max(gl.r,gl.g),gl.b); gl*=1.0/(1.0+gm*0.6);
+  // 低い目線ほど 1 に近い（斜めから見た水面）
+  float fr=pow(1.0-clamp(V.y,0.0,1.0),4.0);
   vec3 wc=deep?vec3(0.1,0.22,0.55):(w.b>0.5?vec3(0.22,0.72,1.0):vec3(0.28,0.62,1.0));
-  float emis=(deep?(w.b>0.5?0.12:0.06):(w.b>0.5?0.24:0.16))*(0.7+0.6*(0.5+0.5*wv));
-  vec3 col=wc*(0.8+0.4*hh)*(lit+vec3(emis));
-  if(w.a>0.5){ float ap=0.5+0.5*sin(uTime*0.9+ctr.x*0.7+ctr.y*0.5+hh*6.0); col+=vec3(0.15,0.9,0.55)*(0.25+0.55*ap*ap); }
+  float g=wv>0.62?13.0:(wv<-0.75?29.0:94.0);
+  if(gm>0.35) g=29.0;
+  float scale=(deep?0.58:0.5)/sub*(0.75+0.5*hash(si+11.7))*(1.0+0.35*clamp(gm,0.0,1.0));
+  vec2 uv=(lp-0.5)/scale+0.5; uv.y=1.0-uv.y;
+  float a=0.0;
+  if(uv.x>=0.0&&uv.y>=0.0&&uv.x<=1.0&&uv.y<=1.0){ a=texture2D(uAtlas,glyphUV(g,uv),-0.6).a; float fw=max(fwidth(a),0.04); a=clamp((a-0.42)/fw+0.5,0.0,1.0); }
+  vec3 col;
+  if(a>=0.03){
+    float emis=(deep?(w.b>0.5?0.12:0.06):(w.b>0.5?0.24:0.16))*(0.7+0.6*(0.5+0.5*wv));
+    col=wc*(0.8+0.4*hh)*(lit+vec3(emis))*(1.0+0.8*fr)+gl*1.6;
+    if(w.a>0.5){ float ap=0.5+0.5*sin(uTime*0.9+ctr.x*0.7+ctr.y*0.5+hh*6.0); col+=vec3(0.15,0.9,0.55)*(0.25+0.55*ap*ap); }
+  } else {
+    // 文字の間：ごく暗い水の色と、うすい光の筋と、斜めから見た時に映る霧の色
+    // 深さ（深い 1・浅い 0）を、まわりの4マスからなめらかにつなぐ（マスの境で四角く変わらないように。水でないマスは浅い所として数える）
+    vec2 fq=vW.xz/${CELL}.0-0.5, f0=floor(fq), ft=fq-f0;
+    float d00=step(0.75,texture2D(uWater,(f0+0.5)/csz).r), d10=step(0.75,texture2D(uWater,(f0+vec2(1.5,0.5))/csz).r);
+    float d01=step(0.75,texture2D(uWater,(f0+vec2(0.5,1.5))/csz).r), d11=step(0.75,texture2D(uWater,(f0+1.5)/csz).r);
+    float dk=mix(mix(d00,d10,ft.x),mix(d01,d11,ft.x),ft.y);
+    vec3 base=mix(vec3(0.28,0.62,1.0)*0.015,vec3(0.1,0.22,0.55)*0.011,dk);
+    // 文字の間の光の筋は、文字ごとの向きでなく、その点のなめらかな波の向きで数える（文字の形の四角いまだらにならないように）
+    vec2 gs=cos(vW.x*2.1+vW.z*1.3-uTime*1.8)*vec2(2.1,1.3)*0.1;
+    vec3 ns=normalize(vec3(-gs.x,1.0,-gs.y)), Vs=normalize(cameraPosition-vW), gs3=vec3(0.0);
+    if(L.x>0.5){ int k=int(L.x-0.5); gs3+=glint(vW,ns,Vs,uSLP[k].xyz,uSL[k],uSLP[k].w*1.6); }
+    if(L.z>0.5){ int k=int(L.z-0.5); gs3+=glint(vW,ns,Vs,uSLP[k].xyz,uSL[k],uSLP[k].w*1.6); }
+    float sm=max(max(gs3.r,gs3.g),gs3.b); gs3*=1.0/(1.0+sm*0.6);
+    col=base*(0.5+lit*0.6)+gs3*0.18+uFogColor*fr*0.08;
+    a=1.0;
+  }
   float dd=distance(cameraPosition,vW); float fog=1.0-exp(-uFogDen*uFogDen*dd*dd);
   gl_FragColor=vec4(mix(col,uFogColor,fog),a);
   if(uPick>0.5){ float pk=pickOf(vW,${PICK_WATER}.0); if(uPick>1.5&&pk<0.5) discard; gl_FragColor=vec4(vec3(pk),1.0); }
