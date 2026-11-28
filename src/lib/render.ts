@@ -81,6 +81,8 @@ export function makeWater(): void {
       uDLC: must(gfx.U, '分け合う値').uDLC,
       uFogDen: must(gfx.U, '分け合う値').uFogDen,
       uFogColor: must(gfx.U, '分け合う値').uFogColor,
+      uPick: must(gfx.U, '分け合う値').uPick,
+      uPickMask: must(gfx.U, '分け合う値').uPickMask,
       uWater: { value: gfx.waterTex },
       uWaterL: { value: gfx.waterLTex },
     },
@@ -225,6 +227,8 @@ export function initRenderer(): boolean {
     // oxlint-disable-next-line typescript/no-misused-spread -- 明るさの文字は ASCII
     uRamp: { value: new Float32Array([...RAMP_CH].map((c) => c.charCodeAt(0) - 32)) },
     uAmb: { value: 1 },
+    uPick: { value: 0 },
+    uPickMask: { value: null },
   };
 
   // ---------------------------------------------------------------- dynamic glyph billboards
