@@ -292,8 +292,9 @@ export function initTestApi(): void {
       // 置いた文字は最後に描いたフレームの物なので、frames で描いてから呼ぶ。w は測る絵の横の画素
       measure(o: { cells: number[]; parts: PickPart[]; w?: number }) {
         if (!Array.isArray(o?.cells) || !Array.isArray(o.parts)) return 'cells and parts must be arrays';
-        const bad = o.parts.filter((p) => !(p in PICK_PARTS));
+        const bad = o.parts.filter((p) => !Object.hasOwn(PICK_PARTS, p));
         if (bad.length) return 'unknown parts: ' + bad.join(',') + '（' + Object.keys(PICK_PARTS).join('・') + '）';
+        if (o.w !== undefined && !(Number.isInteger(o.w) && o.w > 0)) return 'w must be a positive integer';
         return measure(o.cells, o.parts, o.w);
       },
       // 見る物の種類 kind（water・deep・river・lava・bog・ice・tall・light）のマスがまとまっている所を、大きい順に max 個。測る部品 parts と見る点の高さ lookY も返す

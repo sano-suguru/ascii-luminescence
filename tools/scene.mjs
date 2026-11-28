@@ -156,6 +156,7 @@ async function shoot(root, kind, rows, suffix, withMeasure) {
             await setView(pg, row.views[v].setup);
             await frames(pg, 1);
             const m = await pg.evaluate(([cells, parts]) => __test.measure({ cells, parts }), [row.views[v].cells, row.parts]);
+            if (typeof m === 'string') throw new Error(`${row.place} ${v}：__test.measure：${m}`);
             Object.assign(row.views[v], {
               final: { cover: m.cover, hidden: m.hidden, bright: brightness(row.views[v][`file${suffix}`], m), unknown: m.unknown },
             });

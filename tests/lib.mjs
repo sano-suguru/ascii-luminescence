@@ -325,7 +325,8 @@ export async function pickView(pg, patch, parts, view, { maxHidden = 0.2, minCov
       // 大きなまとまりで、真ん中から 14 以内に立つ所が無ければ、真ん中に一番近い立つ所から、真ん中へ 5 入った所を見る点にする
       const s0 = near(shore, cx, cz),
         d0 = Math.hypot(anchor.x - s0.x, anchor.z - s0.z);
-      if (d0 > 14) anchor = near(cells, s0.x + ((cx - s0.x) / d0) * 5, s0.z + ((cz - s0.z) / d0) * 5);
+      const dc = Math.hypot(cx - s0.x, cz - s0.z) || 1;
+      if (d0 > 14) anchor = near(cells, s0.x + ((cx - s0.x) / dc) * 5, s0.z + ((cz - s0.z) / dc) * 5);
       const sectors = new Map();
       for (const s of shore) {
         const d = Math.hypot(s.x - anchor.x, s.z - anchor.z);

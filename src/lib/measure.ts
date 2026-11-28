@@ -169,7 +169,7 @@ export interface Patch {
 }
 /** 見る物の種類 kind のマスが、隣り合ってまとまっている所を、大きい順に max 個と、測る部品と、見る点の高さ（種類が無ければ null） */
 export function findPatches(kind: string, max = 8): { parts: PickPart[]; lookY: number; patches: Patch[] } | null {
-  const k = KINDS[kind];
+  const k = Object.hasOwn(KINDS, kind) ? KINDS[kind] : undefined;
   if (!k) return null;
   const want = new Uint8Array(NCELL);
   for (let i = 0; i < NCELL; i++) if (k.is(i)) want[i] = 1;
