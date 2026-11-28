@@ -6,6 +6,7 @@
 //   --scene 1:202                  写す階（深さ:シード）
 //   --hide hands,swing             tick の段（src/lib/loop.ts の inPhase の名前。生き物の体は 'mob draw'、剣の波は飛ぶ物の 'projs'）を止めた時も撃って写し、
 //                                  止めない時と並べて出す（何が光っているかを切り分ける時に。__test.skipPhase）
+//   --hud                          画面に重ねた表示（状態・ミニマップ・伝言・操作の案内・矢印など）も写して数える（ふだんは隠す）
 //   --out <ディレクトリ>           置き場所（既定 tests/out/glare/）
 // 写す物：生き物をプレイヤーの前に置いて照準を合わせ（照準の先は明るく描く。tests/lib.mjs の aimAt）、当てる前の1枚を写す。それから右手で撃ち（strike）、
 // 体力が減った（当たった）次のフレームから、光り終わる（当たって光る残りの秒 hitT が 0 になる）まで1フレームずつ写す（0 になったフレームが最後の1枚）。写真ごとに、当てる前の体の範囲（__test.monsterView の画面の範囲）の中で、
@@ -31,8 +32,9 @@ const W = 960,
   GLARE_PICK = ['ゴブリン', 'トロル', 'レイス'],
   JOBS = 3; // 同時に写す場合の数（どの場合も自分のページで撃つので、ぶつからない。CPU で描くので、多くしすぎると1つずつが遅くなる）
 const argv = process.argv.slice(2);
+const hud = argv.includes('--hud');
 const usage = (why) => {
-  console.log(`${why}\n使い方：pnpm glare [名前…] [--weapons blade,bolt] [--scene 1:202] [--hide 段,…] [--out <ディレクトリ>]`);
+  console.log(`${why}\n使い方：pnpm glare [名前…] [--weapons blade,bolt] [--scene 1:202] [--hide 段,…] [--hud] [--out <ディレクトリ>]`);
   process.exit(1);
 };
 const opt = (k) => {
@@ -82,7 +84,7 @@ async function shoot(browser, base, key, weapon, prefix, errs, skip = []) {
   const own = new RegExp(`^${basename(prefix).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-(before|hit\\d+)\\.png$`);
   for (const f of readdirSync(dirname(prefix))) if (own.test(f)) rmSync(join(dirname(prefix), f));
   const pageErrs = [];
-  const pg = await newPage(browser, pageErrs, { width: W, height: H, still: true });
+  const pg = await newPage(browser, pageErrs, { width: W, height: H, still: true, hud });
   const fail = async (why) => {
     errs.push(`${prefix}：${why}`);
     await pg.close();

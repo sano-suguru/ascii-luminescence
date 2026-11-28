@@ -58,7 +58,7 @@ src/lib/*.ts         ゲーム本体（TypeScript）。厳しい型で確かめ�
                      vaults：洞窟と宝物庫の絵と壁の絵 ARTS、
                      shaders：描画のシェーダーのソースと、描画用の配列の大きさ（迷宮の動かない文字・水面・置いた文字のシェーダーは、測る描画の uPick に応える。GLSL_COMMON の pickOf と部品の印 PICK_STATIC・PICK_WATER・PICK_DYN）、
                      title：タイトルのロゴ（絵 LOGO_ART と、描く buildLogo。絵が無い時の点の字 buildDotLogo も）、
-                     intro：タイトルの画面（記録を読む loadMeta・解放の画面 buildUnlockPanel・タイトルの枠 buildIntroPanel・後から描き直す redrawIntroLater・初めて指で入った時の一言 touchTip と、用意する initIntro（記録を読み、タイトルを描き、[迷宮に入る] を受け取る））、
+                     intro：タイトルの画面（記録を読む loadMeta・解放の画面 buildUnlockPanel・タイトルの枠 buildIntroPanel・後から描き直す redrawIntroLater・初めて迷宮に入った時の案内 firstTip（マウスなら操作の案内を25秒、指なら左下の一言。記録 META の tip で1回だけ）と、用意する initIntro（記録を読み、タイトルを描き、[迷宮に入る] を受け取る））、
                      input：入力（マウスを捕まえた知らせと指の土台を用意する initPointer・マウスとキーの処理を用意する initInput（診断の記録もここで始める）・キーの処理 onKeyDown・次のビルドに持ち替える nextBuild・装備の画面とメニューの開け閉め togglePack・toggleMenu）、
                      debug：開発用の命令 dbg（F2 の画面 setDbg・renderDbg と window.dbg が同じ物を使う。window.dbg に置く initDbg は、開発用モードがオフなら命令を動かさない）と URL の指定 dbgUrl、
                      testapi：テスト用モードの道具 window.__test（initTestApi。下の「テスト用モード」）、
@@ -174,7 +174,7 @@ tools/auto-run.mjs   自動で試す台本（?auto）を、この環境でスマ
                      前の結果（<条件>.prev.json）と段ごとに並べる。確かめること：エラーが無い・全部の段を通る・lowpower では画質を下げても戻して止まる・slow では戻さない
 tools/diag-report.mjs  診断の記録を表にする（node tools/diag-report.mjs <ファイルかフォルダ…>。ArtifactData の道具の list に out_dir を付けて保存した JSON。
                      音の部品の移り変わり・かかった時間の名前ごとの回数と中央と最大・遅いフレームを近くの処理ごとに・メニューの押し方（menuRows。1.5秒以内に別の項目を押した・切り替えを押し戻した回数）・自動で試した段の表（autoRows）・画質の移り変わり（qualitySteps）・時刻の順の一覧。--compare で、自動で試した段と画質を前と今で並べる（compareRows））
-tests/lib.mjs        テストの共通部分（組み立て・配信・ブラウザ（描き方の引数 GL_ARGS）・テスト用モードのページ・ゲームの文言を含む文 gameText（src/index.html と src/lib/ の .ts。文字を調べる glyphs.mjs・panels.mjs が使う）。newPage の device で、Playwright の端末の名前（スマホの真似）で開ける。ページはポインタロックを差し替えて止める（realLock で止めない）。環境変数 AL_PREBUILT が 1 なら、組み立て済みとして組み立てない。withBrowser の root で、別の作業場所を組み立てて配信する（tools/field.mjs の --rev）。
+tests/lib.mjs        テストの共通部分（組み立て・配信・ブラウザ（描き方の引数 GL_ARGS）・テスト用モードのページ・ゲームの文言を含む文 gameText（src/index.html と src/lib/ の .ts。文字を調べる glyphs.mjs・panels.mjs が使う）。newPage の device で、Playwright の端末の名前（スマホの真似）で開ける。newPage の hud: false で、画面に重ねた表示（描く画面 #gl のほか全部）を隠す（世界の見た目を写す道具 field・glare・lords・zap・frost・scene が使い、どれも --hud を付けた時だけ表示を出す）。ページはポインタロックを差し替えて止める（realLock で止めない）。環境変数 AL_PREBUILT が 1 なら、組み立て済みとして組み立てない。withBrowser の root で、別の作業場所を組み立てて配信する（tools/field.mjs の --rev）。
                      生き物を撃つ部品：aimAt(pg, 鍵) は、照準の先（__test.mob(n).aimed）になるまで dbg.look で体の高さの真ん中を向いて 1/30 秒ずつ進める（12 回でなれなければ Error）。
                      strike(pg, 手, 鍵) は、押して、近接ならすぐ当たり、溜める武器なら cast.full まで待って向き直してから離し、体力が減るまで描かずに 1/30 秒ずつ進める（{hit, frame} を返す。150 フレームで当たらなければ Error）。
                      tools/glare.mjs と tests/world.mjs の 18・20 が使う）。
@@ -505,7 +505,7 @@ pnpm run deploy       # 手元から Cloudflare に公開（ふだんは Workers
 `#autoB`（自動で試す。Artifact の持ち主の時だけ、`#galDev` の真下）
 
 ## 保存データ（localStorage）
-`al_meta`（伝承・解放・墓・試練・指で遊ぶ時の始めの一言を出したか）、`al_book`（魔導書：記した反応）、`al_beasts`（忘れられた獣）、
+`al_meta`（伝承・解放・墓・試練・始めの案内を出したか）、`al_book`（魔導書：記した反応）、`al_beasts`（忘れられた獣）、
 `al_runes`（見たルーン）、`al_seen`（見た生き物）、`al_look`（指で遊ぶ時の見回す速さの段）、`al_snd`（音量の段）、`al_dev`（開発用モード）
 
 ## 落とし穴

@@ -1,5 +1,5 @@
 // タイトルの画面：記録 META を読む loadMeta、解放の画面 buildUnlockPanel、タイトルの枠 buildIntroPanel（指で触る端末ではキーボードの操作の一覧を出さない）、
-// 後から描き直す redrawIntroLater、初めて指で入った時の一言 touchTip と、タイトルの画面を用意する initIntro（記録を読み、タイトルを描き、[迷宮に入る] を受け取る）。
+// 後から描き直す redrawIntroLater、初めて迷宮に入った時の案内 firstTip と、タイトルの画面を用意する initIntro（記録を読み、タイトルを描き、[迷宮に入る] を受け取る）。
 import { must, nth } from './array.ts';
 import { sChime, sndInit } from './audio.ts';
 import { autoSt, canOfferAuto, startAuto } from './auto.ts';
@@ -259,11 +259,7 @@ export function initIntro(): void {
     ui.started = true;
     document.body.classList.add('started');
     if (here.D) showStratum(here.D.stratum);
-    if (ui.touch) touchTip();
-    else {
-      setHelp(true);
-      ui.helpT = 25;
-    }
+    firstTip();
     must(ui.introEl, 'タイトルの画面 #intro').classList.add('gone');
     must(gfx.canvas, '描く画面 gfx.canvas').focus();
     tryLock();
@@ -271,11 +267,17 @@ export function initIntro(): void {
     took('start', t0);
   });
 }
-// 指で遊ぶ時は、始めに操作の案内（キーボードの説明）を出さず、初めて指で迷宮に入った時だけ、左下の伝言に一言を出す（記録 META の touchTip で1回だけ。
-// 階に入った時の伝言の後に出るよう、1.5秒待つ）
-function touchTip(): void {
-  if (saved.META.touchTip) return;
-  saved.META.touchTip = true;
+// 初めて迷宮に入った時だけ、始めの案内を出す（記録 META の tip で1回だけ。後からは ? キーとメニューの「操作の案内」で見る）。
+// マウスで遊ぶ時は、操作の案内を25秒（ゲームの時間）出す。指で遊ぶ時は、操作の案内（キーボードの説明）を出さず、左下の伝言に一言を出す
+// （階に入った時の伝言の後に出るよう、1.5秒待つ）
+function firstTip(): void {
+  if (saved.META.tip) return;
+  saved.META.tip = true;
   saveMeta();
-  setTimeout(() => msg('<b style="color:#bfe4ff">?</b>左半分で動く・右半分で見回す。くわしくはメニューの「操作の案内」'), 1500);
+  if (ui.touch)
+    setTimeout(() => msg('<b style="color:#bfe4ff">?</b>左半分で動く・右半分で見回す。くわしくはメニューの「操作の案内」'), 1500);
+  else {
+    setHelp(true);
+    ui.helpT = 25;
+  }
 }

@@ -6,6 +6,7 @@
 //   --rev <版>                     前の版（git の版。例 origin/main）とも同じ所で写し、前と今を上下に並べる（src/ と組み立て（vite.config.mjs・tools/）を前の版にした
 //                                  一時的な作業場所で組み立てる。ほかは最後のコミットの物。まだコミットしていない src/ の外の変更は、前の版には入らない）
 //   --out <ディレクトリ>           置き場所（既定 tests/out/field/）
+//   --hud                          画面に重ねた表示（状態・ミニマップ・伝言・操作の案内・矢印など）も写す（ふだんは隠す）
 //   --kill [1,4,10,30,90,240,330]  距離ごとの写真の代わりに、倒して時間を追って写す（倒れ方を直す時に）。数は倒してからのフレーム数（1/30 秒。小さい順）
 // 写す物（階ごと）：生き物を 6m ほど先の、見えている床に置き、向かってくるところを 4m・3m・2.5m で写す（照準が当たると明るく描くので、
 // いつも少し横を見る）。もう1枚、3m ほどの所で照準を合わせて写す（照準の先は明るく描く。近くの大きな生き物ほど弱める。白い塊にならないか）。
@@ -34,7 +35,9 @@ const W = 960,
   KILL_DEF = [1, 4, 10, 30, 90, 240, 330];
 const argv = process.argv.slice(2);
 const usage = (why) => {
-  console.log(`${why}\n使い方：pnpm field <名前…> [--scenes 1:202,3:7] [--rev <版>] [--out <ディレクトリ>] [--kill [フレーム数,…]]`);
+  console.log(
+    `${why}\n使い方：pnpm field <名前…> [--scenes 1:202,3:7] [--rev <版>] [--out <ディレクトリ>] [--kill [フレーム数,…]] [--hud]`,
+  );
   process.exit(1);
 };
 const opt = (k) => {
@@ -44,6 +47,7 @@ const opt = (k) => {
 };
 const outDir = resolve(opt('--out') ?? join(OUT, 'field'));
 const rev = opt('--rev');
+const hud = argv.includes('--hud');
 const scenes = (opt('--scenes') ?? '1:202,3:7').split(',').map((s) => {
   const [depth, seed] = s.split(':').map(Number);
   if (!(depth >= 1 && depth <= 13 && seed >= 0)) usage(`--scenes の「${s}」が読めない（深さ:シード。深さは 1 から 13）`);
@@ -63,11 +67,11 @@ mkdirSync(outDir, { recursive: true });
 /** 1つの階で、1つの生き物を写す。写真のファイルと体の範囲を、距離（と 'aim'）ごとに返す。来なかった距離は null */
 async function shootScene(browser, base, { key, scale }, { depth, seed }, prefix, errs) {
   const pageErrs = [];
-  const pg = await newPage(browser, pageErrs, { width: W, height: H, still: true });
+  const pg = await newPage(browser, pageErrs, { width: W, height: H, still: true, hud });
   await openTest(pg, base, `seed=${seed}&depth=${depth}&god=1`);
   await advance(pg, 2); // 階に入ると、約1.25秒かけて明るくなる
-  // --kill：倒すと照準の先が床に移り、床の説明（#look）と行く先の矢印（#arrows）が、積もった文字の上に重なるので隠す
-  if (kill) await pg.addStyleTag({ content: '#look, #arrows { visibility: hidden !important; }' });
+  // --kill：倒すと照準の先が床に移り、床の説明（#look）と行く先の矢印（#arrows）が、積もった文字の上に重なるので、--hud で表示を出す時も隠す
+  if (kill && hud) await pg.addStyleTag({ content: '#look, #arrows { visibility: hidden !important; }' });
   const got = {};
   // --kill：倒す距離は体の大きさ（図鑑の一覧の scale）に合わせる（大きな物は、近いと画面を覆い、床に積もる文字が画面の下の外に出る）
   const killAt = Math.max(KILL_AT, scale * KILL_K),

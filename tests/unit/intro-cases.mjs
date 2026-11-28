@@ -400,7 +400,7 @@ export async function introCases(F, seeds) {
     if (metaKind === 2)
       c.store.set(
         'al_meta',
-        JSON.stringify({ lore: 200, spent: 30, unl: ['t_dim', 't_fury', 'w_star'], trials: ['dim'], touchTip: chance(0.5) }),
+        JSON.stringify({ lore: 200, spent: 30, unl: ['t_dim', 't_fury', 'w_star'], trials: ['dim'], tip: chance(0.5) }),
       );
     if (metaKind === 3) c.store.set('al_meta', '{broken');
     if (chance(0.5)) c.store.set('al_dev', '1');
