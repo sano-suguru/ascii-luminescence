@@ -37,11 +37,11 @@ src/lib/*.ts         ゲーム本体（TypeScript）。厳しい型で確かめ�
                      intro：タイトルの画面（記録を読む loadMeta・解放の画面 buildUnlockPanel・タイトルの枠 buildIntroPanel・後から描き直す redrawIntroLater・初めて迷宮に入った時の案内 firstTip（マウスなら操作の案内を25秒、指なら左下の一言。記録 META の mouseTip・touchTip で、遊び方ごとに1回だけ）と、用意する initIntro（記録を読み、タイトルを描き、[迷宮に入る] を受け取る））、
                      input：入力（マウスを捕まえた知らせと指の土台を用意する initPointer・マウスとキーの処理を用意する initInput（診断の記録もここで始める）・キーの処理 onKeyDown・次のビルドに持ち替える nextBuild・装備の画面とメニューの開け閉め togglePack・toggleMenu）、
                      debug：開発用の命令 dbg（F2 の画面 setDbg・renderDbg と window.dbg が同じ物を使う。window.dbg に置く initDbg は、開発用モードがオフなら命令を動かさない）と URL の指定 dbgUrl、
-                     testapi：テスト用モードの道具 window.__test（initTestApi。下の「テスト用モード」）、
-                     testmode：テスト用モードの時計と乱数の入れ替え installTestMode（下の「テスト用モード」）、
+                     testapi：テスト用モードの道具 window.__test（initTestApi。docs/TESTING.md の「テスト用モード」）、
+                     testmode：テスト用モードの時計と乱数の入れ替え installTestMode（docs/TESTING.md の「テスト用モード」）、
                      measure：測る描画（見たい物（描く部品 PICK_PARTS（迷宮の動かない文字 static・水面 water・置いた文字 dyn）×マス）が、画面に占める割合と、手前の物に隠された割合を、同じカメラで小さな絵に2回描いて数える measure。
                      奥行きの比べはふだんの描画と同じなので、隠す物の一覧は持たない。粒子は数えない。見る物の種類（水・溶岩・灯りなど）のマスのまとまりを大きい順に探す findPatches。__test.measure・__test.find が使う）、
-                     boot：ページの用意とゲームを始める（src/main.js が呼ぶ boot が、下の「落とし穴」の「用意の順番」の順に用意し、最後に start を呼ぶ。文字の部品と最初の階を作ってメインループを回し始める init と、それを呼ぶ start。テスト用モードでは用意ができたら URL の指定を当てて __test.ready に知らせ、そうでなければ自動で試す用意をする）、
+                     boot：ページの用意とゲームを始める（src/main.js が呼ぶ boot が、下の「用意の順番」の順に用意し、最後に start を呼ぶ。文字の部品と最初の階を作ってメインループを回し始める init と、それを呼ぶ start。テスト用モードでは用意ができたら URL の指定を当てて __test.ready に知らせ、そうでなければ自動で試す用意をする）、
                      hud：表示の大きさ（ミニマップ・装備の画面など）と頭の上の印の高さ（MARK_H・markHeight）、
                      minimap：ミニマップ（キャンバスの大きさを画面の倍率に合わせる sizeMap・描く drawMap。今見えているマスの色を here.mem に覚える）、
                      names：名前と説明の表（見た時の説明・罠・伝説の物・図鑑の主・図鑑で眠っている間の説明 GALLERY_SLEEP・部屋の仕掛けの伝言 MACHINE_INFO）、
