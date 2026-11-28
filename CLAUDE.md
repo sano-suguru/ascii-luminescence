@@ -103,7 +103,7 @@ src/lib/*.ts         ゲーム本体（TypeScript）。厳しい型で確かめ�
                      aim：照準（目の位置と向き aimOrigin・viewDir・handUp、攻撃が当たる生き物か hittable、照準の先の点 aimPoint、手の前の点 centerPoint・handPoint、詠唱の円の位置 castPoint、武器を振った線 drawSwing、照準の先の生き物 aimTarget・狙いを助ける点 assistPoint・撃つ所と向き shotFrame・beamFrame、閉じた扉 doorBlock・見通し losClear・地面に落とす所 groundPoint・跳ね返る向き reflectDir）、
                      combat：詠唱と当たり（術を放つ castNow と武器の種類ごとの撃ち方 meleeCast・dashCast・fireBeam・castStar・castRapid・startRain・fireWave、玉が弾ける orbBurst、当たり applyHit・性質を移す applyElem・反応 react・稲妻 chainLightning・水を伝わる雷 conductWater（倒した一撃でも。輪が届いた近い順に、遅れて当たる）、火 burstFire・ガスが爆ぜる boom、生き物の傷 damageMonster・プレイヤーの傷 hurtPlayer、生き物の近接の攻撃 monsterStrike、発動のルーン onKilledBy・かわした時 onDodged（かわした時の加護の効く間も始める）、立ち直り rallyOnHit・updateRally、命の一歩 updateLife（火の中で焼ける・体力の表示）、主が倒れた時 dropRune・lordFell、経験 gainExp、遅れて起きること later、魔法の場 addZone など）、
                      chant：詠唱と転がり（ゲームの時間の速さ timeScale・溜め始める beginCast・溜めが散る fizzle・放つ releaseCast・溜めを進める updateCast・転がる startRoll）、
-                     projs：飛ぶ物と、毎フレーム続く戦いの跡を進める（飛ぶ物 updateProjs と光の月が弾ける moonBurst、状態異常 updateStatuses・生き物の時間の速さ monTimeK、遅れて起きることと魔法の場 updateZones・雨 updateRains、毒の霧に火が届く cloudsMeetFire）、
+                     projs：飛ぶ物と、毎フレーム続く戦いの跡を進める（飛ぶ物 updateProjs と光の月が弾ける moonBurst、状態異常 updateStatuses（状態異常の粒 ailFx は、傷の乱数とずれないよう、生き物と状態ごとの別の並びで引き、フレームが遅くても1秒あたりの数を保つ）・生き物の時間の速さ monTimeK、遅れて起きることと魔法の場 updateZones・雨 updateRains、毒の霧に火が届く cloudsMeetFire）、
                      events：部屋の出来事を進める updateEvents と罠（踏んだ時 triggerTrap・見つける・網・鉄格子のレバー updateTraps）、
                      results：結果の画面（場所・伝承 runLore・awardLore・loreRows・墓に遺す物 graveCandidates・graveRows・saveGrave・勝った時 victory・結果の画面から暗くして新しい探索へ startNewRun）、
                      player：プレイヤーの動き updatePlayer・通れない所の当たり判定 solidAt、
@@ -112,7 +112,7 @@ src/lib/*.ts         ゲーム本体（TypeScript）。厳しい型で確かめ�
                      quality：速さに合わせて画質を下げる段の決め方 nextQuality と、下げ方を進める stepQuality と、数えるのが途切れた時の holdQuality（探索中の平均が 48fps を割ると、1段ずつ、描く細かさを 1 まで → 光のにじみを切る → 描く細かさを下限 0.75 まで。1 より下げると文字がぼやけるので、光のにじみを先に切る。1段下げても、フレームの時間が1割も縮まなければ（低電力モードの iPhone のように、端末が書き換えを1秒に30回までに抑えている時）、その1段を戻して、それからは変えない。変えた後は3秒おいてから数え、比べる前に数えるのが途切れたら（階を移る・止まる）、下げた1段を戻して下げ直す。src/lib/loop.ts の frame が呼ぶ。テスト用モードでは呼ばない）
 src/lib/state.ts     ゲームの状態の入れ物（分野ごと：clock＝時計（ゲームの時刻 time と、tick が進んだ回数 frame と、前のフレームの時刻 last・見えるマスとミニマップの溜め fovT・mapT・画質を決めるために数える perfT・perfAcc・perfN・warm と、テスト用モードの時計 TESTCLK と、テスト用モードの用意ができたか testBoot）、blaze＝火と地面のマス（fire・fuel・burnt・scent・凍らせた水 frozen・踏み分けた茂み trampled など）、fight＝戦い（飛ぶ物 projs・光線・毒の霧・魔法の場・遅れて起きること・雨・床の目印・ヒットストップ・稲妻・宝物庫の落石 rockfall・倒れた生き物が崩れて積もった文字 debris など）、vfx＝揺れと光りと目の慣れ expo と階の場所ごとの空気 ambK と詠唱の間の画面の遅さ slowFx、ui＝画面の開け閉め（started・invOpen・エラーを出す所 errEl・マウスを捕まえていない時のドラッグ dragging と前の位置 lmx・lmy・タイトルに出している物 introMode（タイトルか解放の画面か）・ミニマップのキャンバス mapC と描き手 mctx・方向の矢印のキャンバス arrowCv と描き手 arrowCtx と下の HUD hotbarEl（矢印が避ける。上の端を覚える hotbarTop）・照準の文字を書く所 crossEl とその前の中身 crossKey・レベルアップの選択肢 lvlOpts・近くの祭壇 altarNear・プレイヤーが閉じた祭壇 altarDismissed・メニューの中に開いている物 menuPage・タイトルで選んだ始める深さ startDepth・タイトルの画面 introEl・装備の画面で選んでいるルーン packSel・下の一言 hintHTML とそれを出した回数 hintSeq・メニューの確かめ待ち・マウスを捕まえられないと決めたか plFailed・一度でも捕まえたか lockedOnce・最後に捕まえてから捕まえようとした回数 lockTries・最後に外れた時刻 unlockedAt・Esc のキーを処理している間か escKey・指で遊んでいるか touch・指で遊んでいて縦向きか portrait・タイトルに［開発用モード］を出すか devSeen（このページで一度でもオンだった）・Artifact の持ち主か owner・指でパネルの選択肢を1回押して選んだだけの物 tapArm・装備の画面を開けた時の両手 packSnap・照準の先の生き物 aimMon・見た時の説明 lookPend・lookPendT・lookHTML と出す所 lookEl・炎から逃げた・叫んだ・草を食べる物が驚いた伝言の時刻と旗 fleeMsgT・shriekMsgT・grazeMsg・照準の先を探した時刻と生き物 aimT・crossMon・墓に遺せる物 graveCands・graveSel・図鑑と試しの間の状態 gallery（src/lib/gallery.ts）・見た物を次に数えるまでの秒 seenT・開発用の godMode・茂みの伝言の旗 tallMsg など）、gfx＝描画の部品（描く画面 canvas・描く細かさ pixelRatio と作り直した大きさ sizedAs・後処理をつなぐ部品 composer と光のにじみ bloom・画質を下げる途中の状態 qRun・置いた文字の形と属性 dynGeo・aPos・aCol・aPar と部品 dynMat・粒子の部品 ptMat・水面 waterMesh・テスト用モードの __test.cam で置いたカメラ testCam、three.js のカメラ camera とマスの絵 cellTex（TS の側の型は、TS が使う欄だけ）、場面 scene・描画する部品 renderer・分け合う値 U・後処理 finalPass・文字の部品 staticMat・occMat・区切りごとの文字 chunks・隠す板 occMesh・水面の絵 waterTex・waterLTex・霧の濃さの基 fogBase・粒子を描く形 ptGeo と属性 bpPos・bpCol・bpSize・bpGly。描く画面と本当の値は src/lib/render.ts の initRenderer（boot が呼ぶ）と src/lib/boot.ts の init（start が呼ぶ。水面は init が呼ぶ src/lib/render.ts の makeWater）がその場で入れる）と、生き物の体だけを描くか drawBodyOnly、adv＝今の探索（runSeed・lvl・dead・年代記 HIST など）、gear＝手と詠唱（hands・bag・castSt など）、here＝今いる場所と階の中身（D・depth・branch・monsters・見えたマス・部屋の出来事 events・川のマス riverCells・最深部の状態 finalSt・その階で一度だけの巣・修復機・硫黄の伝言の旗 webMsg・brimMsg・その階で作った生き物の数 mobSeq・着いた階段のマス lockCell・入った部屋 visitedRooms・前の階の層 lastStratum など。monsters の型は makeMonster が必ず入れる欄を必ずある物にした Mob）、saved＝保存する記録（META・BOOK・RSEEN・SEEN・DEVALL と、今の探索の伝説の物 LEGEND）、player・指の操作の入力 thumb（アナログのスティックの倒し具合 stick）・placeMem・伝言の一覧 msgs・音 SND・忍び足 stealth・手元の灯り lantern・表示の数 hudInfo（今の階の見たマスの割合 explored・速さの表示の数・立ち直りの表示の数 rallyShown）・押しているキー keys・描く物の数 buf（置いた文字の数 dn・生きている粒子の数 pN）・灯りを描画に渡す配列 SL・DLP・DLC・マスの絵の中身 cellData・薄い氷に乗っていた秒 iceT・漂う塵 dust・通れない所に押し当てた記録 edge・手元の武器が跳ねた時刻 vmKick・光線を撃ち続けた記録 beamHold。状態は clock.time・vfx.shake・ui.started・gfx.camera のように欄で読み書きする。player から keys までと SL・DLP・DLC・cellData・iceT・dust・edge・vmKick・beamHold は丸ごと入れ替えないので名前のまま。buf は入れ物。テスト用モードの1歩の秒 TEST_STEP と、__test が使う TESTQ（描いて進める残りの数）・tickNoise・skipPhases もここ）
 src/lib/generate.ts  迷宮の生成（generateLevel。「入力 → 結果」の形。入力 GenInput・外から渡す物 GenEnv・結果 GenResult と、部屋 Room などの型）
-src/lib/bodies/*.ts  生き物の形（draw：生き物を描く drawMonster・drawMonster1・drawMonster0（凍えた体は霜の色 frostK・frostCol に寄せ、足元に残りの秒の分だけ明るい氷の輪 drawChillRing）と深みの主の触手 drawTentacles とクラーケンの立ち上がる腕 krakenArms、build：種類から形を選んで作る buildForm と、人型・四つ足の見た目の特徴、表 MTYPES に見た目を書き足す addLooks、kit：点の型と道具 q2・q3、
+src/lib/bodies/*.ts  生き物の形（draw：生き物を描く drawMonster・drawMonster1・drawMonster0（状態異常（燃える・毒・凍える）の体は、その色に寄せ（ailK・tintCol）、頭の上に状態ごとの印 drawAilMarks）と深みの主の触手 drawTentacles とクラーケンの立ち上がる腕 krakenArms、build：種類から形を選んで作る buildForm と、人型・四つ足の見た目の特徴、表 MTYPES に見た目を書き足す addLooks、kit：点の型と道具 q2・q3、
                      small・beasts・lords：各生き物の形と忘れられた獣（図鑑の見本 beastSamples も）、bosses：主の形（不死の王・蜘蛛の女王・ナーガの女王・古竜・深みの主・王の影の二つ目の姿）、
                      auras：主と一部の生き物のまわりの飾り（lichAura など）・王の影の変身 transformShadow・姿を変える途中 drawMorph）
 tsconfig.json        TypeScript 7 の設定（strict・noUncheckedIndexedAccess・exactOptionalPropertyTypes など）。対象は src/lib/ と tests/unit/*.ts
@@ -158,7 +158,12 @@ tools/scene.mjs      迷宮の見た目を、見る物（水・深い水・川�
                      選んだ角度は新しいページで置き直して写し（手元の武器と詠唱の円は止める。--hands で写す。生き物は消す。--mobs で残す。表示は隠す。--hud で写す）、写した後に測り直して、見えている所の明るさも出す。
                      --scene（URL の指定。, で区切る）・--seed・--views・--rev <版>（src/ と組み立てを前の版にした一時的な作業場所で、今の版で選んだ角度のまま写し、場所ごとに前と今を上下に並べる）。
                      写真・並べた sheet.png・試した角度と捨てたわけと数の summary.json は tests/out/scene/<見る物>/。見た目を直す時に。CI には入れない）
-tools/sheet.mjs      写真を体のまわり（__test.monsterView の画面の範囲）で切り抜いて大きくし、枡に並べた1枚にする（cropRect・writeSheet。写真を丸ごと並べる時は、長方形の枠も渡せる。shots.mjs・field.mjs・glare.mjs・zap.mjs・frost.mjs・scene.mjs が使う）
+tools/ailment.mjs    生き物の状態異常（燃える・毒・凍える・痺れる）の見え方を比べる（pnpm ailment [名前]。既定はトロル。場面は tests/lib.mjs の waterScene（floor）：水から離れた床に1体を置いて止め、
+                     性質ごと（--elems fire,poison,ice,thunder）に右手の武器（--weapon、既定は小剣）でその性質を近くから当て、写す距離（--dist、既定 4,9。生き物までの間が全部床の所）へ下がり、
+                     当てる前と、当たってから決めた時刻（--at）ごとに目の高さで写す。燃えや毒で倒れたら、そこで写すのをやめる。その状態にならなかった（効き目が弱いなど）時は、そう書き出す。
+                     --away で照準を外して写す（照準の先は明るく描くため）。--scene・--hud・--rev <版>（前の版でも写し、性質と距離ごとに前と今を上下に並べる）。
+                     写真・体のまわりを切り抜いて、行を性質と距離、列を時刻にして並べた ailment.png・写した時刻ごとの体力と状態異常の残りの秒の summary.json は tests/out/ailment/。CI には入れない）
+tools/sheet.mjs      写真を体のまわり（__test.monsterView の画面の範囲）で切り抜いて大きくし、枡に並べた1枚にする（cropRect・writeSheet。写真を丸ごと並べる時は、長方形の枠も渡せる。shots.mjs・field.mjs・glare.mjs・zap.mjs・frost.mjs・scene.mjs・ailment.mjs が使う）
 tools/lords.mjs      主たちを本当にいる場所（支道の奥の階・最深部）に置き、プレイヤーの目の高さから写す（pnpm lords。主の体が描かれた画面の範囲・はみ出し・
                      主の体が足した眩しい画素の割合を出す。写真・眩しい所を赤く塗った写真・summary.json は tests/out/lords/）
 tools/transitions.mjs  場面が切り替わる時の確かめ（node tools/transitions.mjs [--rate 1,4]。Artifact 版をテスト用モードでなく 750×312 で開き、偽の window.claude の持ち主として、
@@ -179,7 +184,7 @@ tests/lib.mjs        テストの共通部分（組み立て・配信・ブラ�
                      strike(pg, 手, 鍵) は、押して、近接ならすぐ当たり、溜める武器なら cast.full まで待って向き直してから離し、体力が減るまで描かずに 1/30 秒ずつ進める（{hit, frame} を返す。150 フレームで当たらなければ Error）。
                      tools/glare.mjs と tests/world.mjs の 18・20 が使う）。
                      waterScene(pg, {key, count, dry, weapon, elem, floor}) は、生き物を水の中（floor なら水から離れた床）に置き、右手を性質 elem（既定は雷）の武器にする場面を作る
-                     （tools/zap.mjs・tools/frost.mjs と tests/world.mjs の 22 が使う）。sceneCam(pg, 場面, 'high'|'side') は、その場面を写すカメラを __test.cam で置く（zap・frost が使う）。
+                     （tools/zap.mjs・tools/frost.mjs・tools/ailment.mjs と tests/world.mjs の 22 が使う）。sceneCam(pg, 場面, 'high'|'side') は、その場面を写すカメラを __test.cam で置く（zap・frost が使う）。
                      pickView(pg, まとまり, 部品, 見え方, {maxHidden, minCover, lookY}) は、__test.find のまとまりを見る角度を、まわりの岸から8つの向きで試し、測る描画（__test.measure）で、
                      ふさがれず一番大きく写る角度を選ぶ（試した角度と捨てたわけも返す）。setView(pg, 角度) はその角度に置き直す（プレイヤーを立たせて向かせ、カメラを置き、見えるマスを数え直す）。tools/scene.mjs と tests/world.mjs の 23 が使う
 tests/run.mjs        ブラウザのテストをまとめて走らせる（pnpm test）：テスト版と Artifact 版を1回だけ組み立て、12のテスト（画面写真の比較 visual も。一覧はおよその秒の表 SEC。tests/ に SEC にも部品の一覧 NOT_TESTS にも無い .mjs があれば止める）を同時に3つずつ走らせる（--jobs で数、名前を挙げるとそれだけ、--shard i/n で n 組に分けた i 組目だけ。分け方はおよその秒の表 SEC で、組ごとの合計が近くなるように決める）。
@@ -262,8 +267,9 @@ tests/unit/lava.test.mjs  溶岩の流れ（火口の噴き上がりと部屋の
 tests/unit/level.test.mjs  階を移る処理（newLevel・advance・checkEvents・die・newRun）と世界の組み立て（buildWorld・setFog・updateWater）の単体テスト。たくさんの場合を作る level-cases.mjs
                      （探索を始め、進む向きと場所と着く所を変えて階を移り、階段・門・穴・封じられた階段を踏み、死んで結果の画面のボタンを押す。three.js の物は Node でも本物を作り、
                      描画する部品だけ偽物。迷宮の生成を変えると、この指紋も変わる。単独で15秒ほど、ほかのテストと同時なら25秒ほど。ほとんどは本物の newLevel・buildWorld の時間）を使う
-tests/unit/frost.test.mjs  凍る見た目の決まり：冷えを付ける chillMob（長い時だけ、輪の分母 chillFull も書き直す）・凍えた生き物の足元の氷の輪 drawChillRing（明るい * の数が残りの割合の切り上げで、1つずつ減る。
-                     凍えていない・倒れた・化けている物と、体が描かれない所（遠い・潜ったうなぎ・沈んだ沼の物・遠い茂みの中）には置かない）・霜の色 frostK・frostCol（明るさを変えない）・凍らせた水 drawFrozen（1マスに4×4、= を使わない、残り10秒からひびが縁の側から入る）
+tests/unit/frost.test.mjs  凍る見た目の決まり：冷えを付ける chillMob（長い時だけ書き直す）・凍らせた水 drawFrozen（1マスに4×4、= を使わない、残り10秒からひびが縁の側から入る）
+tests/unit/ailment.test.mjs  状態異常（燃える・毒・凍える）の見た目の決まり：頭の上の印 drawAilMarks（状態ごとに1つ、決まった順と文字、立てて、ほかの頭の上の印より上に横に並べる、残りが短いと瞬く。
+                     かかっていない・倒れた・化けている物と、体が描かれない所（遠い・潜ったうなぎ・沈んだ沼の物・遠い茂みの中）には置かない）・体の色 ailK・tintCol（明るさを変えない、残りが短いと元へ戻る） ＋ 状態異常の粒（updateStatuses の ailFx。生き物と状態ごとの別の乱数の並びで引く）を出しても出さなくても、燃える・毒の傷が同じか（本物の階で2体を3秒）
 tests/unit/traits.test.mjs  特性を名前で読む所（TL・tv・wTL）が、どれも特性の表（src/lib/runes.ts の TRAITS）にある名前か（src/lib/ の .ts を構文の木で調べる）
 tests/unit/case-out.mjs  指紋の元の文を書き出す caseOut と、状態の指紋 stateFp（環境変数 AL_CASES_OUT がある時だけ、書き出し、状態を欄ごと・生き物ごとの指紋にする。tools/case-diff.mjs が使う）。
                      指紋を取るテストを足す時は、指紋を比べる行の前に caseOut('名前', 文) を置く
@@ -355,6 +361,7 @@ pnpm glare [名前…]    # 敵に攻撃を当てた時の眩しさを数で出�
 pnpm zap [名前]       # 雷が水を伝わるところを、時間を追って写す（既定は蛇の穴の水場。--scene 4:202 で階を変える。--rev origin/main で前の版と並べる。見え方1つで2分ほど）
 pnpm scene <見る物…>  # 迷宮の見た目を、物にふさがれずによく見える角度から写す（水・深い水・川・溶岩・沼・氷・茂み・灯り。--rev origin/main で前の版と並べる。見る物1つで1分ほど）
 pnpm frost [名前]     # 凍るところ（凍えた敵・凍らせた水が解けるまで・踏み割った薄い氷）を、時間を追って写す（--cases floor,water,thin。--rev origin/main で前の版と並べる。全部で5分ほど）
+pnpm ailment [名前]   # 状態異常（燃える・毒・凍える・痺れる）の見え方を、性質と距離ごとに時間を追って写して並べる（--elems fire,poison・--dist 4,9。--rev origin/main で前の版と並べる。1分ほど）
 node tools/transitions.mjs [--rate 1,4]   # 場面が切り替わる時の確かめ（Artifact 版を本物の時計で通し、診断の記録を表にする。1つの速さで3分ほど）
 node tools/diag-report.mjs <フォルダ>     # 診断の記録（ArtifactData の道具で保存した JSON）を表にする（--compare 前.json 今.json で、自動で試した段を並べる）
 node tools/auto-run.mjs [--cond lowpower]  # 自動で試す台本を、スマホの遅さを真似て流す（条件ごとに5分ほど）

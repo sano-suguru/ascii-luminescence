@@ -1,6 +1,6 @@
 // 生き物を描く（drawMonster・drawMonster1・drawMonster0・drawTentacles）：
 // 形の点を、体の部位ごとの動き（歩く・揺れる・羽ばたく・回るなど）で動かし、向きと大きさを掛けて、世界の中に文字を置く（dyn）。
-// まわりの飾り（auras.ts）・頭の上の印（status.ts の drawMark）・姿を変える途中（drawMorph）・照準の先の輪・強い個体の輪・剣を操る者の剣・深みの主の触手・クラーケンの立ち上がる腕も、ここから描く。
+// まわりの飾り（auras.ts）・頭の上の印（status.ts の drawMark）と状態異常の印（drawAilMarks）・姿を変える途中（drawMorph）・照準の先の輪・強い個体の輪・剣を操る者の剣・深みの主の触手・クラーケンの立ち上がる腕も、ここから描く。
 // 状態の入れ物 player・clock・ui（照準の先の生き物 aimMon）・gfx（カメラの位置。読むだけ。体だけを描くか drawBodyOnly）に頼る。
 // 呼ぶのは描画（src/lib/loop.ts の tick）と、テストの道具（__test.monsterView）。
 // 見た目の乱数 mr() を引く順番を変えると、同じシードでも違う見た目になるので、順番を変えないこと。
@@ -112,22 +112,7 @@ export function krakenArms(m: Mon, t: number): void {
 /** 生き物を描く：近接の攻撃を溜めている間は頭の上に !、当たって光っている間は明るく描く（hitGlow。__test.hideMonster で隠した物は描かない） */
 export function drawMonster(m: Mon, t: number): void {
   if (m.drawHide) return; // __test.hideMonster: not drawn for a moment (its light stays)
-  if ((m.wind ?? NaN) > 0) {
-    const sc = m.ty.scale,
-      // クラーケンは外套の上（2.2 だと体の中に埋もれる）。主と忘れられた獣のほかは、頭の上の印と同じ高さ（markHeight）
-      h =
-        m.y +
-        (m.ty.habitat === 'deep'
-          ? m.ty.form === 'kraken'
-            ? (krakenHead.top + 0.12) * sc
-            : 2.2
-          : m.key === 'final'
-            ? lookup(MARK_H, m.ty.form) * sc
-            : m.ty.boss || m.ty.beast
-              ? 1.9 * sc
-              : markHeight(m.ty));
-    dyn(m.x, h, m.z, G('!'), 0.5, 3.2, 0.6, 0.4);
-  }
+  if ((m.wind ?? NaN) > 0) dyn(m.x, m.y + markY(m), m.z, G('!'), 0.5, 3.2, 0.6, 0.4);
   drawMonster1(m, t, hitGlow(m));
 }
 /** 当たって光っている間の明るさの倍率の山 */
@@ -152,53 +137,86 @@ function glowBoost(m: Mon, k: number): number {
     f = clamp((size - BIG[0]) / (BIG[1] - BIG[0]), 0, 1);
   return 1 + (k - 1) * (1 - (1 - BIG[2]) * f);
 }
-/** 凍えた体の色（青白い霜の色。明るさは元の色に合わせて変えない） */
-export const FROST_COL = [0.62, 0.86, 1.16] as const;
-/** 体の色を霜の色に寄せる強さの山 */
-export const FROST_TINT = 0.6;
-/** 冷えの残りの秒がこれより短くなると、霜の色を元の色へ戻していく */
-export const FROST_FADE = 1;
-/** 体の色を霜の色に寄せる強さ（凍えていなければ 0。残りが FROST_FADE 秒を切ると 0 へ下がる） */
-export function frostK(m: Mob): number {
-  const ch = m.st?.chill ?? 0;
-  return ch > 0 && !m.dead ? FROST_TINT * clamp(ch / FROST_FADE, 0, 1) : 0;
+/** 状態異常 */
+export type Ail = 'burn' | 'poison' | 'chill';
+/**
+ * 状態異常の体の色：寄せる色 col（3つの平均の明るさにそろえてから混ぜるので、明るさは変えない）と、寄せる強さの山 k。
+ * 燃える体は、下から上へ昇る波で強さを揺らし、少し暗くし（AIL_BURN_DIM。床の火の明かりと光のにじみで、金色に飛ばないように）、毒の体は、点ごとにずれてゆっくり脈打つように強さを揺らし、暗くする（AIL_POISON_DIM。まだらに見える）
+ */
+export const AIL_TINT = {
+  burn: { col: [1.9, 0.38, 0.08], k: 0.8 },
+  poison: { col: [0.55, 1.5, 0.2], k: 0.75 },
+  chill: { col: [0.45, 0.82, 1.45], k: 0.85 },
+} as const;
+/** 燃える体を暗くする割合の山 */
+export const AIL_BURN_DIM = 0.25;
+/** 毒の体が脈打つ時に暗くする割合の山 */
+export const AIL_POISON_DIM = 0.45;
+/** 残りの秒がこれより短くなると、体の色を元の色へ戻していく */
+export const AIL_FADE = 1;
+/** 体の色をその状態の色に寄せる強さの山（その状態でなければ 0。残りが AIL_FADE 秒を切ると 0 へ下がる） */
+export function ailK(m: Mob, kind: Ail): number {
+  const v = m.st?.[kind] ?? 0;
+  return v > 0 && !m.dead ? AIL_TINT[kind].k * clamp(v / AIL_FADE, 0, 1) : 0;
 }
-/** 色 c を、強さ k で霜の色に寄せる（霜の色は、c の3つの平均の明るさにそろえてから混ぜる） */
-export function frostCol(c: readonly number[], k: number): [number, number, number] {
+/** 色 c を、強さ k で色 col に寄せる（col は、c の3つの平均の明るさにそろえてから混ぜる） */
+export function tintCol(c: readonly number[], col: readonly number[], k: number): [number, number, number] {
   const lum = (nth(c, 0) + nth(c, 1) + nth(c, 2)) / 3,
-    fl = (FROST_COL[0] + FROST_COL[1] + FROST_COL[2]) / 3,
-    f = (j: 0 | 1 | 2) => nth(c, j) * (1 - k) + (FROST_COL[j] * lum * k) / fl;
+    fl = (nth(col, 0) + nth(col, 1) + nth(col, 2)) / 3,
+    f = (j: 0 | 1 | 2) => nth(c, j) * (1 - k) + (nth(col, j) * lum * k) / fl;
   return [f(0), f(1), f(2)];
 }
-/** 足元の氷の輪の文字の数 */
-export const CHILL_RING = 12;
+/** 頭の上の状態異常の印：状態、文字、色、大きさの倍率（燃える・毒・凍えるの順に、左から並べる。^ は細く小さく見えるので大きめ） */
+export const AIL_MARK = [
+  ['burn', '^', [2.6, 0.75, 0.15], 1.45],
+  ['poison', 'o', [1.1, 2.1, 0.35], 1],
+  ['chill', '*', [0.7, 1.25, 2.2], 1],
+] as const;
+/** 印の大きさと、並べる間 */
+export const AIL_MARK_SIZE = 0.42,
+  AIL_MARK_GAP = 0.42;
+/** 残りの秒がこれより短くなると、印が瞬く */
+export const AIL_BLINK = 0.6;
 /**
- * 凍えた生き物の足元の氷の輪：床に寝かせた CHILL_RING 個の文字。冷えの残りの割合（残りの秒 ÷ 冷えが付いた時の秒）の数だけ明るい *、使い終わった所は暗い . にする。
- * 真上から見て時計回りに、1つずつ暗くなる。最後の1つは、残りが 0.6 秒を切ると瞬く。置いた明るい文字の数を返す（凍えていなければ何も置かず 0）。
- * 体が描かれない所（プレイヤーから 44 より遠い・水に潜った・沼に沈んだ・3 より遠い茂みの中。bodyUnseen）でも置かない（輪で居場所が分からないように）
+ * 頭の上の状態異常の印：今かかっている状態ごとに1つ、カメラに向けて立てた文字を、ほかの頭の上の印（z・!・?）より上に、横に並べる。
+ * 残りが AIL_BLINK 秒を切ると瞬く。近いほど暗め（眩しくしない）。置いた印の数を返す（何もかかっていなければ 0）。
+ * 倒れた・化けている物と、体が描かれない所（プレイヤーから 44 より遠い・水に潜った・沼に沈んだ・3 より遠い茂みの中。bodyUnseen）には置かない（印で居場所が分からないように）
  */
-export function drawChillRing(m: Mob, t: number): number {
-  const st = m.st,
-    ch = st?.chill ?? 0;
-  if (!st || ch <= 0 || m.dead || m.hidden) return 0;
+export function drawAilMarks(m: Mob, t: number): number {
+  const st = m.st;
+  if (!st || m.dead || m.hidden) return 0;
+  const on = AIL_MARK.filter(([k]) => (st[k] ?? 0) > 0);
+  if (!on.length) return 0;
   const dp = Math.hypot(m.x - player.x, m.z - player.z);
   if (dp > 44 || bodyUnseen(m, dp)) return 0;
-  const lit = Math.min(CHILL_RING, Math.ceil((CHILL_RING * ch) / Math.max(ch, st.chillFull ?? ch) - 1e-6)),
-    sc = m.ty.scale,
-    r = 0.55 * sc + 0.2,
-    y = (m.y ?? 0) + 0.04,
-    blink = ch < 0.6 ? 0.5 + 0.5 * Math.sin(t * 18) : 1;
-  for (let k = 0; k < CHILL_RING; k++) {
-    // 真上から見て 12 時の所から時計回りに並べ、残っている分は先頭から数える
-    const a = -Math.PI / 2 + (k / CHILL_RING) * Math.PI * 2,
-      x = m.x + Math.cos(a) * r,
-      z = m.z + Math.sin(a) * r;
-    if (k < lit) {
-      const b = k === lit - 1 ? blink : 1;
-      dyn(x, y, z, G('*'), 0.24, 0.9 * b, 1.25 * b, 1.7 * b, 1, -a);
-    } else dyn(x, y, z, G('.'), 0.16, 0.18, 0.26, 0.38, 1);
-  }
-  return lit;
+  const cam = gfx.camera.position,
+    vx = m.x - cam.x,
+    vz = m.z - cam.z,
+    len = Math.hypot(vx, vz),
+    // カメラから見て右の向き
+    rx = len > 1e-6 ? -vz / len : 1,
+    rz = len > 1e-6 ? vx / len : 0,
+    y = (m.y ?? 0) + markY(m) + 0.4,
+    near = clamp(dp / 4, 0.5, 1);
+  on.forEach(([k, g, col, sz], n) => {
+    const off = (n - (on.length - 1) / 2) * AIL_MARK_GAP,
+      b = (st[k] ?? 0) < AIL_BLINK ? 0.5 + 0.5 * Math.sin(t * 18) : 1;
+    dyn(m.x + rx * off, y, m.z + rz * off, G(g), AIL_MARK_SIZE * sz, col[0] * near * b, col[1] * near * b, col[2] * near * b);
+  });
+  return on.length;
+}
+/** 頭の上の印の、足もとからの高さ（クラーケンは外套の上・深みの主は 2.2・王の影は MARK_H・主と忘れられた獣は 1.9 に体の大きさを掛けた物・ほかは markHeight） */
+function markY(m: Mob): number {
+  const sc = m.ty.scale;
+  return m.ty.habitat === 'deep'
+    ? m.ty.form === 'kraken'
+      ? (krakenHead.top + 0.12) * sc
+      : 2.2
+    : m.key === 'final'
+      ? lookup(MARK_H, m.ty.form) * sc
+      : m.ty.boss || m.ty.beast
+        ? 1.9 * sc
+        : markHeight(m.ty);
 }
 /**
  * 生き物を描く（続き）：深みの主の触手とクラーケンの立ち上がる腕、遠い小さな生き物は描かない、照準の先の生き物と当たって光っている生き物は明るく描き、照準の先なら足もとに輪を足す。
@@ -217,7 +235,7 @@ export function drawMonster1(m: Mon, t: number, hitK = 1): void {
   if (!far) drawMonster0(m, t);
   m.glow = g0;
   if (far) return;
-  if (!gfx.drawBodyOnly) drawChillRing(m, t);
+  if (!gfx.drawBodyOnly) drawAilMarks(m, t);
   if (aimed) {
     const sc = m.ty.scale,
       c = m.ty.col;
@@ -285,7 +303,10 @@ export function drawMonster0(m: Mon, t: number): void {
     // 体に足すまわりの明かりは、強い所で頭打ちにする（src/lib/lightmap.ts の LIT_MAX）
     litK = 0.12 * litScale(lit);
   const eelArc = ty.form === 'eel' ? Math.sin(Math.PI * (m.surf ?? NaN)) : 0;
-  const fr = frostK(m);
+  // 状態異常の体の色の強さ（燃える・毒は、点ごとに揺らす）
+  const tChill = ailK(m, 'chill'),
+    tPoison = ailK(m, 'poison'),
+    tBurn = ailK(m, 'burn');
   // クラーケンは、水から出ている度合い rise に合わせて沈み、水面より下になる点は描かない（沈んでいる間は外套の上だけ）
   const sink = ty.form === 'kraken' ? KRAKEN_SINK * (1 - clamp(m.rise || 0, 0, 1)) : 0;
   for (const p of m.drawForm || m.form) {
@@ -595,7 +616,19 @@ export function drawMonster0(m: Mon, t: number): void {
       if (dp > 14) continue;
       k *= 0.12;
     }
-    const cc = fr > 0 ? frostCol(p.col || c, fr) : p.col || c;
+    let cc: readonly [number, number, number] = p.col || c;
+    if (tChill > 0) cc = tintCol(cc, AIL_TINT.chill.col, tChill);
+    if (tPoison > 0) {
+      // 点ごとにずれて脈打つ（まだら）
+      const pk = tPoison * (0.5 + 0.5 * Math.sin(t * 3.2 + m.ph + p.ph * 9));
+      cc = tintCol(cc, AIL_TINT.poison.col, pk);
+      k *= 1 - (AIL_POISON_DIM * pk) / AIL_TINT.poison.k;
+    }
+    // 燃える体は、下から上へ昇る波で揺らす
+    if (tBurn > 0) {
+      cc = tintCol(cc, AIL_TINT.burn.col, tBurn * (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 11 - p.y * 7 + p.ph * 5))));
+      k *= 1 - (AIL_BURN_DIM * tBurn) / AIL_TINT.burn.k;
+    }
     if (p.part === 'flame') g = G(nth(['^', "'", '^', '*'], ((t * 12 + p.ph * 3) | 0) % 4));
     const jx = fj ? (mr() - 0.5) * fj : 0,
       jy = fj ? (mr() - 0.5) * fj : 0,
