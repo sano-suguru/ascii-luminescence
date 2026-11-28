@@ -3,23 +3,79 @@ import { nth } from '../array.ts';
 import type { Color } from '../color.ts';
 import { mpick, mr } from '../random.ts';
 import { clamp } from '../rng.ts';
-import { type Body, type BodyType, type Ramp, type Vec3, adder, cpt, q3 } from './kit.ts';
+import { type Body, type BodyType, type Ramp, type Vec3, adder, cpt, q2, q3 } from './kit.ts';
 
+// ピンクゼリー：裾の広がった、しずく形のぶよぶよした体。表面は暗めにして、中に飲み込んだ物（骨・泡・核）が透けて見えるようにする。
+// 輪の高さは、行の数 ROWS を決めて等しく割る（てっぺんまで届くように）。
 export function jellyForm(ty: BodyType): Body {
-  const pts: Body = [],
-    S = 0.22 / ty.scale,
-    C = ty.col;
-  for (let y = 0.04; y < 0.6; y += 0.11) {
-    const r = 0.5 * Math.sqrt(Math.max(0, 1 - Math.pow(y / 0.62, 2))) + 0.03,
-      n = Math.max(5, Math.round((2 * Math.PI * r) / 0.16));
+  const { S, pts, put, lit } = q2(ty),
+    C = ty.col,
+    DEEP: Color = [C[0] * 0.75, C[1] * 0.45, C[2] * 0.7],
+    GEL: Ramp = ['.', '.', ':', 'o', 'o'],
+    H = 0.78,
+    // 大きさ（1.35 倍）と揺れ（1.07 倍）を掛けても、一番外が 0.8 ほどに収まる大きさ（1マスは 2 で、真ん中から壁まで 1。越えると壁に沈む）
+    R = 0.48,
+    ROWS = 8,
+    // 高さ y の輪の半径（下ほど裾が広がり、上はすぼまって先が少し後ろへ垂れる）
+    rad = (y: number): number => {
+      const t = y / H;
+      return R * Math.sqrt(Math.max(0, 1 - Math.pow(t, 2.4))) * (1 + 0.1 * Math.pow(1 - t, 5));
+    },
+    lean = (y: number): number => -0.07 * Math.pow(y / H, 3),
+    // 角度 a・高さ y の表面の位置（横 x と奥行き z）。輪をゆるく波打たせて、こぶのある柔らかい輪郭にする。表面に置く飾りも、この式から出す
+    surf = (a: number, y: number, out = 1): [number, number] => {
+      const r = rad(y) * (1 + 0.07 * Math.sin(a * 3 + y * 5)) * out;
+      return [Math.cos(a) * r, Math.sin(a) * r + lean(y)];
+    };
+  // 表面の色は少し暗くする（明るいと中の物が透けない）
+  const SKIN: Color = [C[0] * 0.9, C[1] * 0.9, C[2] * 0.9];
+  for (let i = 0; i < ROWS; i++) {
+    const y = 0.03 + ((H - 0.06) * i) / (ROWS - 1),
+      r = rad(y),
+      dr = (rad(y + 0.01) - rad(y - 0.01)) / 0.02,
+      n = Math.max(3, Math.round((2 * Math.PI * r) / (S * 1.25)));
     for (let k = 0; k < n; k++) {
-      const a = (k / n) * Math.PI * 2 + y * 3,
-        rim = Math.abs(Math.cos(a));
-      cpt(pts, Math.cos(a) * r, y, Math.sin(a) * r, rim > 0.7 ? '(' : mpick(['~', 'o', '.']), S, rim > 0.7 ? 1.4 : 0.7, C, 'jel');
+      const a = (k / n) * Math.PI * 2 + i * 2.4,
+        [x, z] = surf(a, y);
+      put(x, y, z, Math.cos(a), -dr, Math.sin(a), GEL, y < 0.2 ? DEEP : SKIN, 'jel');
     }
   }
-  for (let k = 0; k < 7; k++)
-    cpt(pts, (mr() - 0.5) * 0.4, 0.12 + mr() * 0.3, (mr() - 0.5) * 0.4, mpick(['o', '%', '=']), S * 0.9, 0.8, [0.88, 0.82, 0.72], 'jel');
+  // てっぺん
+  lit(0, H, lean(H), 'o', 1, 1.0, C, 'jel');
+  // つや：上の前の右（光の来る向き）の表面に、明るい点を小さく固める
+  for (const [a, v, ch, b, sz] of [
+    [0.85, 0.6, '*', 1.25, 0.8],
+    [0.62, 0.7, '*', 1.1, 0.55],
+    [1.05, 0.5, 'o', 1.05, 0.5],
+  ] as const) {
+    const y = H * v,
+      [x, z] = surf(a, y, 1.03);
+    lit(x, y, z, ch, sz, b, [1, 0.88, 0.94], 'jel');
+  }
+  // 裾：床ににじむ薄い輪（体の一番下の輪のすぐ外。広げすぎると、壁ぎわで壁に沈む）
+  const RB = rad(0.01) * 1.04,
+    nb = Math.round((2 * Math.PI * RB) / (S * 1.25));
+  for (let k = 0; k < nb; k++) {
+    const a = (k / nb) * Math.PI * 2;
+    lit(Math.cos(a) * RB, 0.01, Math.sin(a) * RB, mpick(['~', '-', '~', '.']), 0.85, 0.75, DEEP, 'jel');
+  }
+  // 中の物（体の内側。表面の暗い文字の間から透ける）
+  // 核：濃い色の塊
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2;
+    lit(Math.cos(a) * 0.07, 0.3 + Math.sin(a) * 0.06, Math.sin(a) * 0.05 - 0.02, k % 2 ? '@' : '%', 1, 1.25, [1, 0.3, 0.55], 'jel');
+  }
+  // 飲み込んだ骨（斜めの棒と、丸い骨の塊）
+  const BONE_C: Color = [0.9, 0.86, 0.74];
+  for (let k = 0; k < 4; k++) lit(-0.2 + k * 0.07, 0.14 + k * 0.05, 0.12, '/', 1, 1.15, BONE_C, 'jel');
+  lit(0.16, 0.2, -0.12, '@', 1.1, 1.1, BONE_C, 'jel');
+  // 泡：明るい小さな粒
+  for (let k = 0; k < 7; k++) {
+    const y = 0.12 + mr() * 0.45,
+      rr = rad(y) * (0.25 + mr() * 0.45),
+      a = mr() * Math.PI * 2;
+    lit(Math.cos(a) * rr, y, Math.sin(a) * rr, mpick(['o', '.', 'o']), 0.6, 1.3, [1, 0.8, 0.9], 'jel');
+  }
   return pts;
 }
 
