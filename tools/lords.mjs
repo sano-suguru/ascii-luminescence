@@ -7,7 +7,7 @@
 //   --out <ディレクトリ>          置き場所（既定 tests/out/lords/）
 // 写真ごとに、主の体が描かれた画面の範囲（まわりの飾りの粒子や頭の上の印は含めない）の中で、主が足した眩しい画素の割合（眩しさ：主の体だけを描かずに
 // 同じ所を写し（主の灯りは残る）、主の体がある時だけ明るさ（輝度）が 200 以上になる画素。光のにじみで形が白や色の塊になった所）と、
-// 主の体の文字のうち画面の外に出た割合（はみ出し）を出し、summary.json にも書く。眩しさと大きさを、目で見るのと数で比べる時に使う。
+// 主の体の文字のうち画面の外に出た割合（はみ出し）を出し、summary.json にも書く（距離 dist と、表示を写したか hud も）。眩しさと大きさを、目で見るのと数で比べる時に使う。
 // <場所>.glare.png は、数えた眩しい画素を赤く、主の体の範囲を黄色い枠で塗った写真（主の体を描かないと、目の慣れなどで周りの明るさもわずかに変わるので、
 // 範囲の外は数えない）。主は、見通せて床のある向きのうち最初の物から写す（16の向きを順に試す）。王の影は、最深部で伝説の物を3つ持って呼び出す。
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -152,7 +152,8 @@ await withBrowser(async ({ browser, base }) => {
     await pg.close();
   }
 });
-writeFileSync(join(outDir, 'summary.json'), JSON.stringify(rows, null, 2) + '\n');
+writeFileSync(join(outDir, 'summary.json'), JSON.stringify({ dist, hud, rows }, null, 2) + '\n');
+console.log(`画面に重ねた表示：${hud ? '写して数えた（--hud）' : '隠した（前の結果と比べる時は、--hud の有無を揃える）'}`);
 console.log(`写真と summary.json：${outDir}`);
 if (errs.length) {
   console.log('うまくいかなかった物：', errs);

@@ -14,7 +14,7 @@
 //   眩しさ：明るさ（輝度）200 以上の画素の割合（pnpm lords と同じ境）
 //   明るさ：範囲の中の明るさの平均（0〜255）
 //   画面：画面全体で、明るさ 200 以上の画素の割合（目の前に描く振った線の光や、光のにじみが画面に広がった分も入る）
-// と、写した時の体の明るさの元（当たって光る残りの秒 hitT・倍率 glow・照準の先か）を出し、summary.json に書く。
+// と、写した時の体の明るさの元（当たって光る残りの秒 hitT・倍率 glow・照準の先か）を出し、summary.json に書く（表示を写したか hud も）。
 // 場合（生き物・武器・止める段の組）ごとに自分のページで撃ち、JOBS ずつ同時に写す（出力は場合の順）。
 // 写真は <名前>-<武器>[-hide-<段>]-<before|hit0…>.png（画面全体。写す前に、前の回のその場合の写真を消す）と、行が生き物と武器の組（--hide なら、止めない時と止めた時の2行）、
 // 列が当てる前・当たった次のフレーム・その後のフレームの、体のまわりを切り抜いて並べた1枚 glare.png。画面全体の霞は、切り抜きでは見えないので、元の写真を1枚ずつ見る。
@@ -229,7 +229,8 @@ if (sheetRows.length) {
     `${file}（行：${rows.map((r) => `${r.name}・${r.weapon}${r.hide.length ? `・止めた段 ${r.hide.join('・')}` : ''}`).join(' / ')}。列：当てる前・当たったフレーム・光り終わるまでのフレーム）`,
   );
 }
-writeFileSync(join(outDir, 'summary.json'), JSON.stringify({ depth, seed, hide, rows }, null, 2) + '\n');
+writeFileSync(join(outDir, 'summary.json'), JSON.stringify({ depth, seed, hide, hud, rows }, null, 2) + '\n');
+console.log(`画面に重ねた表示：${hud ? '写して数えた（--hud）' : '隠した（前の結果と比べる時は、--hud の有無を揃える）'}`);
 if (errs.length) {
   console.log('うまくいかなかった物：', errs);
   process.exitCode = 1;

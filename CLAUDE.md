@@ -58,7 +58,7 @@ src/lib/*.ts         ゲーム本体（TypeScript）。厳しい型で確かめ�
                      vaults：洞窟と宝物庫の絵と壁の絵 ARTS、
                      shaders：描画のシェーダーのソースと、描画用の配列の大きさ（迷宮の動かない文字・水面・置いた文字のシェーダーは、測る描画の uPick に応える。GLSL_COMMON の pickOf と部品の印 PICK_STATIC・PICK_WATER・PICK_DYN）、
                      title：タイトルのロゴ（絵 LOGO_ART と、描く buildLogo。絵が無い時の点の字 buildDotLogo も）、
-                     intro：タイトルの画面（記録を読む loadMeta・解放の画面 buildUnlockPanel・タイトルの枠 buildIntroPanel・後から描き直す redrawIntroLater・初めて迷宮に入った時の案内 firstTip（マウスなら操作の案内を25秒、指なら左下の一言。記録 META の tip で1回だけ）と、用意する initIntro（記録を読み、タイトルを描き、[迷宮に入る] を受け取る））、
+                     intro：タイトルの画面（記録を読む loadMeta・解放の画面 buildUnlockPanel・タイトルの枠 buildIntroPanel・後から描き直す redrawIntroLater・初めて迷宮に入った時の案内 firstTip（マウスなら操作の案内を25秒、指なら左下の一言。記録 META の mouseTip・touchTip で、遊び方ごとに1回だけ）と、用意する initIntro（記録を読み、タイトルを描き、[迷宮に入る] を受け取る））、
                      input：入力（マウスを捕まえた知らせと指の土台を用意する initPointer・マウスとキーの処理を用意する initInput（診断の記録もここで始める）・キーの処理 onKeyDown・次のビルドに持ち替える nextBuild・装備の画面とメニューの開け閉め togglePack・toggleMenu）、
                      debug：開発用の命令 dbg（F2 の画面 setDbg・renderDbg と window.dbg が同じ物を使う。window.dbg に置く initDbg は、開発用モードがオフなら命令を動かさない）と URL の指定 dbgUrl、
                      testapi：テスト用モードの道具 window.__test（initTestApi。下の「テスト用モード」）、
@@ -140,7 +140,7 @@ tools/field.mjs      生き物を本物の階（既定は深さ 1 と 3）に置
 tools/glare.mjs      敵に攻撃を当てた時の眩しさを数える（pnpm glare [名前…]。本物の階で生き物に照準を合わせ（tests/lib.mjs の aimAt）、近接（blade）と飛ぶ物（bolt）で当て（strike）、
                      当てる前の1枚と、当たった次のフレームから光り終わる（hitT が 0 になる）フレームまでを1枚ずつ写す（場合ごとに自分のページで、3つずつ同時に）。--hide 段,…（tick の段の名前。例：hands,swing。体は 'mob draw'、剣の波は飛ぶ物の 'projs'）で、
                      その段を止めて（__test.skipPhase）撃った数も、止めない時と並べて出す（何が光っているかの切り分けに）。体の範囲の白飛び（3つの色がどれも 245 以上）・眩しさ（明るさ 200 以上）・明るさの平均と、画面全体の眩しさ、写した時の hitT・glow・照準の先かを出す。
-                     写真・体のまわりを切り抜いて並べた glare.png・summary.json は tests/out/glare/。CI には入れない）
+                     画面に重ねた表示は隠す（--hud で写して数える。summary.json の hud）。写真・体のまわりを切り抜いて並べた glare.png・summary.json は tests/out/glare/。CI には入れない）
 tools/zap.mjs        雷が水を伝わるところを写す（pnpm zap [名前]。場面は tests/lib.mjs の waterScene：水のマスが固まっている所に生き物を何体か置いて止め、右手を雷の武器にして1体に当てる。
                      目の高さ（eye）と、__test.cam で置いた真上に近い高い所（high）・横（side）のカメラから、当てる前と当たったフレームから1フレームずつ写す。
                      水面の線と輪の文字の向きは、遊ぶ人の目から選ぶので、high・side では向きが合わない。画面に重ねた表示は隠す（--hud で写す）。
@@ -160,7 +160,7 @@ tools/scene.mjs      迷宮の見た目を、見る物（水・深い水・川�
                      写真・並べた sheet.png・試した角度と捨てたわけと数の summary.json は tests/out/scene/<見る物>/。見た目を直す時に。CI には入れない）
 tools/sheet.mjs      写真を体のまわり（__test.monsterView の画面の範囲）で切り抜いて大きくし、枡に並べた1枚にする（cropRect・writeSheet。写真を丸ごと並べる時は、長方形の枠も渡せる。shots.mjs・field.mjs・glare.mjs・zap.mjs・frost.mjs・scene.mjs が使う）
 tools/lords.mjs      主たちを本当にいる場所（支道の奥の階・最深部）に置き、プレイヤーの目の高さから写す（pnpm lords。主の体が描かれた画面の範囲・はみ出し・
-                     主の体が足した眩しい画素の割合を出す。写真・眩しい所を赤く塗った写真・summary.json は tests/out/lords/）
+                     主の体が足した眩しい画素の割合を出す。画面に重ねた表示は隠す（--hud で写す。summary.json の hud）。写真・眩しい所を赤く塗った写真・summary.json は tests/out/lords/）
 tools/transitions.mjs  場面が切り替わる時の確かめ（node tools/transitions.mjs [--rate 1,4]。Artifact 版をテスト用モードでなく 750×312 で開き、偽の window.claude の持ち主として、
                      迷宮に入る → 階段で3回下りる → 死ぬ → ［新しい探索へ］ → 画面の向きを変えて戻す、を本物の時計で通す。書かれた診断の記録を diag-report.mjs の表で出し、
                      自動再生を許さないブラウザの真似で音の部品が押した時に動き出すか・かかった時間が場面ごとに書かれるか・同じ大きさの resize で作り直さないかを確かめる。
@@ -505,7 +505,7 @@ pnpm run deploy       # 手元から Cloudflare に公開（ふだんは Workers
 `#autoB`（自動で試す。Artifact の持ち主の時だけ、`#galDev` の真下）
 
 ## 保存データ（localStorage）
-`al_meta`（伝承・解放・墓・試練・始めの案内を出したか）、`al_book`（魔導書：記した反応）、`al_beasts`（忘れられた獣）、
+`al_meta`（伝承・解放・墓・試練・マウスと指それぞれで始めの案内を出したか）、`al_book`（魔導書：記した反応）、`al_beasts`（忘れられた獣）、
 `al_runes`（見たルーン）、`al_seen`（見た生き物）、`al_look`（指で遊ぶ時の見回す速さの段）、`al_snd`（音量の段）、`al_dev`（開発用モード）
 
 ## 落とし穴

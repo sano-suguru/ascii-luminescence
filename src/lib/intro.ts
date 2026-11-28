@@ -267,12 +267,13 @@ export function initIntro(): void {
     took('start', t0);
   });
 }
-// 初めて迷宮に入った時だけ、始めの案内を出す（記録 META の tip で1回だけ。後からは ? キーとメニューの「操作の案内」で見る）。
+// その遊び方で初めて迷宮に入った時だけ、始めの案内を出す（記録 META の mouseTip・touchTip で、遊び方ごとに1回だけ。後からは ? キーとメニューの「操作の案内」で見る）。
 // マウスで遊ぶ時は、操作の案内を25秒（ゲームの時間）出す。指で遊ぶ時は、操作の案内（キーボードの説明）を出さず、左下の伝言に一言を出す
 // （階に入った時の伝言の後に出るよう、1.5秒待つ）
 function firstTip(): void {
-  if (saved.META.tip) return;
-  saved.META.tip = true;
+  const k = ui.touch ? 'touchTip' : 'mouseTip';
+  if (saved.META[k]) return;
+  saved.META[k] = true;
   saveMeta();
   if (ui.touch)
     setTimeout(() => msg('<b style="color:#bfe4ff">?</b>左半分で動く・右半分で見回す。くわしくはメニューの「操作の案内」'), 1500);
