@@ -164,6 +164,20 @@ vec3 glint(vec3 p, vec3 n, vec3 v, vec3 lp, vec3 lc, float reach){
   float h=max(dot(n,normalize(v+d/max(dist,0.001))),0.0);
   return lc*pow(h,28.0)*clamp(1.4-dist/max(reach*2.2,0.001),0.0,1.0);
 }
+// 点 p の、階の灯りの光の筋。まわりの4マスの近い灯り（uWaterL）を、マスの真ん中までの近さで混ぜる
+// （p のマスの灯りだけで数えると、マスの境で灯りが入れ替わった所で、筋が横にまっすぐ切れる）
+vec3 glintCells(vec3 p, vec3 n, vec3 v){
+  vec2 csz=vec2(${MW}.0,${MH}.0), fq=p.xz/${CELL}.0-0.5, f0=floor(fq), ft=fq-f0;
+  vec3 s=vec3(0.0);
+  for(int j=0;j<4;j++){
+    vec2 o=vec2(mod(float(j),2.0),floor(float(j)/2.0));
+    float wt=(o.x>0.5?ft.x:1.0-ft.x)*(o.y>0.5?ft.y:1.0-ft.y);
+    vec4 L=texture2D(uWaterL,(f0+o+0.5)/csz);
+    if(L.x>0.5){ int k=int(L.x-0.5); s+=wt*glint(p,n,v,uSLP[k].xyz,uSL[k],uSLP[k].w*1.6); }
+    if(L.z>0.5){ int k=int(L.z-0.5); s+=wt*glint(p,n,v,uSLP[k].xyz,uSL[k],uSLP[k].w*1.6); }
+  }
+  return s;
+}
 void main(){
   vec2 csz=vec2(${MW}.0,${MH}.0); vec2 cc=floor(vW.xz/${CELL}.0);
   if(cc.x<0.0||cc.y<0.0||cc.x>=csz.x||cc.y>=csz.y) discard;
@@ -178,7 +192,9 @@ void main(){
   // 波の高さ wv と、その傾き gr（文字ごと。水面の向きにする）
   // 文字を選ぶ境 hiT・loT は、波の高さの散らばりに合わせる（重ねた波は、端の値が出にくい。'-' と '=' が、1つの波の時と同じくらいの割合で出るように）
   vec3 wa=waveAt(ctr); float wv=wa.x; vec2 gr=wa.yz; float hiT=0.25, loT=-0.34;
-  if(w.g>0.0005){ float an=(w.g-0.001)*6.2831; vec2 fd=vec2(cos(an),sin(an)), sd=vec2(-fd.y,fd.x);
+  // 文字の横の向き（流れのある水では、流れの向き。文字を流れに沿って置く）
+  vec2 ax=vec2(1.0,0.0);
+  if(w.g>0.0005){ float an=(w.g-0.001)*6.2831; vec2 fd=vec2(cos(an),sin(an)), sd=vec2(-fd.y,fd.x); ax=fd;
     float ph2=dot(ctr,fd)*1.8-uTime*3.2+sin(dot(ctr,sd)*0.7+uTime*0.4)*0.9;
     wv=sin(ph2); gr=cos(ph2)*fd*1.8; hiT=0.62; loT=-0.75; }
   vec2 tw=vec2(hash(si+5.7),hash(si+9.1))-0.5;
@@ -186,9 +202,9 @@ void main(){
   vec3 nrm=normalize(vec3(tl.x,1.0,tl.y));
   vec3 P=vec3(ctr.x,vW.y,ctr.y), V=normalize(cameraPosition-P);
   vec4 L=texture2D(uWaterL,(cc+0.5)/csz);
-  vec3 lit=vec3(0.0), gl=vec3(0.0);
-  if(L.x>0.5){ int k=int(L.x-0.5); lit+=uSL[k]*L.y; gl+=glint(P,nrm,V,uSLP[k].xyz,uSL[k],uSLP[k].w*1.6); }
-  if(L.z>0.5){ int k=int(L.z-0.5); lit+=uSL[k]*L.w; gl+=glint(P,nrm,V,uSLP[k].xyz,uSL[k],uSLP[k].w*1.6); }
+  vec3 lit=vec3(0.0), gl=glintCells(P,nrm,V);
+  if(L.x>0.5) lit+=uSL[int(L.x-0.5)]*L.y;
+  if(L.z>0.5) lit+=uSL[int(L.z-0.5)]*L.w;
   for(int i=0;i<NDL;i++){ vec3 d=uDLP[i].xyz-vW; float dist=length(d); float x=clamp(1.0-dist/max(uDLP[i].w,0.001),0.0,1.0); lit+=uDLC[i]*x*x*(max(d.y/max(dist,0.001),0.0)*0.6+0.4);
     // 0番の手元の灯りは目のすぐそばなので、映ると足元が四角く光るだけになる。筋には数えない
     if(i>0) gl+=glint(P,nrm,V,uDLP[i].xyz,uDLC[i],uDLP[i].w); }
@@ -200,7 +216,8 @@ void main(){
   float g=wv>hiT?13.0:(wv<loT?29.0:94.0);
   if(gm>0.35) g=29.0;
   float scale=(deep?0.58:0.5)/sub*(0.75+0.5*hash(si+11.7))*(1.0+0.35*clamp(gm,0.0,1.0));
-  vec2 uv=(lp-0.5)/scale+0.5; uv.y=1.0-uv.y;
+  vec2 q=lp-0.5; q=vec2(dot(q,ax),dot(q,vec2(-ax.y,ax.x)));
+  vec2 uv=q/scale+0.5; uv.y=1.0-uv.y;
   float a=0.0;
   if(uv.x>=0.0&&uv.y>=0.0&&uv.x<=1.0&&uv.y<=1.0){ a=texture2D(uAtlas,glyphUV(g,uv),-0.6).a; float fw=max(fwidth(a),0.04); a=clamp((a-0.42)/fw+0.5,0.0,1.0); }
   vec3 col;
@@ -219,9 +236,7 @@ void main(){
     vec3 base=mix(vec3(0.28,0.62,1.0)*0.015,vec3(0.1,0.22,0.55)*0.011,dk);
     // 文字の間の光の筋は、文字ごとの向きでなく、その点のなめらかな波の向きで数える（文字の形の四角いまだらにならないように）
     vec2 gs=waveAt(vW.xz).yz*0.1;
-    vec3 ns=normalize(vec3(-gs.x,1.0,-gs.y)), Vs=normalize(cameraPosition-vW), gs3=vec3(0.0);
-    if(L.x>0.5){ int k=int(L.x-0.5); gs3+=glint(vW,ns,Vs,uSLP[k].xyz,uSL[k],uSLP[k].w*1.6); }
-    if(L.z>0.5){ int k=int(L.z-0.5); gs3+=glint(vW,ns,Vs,uSLP[k].xyz,uSL[k],uSLP[k].w*1.6); }
+    vec3 ns=normalize(vec3(-gs.x,1.0,-gs.y)), gs3=glintCells(vW,ns,normalize(cameraPosition-vW));
     float sm=max(max(gs3.r,gs3.g),gs3.b); gs3*=1.0/(1.0+sm*0.6);
     col=base*(0.5+lit*0.6)+gs3*0.1+uFogColor*fr*0.08;
     a=1.0;
