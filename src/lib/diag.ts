@@ -3,7 +3,7 @@
 // Claude が ArtifactData の道具で読んで、本物の端末での様子を確かめるため（スマホ対応の間）。
 // window.claude.use が無い所（ふつうの公開用の版・テスト）や、持ち主でない人が開いた時は、何もしない。乱数は使わない（ゲームの動きを変えない）。
 // 記録は、開くたびに1件（diag/<開いた時刻>）。書き込みは、変わった時だけ、10秒に1回まで（ページを離れる時と、自動で試し終えた時も1回）。
-// 公開する時は、capabilities に db（diag は持ち主だけが読み書き）と user を渡す（CLAUDE.md の「Artifact に公開する」）。
+// 公開する時は、capabilities に db（diag は持ち主だけが読み書き）と user を渡す（docs/OPERATIONS.md の「Artifact に公開する」）。
 import { nth } from './array.ts';
 import { sndState } from './audio.ts';
 import { autoSt } from './auto.ts';
