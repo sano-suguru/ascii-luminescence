@@ -100,7 +100,7 @@ export async function withBrowser(fn, { prod = false, root = ROOT } = {}) {
 // realLock: ポインタロックを止めない（ブラウザ本来の動きのまま。tests/frame.mjs のサンドボックスの iframe で使う）
 // device: Playwright の端末の名前（'iPhone 13 landscape' など）。その端末の画面の大きさ・タッチ・UA で開く（width・height は使わない。tests/touch.mjs）
 // hud: false なら、画面に重ねた表示（状態・ミニマップ・伝言・操作の案内・矢印・照準など。描く画面 #gl のほか全部）を隠す。世界の見た目を写す道具が使い、
-//      --hud を付けた時だけ表示を出す（tools/ の field・glare・lords・zap・frost・scene）
+//      --hud を付けた時だけ表示を出す（tools/ の field・glare・lords・zap・frost・scene・ailment）
 export async function newPage(
   browser,
   errs,

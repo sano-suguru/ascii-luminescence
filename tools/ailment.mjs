@@ -77,9 +77,8 @@ async function shootAll(root, suffix) {
           const name = `${elem}-${dist}`,
             fail = (why) => errs.push(`${name}${suffix}：${why}`);
           const pageErrs = [];
-          const pg = await newPage(browser, pageErrs, { width: W, height: H, still: true });
+          const pg = await newPage(browser, pageErrs, { width: W, height: H, still: true, hud });
           await openTest(pg, base, `${query}&god=1`);
-          if (!hud) await pg.addStyleTag({ content: 'body > :not(#gl) { visibility: hidden !important; }' });
           await advance(pg, 2);
           const s = await waterScene(pg, { key, count: 1, dry: false, weapon, elem, floor: true });
           if (s.err) {
