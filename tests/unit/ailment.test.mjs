@@ -1,13 +1,22 @@
 // 状態異常（燃える・毒・凍える）の見た目の決まり（src/lib/bodies/draw.ts）：頭の上の印 drawAilMarks と、体の色 ailK・tintCol。
+// 状態異常の粒（src/lib/projs.ts の updateStatuses）を出しても、燃える・毒の傷が変わらないこと。
 // 置いた文字は、置いた文字の配列（src/lib/particles.ts の dPos・dCol・dPar）から読む。
 // テストを .mjs で書くのは、描く処理に渡す生き物を、要る欄だけの小さな物にするため（型に合わせると as が要る）。
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { nth } from '../../src/lib/array.ts';
 import { AIL_BLINK, AIL_FADE, AIL_MARK, AIL_TINT, ailK, drawAilMarks, tintCol } from '../../src/lib/bodies/draw.ts';
 import { G } from '../../src/lib/glyphs.ts';
+import { initFire } from '../../src/lib/ground.ts';
 import { markHeight } from '../../src/lib/hud.ts';
+import { makeMonster } from '../../src/lib/monsters.ts';
 import { dCol, dPar, dPos } from '../../src/lib/particles.ts';
-import { blaze, buf, here, player } from '../../src/lib/state.ts';
-import { MW, NCELL, SF_FOLIAGE } from '../../src/lib/world.ts';
+import { updateStatuses } from '../../src/lib/projs.ts';
+import { mulberry32 } from '../../src/lib/rng.ts';
+import { blaze, buf, clock, fight, gfx, here, player } from '../../src/lib/state.ts';
+import { CELL, MW, NCELL, SF_FOLIAGE } from '../../src/lib/world.ts';
+import { fakeDom } from './fight-cases.mjs';
+import { PLACES, gen, loadEnv } from './gen-places.ts';
+import { swapGlobals } from './ui-cases.mjs';
 
 const TY = { scale: 1, form: 'humanoid' };
 /** 今までに置いた文字の番号の並び */
@@ -113,5 +122,59 @@ describe('状態異常の体の色（ailK・tintCol）', () => {
     expect(top(AIL_TINT.burn.col)).toBe(0);
     expect(top(AIL_TINT.poison.col)).toBe(1);
     expect(top(AIL_TINT.chill.col)).toBe(2);
+  });
+});
+
+describe('状態異常の粒と傷（updateStatuses）', () => {
+  // 本物の階（場所の一覧の1つ目）に、燃える・毒のトロルを2体置き、updateStatuses を直に呼ぶ
+  let restore = null,
+    keepRandom = null;
+  beforeEach(async () => {
+    const D = gen(await loadEnv(), 7, nth(PLACES, 0)).level;
+    Object.assign(here, { D, fixtures: [], events: [], monsters: [], fovVis: new Uint32Array(NCELL), fovStamp: 1 });
+    initFire();
+    Object.assign(blaze, { frozen: new Map(), trampled: [] });
+    Object.assign(fight, { laters: [], zones: [], rains: [], clouds: [], marks: [] });
+    gfx.cellTex = { needsUpdate: false };
+    clock.time = 100;
+    keepRandom = Math.random;
+    restore = swapGlobals({ document: fakeDom().document, performance: { now: () => clock.time * 1000 } });
+  });
+  afterEach(() => {
+    restore?.();
+    Math.random = keepRandom;
+  });
+  /** 2体を燃やして毒にし、3秒進めた時の、1歩ごとの体力の並び（visible で、粒を出す・出さないを変える） */
+  const hpSteps = (visible) => {
+    Math.random = mulberry32(1);
+    clock.frame = 0;
+    here.monsters = [];
+    buf.pN = 0;
+    const r = here.D.rooms[0],
+      ms = [0, 1].map((k) => {
+        const cx = r.x + 1 + k,
+          cz = r.y + 1,
+          m = makeMonster({ key: 'T', cx, cz, g: -1 });
+        Object.assign(m, { x: (cx + 0.5) * CELL, z: (cz + 0.5) * CELL, visible, st: { burn: 3, poison: 3 } });
+        here.monsters.push(m);
+        return m;
+      });
+    Object.assign(player, { x: ms[0].x + 3, z: ms[0].z });
+    const out = [];
+    for (let q = 0; q < 90; q++) {
+      clock.frame++;
+      clock.time += 1 / 30;
+      updateStatuses(1 / 30);
+      out.push(ms.map((m) => m.hp));
+    }
+    return { out, particles: buf.pN };
+  };
+  it('粒を出しても出さなくても、燃える・毒の傷は同じ（粒は傷と別の乱数の並びで引く）', () => {
+    const seen = hpSteps(true),
+      unseen = hpSteps(false);
+    // 見えていない時も、傷の数字などの粒は出る。見えている時だけ、状態異常の粒が足される
+    expect(seen.particles).toBeGreaterThan(unseen.particles);
+    expect(seen.out).toEqual(unseen.out);
+    expect(nth(seen.out, 89)[0]).toBeLessThan(nth(seen.out, 0)[0]);
   });
 });

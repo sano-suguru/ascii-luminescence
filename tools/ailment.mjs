@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 生き物の状態異常（燃える・毒・凍える・痺れる）の見え方を、性質ごとに時間を追って写し、並べて比べる（テスト版を組み立てて、テスト用モードで）。
-// 状態異常の描き方（src/lib/projs.ts の updateStatuses の粒子、src/lib/bodies/draw.ts の体の色と足元の輪）を直す時に使う。
+// 状態異常の描き方（src/lib/projs.ts の updateStatuses の粒子、src/lib/bodies/draw.ts の体の色と頭の上の印 drawAilMarks）を直す時に使う。
 //   pnpm ailment                    既定（シード202の深さ1。トロルに、火・毒・氷・雷の小剣（blade）を当てる）
 //   pnpm ailment ゴブリン           生き物を図鑑の名前（表の鍵でもよい）で選ぶ
 //   --elems fire,poison             写す性質（fire・poison・ice・thunder）
@@ -125,13 +125,14 @@ async function shootAll(root, suffix) {
           const snap = async (tag) => {
             const file = join(outDir, `${name}${suffix}-${tag}.png`);
             await pg.screenshot({ path: file, timeout: 90000 });
-            const st = await pg.evaluate(() => {
+            const st = await pg.evaluate((key) => {
               const s = __test.state(),
-                m = __test.mob(0),
+                n = s.monsters.findIndex((q) => q[0] === key),
+                m = n >= 0 ? __test.mob(n) : null,
                 v = (k) => +(m?.st?.[k] ?? 0).toFixed(2);
               return {
                 time: +s.time.toFixed(3),
-                hp: s.monsters[0]?.[3] ?? null,
+                hp: s.monsters[n]?.[3] ?? null,
                 burn: v('burn'),
                 poison: v('poison'),
                 chill: v('chill'),
@@ -140,15 +141,17 @@ async function shootAll(root, suffix) {
                 mob: [+(m?.x ?? 0).toFixed(2), +(m?.z ?? 0).toFixed(2)],
                 yaw: +s.yaw.toFixed(2),
               };
-            });
+            }, key);
             rows.push({ tag, file, ...st });
           };
           // 離れた所から生き物（当たって押し返された後の今の位置の、高さ 1 の所）を見る。--away なら少し横を見る。生き物が倒れていれば false
           const lookFar = () =>
             pg.evaluate(
-              ([p, away]) => {
-                const m = __test.mob(0);
-                if (!m) return false;
+              ([p, away, key]) => {
+                // 置いた生き物を種類で探す（番号で探すと、後から湧いた小さな生き物を見ることがある）
+                const n = __test.state().monsters.findIndex((q) => q[0] === key);
+                if (n < 0) return false;
+                const m = __test.mob(n);
                 // 向きは目の位置から決まり、目は次の1歩で移った所に着くので、移ったら1歩進めてから向く
                 if (Math.hypot(__test.state().pos[0] - p.x, __test.state().pos[1] - p.z) > 0.01) {
                   dbg.step(p.x, p.z);
@@ -157,7 +160,7 @@ async function shootAll(root, suffix) {
                 dbg.look(m.x + (away ? 1.6 : 0), 1, m.z);
                 return true;
               },
-              [moved, away],
+              [moved, away, key],
             );
           let t0, box;
           try {
@@ -225,10 +228,12 @@ if (rev) {
 }
 // 1枚に並べる：行は性質と距離（--rev なら前・今の2行ずつ）、列は当てる前と時刻。切り抜く範囲は、行ごとに当てる前の体の範囲を、
 // 上に昇る火の粉と頭の上の印、足元に落ちる粒も入るよう、上下に広げた物（前と今は同じ枠）
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const wideOf = (box) => {
   const r = cropRect([box], CLIP),
     pad = Math.round(r.side * 0.3);
-  return { x: Math.max(0, r.x - pad), y: Math.max(0, r.y - pad), side: Math.min(H, r.side + 2 * pad) };
+  const side = Math.min(H, W, r.side + 2 * pad);
+  return { x: clamp(r.x - pad, 0, W - side), y: clamp(r.y - pad, 0, H - side), side };
 };
 const sheet = [];
 const result = { query, key, weapon, away, rev, shots: {} };
@@ -242,8 +247,9 @@ for (const [name, g] of Object.entries(now)) {
     rows: g.rows.map(({ file, ...r }) => r),
     ...(o ? { old: o.rows.map(({ file, ...r }) => r) } : {}),
   };
-  // 当てた性質の状態に一度もならなかったか（効き目が弱い生き物など）
-  const never = !g.rows.some((r) => r[{ fire: 'burn', poison: 'poison', ice: 'chill', thunder: 'shock' }[name.split('-')[0]]] > 0);
+  // 当てた性質の状態に一度もならなかったか（効き目が弱い生き物など。当てた後に1枚も写せずに倒れた時は、分からないので言わない）
+  const never =
+    g.rows.length > 1 && !g.rows.some((r) => r[{ fire: 'burn', poison: 'poison', ice: 'chill', thunder: 'shock' }[name.split('-')[0]]] > 0);
   console.log(
     `${name}（離れた距離 ${g.setup.dist}${g.setup.fell !== undefined ? `。${g.setup.fell} 秒までに倒れた` : ''}${never ? '。この状態にならなかった' : ''}）${o ? '（上が前の版・下が今）' : ''}`,
   );

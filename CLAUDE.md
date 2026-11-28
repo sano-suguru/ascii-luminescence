@@ -103,7 +103,7 @@ src/lib/*.ts         ゲーム本体（TypeScript）。厳しい型で確かめ�
                      aim：照準（目の位置と向き aimOrigin・viewDir・handUp、攻撃が当たる生き物か hittable、照準の先の点 aimPoint、手の前の点 centerPoint・handPoint、詠唱の円の位置 castPoint、武器を振った線 drawSwing、照準の先の生き物 aimTarget・狙いを助ける点 assistPoint・撃つ所と向き shotFrame・beamFrame、閉じた扉 doorBlock・見通し losClear・地面に落とす所 groundPoint・跳ね返る向き reflectDir）、
                      combat：詠唱と当たり（術を放つ castNow と武器の種類ごとの撃ち方 meleeCast・dashCast・fireBeam・castStar・castRapid・startRain・fireWave、玉が弾ける orbBurst、当たり applyHit・性質を移す applyElem・反応 react・稲妻 chainLightning・水を伝わる雷 conductWater（倒した一撃でも。輪が届いた近い順に、遅れて当たる）、火 burstFire・ガスが爆ぜる boom、生き物の傷 damageMonster・プレイヤーの傷 hurtPlayer、生き物の近接の攻撃 monsterStrike、発動のルーン onKilledBy・かわした時 onDodged（かわした時の加護の効く間も始める）、立ち直り rallyOnHit・updateRally、命の一歩 updateLife（火の中で焼ける・体力の表示）、主が倒れた時 dropRune・lordFell、経験 gainExp、遅れて起きること later、魔法の場 addZone など）、
                      chant：詠唱と転がり（ゲームの時間の速さ timeScale・溜め始める beginCast・溜めが散る fizzle・放つ releaseCast・溜めを進める updateCast・転がる startRoll）、
-                     projs：飛ぶ物と、毎フレーム続く戦いの跡を進める（飛ぶ物 updateProjs と光の月が弾ける moonBurst、状態異常 updateStatuses・生き物の時間の速さ monTimeK、遅れて起きることと魔法の場 updateZones・雨 updateRains、毒の霧に火が届く cloudsMeetFire）、
+                     projs：飛ぶ物と、毎フレーム続く戦いの跡を進める（飛ぶ物 updateProjs と光の月が弾ける moonBurst、状態異常 updateStatuses（状態異常の粒 ailFx は、傷の乱数とずれないよう、生き物と状態ごとの別の並びで引き、フレームが遅くても1秒あたりの数を保つ）・生き物の時間の速さ monTimeK、遅れて起きることと魔法の場 updateZones・雨 updateRains、毒の霧に火が届く cloudsMeetFire）、
                      events：部屋の出来事を進める updateEvents と罠（踏んだ時 triggerTrap・見つける・網・鉄格子のレバー updateTraps）、
                      results：結果の画面（場所・伝承 runLore・awardLore・loreRows・墓に遺す物 graveCandidates・graveRows・saveGrave・勝った時 victory・結果の画面から暗くして新しい探索へ startNewRun）、
                      player：プレイヤーの動き updatePlayer・通れない所の当たり判定 solidAt、
@@ -269,7 +269,7 @@ tests/unit/level.test.mjs  階を移る処理（newLevel・advance・checkEvents
                      描画する部品だけ偽物。迷宮の生成を変えると、この指紋も変わる。単独で15秒ほど、ほかのテストと同時なら25秒ほど。ほとんどは本物の newLevel・buildWorld の時間）を使う
 tests/unit/frost.test.mjs  凍る見た目の決まり：冷えを付ける chillMob（長い時だけ書き直す）・凍らせた水 drawFrozen（1マスに4×4、= を使わない、残り10秒からひびが縁の側から入る）
 tests/unit/ailment.test.mjs  状態異常（燃える・毒・凍える）の見た目の決まり：頭の上の印 drawAilMarks（状態ごとに1つ、決まった順と文字、立てて、ほかの頭の上の印より上に横に並べる、残りが短いと瞬く。
-                     かかっていない・倒れた・化けている物と、体が描かれない所（遠い・潜ったうなぎ・沈んだ沼の物・遠い茂みの中）には置かない）・体の色 ailK・tintCol（明るさを変えない、残りが短いと元へ戻る）
+                     かかっていない・倒れた・化けている物と、体が描かれない所（遠い・潜ったうなぎ・沈んだ沼の物・遠い茂みの中）には置かない）・体の色 ailK・tintCol（明るさを変えない、残りが短いと元へ戻る） ＋ 状態異常の粒（updateStatuses の ailFx。生き物と状態ごとの別の乱数の並びで引く）を出しても出さなくても、燃える・毒の傷が同じか（本物の階で2体を3秒）
 tests/unit/traits.test.mjs  特性を名前で読む所（TL・tv・wTL）が、どれも特性の表（src/lib/runes.ts の TRAITS）にある名前か（src/lib/ の .ts を構文の木で調べる）
 tests/unit/case-out.mjs  指紋の元の文を書き出す caseOut と、状態の指紋 stateFp（環境変数 AL_CASES_OUT がある時だけ、書き出し、状態を欄ごと・生き物ごとの指紋にする。tools/case-diff.mjs が使う）。
                      指紋を取るテストを足す時は、指紋を比べる行の前に caseOut('名前', 文) を置く
