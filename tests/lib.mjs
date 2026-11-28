@@ -99,7 +99,13 @@ export async function withBrowser(fn, { prod = false, root = ROOT } = {}) {
 // still: CSS のアニメーションとトランジションを止める（実際の時間で進むので、撮るたびに画面写真が変わる。いつも終わった後の姿にする）
 // realLock: ポインタロックを止めない（ブラウザ本来の動きのまま。tests/frame.mjs のサンドボックスの iframe で使う）
 // device: Playwright の端末の名前（'iPhone 13 landscape' など）。その端末の画面の大きさ・タッチ・UA で開く（width・height は使わない。tests/touch.mjs）
-export async function newPage(browser, errs, { width = 960, height = 540, still = false, realLock = false, device = null } = {}) {
+// hud: false なら、画面に重ねた表示（状態・ミニマップ・伝言・操作の案内・矢印・照準など。描く画面 #gl のほか全部）を隠す。世界の見た目を写す道具が使い、
+//      --hud を付けた時だけ表示を出す（tools/ の field・glare・lords・zap・frost・scene・ailment）
+export async function newPage(
+  browser,
+  errs,
+  { width = 960, height = 540, still = false, realLock = false, device = null, hud = true } = {},
+) {
   const pg = device
     ? await (await browser.newContext({ ...must(devices[device], `端末 ${String(device)}`) })).newPage()
     : await browser.newPage({ viewport: { width, height } });
@@ -114,6 +120,14 @@ export async function newPage(browser, errs, { width = 960, height = 540, still 
       document.addEventListener('DOMContentLoaded', () => {
         const st = document.createElement('style');
         st.textContent = '*,*::before,*::after{transition:none!important;animation:none!important;}';
+        document.head.appendChild(st);
+      });
+    });
+  if (!hud)
+    await pg.addInitScript(() => {
+      document.addEventListener('DOMContentLoaded', () => {
+        const st = document.createElement('style');
+        st.textContent = 'body > :not(#gl) { visibility: hidden !important; }';
         document.head.appendChild(st);
       });
     });
