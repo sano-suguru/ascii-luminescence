@@ -177,17 +177,18 @@ export function updateStatuses(dt: number): void {
         const n = Math.round(roll(1, 2) * (r === undefined ? 1 : r));
         if (n > 0) damageMonster(m, n, 'fire');
       }
-      if (vis && mr() < dt * 14)
+      // 体全体から立ち上る火の粉（1秒に 30 ほど）
+      if (vis && mr() < dt * 30)
         spawn(
-          m.x + (mr() - 0.5) * 0.5 * m.ty.scale,
-          cy + (mr() - 0.3) * 0.5,
-          m.z + (mr() - 0.5) * 0.5 * m.ty.scale,
+          m.x + (mr() - 0.5) * 0.7 * m.ty.scale,
+          cy + (mr() - 0.5) * 0.8 * m.ty.scale,
+          m.z + (mr() - 0.5) * 0.7 * m.ty.scale,
           0,
           0.9 + mr(),
           0,
           0.5,
           G(mpick(['^', "'", '*'])),
-          0.14,
+          0.2,
           2.6,
           1.2,
           0.3,
@@ -203,36 +204,40 @@ export function updateStatuses(dt: number): void {
         const n = Math.round(1 * (r === undefined ? 1 : r));
         if (n > 0) damageMonster(m, n, 'poison');
       }
-      if (vis && mr() < dt * 8)
+      // 体から上る泡 o と、垂れる滴（1秒に 18 ほど。半分ずつ）
+      if (vis && mr() < dt * 18) {
+        const up = mr() < 0.5;
         spawn(
-          m.x + (mr() - 0.5) * 0.4 * m.ty.scale,
-          cy,
-          m.z + (mr() - 0.5) * 0.4 * m.ty.scale,
+          m.x + (mr() - 0.5) * 0.6 * m.ty.scale,
+          cy + (up ? (mr() - 0.5) * 0.6 * m.ty.scale : 0),
+          m.z + (mr() - 0.5) * 0.6 * m.ty.scale,
           0,
-          -0.6,
+          up ? 0.45 : -0.6,
           0,
-          0.8,
-          G(mpick(['.', ','])),
-          0.12,
-          0.6,
-          1.8,
-          0.5,
-          1,
+          up ? 1.0 : 0.8,
+          G(up ? 'o' : mpick(['.', ','])),
+          up ? 0.17 : 0.15,
+          up ? 0.9 : 0.6,
+          up ? 1.9 : 1.8,
+          up ? 0.4 : 0.5,
+          up ? 0 : 1,
         );
+      }
     }
     if ((st.chill ?? NaN) > 0) {
       st.chill = (st.chill ?? NaN) - dt;
-      if (vis && mr() < dt * 6)
+      // 体のまわりに漂う霜（1秒に 14 ほど）
+      if (vis && mr() < dt * 14)
         spawn(
-          m.x + (mr() - 0.5) * 0.6 * m.ty.scale,
-          cy + (mr() - 0.5) * 0.6,
-          m.z + (mr() - 0.5) * 0.6 * m.ty.scale,
+          m.x + (mr() - 0.5) * 0.7 * m.ty.scale,
+          cy + (mr() - 0.5) * 0.8 * m.ty.scale,
+          m.z + (mr() - 0.5) * 0.7 * m.ty.scale,
           0,
           0.05,
           0,
           0.7,
           G('*'),
-          0.12,
+          0.17,
           1.4,
           2.0,
           2.6,

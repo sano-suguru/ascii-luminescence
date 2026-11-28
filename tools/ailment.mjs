@@ -7,12 +7,13 @@
 //   --scene 1:202                   写す階（深さ:シード。URL の指定そのもの seed=202&branch=snake でもよい）
 //   --weapon blade                  右手の武器（RUNE_DEF の攻撃の鍵）
 //   --at 0,0.5,1,…                  当たってから写す時刻（ゲームの秒）
-//   --away                          当てた後、照準を生き物から外して写す（照準の先の生き物は明るく描くので、外した時の見え方も見る）
+//   --dist 4,9                      写す時にプレイヤーが立つ、生き物からの距離（その距離に近くて生き物が見える床。当てるのは waterScene が選んだ 3.5〜5.5 の所から）
+//   --away                          照準を生き物から外して写す（照準の先の生き物は明るく描くので、外した時の見え方も見る）
 //   --hud                           画面に重ねた表示も写す（ふだんは隠す）
 //   --rev <版>                      前の版（例 origin/main）とも同じ場面で写し、性質ごとに前（上）と今（下）を並べる（同じ所に置くため、src/lib/testapi.ts は今の物を使う）
 //   --out <ディレクトリ>            置き場所（既定 tests/out/ailment/）
-// 場面は tests/lib.mjs の waterScene（floor：水から離れた床に1体を置いて止める）。プレイヤーは 3.5〜5.5 離れて立つ。
-// 写真は <性質>[-old]-<before|tNN.N>.png（画面全体）と、体のまわりを切り抜いて、行を性質、列を時刻にして並べた ailment.png。
+// 場面は tests/lib.mjs の waterScene（floor：水から離れた床に1体を置いて止める）。そこからプレイヤーを --dist の距離へ移す。
+// 写真は <性質>-<距離>[-old]-<before|tNN.N>.png（画面全体）と、体のまわりを切り抜いて、行を性質と距離、列を時刻にして並べた ailment.png。
 // 数は summary.json：写した時刻ごとの、体力と状態異常の残りの秒（st の burn・poison・chill・shock）。
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -28,7 +29,7 @@ const W = 960,
 const argv = process.argv.slice(2);
 const usage = (why) => {
   console.log(
-    `${why}\n使い方：pnpm ailment [名前] [--elems fire,poison,ice,thunder] [--scene 1:202] [--weapon blade] [--at 0,1,2] [--away] [--hud] [--rev <版>] [--out <ディレクトリ>]`,
+    `${why}\n使い方：pnpm ailment [名前] [--elems fire,poison,ice,thunder] [--dist 4,9] [--scene 1:202] [--weapon blade] [--at 0,1,2] [--away] [--hud] [--rev <版>] [--out <ディレクトリ>]`,
   );
   process.exit(1);
 };
@@ -49,12 +50,14 @@ if (!elems.every((e) => ELEMS.includes(e))) usage(`--elems は ${ELEMS.join('・
 // 燃えるのは 3 秒、毒は 5 秒、冷えは 2.5 秒、痺れは 0.4 秒（小剣で1回当てた時）
 const atOpt = opt('--at')?.split(',').map(Number);
 if (atOpt && !atOpt.every((v, i) => v >= 0 && (i === 0 || v > atOpt[i - 1]))) usage('--at は 0 以上の、増えていく秒の並び');
-const AT = atOpt ?? [0, 0.3, 1, 2, 2.8, 4, 5.2];
+const AT = atOpt ?? [0.2, 1, 2, 2.8, 4, 5.2];
+const dists = (opt('--dist') ?? '4,9').split(',').map(Number);
+if (!dists.every((d) => d >= 2 && d <= 20)) usage('--dist は 2 から 20 の距離の並び');
 const weapon = opt('--weapon') ?? 'blade';
 const hud = argv.includes('--hud'),
   away = argv.includes('--away');
 const rev = opt('--rev');
-const VALUED = new Set(['--out', '--scene', '--weapon', '--at', '--rev', '--elems']);
+const VALUED = new Set(['--out', '--scene', '--weapon', '--at', '--rev', '--elems', '--dist']);
 const want = argv.find((a, i) => !a.startsWith('--') && !VALUED.has(argv[i - 1] ?? '')) ?? 'トロル';
 const hit = Object.entries(MTYPES).filter(([k, t]) => !t.dummy && (k === want || t.name === want));
 if (hit.length !== 1) usage(`表に無い名前：${want}`);
@@ -68,66 +71,122 @@ async function shootAll(root, suffix) {
   const got = {};
   await withBrowser(
     async ({ browser, base }) => {
-      for (const elem of elems) {
-        const name = elem,
-          fail = (why) => errs.push(`${name}${suffix}：${why}`);
-        const pageErrs = [];
-        const pg = await newPage(browser, pageErrs, { width: W, height: H, still: true });
-        await openTest(pg, base, `${query}&god=1`);
-        if (!hud) await pg.addStyleTag({ content: 'body > :not(#gl) { visibility: hidden !important; }' });
-        await advance(pg, 2);
-        const s = await waterScene(pg, { key, count: 1, dry: false, weapon, elem, floor: true });
-        if (s.err) {
-          fail(s.err);
+      for (const elem of elems)
+        for (const dist of dists) {
+          const name = `${elem}-${dist}`,
+            fail = (why) => errs.push(`${name}${suffix}：${why}`);
+          const pageErrs = [];
+          const pg = await newPage(browser, pageErrs, { width: W, height: H, still: true });
+          await openTest(pg, base, `${query}&god=1`);
+          if (!hud) await pg.addStyleTag({ content: 'body > :not(#gl) { visibility: hidden !important; }' });
+          await advance(pg, 2);
+          const s = await waterScene(pg, { key, count: 1, dry: false, weapon, elem, floor: true });
+          if (s.err) {
+            fail(s.err);
+            await pg.close();
+            continue;
+          }
+          // 生き物から dist に近い床で、生き物までの間（と、生き物のまわり 1 の幅）が全部床の所へ移る（柱や壁の角に隠れないように）
+          const moved = await pg.evaluate(
+            ([tx, tz, dist]) => {
+              const { w, h } = __test.size(),
+                at = (x, z) => __test.cell(Math.floor(z / 2) * w + Math.floor(x / 2)),
+                cs = [];
+              for (let i = 0; i < w * h; i++) {
+                const c = __test.cell(i);
+                if (c.floor && !c.water && !c.lava) cs.push({ ...c, d: Math.abs(Math.hypot(c.x - tx, c.z - tz) - dist) });
+              }
+              const clear = (c) => {
+                const L = Math.hypot(tx - c.x, tz - c.z),
+                  nx = (tz - c.z) / L,
+                  nz = -(tx - c.x) / L;
+                for (let q = 0; q <= L; q += 0.25)
+                  for (const o of [-1, 0, 1]) {
+                    const x = c.x + ((tx - c.x) * q) / L + nx * o,
+                      z = c.z + ((tz - c.z) * q) / L + nz * o;
+                    if (!at(x, z)?.floor) return false;
+                  }
+                return true;
+              };
+              const c = cs.filter((c) => c.d < 0.8 && clear(c)).sort((a, b) => a.d - b.d)[0];
+              return c ? { x: c.x, z: c.z, d: +Math.hypot(c.x - tx, c.z - tz).toFixed(2) } : null;
+            },
+            [...s.target, dist],
+          );
+          if (moved === null) {
+            fail(`生き物から ${dist} の所に、生き物までの間が全部床の所が無い`);
+            await pg.close();
+            continue;
+          }
+          s.dist = moved.d;
+          await advance(pg, 0.5);
+          const rows = [];
+          const snap = async (tag) => {
+            const file = join(outDir, `${name}${suffix}-${tag}.png`);
+            await pg.screenshot({ path: file, timeout: 90000 });
+            const st = await pg.evaluate(() => {
+              const s = __test.state(),
+                m = __test.mob(0),
+                v = (k) => +(m?.st?.[k] ?? 0).toFixed(2);
+              return {
+                time: +s.time.toFixed(3),
+                hp: s.monsters[0]?.[3] ?? null,
+                burn: v('burn'),
+                poison: v('poison'),
+                chill: v('chill'),
+                shock: v('shock'),
+                player: s.pos,
+                mob: [+(m?.x ?? 0).toFixed(2), +(m?.z ?? 0).toFixed(2)],
+                yaw: +s.yaw.toFixed(2),
+              };
+            });
+            rows.push({ tag, file, ...st });
+          };
+          // 離れた所から生き物（当たって押し返された後の今の位置の、高さ 1 の所）を見る。--away なら少し横を見る
+          const lookFar = () =>
+            pg.evaluate(
+              ([p, away]) => {
+                const { x, z } = __test.mob(0);
+                // 向きは目の位置から決まり、目は次の1歩で移った所に着くので、移ったら1歩進めてから向く
+                if (Math.hypot(__test.state().pos[0] - p.x, __test.state().pos[1] - p.z) > 0.01) {
+                  dbg.step(p.x, p.z);
+                  __test.advance(1 / 30);
+                }
+                dbg.look(x + (away ? 1.6 : 0), 1, z);
+              },
+              [moved, away],
+            );
+          let t0, box;
+          try {
+            await lookFar();
+            await frames(pg, 1);
+            box = await pg.evaluate((k) => __test.monsterView(k)?.screen ?? null, key);
+            await snap('before');
+            // 当てるのは、waterScene が選んだ近い所から（遠いと武器が届かない）。当てたらすぐ離れた所へ戻る
+            await pg.evaluate(([x, z]) => dbg.step(x, z), s.stand);
+            await aimAt(pg, key);
+            await strike(pg, 'R', key);
+            await lookFar();
+            t0 = await pg.evaluate(() => __test.state().time);
+          } catch (e) {
+            fail(e.message);
+            await pg.close();
+            continue;
+          }
+          for (const at of AT) {
+            // 写す時刻の1フレーム前まで描かずに進め、1フレーム描いて写す
+            const now = await pg.evaluate(() => __test.state().time);
+            const wait = t0 + at - now - 1 / 30;
+            if (wait > 0.001) await advance(pg, wait);
+            // 振った後しばらくは、向きが当てた時の向きに戻されるので、写すたびに向き直す
+            await lookFar();
+            await frames(pg, 1);
+            await snap(`t${at.toFixed(1).padStart(4, '0')}`);
+          }
+          if (pageErrs.length) fail(pageErrs.join(' / '));
           await pg.close();
-          continue;
+          got[name] = { setup: s, rows, box };
         }
-        await advance(pg, 0.5);
-        const rows = [];
-        const snap = async (tag) => {
-          const file = join(outDir, `${name}${suffix}-${tag}.png`);
-          await pg.screenshot({ path: file, timeout: 90000 });
-          const st = await pg.evaluate(() => {
-            const s = __test.state(),
-              m = __test.mob(0),
-              v = (k) => +(m?.st?.[k] ?? 0).toFixed(2);
-            return {
-              time: +s.time.toFixed(3),
-              hp: s.monsters[0]?.[3] ?? null,
-              burn: v('burn'),
-              poison: v('poison'),
-              chill: v('chill'),
-              shock: v('shock'),
-            };
-          });
-          rows.push({ tag, file, ...st });
-        };
-        let t0, box;
-        try {
-          await aimAt(pg, key);
-          await frames(pg, 1);
-          box = await pg.evaluate((k) => __test.monsterView(k)?.screen ?? null, key);
-          await snap('before');
-          await strike(pg, 'R', key);
-          if (away) await pg.evaluate(([x, z]) => dbg.look(x + 1.6, 1, z), s.target);
-          t0 = await pg.evaluate(() => __test.state().time);
-        } catch (e) {
-          fail(e.message);
-          await pg.close();
-          continue;
-        }
-        for (const at of AT) {
-          // 写す時刻の1フレーム前まで描かずに進め、1フレーム描いて写す
-          const now = await pg.evaluate(() => __test.state().time);
-          const wait = t0 + at - now - 1 / 30;
-          if (wait > 0.001) await advance(pg, wait);
-          await frames(pg, 1);
-          await snap(`t${at.toFixed(1).padStart(4, '0')}`);
-        }
-        if (pageErrs.length) fail(pageErrs.join(' / '));
-        await pg.close();
-        got[name] = { setup: s, rows, box };
-      }
     },
     { root },
   );
@@ -157,18 +216,18 @@ if (rev) {
     }
   }
 }
-// 1枚に並べる：行は性質（--rev なら前・今の2行ずつ）、列は当てる前と時刻。切り抜く範囲は、どの性質も当てる前の体の範囲を合わせた物（同じ枠で比べる）
-const rect = cropRect(
-  Object.values(now).map((g) => g.box),
-  CLIP,
-);
-// 体だけでなく、上に昇る火の粉と足元に落ちる粒も入るよう、上下に広げる
-const pad = Math.round(rect.side * 0.25),
-  wide = { x: Math.max(0, rect.x - pad), y: Math.max(0, rect.y - pad), side: Math.min(H, rect.side + 2 * pad) };
+// 1枚に並べる：行は性質と距離（--rev なら前・今の2行ずつ）、列は当てる前と時刻。切り抜く範囲は、行ごとに当てる前の体の範囲を、
+// 上に昇る火の粉と頭の上の印、足元に落ちる粒も入るよう、上下に広げた物（前と今は同じ枠）
+const wideOf = (box) => {
+  const r = cropRect([box], CLIP),
+    pad = Math.round(r.side * 0.3);
+  return { x: Math.max(0, r.x - pad), y: Math.max(0, r.y - pad), side: Math.min(H, r.side + 2 * pad) };
+};
 const sheet = [];
 const result = { query, key, weapon, away, rev, shots: {} };
 for (const [name, g] of Object.entries(now)) {
-  const o = old?.[name];
+  const o = old?.[name],
+    wide = wideOf(g.box);
   if (o) sheet.push(o.rows.map((r) => ({ file: r.file, rect: wide })));
   sheet.push(g.rows.map((r) => ({ file: r.file, rect: wide })));
   result.shots[name] = {
@@ -176,12 +235,14 @@ for (const [name, g] of Object.entries(now)) {
     rows: g.rows.map(({ file, ...r }) => r),
     ...(o ? { old: o.rows.map(({ file, ...r }) => r) } : {}),
   };
-  console.log(`${name}${o ? '（上が前の版・下が今）' : ''}`);
+  console.log(`${name}（離れた距離 ${g.setup.dist}）${o ? '（上が前の版・下が今）' : ''}`);
   for (const r of g.rows)
     console.log(`  ${r.tag.padEnd(7)} 体力 ${r.hp}  燃える ${r.burn}  毒 ${r.poison}  冷え ${r.chill}  痺れ ${r.shock}`);
 }
 writeSheet(sheet, join(outDir, 'ailment.png'), 240);
-console.log(`並べた1枚：${join(outDir, 'ailment.png')}（行：${Object.keys(now).join('・')}、列：当てる前・${AT.join('・')} 秒）`);
+console.log(
+  `並べた1枚：${join(outDir, 'ailment.png')}（行：${Object.keys(now).join('・')}（性質-距離）、列：当てる前・${AT.join('・')} 秒）`,
+);
 writeFileSync(join(outDir, 'summary.json'), JSON.stringify(result, null, 2) + '\n');
 if (errs.length) {
   console.log('うまくいかなかった物：', errs);
