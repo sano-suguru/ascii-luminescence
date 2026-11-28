@@ -84,9 +84,8 @@ async function shootAll(root, suffix) {
           const name = `${kase}-${view}`,
             fail = (why) => errs.push(`${name}${suffix}：${why}`);
           const pageErrs = [];
-          const pg = await newPage(browser, pageErrs, { width: W, height: H, still: true });
+          const pg = await newPage(browser, pageErrs, { width: W, height: H, still: true, hud });
           await openTest(pg, base, `${kase === 'thin' ? THIN_QUERY : query}&god=1`);
-          if (!hud) await pg.addStyleTag({ content: 'body > :not(#gl) { visibility: hidden !important; }' });
           if (hide.length) {
             const got = await pg.evaluate((h) => __test.skipPhase(h), hide);
             if (got.join() !== hide.join()) throw new Error(`止められない段がある（${hide.join('・')} → ${got.join('・')}）`);

@@ -17,7 +17,7 @@ export const MARK_H = {
   bat: 0.38,
   bloat: 0.68,
   wraith: 2.0,
-  jelly: 0.85,
+  jelly: 1.0,
   eel: 1.2,
   snake: 0.6,
   shroom: 1.0,

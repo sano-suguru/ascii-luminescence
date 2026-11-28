@@ -78,11 +78,10 @@ const outRoot = resolve(opt('--out') ?? join(OUT, 'scene'));
 const errs = [];
 
 /** 階を開いて、写す支度をする（生き物を消す・手元を止める・表示を隠す） */
-async function openPlace(browser, base, place, hideHud) {
+async function openPlace(browser, base, place, showHud) {
   const pageErrs = [];
-  const pg = await newPage(browser, pageErrs, { width: W, height: H, still: true });
+  const pg = await newPage(browser, pageErrs, { width: W, height: H, still: true, hud: showHud });
   await openTest(pg, base, `seed=${seed}&${place}&god=1`);
-  if (hideHud) await pg.addStyleTag({ content: 'body > :not(#gl) { visibility: hidden !important; }' });
   if (!hands) await pg.evaluate(() => __test.skipPhase(['hands', 'castfx']));
   await advance(pg, 2);
   if (!mobs) await pg.evaluate(() => __test.clearAll());
@@ -94,7 +93,7 @@ async function choose(kind) {
   const got = [];
   await withBrowser(async ({ browser, base }) => {
     for (const place of sceneOpt ?? KINDS[kind].places) {
-      const { pg, pageErrs } = await openPlace(browser, base, place, true);
+      const { pg, pageErrs } = await openPlace(browser, base, place, false);
       const f = await pg.evaluate((k) => __test.find(k, 1), kind);
       if (typeof f === 'string') throw new Error(f);
       const patch = f.patches[0];
@@ -139,7 +138,7 @@ async function shoot(root, kind, rows, suffix, withMeasure) {
       for (const row of rows) {
         const ok = views.filter((v) => row.views[v]?.ok);
         if (!ok.length) continue;
-        const { pg, pageErrs } = await openPlace(browser, base, row.place, !hud);
+        const { pg, pageErrs } = await openPlace(browser, base, row.place, hud);
         const tag = row.place.replace(/[^\w:=-]+/g, '_').replace(/[:=]/g, '');
         // 先に全部写してから測る（測る描画は three.js の部品を作り、その時に乱数を引くので、前の版と同じ順番で写すため）
         for (const v of ok) {

@@ -10,10 +10,10 @@ import { G } from './glyphs.ts';
 import { mCenter } from './math.ts';
 import { foe, BL } from './monsters.ts';
 import { spawn } from './particles.ts';
-import { mpick, mr, roll } from './random.ts';
+import { keyedRand, mpick, mr, roll, withVisualRand } from './random.ts';
 import { clamp } from './rng.ts';
 import { RES, RUNE_DEF, TL, TRAIT_V, elemCol } from './runes.ts';
-import { type Mob, type Proj, TEST, blaze, clock, fight, here, player, saved, vfx } from './state.ts';
+import { type Mob, type Proj, TEST, adv, blaze, clock, fight, here, player, saved, vfx } from './state.ts';
 import { CELL, LQ_LAVA, MH, MW, NCELL, TC, TW, TX } from './world.ts';
 
 /** 今の階 */
@@ -119,6 +119,15 @@ function lavaDepth(m: Mob): number {
  * 状態異常を進める（生き物の速さを数え直し、吹き飛びを進める。吹き飛びは、壁・通れない物と、溶岩を歩けない生き物には溶岩の手前で止まる。燃える・毒は傷を与え、冷える・動けない・痺れるは時間が減る。
  * 見えていれば粒を出す）。毒の霧の中の敵を毒にし、遅れて起きることと魔法の場と雨を進める
  */
+/**
+ * 状態異常の粒：1秒に rate ほど出す（1歩で何個でも出すので、フレームが遅くても数が減らない）。粒の位置などは、生き物と状態と何回目の tick かで決まる
+ * 別の並び（keyedRand）で引く（燃える・毒の傷の乱数 roll と同じ並びから引くと、粒の数を変えただけで、ほかの生き物の傷がずれるため）
+ */
+function ailFx(m: Mob, what: string, dt: number, rate: number, one: () => void): void {
+  withVisualRand(keyedRand('ail ' + what, adv.runSeed, m.seq, clock.frame), () => {
+    for (let n = Math.floor(dt * rate + mr()); n > 0; n--) one();
+  });
+}
 export function updateStatuses(dt: number): void {
   if (dt > 0)
     for (const m of here.monsters) {
@@ -177,21 +186,24 @@ export function updateStatuses(dt: number): void {
         const n = Math.round(roll(1, 2) * (r === undefined ? 1 : r));
         if (n > 0) damageMonster(m, n, 'fire');
       }
-      if (vis && mr() < dt * 14)
-        spawn(
-          m.x + (mr() - 0.5) * 0.5 * m.ty.scale,
-          cy + (mr() - 0.3) * 0.5,
-          m.z + (mr() - 0.5) * 0.5 * m.ty.scale,
-          0,
-          0.9 + mr(),
-          0,
-          0.5,
-          G(mpick(['^', "'", '*'])),
-          0.14,
-          2.6,
-          1.2,
-          0.3,
-          0,
+      // 体全体から立ち上る火の粉
+      if (vis)
+        ailFx(m, 'burn', dt, 30, () =>
+          spawn(
+            m.x + (mr() - 0.5) * 0.7 * m.ty.scale,
+            cy + (mr() - 0.5) * 0.8 * m.ty.scale,
+            m.z + (mr() - 0.5) * 0.7 * m.ty.scale,
+            0,
+            0.9 + mr(),
+            0,
+            0.5,
+            G(mpick(['^', "'", '*'])),
+            0.2,
+            2.6,
+            1.2,
+            0.3,
+            0,
+          ),
         );
     }
     if ((st.poison ?? NaN) > 0) {
@@ -203,64 +215,75 @@ export function updateStatuses(dt: number): void {
         const n = Math.round(1 * (r === undefined ? 1 : r));
         if (n > 0) damageMonster(m, n, 'poison');
       }
-      if (vis && mr() < dt * 8)
-        spawn(
-          m.x + (mr() - 0.5) * 0.4 * m.ty.scale,
-          cy,
-          m.z + (mr() - 0.5) * 0.4 * m.ty.scale,
-          0,
-          -0.6,
-          0,
-          0.8,
-          G(mpick(['.', ','])),
-          0.12,
-          0.6,
-          1.8,
-          0.5,
-          1,
-        );
+      // 体から上る泡 o と、垂れる滴（半分ずつ）
+      if (vis)
+        ailFx(m, 'poison', dt, 18, () => {
+          const up = mr() < 0.5;
+          spawn(
+            m.x + (mr() - 0.5) * 0.6 * m.ty.scale,
+            cy + (up ? (mr() - 0.5) * 0.6 * m.ty.scale : 0),
+            m.z + (mr() - 0.5) * 0.6 * m.ty.scale,
+            0,
+            up ? 0.45 : -0.6,
+            0,
+            up ? 1.0 : 0.8,
+            G(up ? 'o' : mpick(['.', ','])),
+            up ? 0.17 : 0.15,
+            up ? 0.9 : 0.6,
+            up ? 1.9 : 1.8,
+            up ? 0.4 : 0.5,
+            up ? 0 : 1,
+          );
+        });
     }
     if ((st.chill ?? NaN) > 0) {
       st.chill = (st.chill ?? NaN) - dt;
-      if (vis && mr() < dt * 6)
-        spawn(
-          m.x + (mr() - 0.5) * 0.6 * m.ty.scale,
-          cy + (mr() - 0.5) * 0.6,
-          m.z + (mr() - 0.5) * 0.6 * m.ty.scale,
-          0,
-          0.05,
-          0,
-          0.7,
-          G('*'),
-          0.12,
-          1.4,
-          2.0,
-          2.6,
-          0,
+      // 体のまわりに漂う霜
+      if (vis)
+        ailFx(m, 'chill', dt, 14, () =>
+          spawn(
+            m.x + (mr() - 0.5) * 0.7 * m.ty.scale,
+            cy + (mr() - 0.5) * 0.8 * m.ty.scale,
+            m.z + (mr() - 0.5) * 0.7 * m.ty.scale,
+            0,
+            0.05,
+            0,
+            0.7,
+            G('*'),
+            0.17,
+            1.4,
+            2.0,
+            2.6,
+            0,
+          ),
         );
     }
     if ((st.pin ?? NaN) > 0) {
       st.pin = (st.pin ?? NaN) - dt;
-      if (vis && mr() < dt * 5)
-        spawn(m.x + (mr() - 0.5) * 0.4, cy + 0.3, m.z + (mr() - 0.5) * 0.4, 0, 0, 0, 0.3, G('#'), 0.12, 1.4, 1.3, 1.0, 0);
+      if (vis)
+        ailFx(m, 'pin', dt, 5, () =>
+          spawn(m.x + (mr() - 0.5) * 0.4, cy + 0.3, m.z + (mr() - 0.5) * 0.4, 0, 0, 0, 0.3, G('#'), 0.12, 1.4, 1.3, 1.0, 0),
+        );
     }
     if ((st.shock ?? NaN) > 0) {
       st.shock = (st.shock ?? NaN) - dt;
-      if (vis && mr() < dt * 12)
-        spawn(
-          m.x + (mr() - 0.5) * 0.5,
-          cy + (mr() - 0.5) * 0.6,
-          m.z + (mr() - 0.5) * 0.5,
-          0,
-          0,
-          0,
-          0.12,
-          G(mpick(['/', '\\'])),
-          0.14,
-          3,
-          2.8,
-          1.2,
-          0,
+      if (vis)
+        ailFx(m, 'shock', dt, 12, () =>
+          spawn(
+            m.x + (mr() - 0.5) * 0.5,
+            cy + (mr() - 0.5) * 0.6,
+            m.z + (mr() - 0.5) * 0.5,
+            0,
+            0,
+            0,
+            0.12,
+            G(mpick(['/', '\\'])),
+            0.14,
+            3,
+            2.8,
+            1.2,
+            0,
+          ),
         );
     }
     if (m.dead && st) m.st = null;

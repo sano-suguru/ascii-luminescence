@@ -73,10 +73,9 @@ async function shootAll(root, suffix) {
     async ({ browser, base }) => {
       for (const view of views) {
         const pageErrs = [];
-        const pg = await newPage(browser, pageErrs, { width: W, height: H, still: true });
+        // 画面に重ねた表示（状態・ミニマップ・伝言・矢印など）は隠す（--hud で残す）
+        const pg = await newPage(browser, pageErrs, { width: W, height: H, still: true, hud });
         await openTest(pg, base, `${query}&god=1`);
-        // 画面に重ねた表示（状態・ミニマップ・伝言・矢印など）を隠す（--hud で残す）
-        if (!hud) await pg.addStyleTag({ content: 'body > :not(#gl) { visibility: hidden !important; }' });
         if (hide.length) {
           const got = await pg.evaluate((h) => __test.skipPhase(h), hide);
           // 前の版（--rev）の作業場所を片付けられるように、止めずに例外にする

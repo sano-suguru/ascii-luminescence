@@ -28,7 +28,8 @@ export interface Meta {
   grave: Grave | null;
   /** 選んでいる試練（UNLOCKS の t） */
   trials: string[];
-  /** 指で遊ぶ時の始めの一言を、もう出したか（src/lib/intro.ts の touchTip） */
+  /** 始めの案内を、もう出したか（src/lib/intro.ts の firstTip。マウスの操作の案内と指の一言は中身が違うので、遊び方ごとに印を持つ） */
+  mouseTip?: boolean;
   touchTip?: boolean;
 }
 /** 墓（倒れた層 k・深さ・倒れた訳と、残したルーン。次の探索の同じ深さに置く） */
