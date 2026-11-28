@@ -19,23 +19,27 @@ export function cropRect(boxes, clip) {
   return { x: fit((x0 + x1) / 2, clip.width), y: fit((y0 + y1) / 2, clip.height), side };
 }
 
-/** 写真の行の並び（行ごとに [{ file, rect }]。file が null の枡は黒のまま）を、1つの枡 cell に切り抜いて大きく（近い画素のまま）並べ、1枚に書く */
-export function writeSheet(rows, file, cell = 270) {
+/**
+ * 写真の行の並び（行ごとに [{ file, rect }]。file が null の枡は黒のまま）を、1つの枡（横 cell・縦 cellH）に切り抜いて（近い画素のまま）並べ、1枚に書く。
+ * rect は正方形 {x, y, side} か、長方形 {x, y, w, h}（枡と同じ比にする。tools/scene.mjs が写真を丸ごと並べる時）
+ */
+export function writeSheet(rows, file, cell = 270, cellH = cell) {
   const cols = Math.max(...rows.map((r) => r.length)),
-    out = new PNG({ width: cols * cell, height: rows.length * cell });
+    out = new PNG({ width: cols * cell, height: rows.length * cellH });
   out.data.fill(0);
   for (let i = 3; i < out.data.length; i += 4) out.data[i] = 255;
   rows.forEach((row, r) =>
     row.forEach(({ file: f, rect }, c) => {
       if (!f) return;
       const img = PNG.sync.read(readFileSync(f)),
-        k = rect.side / cell;
-      for (let y = 0; y < cell; y++)
+        kx = (rect.w ?? rect.side) / cell,
+        ky = (rect.h ?? rect.side) / cellH;
+      for (let y = 0; y < cellH; y++)
         for (let x = 0; x < cell; x++) {
-          const sx = Math.min(img.width - 1, rect.x + Math.floor(x * k)),
-            sy = Math.min(img.height - 1, rect.y + Math.floor(y * k)),
+          const sx = Math.min(img.width - 1, rect.x + Math.floor(x * kx)),
+            sy = Math.min(img.height - 1, rect.y + Math.floor(y * ky)),
             si = (sy * img.width + sx) * 4,
-            di = ((r * cell + y) * out.width + c * cell + x) * 4;
+            di = ((r * cellH + y) * out.width + c * cell + x) * 4;
           for (let q = 0; q < 4; q++) out.data[di + q] = img.data[si + q] ?? 0;
         }
     }),

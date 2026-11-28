@@ -82,7 +82,7 @@
       "globals": { "__test": "readonly" }
     },
     {
-      // 主を本当にいる場所で写す道具・手触りの試し打ち：page.evaluate の中で __test と dbg を使う
+      // 本物の階で写す道具・手触りの試し打ち：page.evaluate の中で __test と dbg を使う
       "files": [
         "tools/lords.mjs",
         "tools/feel.mjs",
@@ -90,6 +90,7 @@
         "tools/glare.mjs",
         "tools/zap.mjs",
         "tools/frost.mjs",
+        "tools/scene.mjs",
         "tools/ailment.mjs"
       ],
       "globals": { "__test": "readonly", "dbg": "readonly" }

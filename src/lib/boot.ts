@@ -56,6 +56,8 @@ async function init(): Promise<void> {
       uCamP: U().uCamP,
       uCutP: U().uCutP,
       uCut: U().uCut,
+      uPick: U().uPick,
+      uPickMask: U().uPickMask,
     },
     vertexShader: STATIC_VS,
     fragmentShader: GLYPH_FS,
@@ -63,7 +65,7 @@ async function init(): Promise<void> {
     alphaToCoverage: true,
   });
   gfx.dynMat = new T.ShaderMaterial({
-    uniforms: { uAtlas: U().uAtlas, uFogDen: U().uFogDen, uFogColor: U().uFogColor },
+    uniforms: { uAtlas: U().uAtlas, uFogDen: U().uFogDen, uFogColor: U().uFogColor, uPick: U().uPick, uPickMask: U().uPickMask },
     vertexShader: DYN_VS,
     fragmentShader: GLYPH_FS,
     side: T.DoubleSide,

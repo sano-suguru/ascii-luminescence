@@ -21,6 +21,7 @@
     "glare": "node tools/glare.mjs",
     "zap": "node tools/zap.mjs",
     "frost": "node tools/frost.mjs",
+    "scene": "node tools/scene.mjs",
     "ailment": "node tools/ailment.mjs",
     "verify": "pnpm check && pnpm test",
     "serve": "vite build && node tools/serve.mjs",

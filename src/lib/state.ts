@@ -1495,6 +1495,10 @@ export interface Uniforms {
   uScale: { value: number };
   uRamp: { value: Float32Array };
   uAmb: { value: number };
+  /** 測る描画（src/lib/measure.ts）：0 ならふだんどおり、1 なら見たい物を白・ほかを黒、2 なら見たい物だけを白で描く */
+  uPick: { value: number };
+  /** 測る描画のマスの印の絵（初めて測る時に src/lib/measure.ts が作る。それまでは null） */
+  uPickMask: { value: Texture | null };
 }
 export const gfx: Gfx = {
   // 仮のカメラ（本物の PerspectiveCamera は、作る時に Math.random を引くので、src/lib/render.ts の initRenderer がテスト用モードの乱数の入れ替えの後に作る。
