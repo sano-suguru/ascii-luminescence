@@ -150,7 +150,11 @@ tools/frost.mjs      凍るところを、時間を追って写す（pnpm frost 
                      目の高さ（eye）と、__test.cam で置いた高い所（high）・横（side）から写す（tests/lib.mjs の sceneCam）。--at（当たってから写すゲームの秒）・--scene・--n・--weapon・--views・--hide・--hud・
                      --rev <版>（src/ と組み立てを前の版にした一時的な作業場所でも写し、6枚ごとに前と今を上下に並べる。同じ所に置くため、src/lib/testapi.ts は今の物を使う）。
                      写真・置いた所のまわりを切り抜いて時間の順に並べた <場合>-<見え方>.png・写した時刻ごとの体力と冷えの残りの秒と凍らせた水のマスの数と残りの秒の summary.json は tests/out/frost/。CI には入れない）
-tools/sheet.mjs      写真を体のまわり（__test.monsterView の画面の範囲）で切り抜いて大きくし、枡に並べた1枚にする（cropRect・writeSheet。shots.mjs・field.mjs・glare.mjs・zap.mjs・frost.mjs が使う）
+tools/ailment.mjs    生き物の状態異常（燃える・毒・凍える・痺れる）の見え方を比べる（pnpm ailment [名前]。既定はトロル。場面は tests/lib.mjs の waterScene（floor）：水から離れた床に1体を置いて止め、
+                     性質ごと（--elems fire,poison,ice,thunder）に右手の武器（--weapon、既定は小剣）でその性質を当て、当てる前と、当たってから決めた時刻（--at）ごとに目の高さで写す。
+                     --away で当てた後に照準を外して写す（照準の先は明るく描くため）。--scene・--hud・--rev <版>（前の版でも写し、性質ごとに前と今を上下に並べる）。
+                     写真・体のまわりを切り抜いて、行を性質、列を時刻にして並べた ailment.png・写した時刻ごとの体力と状態異常の残りの秒の summary.json は tests/out/ailment/。CI には入れない）
+tools/sheet.mjs      写真を体のまわり（__test.monsterView の画面の範囲）で切り抜いて大きくし、枡に並べた1枚にする（cropRect・writeSheet。shots.mjs・field.mjs・glare.mjs・zap.mjs・frost.mjs・ailment.mjs が使う）
 tools/lords.mjs      主たちを本当にいる場所（支道の奥の階・最深部）に置き、プレイヤーの目の高さから写す（pnpm lords。主の体が描かれた画面の範囲・はみ出し・
                      主の体が足した眩しい画素の割合を出す。写真・眩しい所を赤く塗った写真・summary.json は tests/out/lords/）
 tools/transitions.mjs  場面が切り替わる時の確かめ（node tools/transitions.mjs [--rate 1,4]。Artifact 版をテスト用モードでなく 750×312 で開き、偽の window.claude の持ち主として、
@@ -171,7 +175,7 @@ tests/lib.mjs        テストの共通部分（組み立て・配信・ブラ�
                      strike(pg, 手, 鍵) は、押して、近接ならすぐ当たり、溜める武器なら cast.full まで待って向き直してから離し、体力が減るまで描かずに 1/30 秒ずつ進める（{hit, frame} を返す。150 フレームで当たらなければ Error）。
                      tools/glare.mjs と tests/world.mjs の 18・20 が使う）。
                      waterScene(pg, {key, count, dry, weapon, elem, floor}) は、生き物を水の中（floor なら水から離れた床）に置き、右手を性質 elem（既定は雷）の武器にする場面を作る
-                     （tools/zap.mjs・tools/frost.mjs と tests/world.mjs の 22 が使う）。sceneCam(pg, 場面, 'high'|'side') は、その場面を写すカメラを __test.cam で置く（zap・frost が使う）
+                     （tools/zap.mjs・tools/frost.mjs・tools/ailment.mjs と tests/world.mjs の 22 が使う）。sceneCam(pg, 場面, 'high'|'side') は、その場面を写すカメラを __test.cam で置く（zap・frost が使う）
 tests/run.mjs        ブラウザのテストをまとめて走らせる（pnpm test）：テスト版と Artifact 版を1回だけ組み立て、12のテスト（画面写真の比較 visual も。一覧はおよその秒の表 SEC。tests/ に SEC にも部品の一覧 NOT_TESTS にも無い .mjs があれば止める）を同時に3つずつ走らせる（--jobs で数、名前を挙げるとそれだけ、--shard i/n で n 組に分けた i 組目だけ。分け方はおよその秒の表 SEC で、組ごとの合計が近くなるように決める）。
                      どのテストも自分のブラウザと空いているポートを使うので、ぶつからない。出力（標準出力と標準エラー）はテストごとにまとめて出し、行の頭にテストを始めてからの秒を付ける（smoke・frame は段の始めに「■ 段」の行を出すので、CI でどの段が遅いかが分かる）。1つが10分を越えたら止めて、それまでの出力を出す。
                      同じ出力を tests/out/run/<名前>.log にも書く（走らせ始める時に前の回の物を書き直し、出力が来るたびに書き足すので、時間切れ・シグナル・この道具ごと止められた時も、そこまでが残る。
@@ -344,6 +348,7 @@ pnpm lords [場所…]    # 主たちを本当にいる場所で、目の高さ�
 pnpm glare [名前…]    # 敵に攻撃を当てた時の眩しさを数で出す（既定はゴブリン・トロル・レイスを小剣と光弾で。--weapons・--scene 1:202・--hide hands,swing。40秒ほど）
 pnpm zap [名前]       # 雷が水を伝わるところを、時間を追って写す（既定は蛇の穴の水場。--scene 4:202 で階を変える。--rev origin/main で前の版と並べる。見え方1つで2分ほど）
 pnpm frost [名前]     # 凍るところ（凍えた敵・凍らせた水が解けるまで・踏み割った薄い氷）を、時間を追って写す（--cases floor,water,thin。--rev origin/main で前の版と並べる。全部で5分ほど）
+pnpm ailment [名前]   # 状態異常（燃える・毒・凍える・痺れる）の見え方を、性質ごとに時間を追って写して並べる（--elems fire,poison。--rev origin/main で前の版と並べる。30秒ほど）
 node tools/transitions.mjs [--rate 1,4]   # 場面が切り替わる時の確かめ（Artifact 版を本物の時計で通し、診断の記録を表にする。1つの速さで3分ほど）
 node tools/diag-report.mjs <フォルダ>     # 診断の記録（ArtifactData の道具で保存した JSON）を表にする（--compare 前.json 今.json で、自動で試した段を並べる）
 node tools/auto-run.mjs [--cond lowpower]  # 自動で試す台本を、スマホの遅さを真似て流す（条件ごとに5分ほど）
