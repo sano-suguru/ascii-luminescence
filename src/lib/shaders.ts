@@ -151,6 +151,13 @@ uniform sampler2D uAtlas; uniform sampler2D uWater; uniform sampler2D uWaterL; u
 uniform vec3 uSL[NSL]; uniform vec4 uSLP[NSL]; uniform vec4 uDLP[NDL]; uniform vec3 uDLC[NDL]; uniform float uFogDen; uniform vec3 uFogColor;
 varying vec3 vW;
 ${GLSL_COMMON}
+// 止まった水の波：向きと速さの違う3つの波を重ねる（1つだけだと、模様がそろって同じ向きに進み、タイルの床に見える）。
+// 返すのは、高さ（-1 から 1 ほど）と、x・z の傾き
+vec3 waveAt(vec2 p){
+  float p1=dot(p,vec2(2.1,1.3))-uTime*1.8, p2=dot(p,vec2(-1.1,2.4))-uTime*1.3, p3=dot(p,vec2(3.3,-1.7))-uTime*2.6;
+  vec2 g=cos(p1)*vec2(2.1,1.3)*0.55+cos(p2)*vec2(-1.1,2.4)*0.3+cos(p3)*vec2(3.3,-1.7)*0.15;
+  return vec3(sin(p1)*0.55+sin(p2)*0.3+sin(p3)*0.15,g);
+}
 // 灯り lp（位置）の色 lc の光が、水面の点 p で、向き n の水面に跳ね返って目 v へ届く強さ（光の筋）
 vec3 glint(vec3 p, vec3 n, vec3 v, vec3 lp, vec3 lc, float reach){
   vec3 d=lp-p; float dist=length(d);
@@ -169,11 +176,11 @@ void main(){
   float hh=hash(si*0.37+1.3);
   lp+=vec2(hash(si+7.1),hash(si+3.3))*0.36-0.18;
   // 波の高さ wv と、その傾き gr（文字ごと。水面の向きにする）
-  float ph=ctr.x*2.1+ctr.y*1.3-uTime*1.8;
-  float wv=sin(ph); vec2 gr=cos(ph)*vec2(2.1,1.3);
+  // 文字を選ぶ境 hiT・loT は、波の高さの散らばりに合わせる（重ねた波は、端の値が出にくい。'-' と '=' が、1つの波の時と同じくらいの割合で出るように）
+  vec3 wa=waveAt(ctr); float wv=wa.x; vec2 gr=wa.yz; float hiT=0.25, loT=-0.34;
   if(w.g>0.0005){ float an=(w.g-0.001)*6.2831; vec2 fd=vec2(cos(an),sin(an)), sd=vec2(-fd.y,fd.x);
     float ph2=dot(ctr,fd)*1.8-uTime*3.2+sin(dot(ctr,sd)*0.7+uTime*0.4)*0.9;
-    wv=sin(ph2); gr=cos(ph2)*fd*1.8; }
+    wv=sin(ph2); gr=cos(ph2)*fd*1.8; hiT=0.62; loT=-0.75; }
   vec2 tw=vec2(hash(si+5.7),hash(si+9.1))-0.5;
   vec2 tl=-gr*0.1+tw*0.3+0.05*vec2(sin(uTime*2.3+hh*6.2831),cos(uTime*1.9+hh*6.2831));
   vec3 nrm=normalize(vec3(tl.x,1.0,tl.y));
@@ -190,7 +197,7 @@ void main(){
   // 低い目線ほど 1 に近い（斜めから見た水面）
   float fr=pow(1.0-clamp(V.y,0.0,1.0),4.0);
   vec3 wc=deep?vec3(0.1,0.22,0.55):(w.b>0.5?vec3(0.22,0.72,1.0):vec3(0.28,0.62,1.0));
-  float g=wv>0.62?13.0:(wv<-0.75?29.0:94.0);
+  float g=wv>hiT?13.0:(wv<loT?29.0:94.0);
   if(gm>0.35) g=29.0;
   float scale=(deep?0.58:0.5)/sub*(0.75+0.5*hash(si+11.7))*(1.0+0.35*clamp(gm,0.0,1.0));
   vec2 uv=(lp-0.5)/scale+0.5; uv.y=1.0-uv.y;
@@ -198,7 +205,8 @@ void main(){
   if(uv.x>=0.0&&uv.y>=0.0&&uv.x<=1.0&&uv.y<=1.0){ a=texture2D(uAtlas,glyphUV(g,uv),-0.6).a; float fw=max(fwidth(a),0.04); a=clamp((a-0.42)/fw+0.5,0.0,1.0); }
   vec3 col;
   if(a>=0.03){
-    float emis=(deep?(w.b>0.5?0.12:0.06):(w.b>0.5?0.24:0.16))*(0.7+0.6*(0.5+0.5*wv));
+    float wn=clamp(wv*0.62/hiT,-1.0,1.0); // 波の高さを、1つの波の時の幅にそろえた物
+    float emis=(deep?(w.b>0.5?0.12:0.06):(w.b>0.5?0.24:0.16))*(0.7+0.6*(0.5+0.5*wn));
     col=wc*(0.8+0.4*hh)*(lit+vec3(emis))*(1.0+0.8*fr)+gl*0.7;
     if(w.a>0.5){ float ap=0.5+0.5*sin(uTime*0.9+ctr.x*0.7+ctr.y*0.5+hh*6.0); col+=vec3(0.15,0.9,0.55)*(0.25+0.55*ap*ap); }
   } else {
@@ -210,7 +218,7 @@ void main(){
     float dk=mix(mix(d00,d10,ft.x),mix(d01,d11,ft.x),ft.y);
     vec3 base=mix(vec3(0.28,0.62,1.0)*0.015,vec3(0.1,0.22,0.55)*0.011,dk);
     // 文字の間の光の筋は、文字ごとの向きでなく、その点のなめらかな波の向きで数える（文字の形の四角いまだらにならないように）
-    vec2 gs=cos(vW.x*2.1+vW.z*1.3-uTime*1.8)*vec2(2.1,1.3)*0.1;
+    vec2 gs=waveAt(vW.xz).yz*0.1;
     vec3 ns=normalize(vec3(-gs.x,1.0,-gs.y)), Vs=normalize(cameraPosition-vW), gs3=vec3(0.0);
     if(L.x>0.5){ int k=int(L.x-0.5); gs3+=glint(vW,ns,Vs,uSLP[k].xyz,uSL[k],uSLP[k].w*1.6); }
     if(L.z>0.5){ int k=int(L.z-0.5); gs3+=glint(vW,ns,Vs,uSLP[k].xyz,uSL[k],uSLP[k].w*1.6); }
