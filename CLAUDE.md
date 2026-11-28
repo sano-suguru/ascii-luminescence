@@ -152,7 +152,13 @@ tools/frost.mjs      凍るところを、時間を追って写す（pnpm frost 
                      目の高さ（eye）と、__test.cam で置いた高い所（high）・横（side）から写す（tests/lib.mjs の sceneCam）。--at（当たってから写すゲームの秒）・--scene・--n・--weapon・--views・--hide・--hud・
                      --rev <版>（src/ と組み立てを前の版にした一時的な作業場所でも写し、6枚ごとに前と今を上下に並べる。同じ所に置くため、src/lib/testapi.ts は今の物を使う）。
                      写真・置いた所のまわりを切り抜いて時間の順に並べた <場合>-<見え方>.png・写した時刻ごとの体力と冷えの残りの秒と凍らせた水のマスの数と残りの秒の summary.json は tests/out/frost/。CI には入れない）
-tools/sheet.mjs      写真を体のまわり（__test.monsterView の画面の範囲）で切り抜いて大きくし、枡に並べた1枚にする（cropRect・writeSheet。shots.mjs・field.mjs・glare.mjs・zap.mjs・frost.mjs が使う）
+tools/scene.mjs      迷宮の見た目を、見る物（水・深い水・川・溶岩・沼・氷・茂み・灯り）ごとに、本物の階で、物にふさがれずによく見える角度から写す（pnpm scene 水。見る物ごとの階の表 KINDS。
+                     階ごとに一番大きなまとまり（__test.find）を選び、見え方（eye：岸から目の高さ・across：岸から向こうを水平に近く見渡す・high：岸の上の高い所から）ごとに、tests/lib.mjs の pickView で角度を選ぶ
+                     （測る描画で、隠された割合が --max-hidden（0.2）以下・画面に占める割合が --min-cover（0.02。灯りは 0.003）以上の中で、一番大きく写る角度。high は一番高い角度）。
+                     選んだ角度は新しいページで置き直して写し（手元の武器と詠唱の円は止める。--hands で写す。生き物は消す。--mobs で残す。表示は隠す。--hud で写す）、写した後に測り直して、見えている所の明るさも出す。
+                     --scene（URL の指定。, で区切る）・--seed・--views・--rev <版>（src/ と組み立てを前の版にした一時的な作業場所で、今の版で選んだ角度のまま写し、場所ごとに前と今を上下に並べる）。
+                     写真・並べた sheet.png・試した角度と捨てたわけと数の summary.json は tests/out/scene/<見る物>/。見た目を直す時に。CI には入れない）
+tools/sheet.mjs      写真を体のまわり（__test.monsterView の画面の範囲）で切り抜いて大きくし、枡に並べた1枚にする（cropRect・writeSheet。写真を丸ごと並べる時は、長方形の枠も渡せる。shots.mjs・field.mjs・glare.mjs・zap.mjs・frost.mjs・scene.mjs が使う）
 tools/lords.mjs      主たちを本当にいる場所（支道の奥の階・最深部）に置き、プレイヤーの目の高さから写す（pnpm lords。主の体が描かれた画面の範囲・はみ出し・
                      主の体が足した眩しい画素の割合を出す。写真・眩しい所を赤く塗った写真・summary.json は tests/out/lords/）
 tools/transitions.mjs  場面が切り替わる時の確かめ（node tools/transitions.mjs [--rate 1,4]。Artifact 版をテスト用モードでなく 750×312 で開き、偽の window.claude の持ち主として、
@@ -347,6 +353,7 @@ pnpm field <名前…>    # 生き物を本物の階で、向かってくると�
 pnpm lords [場所…]    # 主たちを本当にいる場所で、目の高さから写し、大きさと眩しさを数で出す（crypt・lair・sunken・nest・snake・final。--dist で距離（既定 8））
 pnpm glare [名前…]    # 敵に攻撃を当てた時の眩しさを数で出す（既定はゴブリン・トロル・レイスを小剣と光弾で。--weapons・--scene 1:202・--hide hands,swing。40秒ほど）
 pnpm zap [名前]       # 雷が水を伝わるところを、時間を追って写す（既定は蛇の穴の水場。--scene 4:202 で階を変える。--rev origin/main で前の版と並べる。見え方1つで2分ほど）
+pnpm scene <見る物…>  # 迷宮の見た目を、物にふさがれずによく見える角度から写す（水・深い水・川・溶岩・沼・氷・茂み・灯り。--rev origin/main で前の版と並べる。見る物1つで1分ほど）
 pnpm frost [名前]     # 凍るところ（凍えた敵・凍らせた水が解けるまで・踏み割った薄い氷）を、時間を追って写す（--cases floor,water,thin。--rev origin/main で前の版と並べる。全部で5分ほど）
 node tools/transitions.mjs [--rate 1,4]   # 場面が切り替わる時の確かめ（Artifact 版を本物の時計で通し、診断の記録を表にする。1つの速さで3分ほど）
 node tools/diag-report.mjs <フォルダ>     # 診断の記録（ArtifactData の道具で保存した JSON）を表にする（--compare 前.json 今.json で、自動で試した段を並べる）
