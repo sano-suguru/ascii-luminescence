@@ -406,11 +406,9 @@ export function brimFlare(i: number): void {
     msg('<b style="color:#ffd04a">*</b>足元の硫黄が、ぼっと燃え上がった！ しばらくすると、また燃えるようになる。');
   }
 }
-/** 生き物の状態 st を sec 秒冷えさせる（今の残りより長い時だけ。その時は、足元の氷の輪の分母 chillFull も sec にする） */
+/** 生き物の状態 st を sec 秒冷えさせる（今の残りより長い時だけ） */
 export function chillMob(st: MonStatus, sec: number): void {
-  if (sec <= (st.chill ?? 0)) return;
-  st.chill = sec;
-  st.chillFull = sec;
+  if (sec > (st.chill ?? 0)) st.chill = sec;
 }
 /** 冷気（x・z のまわり r）：火を消し、水を25秒凍らせる（凍ったマスの水面は描かない。凍らせた水の上の生き物は冷える。凍っている所は25秒に戻す）。凍らせた時は音を鳴らす */
 export function chillArea(x: number, z: number, r: number): void {
