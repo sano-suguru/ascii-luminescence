@@ -90,7 +90,8 @@
         "tools/glare.mjs",
         "tools/zap.mjs",
         "tools/frost.mjs",
-        "tools/scene.mjs"
+        "tools/scene.mjs",
+        "tools/ailment.mjs"
       ],
       "globals": { "__test": "readonly", "dbg": "readonly" }
     },
