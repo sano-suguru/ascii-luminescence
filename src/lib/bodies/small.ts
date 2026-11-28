@@ -8,31 +8,27 @@ import { type Body, type BodyType, type Ramp, type Vec3, adder, cpt, q2, q3 } fr
 // ピンクゼリー：裾の広がった、しずく形のぶよぶよした体。表面は暗めにして、中に飲み込んだ物（骨・泡・核）が透けて見えるようにする。
 // 輪の高さは、行の数 ROWS を決めて等しく割る（てっぺんまで届くように）。
 export function jellyForm(ty: BodyType): Body {
-  const { S, pts, lit } = q2(ty),
+  const { S, pts, put, lit } = q2(ty),
     C = ty.col,
     DEEP: Color = [C[0] * 0.75, C[1] * 0.45, C[2] * 0.7],
     GEL: Ramp = ['.', '.', ':', 'o', 'o'],
     H = 0.78,
-    R = 0.52,
+    // 大きさ（1.35 倍）と揺れ（1.07 倍）を掛けても、一番外が 0.8 ほどに収まる大きさ（1マスは 2 で、真ん中から壁まで 1。越えると壁に沈む）
+    R = 0.48,
     ROWS = 8,
     // 高さ y の輪の半径（下ほど裾が広がり、上はすぼまって先が少し後ろへ垂れる）
     rad = (y: number): number => {
       const t = y / H;
-      return R * Math.sqrt(Math.max(0, 1 - Math.pow(t, 2.4))) * (1 + 0.22 * Math.pow(1 - t, 5));
+      return R * Math.sqrt(Math.max(0, 1 - Math.pow(t, 2.4))) * (1 + 0.1 * Math.pow(1 - t, 5));
     },
     lean = (y: number): number => -0.07 * Math.pow(y / H, 3),
     // 角度 a・高さ y の表面の位置（横 x と奥行き z）。輪をゆるく波打たせて、こぶのある柔らかい輪郭にする。表面に置く飾りも、この式から出す
     surf = (a: number, y: number, out = 1): [number, number] => {
       const r = rad(y) * (1 + 0.07 * Math.sin(a * 3 + y * 5)) * out;
-      return [Math.cos(a) * r, Math.sin(a) * r * 1.08 + lean(y)];
+      return [Math.cos(a) * r, Math.sin(a) * r + lean(y)];
     };
-  // 表面の点：面の向きで文字と明るさを決めるが、明るさは控えめにする（明るいと中の物が透けない）
-  const LD = [0.42, 0.72, 0.55] as const,
-    skin = (x: number, y: number, z: number, nx: number, ny: number, nz: number, col: Color): void => {
-      const l = Math.hypot(nx, ny, nz) || 1,
-        i = clamp(0.2 + 0.8 * Math.max(0, (nx * LD[0] + ny * LD[1] + nz * LD[2]) / l), 0, 1);
-      lit(x, y, z, nth(GEL, Math.min(GEL.length - 1, Math.floor(i * GEL.length))), 1, 0.45 + 0.8 * i, col, 'jel');
-    };
+  // 表面の色は少し暗くする（明るいと中の物が透けない）
+  const SKIN: Color = [C[0] * 0.9, C[1] * 0.9, C[2] * 0.9];
   for (let i = 0; i < ROWS; i++) {
     const y = 0.03 + ((H - 0.06) * i) / (ROWS - 1),
       r = rad(y),
@@ -41,7 +37,7 @@ export function jellyForm(ty: BodyType): Body {
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2 + i * 2.4,
         [x, z] = surf(a, y);
-      skin(x, y, z, Math.cos(a), -dr, Math.sin(a) / 1.08, y < 0.2 ? DEEP : C);
+      put(x, y, z, Math.cos(a), -dr, Math.sin(a), GEL, y < 0.2 ? DEEP : SKIN, 'jel');
     }
   }
   // てっぺん
@@ -57,11 +53,11 @@ export function jellyForm(ty: BodyType): Body {
     lit(x, y, z, ch, sz, b, [1, 0.88, 0.94], 'jel');
   }
   // 裾：床ににじむ薄い輪（体の一番下の輪のすぐ外。広げすぎると、壁ぎわで壁に沈む）
-  const RB = rad(0.01) * 1.08,
+  const RB = rad(0.01) * 1.04,
     nb = Math.round((2 * Math.PI * RB) / (S * 1.25));
   for (let k = 0; k < nb; k++) {
     const a = (k / nb) * Math.PI * 2;
-    lit(Math.cos(a) * RB, 0.01, Math.sin(a) * RB * 1.08, mpick(['~', '-', '~', '.']), 0.85, 0.75, DEEP, 'jel');
+    lit(Math.cos(a) * RB, 0.01, Math.sin(a) * RB, mpick(['~', '-', '~', '.']), 0.85, 0.75, DEEP, 'jel');
   }
   // 中の物（体の内側。表面の暗い文字の間から透ける）
   // 核：濃い色の塊
