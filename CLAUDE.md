@@ -56,7 +56,7 @@ src/lib/*.ts         ゲーム本体（TypeScript）。厳しい型で確かめ�
                      strata：層・テーマ・特別な階・支道と異界の中身・地形・群れ、
                      noise：ノイズ（種は setNoiseSeed）、
                      vaults：洞窟と宝物庫の絵と壁の絵 ARTS、
-                     shaders：描画のシェーダーのソースと、描画用の配列の大きさ（水面は、止まった水を向きと速さの違う3つの波の重ねで揺らし、流れのある水の文字は流れの向きに沿って置く。文字の間をごく暗い水の色で塗り、近い灯り（まわりの4マスの灯りを混ぜる）の光が目へ跳ね返る所の文字を明るくして光の筋にし、低い目線の遠くほど霧の色を映す。迷宮の動かない文字・水面・置いた文字のシェーダーは、測る描画の uPick に応える。GLSL_COMMON の pickOf と部品の印 PICK_STATIC・PICK_WATER・PICK_DYN）、
+                     shaders：描画のシェーダーのソースと、描画用の配列の大きさ（水面は、止まった水を向きと速さの違う3つの波の重ねで揺らし、流れのある水の文字は流れの向きに沿って置く。文字の間をごく暗い水の色で半透明に塗り（水面より下の魚や底の文字がうっすら透ける）、近い灯り（まわりの4マスの灯りを混ぜる）の光が目へ跳ね返る所の文字を明るくして光の筋にし、低い目線の遠くほど霧の色を映す。迷宮の動かない文字・水面・置いた文字のシェーダーは、測る描画の uPick に応える。GLSL_COMMON の pickOf と部品の印 PICK_STATIC・PICK_WATER・PICK_DYN）、
                      title：タイトルのロゴ（絵 LOGO_ART と、描く buildLogo。絵が無い時の点の字 buildDotLogo も）、
                      intro：タイトルの画面（記録を読む loadMeta・解放の画面 buildUnlockPanel・タイトルの枠 buildIntroPanel・後から描き直す redrawIntroLater・初めて指で入った時の一言 touchTip と、用意する initIntro（記録を読み、タイトルを描き、[迷宮に入る] を受け取る））、
                      input：入力（マウスを捕まえた知らせと指の土台を用意する initPointer・マウスとキーの処理を用意する initInput（診断の記録もここで始める）・キーの処理 onKeyDown・次のビルドに持ち替える nextBuild・装備の画面とメニューの開け閉め togglePack・toggleMenu）、
