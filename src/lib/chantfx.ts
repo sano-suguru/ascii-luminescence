@@ -7,7 +7,7 @@
 import { lookup, must, nth } from './array.ts';
 import { aimOrigin, aimTarget, beamFrame, castPoint, handUp, reflectDir, shotFrame } from './aim.ts';
 import { cssOf } from './color.ts';
-import { type Spec, specOf } from './gear.ts';
+import { type Spec, heldWeapon, specOf } from './gear.ts';
 import { G } from './glyphs.ts';
 import { foe } from './monsters.ts';
 import { dyn, spawn } from './particles.ts';
@@ -36,7 +36,7 @@ export interface CastPath {
 // where the spell will go: straight (arrows, beams) or an arc (orbs), with bounces; the first creature in the way
 /** 術が飛ぶ道を、放つ前に先に辿る（玉は重さのある弧、ほかはまっすぐ。壁・床・天井で跳ね返りの数だけ跳ね返る。見えている敵に当たると止まる） */
 export function simPath(sp: Spec): CastPath {
-  const fr = sp.atk === 'beam' ? beamFrame(sp.h) : shotFrame(sp.h, true, sp.atk),
+  const fr = sp.atk === 'beam' ? beamFrame(sp.h) : shotFrame(sp.h, true, sp.atk, heldWeapon(sp.h)),
     [ox, oy, oz] = fr.o,
     d0 = fr.d,
     pts: V3[] = [];

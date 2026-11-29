@@ -2,12 +2,24 @@
 // 剣の波、当たった時の見た目と音、ひるみと吹き飛び、水の中か、稲妻の線、近くの敵、冷気、立ち直り（光の粒が戻る updateRally も）、主が倒れた時の祭壇と伝説の物、経験。
 // 状態の入れ物 fight・player・here・adv・clock に頼る。
 import { lookup, must, nth } from './array.ts';
-import { handPoint, losClear, shotFrame, aimOrigin, beamFrame, doorBlock, groundPoint, hittable, reflectDir, viewDir } from './aim.ts';
+import {
+  bowShotPoint,
+  handPoint,
+  losClear,
+  shotFrame,
+  aimOrigin,
+  beamFrame,
+  doorBlock,
+  groundPoint,
+  hittable,
+  reflectDir,
+  viewDir,
+} from './aim.ts';
 import { placeAltar } from './altars.ts';
 import { sChime, sNoise, sOut, sTone, sWhoosh, sndReady, castSound, sBoom, sCrackleBurst } from './audio.ts';
 import { css } from './color.ts';
 import { RIPPLE_SPEED, WATER_ZAP_Y, addBolt, addRipple, shockRise, sparkCrown } from './fx.ts';
-import { type Spec, bodyN, type Side, atkType, isTwo, specOf, turnElem } from './gear.ts';
+import { type Spec, bodyN, type Side, atkType, heldWeapon, isTwo, specOf, turnElem } from './gear.ts';
 import { G } from './glyphs.ts';
 import { chillArea, chillMob, ignite } from './ground.ts';
 import { getLegend, legendOfBranch } from './legend.ts';
@@ -506,11 +518,11 @@ export function castNow(h: Side, opt?: CastOpt): void {
   vmKick[h] = clock.time;
   if (isTwo()) vmKick.R = clock.time;
   if (sp.atk !== 'beam') turnElem(h);
-  // 手に持つ武器の種類（両手持ちは右手の枠にある。弓なら、構えた矢じりから放つ）
-  const held = must(gear.hands)[isTwo() ? 'R' : h].atk?.type,
+  // 弓は、向きを決めて撃つ時も、構えた矢じりから放つ
+  const held = heldWeapon(h),
     fr = shotFrame(h, !!opt.chanted, specOf(h).atk, held),
     dir = opt.dir || fr.d,
-    HP = opt.dir ? handPoint(h) : fr.o;
+    HP = opt.dir ? (bowShotPoint(held) ?? handPoint(h)) : fr.o;
   if (!opt.auto) player.recover = Math.max(player.recover || 0, (sp.atk === 'bare' ? 0.5 : lookup(RUNE_DEF, must(sp.atk)).rec) ?? NaN);
   if (sp.atk === 'blade' || sp.atk === 'bare') {
     meleeCast(sp, opt.dir || viewDir());

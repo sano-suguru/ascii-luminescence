@@ -3,7 +3,7 @@
 // 文字は世界の中に描くので、壁に沈みうる（壁が近い時は、目に向かって相似に縮める）。斜めの線の文字は、奥行きで割った「画面での傾き」で選ぶ（vmGlyphS）。
 // 画面の右上3分の1はミニマップが覆うので、武器の頭や刃先をそこに入れない。
 import { must, nth } from './array.ts';
-import { aimOrigin, doorBlock, handUp } from './aim.ts';
+import { aimOrigin, handUp, vmScale } from './aim.ts';
 import type { Color } from './color.ts';
 import { type Side, isTwo } from './gear.ts';
 import { G } from './glyphs.ts';
@@ -23,10 +23,8 @@ import {
 } from './hands.ts';
 import { dyn, spawn } from './particles.ts';
 import { mr } from './random.ts';
-import { clamp } from './rng.ts';
 import { elemCol } from './runes.ts';
 import { adv, clock, gear, gfx, here, player, ui, vmKick } from './state.ts';
-import { CELL, MW, NCELL, TW, TX } from './world.ts';
 
 /** 手元の武器を描く（1人称で、探索中だけ。t はゲームの時刻） */
 export function drawViewWeapons(t: number): void {
@@ -34,18 +32,7 @@ export function drawViewWeapons(t: number): void {
   if (ui.gallery && ui.gallery.mode === 'beast') return;
   const [f, r, u] = handUp(),
     [ex, ey, ez] = aimOrigin();
-  let dw = 0.62;
-  for (const side of [-0.3, 0, 0.3])
-    for (let st = 0.05; st <= 0.62; st += 0.04) {
-      const x = ex + f[0] * st + r[0] * side,
-        z = ez + f[2] * st + r[2] * side,
-        ci = Math.floor(z / CELL) * MW + Math.floor(x / CELL);
-      if (ci < 0 || ci >= NCELL || here.D.tile[ci] === TW || here.D.tile[ci] === TX || doorBlock(ci)) {
-        dw = Math.min(dw, st - 0.07);
-        break;
-      }
-    }
-  const q = clamp(dw / 0.62, 0.3, 1),
+  const q = vmScale(),
     spd = Math.hypot(player.vx || 0, player.vz || 0),
     bob = Math.sin(clock.time * 9) * 0.007 * Math.min(1, spd / 4),
     sway = Math.cos(clock.time * 4.5) * 0.004 * Math.min(1, spd / 4),

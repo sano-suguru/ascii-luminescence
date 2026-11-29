@@ -108,6 +108,9 @@ export const NAMES = [
   'aimTarget',
   'assistPoint',
   'shotFrame',
+  'bowShotPoint',
+  'vmScale',
+  'heldWeapon',
   'beamFrame',
   'specOf',
   'resetRunes',
@@ -942,6 +945,14 @@ export async function fightCases(F, seeds, page) {
         call('aimTarget');
         call('assistPoint', [player.x, 1.5, player.z], pick(['bolt', 'beam', 'orb', undefined]));
         call('shotFrame', pick(['L', 'R']), chance(0.5), pick(['bolt', 'beam', undefined]));
+        // 弓は構えた矢じりから撃つ（短弓・長弓と、弓でない武器。乱数を引かないので、後の場合はずれない）
+        call('shotFrame', 'R', true, 'bpower', 'bolt');
+        call('shotFrame', 'L', false, undefined, 'rain');
+        call('shotFrame', 'R', true, 'bolt', 'blade');
+        for (const w of ['bolt', 'rain', 'orb', undefined]) call('bowShotPoint', w);
+        call('vmScale');
+        call('heldWeapon', 'L');
+        call('heldWeapon', 'R');
         call('beamFrame', pick(['L', 'R']));
         const fl = foes().filter((o) => o.ty.flier);
         if (fl.length) {

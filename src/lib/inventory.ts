@@ -247,7 +247,8 @@ export function renderInv(): void {
   // 塊の後ろの改行は塊の中に入れる（塊の外に置くと、塊の後に空の行ができる）
   const lines = boxText(rows, PACK_W).split('\n'),
     d0 = lines.findIndex((l) => l.includes('class="pdet"')),
-    d1 = lines.findLastIndex((l) => l.includes('class="pdet"'));
+    // findLastIndex は iOS 15.4 より前の Safari に無いので使わない（説明の5行は続いて並ぶ）
+    d1 = d0 + lines.slice(d0).filter((l) => l.includes('class="pdet"')).length - 1;
   el.innerHTML =
     d0 < 0
       ? lines.join('\n')
