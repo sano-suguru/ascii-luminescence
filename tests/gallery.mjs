@@ -77,19 +77,33 @@ await withBrowser(
             bad.push(`${name}（zoom ${zoom}・pitch ${pitch}）で例外：${String(err && err.stack ? err.stack : err).slice(0, 300)}`);
           }
         }
-      // 寄ると近づき、引くと遠ざかり、上からだと高く・下向きになる（ネズミ：体が小さいので、寄っても体を包む球で止まらない。
-      // zoom 0.5 の距離 8.2 が、部屋の壁より内にあることも前提にする）
-      const rat = list.find((o) => o.name === 'ネズミ');
-      if (!rat) bad.push('寄る・引く・見下ろす角度の確かめに使う「ネズミ」が図鑑に無い');
+      // 寄ると近づき、引くと遠ざかり、上からだと高く・下向きになる（監視機：初めの距離は大きさのままで、寄っても体を包む球で止まらない。
+      // zoom 0.5 の距離 9.2 が、部屋の壁より内にあることも前提にする）
+      const watcher = list.find((o) => o.name === '監視機');
+      if (!watcher) bad.push('寄る・引く・見下ろす角度の確かめに使う「監視機」が図鑑に無い');
       else {
-        const cam = (opt) => (__test.galleryShow(rat.n, opt), __test.galleryDraw().camera);
+        const cam = (opt) => (__test.galleryShow(watcher.n, opt), __test.galleryDraw().camera);
         const [c1, c2, c05, side, top] = [cam({}), cam({ zoom: 2 }), cam({ zoom: 0.5 }), cam({ pitch: 0 }), cam({ pitch: 0.8 })];
         if (!(c05.dist < c05.roomR - 0.01))
-          bad.push(`ネズミの zoom 0.5 の距離が部屋の壁で止まっていて、寄る・引くを比べられない：${JSON.stringify(c05)}`);
+          bad.push(`監視機の zoom 0.5 の距離が部屋の壁で止まっていて、寄る・引くを比べられない：${JSON.stringify(c05)}`);
         if (!(c2.dist < c1.dist * 0.6)) bad.push(`zoom 2 で寄っていない：距離 ${c1.dist} → ${c2.dist}`);
         if (!(c05.dist > c1.dist * 1.6)) bad.push(`zoom 0.5 で引いていない：距離 ${c1.dist} → ${c05.dist}`);
         if (!(top.height > side.height + 1 && top.pitch < side.pitch - 0.5))
           bad.push(`pitch 0.8 で上から見下ろしていない：横から ${JSON.stringify(side)}、上から ${JSON.stringify(top)}`);
+      }
+      // 体の小さい生き物は近くから写す（ネズミの体が、画面の高さの 12% 以上に写る。寄せる前は約 8%）。大きい生き物（トロル）は、大きさで決まる距離のまま
+      const rat = list.find((o) => o.name === 'ネズミ'),
+        troll = list.find((o) => o.name === 'トロル');
+      if (!rat || !troll) bad.push('写る大きさの確かめに使う「ネズミ」か「トロル」が図鑑に無い');
+      else {
+        __test.galleryShow(rat.n, { yaw: 0.6 });
+        __test.advance(0.5);
+        const v = __test.monsterView('__gal'),
+          big = v && v.screen ? Math.max(v.screen.x1 - v.screen.x0, v.screen.y1 - v.screen.y0) / innerHeight : 0;
+        if (!(big >= 0.12)) bad.push(`ネズミが小さく写る：体の大きい方の辺が画面の高さの ${(big * 100).toFixed(1)}%`);
+        __test.galleryShow(troll.n, {});
+        const d = __test.galleryDraw().camera.dist;
+        if (Math.abs(d - (3 + 2 * troll.scale)) > 0.01) bad.push(`トロルの距離が変わった：${d}（大きさで決まる距離は ${3 + 2 * troll.scale}）`);
       }
       // center：狙う点を画面の真ん中に写す（カメラの角度が、狙う点への角度と同じ）。書かなければ 0.16 だけ下を向いて、生き物を上に写す。
       // 眠る竜は、眠った形（とぐろ）の高さの真ん中を狙う（起きた形より低い。眠った形は、初めて眠って描いた時に作られるので、少し進めてから見る）
