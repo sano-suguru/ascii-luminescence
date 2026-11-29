@@ -6,6 +6,10 @@
 //   --jobs 3                          同時に撮る場面の数（既定 3）
 //   --out <ディレクトリ>              置き場所（既定 tests/out/pv/。下書きは draft/、本番は full/ の下）
 //   --no-video                        つながない（ffmpeg が無い時も、つながずに写真だけ残す）
+//   --no-music                        BGM を録らない（無音の音を入れる）
+// BGM：台本の MUSIC（tools/pv/scenes.mjs）の場所で、ゲームの音楽を、つないだ動画の長さだけ録り、動画の下に敷く。場面を撮るのと同時に、別のページで録る。
+//   テスト用モードの rec=秒 で、音の部品を後から音の波を作る物（OfflineAudioContext）にして、ゲームの時計どおりに予約された音を作る（src/lib/testmode.ts）。
+//   効果音は消して音楽だけ。生き物は消す（見つかると戦いの曲が重なるため）。録った音は music.wav。
 // 撮った後に、台本の expect を確かめる（反応が起きたか・的が写っているか・火が燃え広がったか・生き物が逃げたか・手の名前が変わったか）。
 // カメラは、決めた位置が岩の中・壁に近い・見る所まで岩を通る時、左右を入れ替える・近づけるを試して置ける所を探す（動かした時は知らせる）。
 // 確かめが落ちた・カメラを置けない・ページのエラーがあれば、終わりのコードを 1 にする。写真・場面ごとの記録 summary.json・つないだ pv.mp4 は置き場所に。
@@ -15,12 +19,13 @@ import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { withBrowser, newPage, openTest, advance, frames, waterScene, arg, OUT } from '../tests/lib.mjs';
 import { installPageLib } from './pv/page.mjs';
-import SCENES from './pv/scenes.mjs';
-import { FPS, afterHit, captionAlpha, checkScenes, ease, hideOf } from './pv/script.mjs';
+import SCENES, { MUSIC } from './pv/scenes.mjs';
+import { FPS, afterHit, captionAlpha, checkMusic, checkScenes, ease, hideOf } from './pv/script.mjs';
 
 const argv = process.argv.slice(2);
 const FULL = argv.includes('--full'),
-  VIDEO = !argv.includes('--no-video');
+  VIDEO = !argv.includes('--no-video'),
+  MUSIC_ON = VIDEO && !argv.includes('--no-music');
 const JOBS = Math.max(1, Number(arg('--jobs', 3)) || 3);
 const W = FULL ? 1920 : 960,
   H = FULL ? 1080 : 540,
@@ -47,7 +52,7 @@ const HUD = [
   '#pack',
 ];
 
-const errs = checkScenes(SCENES);
+const errs = [...checkScenes(SCENES), ...checkMusic(MUSIC)];
 if (errs.length) {
   console.log(`台本の誤り：\n  ${errs.join('\n  ')}`);
   process.exit(1);
@@ -235,11 +240,74 @@ async function shoot(browser, base, S) {
   return { name: S.name, frames: n, fails, info, sec: Math.round((Date.now() - t0) / 1000) };
 }
 
+/** 場面の切り替えで重ねる秒（つなぐ所と、BGM の長さの見積もりで使う） */
+const FADE = 0.4;
+const wavPath = join(outDir, 'music.wav');
+let musicFail = null;
+
+/** BGM を sec 秒録り、music.wav に書く。うまくいかなければ、わけの文を返す */
+async function recordMusic(browser, base, sec) {
+  const pageErrs = [],
+    t0 = Date.now(),
+    pg = await newPage(browser, pageErrs, { width: 480, height: 270, still: true });
+  try {
+    // 録る長さは、ゲームの時計の 0 秒から。楽器を作り終わるまで待つ分を足しておく
+    await openTest(pg, base, `${MUSIC.place}&rec=${Math.ceil(sec + 30)}`);
+    await pg.evaluate(() => __test.clearAll());
+    // 楽器の音は本物の時間で作るので、少しずつ進めながら、鳴り始めるのを待つ（描かずに進める）
+    let m = null;
+    for (let k = 0; k < 100 && !(m && m.nextBar !== null); k++) {
+      await advance(pg, 0.1);
+      await pg.waitForTimeout(50);
+      m = await pg.evaluate(() => __test.music());
+    }
+    if (!m || m.nextBar === null) return `曲が鳴り始めない（${JSON.stringify(m)}）`;
+    const from = m.nextBar;
+    for (let left = sec + 1; left > 0; left -= 1) await advance(pg, Math.min(1, left));
+    const b64 = await pg.evaluate(([a, b]) => __test.recording(a, b, true), [from, from + sec]);
+    if (b64.length < 1000) return `音を作れない：${b64}`;
+    const pcm = Buffer.from(b64, 'base64'),
+      h = Buffer.alloc(44);
+    h.write('RIFF', 0);
+    h.writeUInt32LE(36 + pcm.length, 4);
+    h.write('WAVEfmt ', 8);
+    h.writeUInt32LE(16, 16);
+    h.writeUInt16LE(1, 20);
+    h.writeUInt16LE(2, 22);
+    h.writeUInt32LE(44100, 24);
+    h.writeUInt32LE(44100 * 4, 28);
+    h.writeUInt16LE(4, 32);
+    h.writeUInt16LE(16, 34);
+    h.write('data', 36);
+    h.writeUInt32LE(pcm.length, 40);
+    writeFileSync(wavPath, Buffer.concat([h, pcm]));
+    // 無音でないか（16bit の一番大きな値）
+    let peak = 0;
+    for (let i = 0; i < pcm.length; i += 2) peak = Math.max(peak, Math.abs(pcm.readInt16LE(i)));
+    if (peak < 300) return `録った音がほとんど無音（一番大きな値 ${peak}）`;
+    console.log(`✓ BGM（場面 ${m.scene}・${sec.toFixed(1)} 秒・${Math.round((Date.now() - t0) / 1000)}秒）`);
+    return pageErrs.length ? `ページのエラー：${pageErrs.join(' / ')}` : null;
+  } finally {
+    await pg.close();
+  }
+}
+
 const results = [];
 await withBrowser(async ({ browser, base }) => {
-  const queue = [...scenes];
-  await Promise.all(
-    Array.from({ length: Math.min(JOBS, queue.length) }, async () => {
+  const queue = [...scenes],
+    // つないだ動画の長さの見積もり（場面の長さの合計から、切り替えで重ねる分を引く）
+    total = scenes.reduce((a, S) => a + S.sec, 0) - FADE * (scenes.length - 1);
+  if (MUSIC_ON) rmSync(wavPath, { force: true });
+  await Promise.all([
+    ...(MUSIC_ON
+      ? [
+          recordMusic(browser, base, total + 1).then((e) => {
+            musicFail = e;
+            if (e) console.log(`✗ BGM\n    落ちた：${e}`);
+          }),
+        ]
+      : []),
+    ...Array.from({ length: Math.min(JOBS, queue.length) }, async () => {
       for (let S = queue.shift(); S; S = queue.shift()) {
         const r = await shoot(browser, base, S);
         results.push(r);
@@ -248,12 +316,12 @@ await withBrowser(async ({ browser, base }) => {
         for (const m of r.info) console.log(`    ${m}`);
       }
     }),
-  );
+  ]);
 });
 results.sort((a, b) => scenes.findIndex((s) => s.name === a.name) - scenes.findIndex((s) => s.name === b.name));
 writeFileSync(join(outDir, 'summary.json'), JSON.stringify(results, null, 1));
 
-// つなぐ：場面の順に、0.4 秒ずつ重ねて切り替え、頭は黒から、終わりは黒へ。音は無音の欄だけ入れる
+// つなぐ：場面の順に、0.4 秒ずつ重ねて切り替え、頭は黒から、終わりは黒へ。音は BGM（録れなかった・--no-music なら無音）。BGM も頭と終わりで出し入れし、大きさをそろえる
 if (VIDEO) {
   let ffmpeg = true;
   try {
@@ -264,7 +332,7 @@ if (VIDEO) {
   }
   if (ffmpeg) {
     const rate = FPS / STRIDE,
-      fade = 0.4,
+      fade = FADE,
       input = [],
       parts = [];
     let off = 0,
@@ -282,6 +350,12 @@ if (VIDEO) {
       }
     });
     parts.push(`[${prev}]fade=t=in:st=0:d=0.6,fade=t=out:st=${(off - 0.9).toFixed(3)}:d=0.9[out]`);
+    const bgm = MUSIC_ON && !musicFail;
+    parts.push(
+      bgm
+        ? `[${scenes.length}:a]atrim=0:${off.toFixed(3)},afade=t=in:st=0:d=${MUSIC.fadeIn ?? 1},afade=t=out:st=${(off - (MUSIC.fadeOut ?? 2)).toFixed(3)}:d=${MUSIC.fadeOut ?? 2},loudnorm=I=-16:TP=-1.5,aresample=48000[aout]`
+        : `[${scenes.length}:a]anull[aout]`,
+    );
     const mp4 = join(outDir, 'pv.mp4');
     execFileSync(
       'ffmpeg',
@@ -290,16 +364,13 @@ if (VIDEO) {
         'error',
         '-y',
         ...input,
-        '-f',
-        'lavfi',
-        '-i',
-        'anullsrc=r=48000:cl=stereo',
+        ...(bgm ? ['-i', wavPath] : ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo']),
         '-filter_complex',
         parts.join(';'),
         '-map',
         '[out]',
         '-map',
-        `${scenes.length}:a`,
+        '[aout]',
         '-shortest',
         '-c:v',
         'libx264',
@@ -321,10 +392,11 @@ if (VIDEO) {
       ],
       { stdio: 'inherit' },
     );
-    console.log(`つないだ：${mp4}（${off.toFixed(1)} 秒）`);
+    console.log(`つないだ：${mp4}（${off.toFixed(1)} 秒${bgm ? '・BGM あり' : '・音なし'}）`);
   }
 }
 const bad = results.filter((r) => r.fails.length);
 console.log(bad.length ? `落ちた場面：${bad.map((r) => r.name).join('・')}` : `全部の場面を撮れた（${results.length}）`);
+if (musicFail) console.log(`BGM を録れなかった：${String(musicFail)}`);
 console.log(`写真と summary.json：${outDir}`);
-process.exit(bad.length ? 1 : 0);
+process.exit(bad.length || musicFail ? 1 : 0);

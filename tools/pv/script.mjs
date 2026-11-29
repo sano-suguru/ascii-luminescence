@@ -30,6 +30,8 @@
 //             burning: 燃えているマスの数の下限・away: 生き物が火から離れた距離の下限（場面の間で一番離れた時。逃げるのは 1.6 秒ほど）・hand: 手の名前が変わったか（真）・
 //             hurt: 名前を付けた生き物のうち、体力が減った（倒れたも含む）数の下限・frozen: 凍らせた水のマスの数の下限（場面の間で一番多い時）
 //   caption : 字幕（無ければ出さない）
+// BGM（台本の MUSIC）：{place, fadeIn, fadeOut}。place の場所で鳴る曲を、つないだ動画の長さだけ録る（URL の指定。場所ごとの曲は src/lib/tunes.ts の TUNE_OF）。
+//   fadeIn・fadeOut は頭と終わりで出し入れする秒（既定 1 と 2）
 export const FPS = 30;
 const SETUP = ['clear', 'equip', 'elem', 'give', 'summon', 'hold'];
 const EVENTS = ['strike', 'key', 'click', 'kill', 'ignite', 'aim'];
@@ -107,6 +109,15 @@ export function checkScenes(list) {
     errs.push(...checkScene(s, names));
     if (s && s.name) names.add(s.name);
   }
+  return errs;
+}
+
+/** BGM の指定 m の誤りの一覧（無ければ空） */
+export function checkMusic(m) {
+  if (!m || typeof m !== 'object') return ['MUSIC がオブジェクトでない'];
+  const errs = [];
+  if (typeof m.place !== 'string' || !m.place) errs.push('MUSIC：place が無い');
+  for (const k of ['fadeIn', 'fadeOut']) if (m[k] !== undefined && !(num(m[k]) && m[k] >= 0)) errs.push(`MUSIC：${k} は 0 以上の数`);
   return errs;
 }
 

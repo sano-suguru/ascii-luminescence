@@ -73,6 +73,18 @@ export function installTestMode(): TestClock {
         return 44100;
       },
     });
+    // 音を録る（URL の rec=秒。PV を撮る道具 tools/pv.mjs が使う）：音の部品を、実時間で鳴らさずに後から音の波を作る OfflineAudioContext にする
+    // （長さは rec 秒。ゲームの時計の 0 秒から）。予約した音は、ゲームの時計どおりの時刻に入る。作った音は __test.recording で読む
+    const rec = Number(q.get('rec'));
+    if (rec > 0 && window.OfflineAudioContext) {
+      const Off = window.OfflineAudioContext;
+      Object.defineProperty(window, 'AudioContext', {
+        configurable: true,
+        value: function () {
+          return new Off(2, Math.ceil(44100 * rec), 44100);
+        },
+      });
+    }
   }
   return {
     advance(ms) {

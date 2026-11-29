@@ -21,6 +21,7 @@ import { makeMonster, summon } from './monsters.ts';
 import { dCol, dPar, dPos, P } from './particles.ts';
 import { BLESS, expNeed, expOf } from './progress.ts';
 import { keyedRand, withVisualRand } from './random.ts';
+import { clamp } from './rng.ts';
 import { RUNE_DEF } from './runes.ts';
 import type { Spec } from './gear.ts';
 import type { Rune } from './runes.ts';
@@ -135,7 +136,7 @@ export function initTestApi(): void {
         }
         return { pr: gfx.pixelRatio, bloom: must(gfx.bloom, '光のにじみ gfx.bloom').enabled };
       },
-      // 音楽の今（鳴らしている場面・句を数えた数・句の中の小節・戦いの段・音量の段・作り終えた楽器。src/lib/music.ts）
+      // 音楽の今（鳴らしている場面・句を数えた数・句の中の小節・戦いの段・音量の段・作り終えた楽器・次の小節の時刻（鳴らし始める前は null）。src/lib/music.ts）
       music() {
         return {
           scene: MUS.scene,
@@ -145,6 +146,7 @@ export function initTestApi(): void {
           lv: MUS.lv,
           ready: Object.keys(MUS.ready).sort(),
           snd: !!SND.ctx,
+          nextBar: Number.isFinite(MUS.nextBar) ? MUS.nextBar : null,
         };
       },
       // give every blessing at level n (default 1), so a level-up offers their next level (shown with II)
@@ -446,6 +448,31 @@ export function initTestApi(): void {
         const m = summon(key, i);
         if (unseen) m.seen = false;
         return here.monsters.length;
+      },
+      // 録った音（URL に rec=秒 がある時だけ。src/lib/testmode.ts）：ゲームの時計の from から to 秒の音を作り、2ch・44100Hz・16bit の PCM を base64 で返す。
+      // music なら、効果音（音の部品の master）を消して、音楽だけにする。音は一度しか作れない（作った後は録れない）
+      async recording(from: number, to: number, music = false) {
+        const ctx = SND.ctx;
+        if (typeof OfflineAudioContext === 'undefined' || !(ctx instanceof OfflineAudioContext))
+          return 'not recording (no rec= in the URL)';
+        if (music && SND.master) {
+          SND.master.gain.cancelScheduledValues(0);
+          SND.master.gain.setValueAtTime(0, 0);
+        }
+        const b = await ctx.startRendering(),
+          i0 = Math.max(0, Math.floor(from * b.sampleRate)),
+          i1 = Math.min(b.length, Math.floor(to * b.sampleRate)),
+          L = b.getChannelData(0),
+          R = b.numberOfChannels > 1 ? b.getChannelData(1) : L,
+          out = new Int16Array(Math.max(0, i1 - i0) * 2);
+        for (let i = i0; i < i1; i++) {
+          out[(i - i0) * 2] = Math.round(clamp(nth(L, i), -1, 1) * 32767);
+          out[(i - i0) * 2 + 1] = Math.round(clamp(nth(R, i), -1, 1) * 32767);
+        }
+        const bytes = new Uint8Array(out.buffer);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        return btoa(bin);
       },
       // the bestiary, opened from the title (as its button does) if it is not open: every entry in order, n counted from 1
       gallery() {

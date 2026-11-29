@@ -1,7 +1,7 @@
 // PV の台本の決まり（tools/pv/script.mjs）の単体テスト：入れてある台本に誤りが無い・誤りを見つける・消す物の既定・字幕の出し入れ
 import { describe, expect, it } from 'vitest';
-import SCENES from '../../tools/pv/scenes.mjs';
-import { afterHit, captionAlpha, checkScene, checkScenes, ease, hideOf } from '../../tools/pv/script.mjs';
+import SCENES, { MUSIC } from '../../tools/pv/scenes.mjs';
+import { afterHit, captionAlpha, checkMusic, checkScene, checkScenes, ease, hideOf } from '../../tools/pv/script.mjs';
 
 const base = { name: 'a', place: 'seed=1&depth=1', sec: 2 };
 const one = (s) => checkScene({ ...base, ...s });
@@ -9,6 +9,13 @@ const one = (s) => checkScene({ ...base, ...s });
 describe('台本', () => {
   it('入れてある台本（tools/pv/scenes.mjs）に誤りが無い', () => {
     expect(checkScenes(SCENES)).toEqual([]);
+    expect(checkMusic(MUSIC)).toEqual([]);
+  });
+
+  it('BGM の指定の誤りを止める', () => {
+    expect(checkMusic({})).toEqual(['MUSIC：place が無い']);
+    expect(checkMusic({ place: 'seed=1', fadeIn: -1 })).toEqual(['MUSIC：fadeIn は 0 以上の数']);
+    expect(checkMusic(null)).toEqual(['MUSIC がオブジェクトでない']);
   });
 
   it('名前の重なり・長さ・場所の無い場面を止める', () => {

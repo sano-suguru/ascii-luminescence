@@ -1,4 +1,7 @@
-// PV の台本（決まりは tools/pv/script.mjs の頭）。並べた順につなぐ。
+// PV の台本（決まりは tools/pv/script.mjs の頭）。並べた順につなぐ。BGM は MUSIC。
+/** BGM：深さ1（石の迷宮）の曲 */
+export const MUSIC = { place: 'seed=202&depth=1&god=1' };
+
 export default [
   { name: '通路', place: 'seed=202&depth=1&god=1', sec: 4, eye: { walk: [0.1, 2.4], sway: 0.1 } },
   { name: '景色-廃墟', place: 'seed=11&depth=6&god=1', sec: 2, eye: { pan: 0.6 } },
