@@ -3,10 +3,10 @@
 // 場合は、音の大きさ・向き・位置・音が出せる状態か・左右の部品の有無・まわりの様子を、シードの乱数で変える。
 // まわりの様子は、迷宮の生成を使わずに、ここで小さな地図（水・溶岩・沼・崖・水晶の塊と、洞窟の部屋）を作る（迷宮の生成を変えても、この指紋は変わらない）。
 // 音の乱数（sndRand）は場合ごとにシードで決める。音は見た目の乱数（Math.random）を引かないはずなので、Math.random を呼ぶと、記録に ['Math.random'] が残る。
-// 書き換えた状態（SND・player・here・blaze）と、setTimeout・Math.random・音の乱数・window は、終わったら元に戻す。
+// 書き換えた状態（SND・player・here・blaze・MUS の主音と次の小節）と、setTimeout・Math.random・音の乱数・window は、終わったら元に戻す。
 import { setSoundRand } from '../../src/lib/random.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
-import { SND, blaze, here, player } from '../../src/lib/state.ts';
+import { MUS, SND, blaze, here, player } from '../../src/lib/state.ts';
 import { CELL, LQ_BOG, LQ_DEEP, LQ_LAVA, LQ_WATER, MH, MW, NCELL, TC, TX } from '../../src/lib/world.ts';
 import { fakeAudio, fakeAudioClass, logText } from './fake-audio.mjs';
 
@@ -57,6 +57,8 @@ export function audioCases(F, seeds) {
       player: { ...player },
       here: { D: here.D, depth: here.depth, fixtures: here.fixtures, monsters: here.monsters },
       fire: blaze.fire,
+      root: MUS.root,
+      nextBar: MUS.nextBar,
     };
   globalThis.setTimeout = (fn, ms) => {
     log.push(['setTimeout', ms]);
@@ -189,6 +191,9 @@ export function audioCases(F, seeds) {
             z: player.z + (r() - 0.5) * 24,
             ty: { flier: r() < 0.5 },
           }));
+          // 半分は音楽の場面に入っている時（低い持続音が曲の主音に合う）。そのうち3/4は曲が鳴っていて（地鳴りと風が下がる）、残りは楽器を作っている途中
+          MUS.root = r() < 0.5 ? 40 + Math.floor(r() * 40) : null;
+          MUS.nextBar = MUS.root !== null && r() < 0.75 ? r() * 9 : Infinity;
         },
         () => {
           for (let k = 0; k < 6; k++) F.sndUpdate(0.02 + ((k * 0.11) % 0.4));
@@ -205,6 +210,8 @@ export function audioCases(F, seeds) {
     Object.assign(player, saved.player);
     Object.assign(here, saved.here);
     blaze.fire = saved.fire;
+    MUS.root = saved.root;
+    MUS.nextBar = saved.nextBar;
   }
   return out.join('\n');
 }

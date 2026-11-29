@@ -10,8 +10,8 @@ import { SND_LV } from './sound.ts';
 import { MUS, type MusicInst, type MusicNote, type MusicPhrase, type MusicVoice, SND, adv, here, player, stealth, ui } from './state.ts';
 import { type Tune, TUNES, TUNE_OF } from './tunes.ts';
 
-/** 音楽の大きさ（音量の段 SND_LV に掛ける。効果音より少し下に置く） */
-const MUSIC_GAIN = 0.9;
+/** 音楽の大きさ（音量の段 SND_LV に掛ける。曲は途切れず音が詰まっていて、同じ値でも効果音より大きく聞こえるので、低めに置く） */
+const MUSIC_GAIN = 0.55;
 /** 先読みする秒 */
 const LOOK = 0.3;
 

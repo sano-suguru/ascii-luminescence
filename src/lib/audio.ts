@@ -1,5 +1,5 @@
 // 音を鳴らす（Web Audio。術を放つ音 castSound と詠唱の声 chantStart も）。
-// 状態の入れ物 SND（音）・player（聞く位置と向き）・here・blaze（まわりの様子）・gear（詠唱の声が溜めに音節を書く）・MUS（音楽の主音。低い持続音を合わせる。読むだけ）に頼る物。
+// 状態の入れ物 SND（音）・player（聞く位置と向き）・here・blaze（まわりの様子）・gear（詠唱の声が溜めに音節を書く）・MUS（音楽の主音と、曲が鳴っているか。低い持続音を主音に合わせ、鳴っている間はまわりの音を下げる。読むだけ）に頼る物。
 // 音の表と小さな道具（SND_LV・sEnv など）は src/lib/sound.ts。
 import { must, nth } from './array.ts';
 import { sndRand } from './random.ts';
@@ -405,11 +405,14 @@ export function sndUpdate(dt: number): void {
       set = (lp: SoundLoop | DroneLoop | undefined, v: number): void => {
         must(lp, '鳴り続ける音 SND.L').g.gain.setTargetAtTime(v, now, 0.6);
       },
-      drone = must(SND.L.drone, '低い音 SND.L.drone');
-    set(SND.L.rumble, 0.05 + E.chasm * 0.45 + E.lava * 0.3 + (E.cave ? 0.04 : 0));
+      drone = must(SND.L.drone, '低い音 SND.L.drone'),
+      // 曲が鳴っている間は、どこでも鳴る地鳴りと風を半分にする（曲の下で雑音がずっと鳴って聞こえないように）。崖・溶岩・水・火の音はそのまま。
+      // 場面に入っても、楽器を作り終えて小節を予約し始める（MUS.nextBar が決まる）までは鳴っていないので、下げない
+      bed = MUS.root !== null && MUS.nextBar < Infinity ? 0.5 : 1;
+    set(SND.L.rumble, (0.05 + (E.cave ? 0.04 : 0)) * bed + E.chasm * 0.45 + E.lava * 0.3);
     set(SND.L.water, E.water * 0.05 + (E.fall ?? 0) * 0.22);
     set(SND.L.fire, Math.min(0.3, E.burn * 0.25 + E.fire * 0.03));
-    set(SND.L.wind, E.cave ? 0.025 : 0.008);
+    set(SND.L.wind, (E.cave ? 0.01 : 0.004) * bed);
     set(drone, 0.03);
     const [d0, d1] = droneHz();
     must(drone.o[0], '低い音の波').frequency.setTargetAtTime(d0, now, 2);
