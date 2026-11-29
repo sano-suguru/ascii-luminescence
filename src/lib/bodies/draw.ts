@@ -391,8 +391,10 @@ export function drawMonster0(m: Mon, t: number): void {
       case 'tongue':
         lx += Math.sin(t * 5 - p.z * 5 + m.ph) * 0.02;
         break;
+      // 茸の笠：歩く時は胴と一緒に上下し（離れないように）、叫んでから 2.5 秒は震える
       case 'cap':
-        if (m.noticed || (m.alert ?? NaN) > 0.5) {
+        ly += bob;
+        if (clock.time - (m.shriekT ?? -99) < 2.5) {
           lx += Math.sin(t * 40 + p.ph) * 0.012;
           lz += Math.cos(t * 37 + p.ph) * 0.012;
         }
@@ -478,8 +480,12 @@ export function drawMonster0(m: Mon, t: number): void {
       case 'head':
       case 'core':
       case 'body':
-        // クラーケンは揺らさない（水際の輪が水に沈まないように）
-        ly += bob + (ty.form === 'humanoid' || ty.form === 'quad' || ty.form === 'kraken' ? 0 : Math.sin(t * 1.6 + m.ph) * 0.03);
+        // クラーケンは揺らさない（水際の輪が水に沈まないように）。茸も揺らさない（胴だけが揺れて、腕と脚から離れるので）
+        ly +=
+          bob +
+          (ty.form === 'humanoid' || ty.form === 'quad' || ty.form === 'kraken' || ty.form === 'shroom'
+            ? 0
+            : Math.sin(t * 1.6 + m.ph) * 0.03);
         break;
       case 'shell': {
         const a = t * 0.9 + m.ph,

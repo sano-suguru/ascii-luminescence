@@ -1143,8 +1143,9 @@ export interface Mob extends Monster {
   job?: number;
   work?: number;
   scanT?: number;
-  /** 叫ぶ生き物が最後に叫んだゲームの時刻 */
+  /** 叫ぶ生き物が最後に叫んだゲームの時刻と、生まれたマス（ここから SHRIEK_LEASH マスより遠くへは歩かない。src/lib/monsters.ts の critterStep） */
   shriekT?: number;
+  anchor?: number;
   /** 魚：次に跳ねるまでの秒と、跳ねている途中（0 から 1。跳ねていなければ 0） */
   jumpT?: number;
   jump?: number;
