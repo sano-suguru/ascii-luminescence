@@ -6,6 +6,7 @@
 //   --scene 4:202                   写す階（深さ:シード。URL の指定そのもの seed=202&branch=snake でもよい）
 //   --n 4                           水の中に置く数（当てる1体を含む。2〜7）
 //   --dry                           水の外にも1体置く（雷は跳ぶが、水を伝わらない物）
+//   --floor                         水の代わりに、水から離れた床に置く（水を伝わる雷を混ぜずに、跳ぶ稲妻だけを見る）
 //   --weapon bolt                   右手の武器（RUNE_DEF の攻撃の鍵）。性質は雷にする
 //   --frames 18                     当たった後に写すフレームの数（1フレーム＝ゲームの1/30秒）
 //   --views eye,high,side           写す見え方（eye：目の高さ・high：真上に近い高い所・side：プレイヤーから見て横の、目の高さ。見え方ごとに自分のページで同じ場面を作る）
@@ -31,7 +32,7 @@ const W = 960,
 const argv = process.argv.slice(2);
 const usage = (why) => {
   console.log(
-    `${why}\n使い方：pnpm zap [名前] [--scene 4:202] [--n 4] [--dry] [--weapon bolt] [--frames 18] [--views eye,high,side] [--hide 段,…] [--hud] [--rev <版>] [--out <ディレクトリ>]`,
+    `${why}\n使い方：pnpm zap [名前] [--scene 4:202] [--n 4] [--dry] [--floor] [--weapon bolt] [--frames 18] [--views eye,high,side] [--hide 段,…] [--hud] [--rev <版>] [--out <ディレクトリ>]`,
   );
   process.exit(1);
 };
@@ -51,7 +52,8 @@ const count = Number(opt('--n') ?? 4);
 if (!(count >= 2 && count <= 7)) usage('--n は 2 から 7');
 const after = Number(opt('--frames') ?? 18);
 const weapon = opt('--weapon') ?? 'bolt';
-const dry = argv.includes('--dry');
+const dry = argv.includes('--dry'),
+  floor = argv.includes('--floor');
 const views = (opt('--views') ?? 'eye,high,side').split(',');
 if (!views.every((v) => ['eye', 'high', 'side'].includes(v))) usage('--views は eye・high・side から');
 const hud = argv.includes('--hud');
@@ -82,7 +84,7 @@ async function shootAll(root, suffix) {
           if (got.join() !== hide.join()) throw new Error(`止められない段がある（${hide.join('・')} → ${got.join('・')}）`);
         }
         await advance(pg, 2);
-        const s = await waterScene(pg, { key, count, dry, weapon });
+        const s = await waterScene(pg, { key, count, dry, weapon, floor });
         if (s.err) {
           errs.push(`${view}${suffix}：${s.err}`);
           await pg.close();
