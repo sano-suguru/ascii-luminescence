@@ -196,6 +196,8 @@ export interface Gallery {
   water?: boolean;
   /** 今出している説明が眠っている時の物か */
   shownSleep?: boolean;
+  /** 今の枠が、背の低い画面の形（左に置く）で描いてあるか（src/lib/gallery.ts の galSide） */
+  side?: boolean;
   /** 試しの間の的 */
   dummies?: GalleryDummy[];
   /** 生き物を出した後、目の慣れと霧をすぐ合わせるまでの段（1：カメラを置くのを待つ、2：次の一歩で src/lib/camera.ts の updateAtmosphere が合わせて 0 にする） */
@@ -1418,6 +1420,10 @@ export interface CameraView {
   readonly fov: number;
   readonly projectionMatrix: Matrix4;
   readonly matrixWorldInverse: Matrix4;
+  /** 描く絵を、画面の中でずらす（図鑑で、生き物を枠の横の空いた所の真ん中に写す。src/lib/gallery.ts の shiftView）。ずらしていなければ view は null か enabled が false */
+  readonly view: { readonly enabled: boolean; readonly offsetX: number; readonly fullWidth: number; readonly fullHeight: number } | null;
+  setViewOffset(fullWidth: number, fullHeight: number, x: number, y: number, width: number, height: number): void;
+  clearViewOffset(): void;
   updateProjectionMatrix(): void;
   updateMatrixWorld(): void;
 }
@@ -1512,6 +1518,9 @@ export const gfx: Gfx = {
     fov: 74,
     projectionMatrix: new Matrix4(),
     matrixWorldInverse: new Matrix4(),
+    view: null,
+    setViewOffset: () => undefined,
+    clearViewOffset: () => undefined,
     updateProjectionMatrix: () => undefined,
     updateMatrixWorld: () => undefined,
   },
