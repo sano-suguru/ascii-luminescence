@@ -350,7 +350,7 @@ function jobStep(m: Mob, opts: readonly (readonly [number, number])[]): readonly
 export const SHRIEK_LEASH = 3;
 /**
  * 小さな生き物 m が次のマスに着いた時、次に向かうマスを選ぶ。逃げる時はプレイヤーから遠く、掃除機・修復機は仕事の所へ道なりに、草を食べる物は光る苔へ、ほかはなるべくまっすぐ。
- * 叫ぶ物は、生まれたマスから SHRIEK_LEASH マスの中だけを歩く（外にいる時は、どこへでも）
+ * 叫ぶ物は、生まれたマスから SHRIEK_LEASH マスの中だけを歩く（外にいる時は、生まれたマスから遠ざからない向きへ）
  */
 export function critterStep(m: Mob, away: boolean): void {
   const all = [];
@@ -359,10 +359,9 @@ export function critterStep(m: Mob, away: boolean): void {
     if (canStep(m, i)) all.push(d);
   }
   const a = m.anchor,
-    leashed =
-      a === undefined
-        ? all
-        : all.filter((d) => Math.max(Math.abs(m.cx + d[0] - (a % MW)), Math.abs(m.cz + d[1] - ((a / MW) | 0))) <= SHRIEK_LEASH),
+    off = (x: number, z: number): number => (a === undefined ? 0 : Math.max(Math.abs(x - (a % MW)), Math.abs(z - ((a / MW) | 0)))),
+    here0 = off(m.cx, m.cz),
+    leashed = all.filter((d) => off(m.cx + d[0], m.cz + d[1]) <= Math.max(SHRIEK_LEASH, here0)),
     opts = leashed.length ? leashed : all;
   if (!opts.length) return;
   let ch = null;

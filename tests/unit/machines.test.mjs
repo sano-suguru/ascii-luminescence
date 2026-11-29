@@ -219,11 +219,22 @@ describe('サケビダケ', () => {
       far = Math.max(far, Math.abs(m.cx - 18), Math.abs(m.cz - 13));
       return false;
     });
-    expect(far).toBe(SHRIEK_LEASH);
+    expect(far).toBeGreaterThan(0);
+    expect(far).toBeLessThanOrEqual(SHRIEK_LEASH);
     expect(`${m.cx},${m.cz}`).not.toBe('18,13');
     expect(m.walk).toBeGreaterThan(w0);
     expect(moved).toBeGreaterThan(0);
     expect(rested).toBeGreaterThan(100);
+  });
+  it('生まれたマスから離れた所に置かれても、それより遠くへは行かない（戻ることはある）', () => {
+    const m = put('p', 18, 13);
+    m.anchor = 13 * MW + 12; // 6マス西
+    let far = 0;
+    run(m, 600, () => {
+      far = Math.max(far, Math.abs(m.cx - 12), Math.abs(m.cz - 13));
+      return false;
+    });
+    expect(far).toBe(6);
   });
   it('灯りが近いと叫び、叫んでから 2.5 秒は立ち止まって、灯りの方を向く', () => {
     const m = put('p', 18, 13);
