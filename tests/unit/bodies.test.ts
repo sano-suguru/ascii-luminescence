@@ -103,8 +103,8 @@ describe('生き物の形', () => {
       all += JSON.stringify(b) + JSON.stringify(lords.beastSleep(b, { spec }));
     }
     caseOut('bodies-1', all);
-    expect(all.length).toBe(7309487);
-    expect(fnv(all)).toBe('d138873c'); // 王の影の一つ目の姿は、この指紋に入れず、下の別のテストで確かめる
+    expect(all.length).toBe(7690369);
+    expect(fnv(all)).toBe('9183d702'); // 王の影の一つ目の姿は、この指紋に入れず、下の別のテストで確かめる
   });
   it('主と大きな生き物の形の指紋（形と、形を作る時に見た目の乱数を引く順番が、思わず変わっていない）', () => {
     let all = '';
@@ -319,6 +319,38 @@ describe('生き物の形', () => {
       expect(legs.filter((p) => p.part === 'legL').length).toBe(legs.filter((p) => p.part === 'legR').length);
       // 脚のほかに、回る部位は無い（腕は無い）
       expect(b.some((p) => p.part === 'armL' || p.part === 'armR')).toBe(false);
+    }
+  });
+  it('サケビダケ：腕の点（手も）はどれも肩を、脚の点（足も）は腰を軸に回る。目と口は柄の胴の、斑点は笠の表面のすぐ外。明るさ b は 1.4 まで（小さな生き物）', () => {
+    const { shroomStem: ST, shroomCap: CP } = small;
+    for (const ty of TYS) {
+      const b = seeded(() => small.shroomForm(ty)),
+        axis = (part: string) => new Set(b.filter((p) => p.part === part).map((p) => `${p.piv},${p.pz}`)),
+        sh = `${small.SHROOM_SHOULDER.piv},${small.SHROOM_SHOULDER.pz}`,
+        hip = `${small.SHROOM_HIP.piv},${small.SHROOM_HIP.pz}`;
+      expect([axis('armL'), axis('armR')]).toEqual([new Set([sh]), new Set([sh])]);
+      expect([axis('legL'), axis('legR')]).toEqual([new Set([hip]), new Set([hip])]);
+      for (const p of b) {
+        expect(p.b).toBeLessThanOrEqual(1.4);
+        expect(['body', 'head', 'cap', 'armL', 'armR', 'legL', 'legR']).toContain(p.part);
+      }
+      // 顔（目2つと口）：柄の胴の楕円の式で、表面から外へ 1.03 から 1.12 倍
+      const face = b.filter((p) => p.part === 'head');
+      expect(face.length).toBe(3);
+      for (const p of face) {
+        const k = Math.hypot(p.x, p.z / 0.9) / ST.rx(p.y);
+        expect(k).toBeGreaterThan(1.03);
+        expect(k).toBeLessThan(1.12);
+        expect(p.z).toBeGreaterThan(0);
+      }
+      // 斑点：笠の楕円の式で、表面から外へ 1.02 から 1.06 倍
+      const spots = b.filter((p) => p.part === 'cap' && p.g === G('@'));
+      expect(spots.length).toBeGreaterThan(6);
+      for (const p of spots) {
+        const k = Math.hypot(Math.hypot(p.x, p.z) / CP.R, (p.y - CP.Y0) / CP.H);
+        expect(k).toBeGreaterThan(1.02);
+        expect(k).toBeLessThan(1.06);
+      }
     }
   });
   it('ゴーレム：腕の点（肩の大岩と拳も）はどれも肩を、脚の点（足も）は腰を軸に回る（軸がずれると、歩く時に体から離れる）', () => {

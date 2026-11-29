@@ -71,7 +71,7 @@ export function ignite(i: number, strength: number, gasBurn: boolean): void {
   }
 }
 /**
- * 小さな生き物 m の動き（dt 秒。t はゲームの時刻、dp はプレイヤーまでの距離）。叫ぶ物は近くの灯りに叫んで獣を起こし、掃除機・修復機は仕事をし、
+ * 小さな生き物 m の動き（dt 秒。t はゲームの時刻、dp はプレイヤーまでの距離）。叫ぶ物は暗がりをゆっくり歩き回り、近くの灯りに叫んで獣を起こし（叫ぶ間は立ち止まる）、掃除機・修復機は仕事をし、
  * 化けた巻物は近づくと正体を現して逃げ、魚と草を食べる物は灯りに驚いて逃げる。草を食べる物は光る苔を食べ、魚はときどき跳ねる
  */
 export function updateCritter(m: Mob, dt: number, t: number, dp: number): void {
@@ -82,7 +82,7 @@ export function updateCritter(m: Mob, dt: number, t: number, dp: number): void {
   m.alert = 0;
   const lit = !stealth.sneak;
   if (ty.critter === 'shrieker') {
-    m.glow = 1.2 + 0.7 * Math.pow(0.5 + 0.5 * Math.sin(t * 1.1 + m.ph), 2);
+    m.glow = 0.7 + 0.35 * Math.pow(0.5 + 0.5 * Math.sin(t * 1.1 + m.ph), 2);
     if (dp < 3.2 && lit && m.visible && clock.time - (m.shriekT || -99) > 12) {
       m.shriekT = clock.time;
       m.glow = 3;
@@ -119,8 +119,10 @@ export function updateCritter(m: Mob, dt: number, t: number, dp: number): void {
         ui.shriekMsgT = clock.time;
         msg(`<b style="color:${css(ty.col)}">p</b>${mname(m)}が甲高い叫び声を上げた！${woke ? ' 周りの獣たちが目を覚ます。' : ''}`);
       }
+      // 叫ぶ間は立ち止まり、灯りの方へ向き直る
+      m.wait = Math.max(m.wait, 2.5);
+      m.dirYaw = Math.atan2(player.x - m.x, player.z - m.z);
     }
-    return;
   }
   if (ty.critter === 'cleaner' || ty.critter === 'engineer') {
     if (machineWork(m, dt)) {
@@ -184,6 +186,8 @@ export function updateCritter(m: Mob, dt: number, t: number, dp: number): void {
       critterStep(m, (m.flee ?? NaN) > 0);
       if (ty.critter === 'grazer' && !((m.flee ?? NaN) > 0) && level().surface[m.cz * MW + m.cx] === SF_LUMEN && mr() < 0.35)
         m.wait = 2 + mr() * 3;
+      // 叫ぶ物は、ひとマス歩くごとに、たいてい長く立ち止まる（生まれたマスから遠くへ行かないのは critterStep）
+      if (ty.critter === 'shrieker' && mr() < 0.7) m.wait = 3 + mr() * 5;
     } else {
       const sp = ty.speed * ((m.flee ?? NaN) > 0 ? (ty.critter === 'fish' ? 2.6 : 3) : 1) * dt,
         st = Math.min(sp, d);
@@ -216,8 +220,9 @@ export function updateCritter(m: Mob, dt: number, t: number, dp: number): void {
     }
   }
   m.y = ty.critter === 'fish' ? -0.16 + Math.sin(t * 2 + m.ph) * 0.03 + (m.jump ? Math.sin(Math.PI * m.jump) * 1.0 : 0) : 0;
-  m.glow =
-    ty.critter === 'fish' ? 1.4 + 0.4 * Math.sin(t * 3 + m.ph) : ty.critter === 'grazer' ? 1.5 + 0.3 * Math.sin(t * 1.2 + m.ph) : 1.2;
+  if (ty.critter !== 'shrieker')
+    m.glow =
+      ty.critter === 'fish' ? 1.4 + 0.4 * Math.sin(t * 3 + m.ph) : ty.critter === 'grazer' ? 1.5 + 0.3 * Math.sin(t * 1.2 + m.ph) : 1.2;
 }
 /**
  * 掃除機と修復機の仕事（dt 秒）。掃除機は灰を片付け（燃え残りの火も消す）、修復機は焼け落ちた扉を作り直す。仕事の所にいる間は true（動かない）。
