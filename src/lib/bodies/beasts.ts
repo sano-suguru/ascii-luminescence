@@ -3370,3 +3370,275 @@ export function goblinForm(ty: BodyType): Body {
   for (const p of pts) if (p.col !== C.eye) p.b *= p.col === C.skin ? 0.6 : 0.75;
   return pts;
 }
+
+/** コボルトの胴（腰から肩まで）の形。f は腰 0 から肩 1。胴の点と、腰布・背の棘は、この同じ式から置く */
+export const KOB_TORSO = {
+  y0: 0.58,
+  y1: 0.98,
+  /** 横の半径：細い体。肩へ少し広がる */
+  rx: (f: number): number => 0.14 + 0.04 * Math.sin(Math.min(1, f / 0.8) * Math.PI * 0.5),
+  /** 奥行きの半径：腹は下の方が丸く出る。背は真ん中が少し盛り上がる */
+  rz: (f: number, back: boolean): number => (back ? 0.12 + 0.03 * Math.sin(f * Math.PI) : 0.12 + 0.04 * Math.sin(f * Math.PI * 0.9)),
+  /** 前へ出る量：上ほど前に屈む */
+  z: (f: number): number => 0.16 * f * f,
+};
+/** 胴の表面の点（f と、まわりの角 a。a が PI/2 で真正面）。法線も返す */
+export function kobTorsoAt(f: number, a: number): { x: number; y: number; z: number; nx: number; ny: number; nz: number } {
+  const T = KOB_TORSO,
+    c = Math.cos(a),
+    s = Math.sin(a),
+    rx = T.rx(f),
+    rz = T.rz(f, s < 0);
+  return { x: c * rx, y: T.y0 + (T.y1 - T.y0) * f, z: s * rz + T.z(f), nx: c / rx, ny: 0.15 + (s < 0 ? 0.45 * f : 0.05), nz: s / rz };
+}
+/** コボルトの頭（楕円）の真ん中 c と半径 r。頭の点と、目・角の位置を、同じ式から出す */
+export const KOB_HEAD = { c: [0, 1.2, 0.34], r: [0.14, 0.12, 0.14] } as const satisfies { c: Vec3; r: Vec3 };
+/** コボルトの色。部分ごとに、色みか明るさがはっきり違う色にする（全身が似た橙だと、体が一つの塊に見える） */
+export const KOB_COL = {
+  /** 鱗：赤みの橙 */
+  skin: [0.86, 0.36, 0.14],
+  /** 腹とのど：淡い黄 */
+  belly: [0.92, 0.82, 0.52],
+  /** 背の縞：鱗より暗く赤い（暗すぎると、背の後ろから前の腹の淡い点が透けて見える） */
+  stripe: [0.6, 0.16, 0.08],
+  /** 背の棘・目の上の線・鼻の穴・口：暗い赤茶 */
+  dark: [0.32, 0.12, 0.08],
+  /** 角・爪・牙（光のにじみで白い塊にならないように、くすませる） */
+  bone: [0.62, 0.55, 0.42],
+  /** 腰布と、槍に結んだ布：青みの灰（鱗の橙と色みで分ける） */
+  cloth: [0.34, 0.4, 0.5],
+  /** 槍の柄 */
+  wood: [0.5, 0.38, 0.24],
+  /** 槍の穂：鉄 */
+  iron: [0.66, 0.68, 0.74],
+  /** 目：黄色 */
+  eye: [1, 0.85, 0.2],
+} as const satisfies Record<string, Color>;
+
+// kobold: a small lizard-like creature, a little hunched. A long snout with a pale jaw, two horns sweeping back from the head,
+// small yellow eyes under a dark brow. Red-orange scales with a pale banded belly, a ridge of dark spines down the back
+// and along a thick tail that drags on the floor. A slate loincloth, thin arms with claws, crouched lizard legs with long feet.
+// A small spear held in the right hand, pointing forward and up, with a rag tied under the head
+export function koboldForm(ty: BodyType): Body {
+  // 小さな体なので、点を細かくする（文字の大きさを決める scale を、種類の 2 倍にする）
+  const { S, pts, put, lit, stroke, ell, tube } = q3({ scale: ty.scale * 2 }),
+    C = KOB_COL,
+    T = KOB_TORSO,
+    H = KOB_HEAD,
+    SKIN: Ramp = [':', ';', '%', '%', '#'],
+    BELLY: Ramp = ['.', ':', '=', '=', '='],
+    st = S * 0.85;
+  // 腕は肩（高さ 0.95・奥行き 0.17）を、脚は腰（高さ 0.6）を軸に回る
+  const SHOULDER = { piv: 0.95, pz: 0.17 },
+    HIP = { piv: 0.6, pz: 0 };
+  const ellAt = (ex: Extra, ...a: Parameters<typeof ell>): void => {
+    const n0 = pts.length;
+    ell(...a);
+    for (let i = n0; i < pts.length; i++) Object.assign(nth(pts, i), ex);
+  };
+  // 脚：かがんだトカゲの脚。太ももは前へ、すねは後ろへ、長い足は前へ
+  for (const sd of [-1, 1]) {
+    const part = sd < 0 ? 'legL' : 'legR',
+      knee: Vec3 = [sd * 0.13, 0.36, 0.1],
+      ankle: Vec3 = [sd * 0.13, 0.13, -0.04],
+      toe: Vec3 = [sd * 0.14, 0.04, 0.14];
+    tube([sd * 0.1, 0.6, 0], knee, 0.07, 0.05, SKIN, C.skin, part, HIP, 0.15);
+    tube(knee, ankle, 0.045, 0.035, SKIN, C.skin, part, HIP);
+    tube(ankle, toe, 0.035, 0.03, SKIN, C.skin, part, HIP);
+    for (const o of [-1, 0, 1]) lit(toe[0] + o * 0.04, 0.03, toe[2] + 0.05, 'v', 0.8, 1.1, C.bone, part, HIP);
+  }
+  // 胴：行の数を決めて、腰から肩まで等しい間隔で置く。前は淡い腹（横の縞）、ほかは鱗。
+  // 背は、一行おきに暗い赤の縞。背の点は明るさを決めて置く（面の向きで決めると、光の当たらない背が暗くなり、後ろから前の腹が透けて見える）
+  {
+    const nr = Math.max(2, Math.round((T.y1 - T.y0) / st));
+    for (let j = 0; j <= nr; j++) {
+      const f = j / nr,
+        n = Math.max(8, Math.round((2 * Math.PI * Math.max(T.rx(f), T.rz(f, true))) / st));
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2 + j * 0.4,
+          p = kobTorsoAt(f, a);
+        if (Math.sin(a) > 0.3 && f < 0.8) put(p.x, p.y, p.z, p.nx, p.ny, p.nz, BELLY, C.belly);
+        else if (Math.sin(a) < -0.2) lit(p.x, p.y, p.z, '%', 1, j % 2 === 1 ? 1.2 : 1.1, j % 2 === 1 ? C.stripe : C.skin);
+        else put(p.x, p.y, p.z, p.nx, p.ny, p.nz, SKIN, C.skin);
+      }
+    }
+  }
+  // 肩の上：丸く盛り上がる（上から見て、胴の中が透けないように）
+  ell(
+    [0, T.y1, T.z(1)],
+    T.rx(1) * 0.95,
+    0.05,
+    T.rz(1, true) * 0.95,
+    SKIN,
+    () => C.skin,
+    'body',
+    null,
+    (_x, ny) => ny < 0,
+  );
+  // 腰布：腰の少し上を巻く帯（表面のすぐ外）と、前に垂れる布
+  {
+    const f = 0.08,
+      n = Math.round((2 * Math.PI * T.rx(f)) / (st * 0.8));
+    for (let k = 0; k < n; k++) {
+      const p = kobTorsoAt(f, (k / n) * Math.PI * 2),
+        l = Math.hypot(p.nx, p.nz) || 1;
+      lit(p.x + (p.nx / l) * 0.02, p.y, p.z + (p.nz / l) * 0.02, '#', 1, 1.1, C.cloth);
+    }
+    const p = kobTorsoAt(0, Math.PI / 2),
+      rows = 3;
+    for (let q = 1; q <= rows; q++)
+      for (const o of [-1, 0, 1])
+        lit(o * 0.05 * (1 - q * 0.15), p.y - q * 0.06, p.z + 0.03 + q * 0.01, q === rows ? 'V' : '%', 0.95, 1.0, C.cloth);
+  }
+  // 首：肩の前から頭へ
+  tube([0, 0.95, 0.17], [0, H.c[1] - 0.06, H.c[2] - 0.06], 0.075, 0.07, SKIN, C.skin, 'head');
+  // 頭：丸い頭と、前へ長く伸びる鼻づら（上は鱗、下あごとのどは淡い色）
+  ell(H.c, H.r[0], H.r[1], H.r[2], SKIN, () => C.skin, 'head');
+  const SN0: Vec3 = [0, H.c[1] - 0.01, H.c[2] + 0.08],
+    SN1: Vec3 = [0, H.c[1] - 0.05, H.c[2] + 0.34];
+  tube(SN0, SN1, 0.085, 0.05, SKIN, C.skin, 'head');
+  const JW0: Vec3 = [0, H.c[1] - 0.08, H.c[2] + 0.06],
+    JW1: Vec3 = [0, H.c[1] - 0.1, H.c[2] + 0.3];
+  tube(JW0, JW1, 0.065, 0.035, BELLY, C.belly, 'head');
+  // 口：鼻づらと下あごの間の暗い線（両の横）と、上あごの縁の牙
+  for (const sd of [-1, 1])
+    for (let k = 0; k <= 4; k++) {
+      const f = k / 4,
+        z = H.c[2] + 0.1 + 0.2 * f,
+        y = H.c[1] - 0.075 - 0.03 * f,
+        x = sd * (0.065 - 0.03 * f);
+      lit(x, y, z, '-', 0.8, 0.9, C.dark, 'head');
+      if (k % 2 === 1) lit(x * 1.05, y - 0.025, z, 'v', 0.6, 1.2, C.bone, 'head');
+    }
+  // 鼻の穴：鼻づらの先の上
+  for (const sd of [-1, 1]) lit(sd * 0.02, SN1[1] + 0.035, SN1[2] + 0.02, '"', 0.6, 0.9, C.dark, 'head');
+  // 頭の表面の点（向き nx, ny から、表面のすぐ外 out）
+  const onHead = (nx: number, ny: number, out: number): Vec3 => {
+    const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny)),
+      k = 1 + out;
+    return [H.c[0] + nx * H.r[0] * k, H.c[1] + ny * H.r[1] * k, H.c[2] + nz * H.r[2] * k];
+  };
+  // 目：頭の横寄りの前。上に暗い眉の線
+  for (const sd of [-1, 1]) {
+    lit(...onHead(sd * 0.55, 0.25, 0.08), 'o', 0.7, 1.1, C.eye, 'head');
+    for (const o of [0.38, 0.55, 0.72]) lit(...onHead(sd * o, 0.5, 0.06), '-', 0.8, 1.0, C.dark, 'head');
+  }
+  // 角：頭の上の後ろから、後ろと外へ反って伸びる。根もとは太く、先は細い
+  for (const sd of [-1, 1]) {
+    const root = onHead(sd * 0.5, 0.7, 0),
+      n = 5;
+    for (let k = 0; k <= n; k++) {
+      const f = k / n,
+        x = root[0] + sd * 0.1 * f,
+        y = root[1] + 0.08 * f - 0.04 * f * f,
+        z = root[2] - 0.3 * f;
+      lit(x, y, z, k < 2 ? '#' : k < n ? '%' : sd < 0 ? '<' : '>', 0.9 - 0.35 * f, 1.0, C.bone, 'head');
+    }
+  }
+  // 背の棘：頭の後ろから、首・背の真ん中を通って腰まで（胴の表面のすぐ外）
+  for (const [y, z] of [
+    [H.c[1] + 0.06, H.c[2] - H.r[2] - 0.02],
+    [1.03, 0.1],
+  ] as const)
+    lit(0, y, z, '^', 0.9, 1.0, C.dark, 'head');
+  for (let q = 0; q < 5; q++) {
+    const p = kobTorsoAt(0.95 - q * 0.2, -Math.PI / 2);
+    lit(p.x, p.y, p.z - 0.025, '^', 0.9, 1.0, C.dark);
+  }
+  // 尾：腰の後ろから、太く出て床へ垂れ、床の上を後ろへ引きずる。上は鱗、下は淡い色。付け根は胴と一緒に動き、先ほど揺れる
+  const TAIL: Vec3[] = [
+      [0, 0.64, -0.08],
+      [0, 0.5, -0.26],
+      [0.03, 0.3, -0.42],
+      [0.07, 0.12, -0.58],
+      [0.11, 0.05, -0.78],
+      [0.14, 0.04, -0.96],
+    ],
+    TR = [0.09, 0.075, 0.06, 0.045, 0.03, 0.012];
+  for (let i = 0; i < TAIL.length - 1; i++) {
+    const part = i === 0 ? 'body' : 'tail',
+      ex = i === 0 ? {} : { piv: (i - 1) * 0.3 };
+    tube(nth(TAIL, i), nth(TAIL, i + 1), nth(TR, i), nth(TR, i + 1), SKIN, (_x, oy) => (oy < -0.4 ? C.belly : C.skin), part, ex);
+    // 尾の上の棘（尾の表面のすぐ外）
+    const a = nth(TAIL, i),
+      b = nth(TAIL, i + 1),
+      m: Vec3 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2],
+      dx = b[0] - a[0],
+      dy = b[1] - a[1],
+      dz = b[2] - a[2],
+      L = Math.hypot(dx, dy, dz),
+      // 尾の向きに直角で、上を向いた向き
+      ux = (-dx * dy) / L,
+      uy = (dx * dx + dz * dz) / L,
+      uz = (-dz * dy) / L,
+      ul = Math.hypot(ux, uy, uz) || 1,
+      r = (nth(TR, i) + nth(TR, i + 1)) / 2 + 0.02;
+    if (i < TAIL.length - 2) lit(m[0] + (ux / ul) * r, m[1] + (uy / ul) * r, m[2] + (uz / ul) * r, '^', 0.85, 1.0, C.dark, part, ex);
+  }
+  // 腕：細い。肩から振る
+  const LH: Vec3 = [-0.25, 0.68, 0.34],
+    RH: Vec3 = [0.24, 0.66, 0.34];
+  for (const sd of [-1, 1]) {
+    const part = sd < 0 ? 'armL' : 'armR',
+      sh: Vec3 = [sd * 0.18, 0.95, 0.17],
+      el: Vec3 = [sd * 0.25, 0.76, 0.14],
+      hd = sd > 0 ? RH : LH;
+    tube(sh, el, 0.045, 0.035, SKIN, C.skin, part, SHOULDER, 0.15);
+    tube(el, hd, 0.035, 0.03, SKIN, C.skin, part, SHOULDER);
+    ellAt(SHOULDER, hd, 0.045, 0.045, 0.045, SKIN, () => C.skin, part, st * 0.4);
+  }
+  // 左手：爪
+  for (const o of [-1, 0, 1])
+    stroke(
+      [LH[0] + o * 0.03, LH[1] - 0.03, LH[2] + 0.03],
+      [LH[0] + o * 0.04, LH[1] - 0.09, LH[2] + 0.08],
+      C.bone,
+      1.0,
+      0.7,
+      'armL',
+      SHOULDER,
+    );
+  // 右手：小さな槍。柄の中ほどを握り、前の上へ斜めに構える（穂は鼻づらの先より前。立てると、横から見て顔に重なる）。穂の下に布を結ぶ
+  {
+    const dl = Math.hypot(0.5, 0.75),
+      D: Vec3 = [0, 0.5 / dl, 0.75 / dl],
+      at = (t: number): Vec3 => [RH[0], RH[1] + D[1] * t, RH[2] + D[2] * t],
+      t0 = -0.32,
+      t1 = 0.56,
+      n = Math.max(2, Math.round((t1 - t0) / (S * 0.6)));
+    for (let k = 0; k <= n; k++) {
+      const t = t0 + ((t1 - t0) * k) / n;
+      if (Math.abs(t) < S * 0.4) continue;
+      lit(...at(t), '/', 0.85, 1.0, C.wood, 'armR', SHOULDER);
+    }
+    // 握った指
+    {
+      const h = at(0);
+      lit(h[0], h[1], h[2], 'o', 0.7, 1.0, C.skin, 'armR', SHOULDER);
+    }
+    // 穂：細い木の葉の形（柄の先から、柄の向きに）
+    for (const [o, t, ch] of [
+      [0, 0.05, '='],
+      [-0.025, 0.1, '<'],
+      [0.025, 0.1, '>'],
+      [0, 0.13, '='],
+      [0, 0.19, '>'],
+    ] as const) {
+      const p = at(t1 + t);
+      lit(p[0] + o, p[1], p[2], ch, 0.85, 1.3, C.iron, 'armR', SHOULDER);
+    }
+    // 布：穂の下に結んで、垂れる
+    for (let q = 0; q < 3; q++) {
+      const p = at(t1 - 0.03);
+      lit(p[0] + 0.03, p[1] - 0.03 - q * 0.06, p[2], q === 2 ? 'V' : '%', 0.85, 1.0, C.cloth, 'armR', SHOULDER);
+    }
+  }
+  // 小さな体は明るく描かれ（1.4 倍）、照準の先ではさらに明るくなる。白い塊にならないように、目のほかは暗めにする。
+  // 一番広い鱗と、色の淡い腹は、さらに暗めにする。鱗は暗くなりすぎないように下を決める（光の当たらない頭の後ろや首の後ろが暗いと、
+  // 後ろから見て、前ののどや腹の淡い点が透けて見える）
+  for (const p of pts)
+    if (p.col === C.skin) p.b = Math.max(0.85, p.b) * 0.65;
+    else if (p.col === C.belly) p.b *= 0.7;
+    else if (p.col !== C.eye) p.b *= 0.8;
+  return pts;
+}

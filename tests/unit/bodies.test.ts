@@ -71,6 +71,7 @@ const TY_FORMS: ((ty: BodyType) => Body)[] = [
   lords.repairerForm,
   lords.watcherForm,
   beasts.goblinForm,
+  beasts.koboldForm,
 ];
 const PLAIN_FORMS: (() => Body)[] = [lords.golemForm, small.spiderForm, small.robotForm, small.bogForm, small.krakenForm];
 // 引数の無い形（古いトロルと、主）
@@ -102,8 +103,8 @@ describe('生き物の形', () => {
       all += JSON.stringify(b) + JSON.stringify(lords.beastSleep(b, { spec }));
     }
     caseOut('bodies-1', all);
-    expect(all.length).toBe(6724673);
-    expect(fnv(all)).toBe('bdbe907e'); // 王の影の一つ目の姿は、この指紋に入れず、下の別のテストで確かめる
+    expect(all.length).toBe(7306180);
+    expect(fnv(all)).toBe('daa94788'); // 王の影の一つ目の姿は、この指紋に入れず、下の別のテストで確かめる
   });
   it('主と大きな生き物の形の指紋（形と、形を作る時に見た目の乱数を引く順番が、思わず変わっていない）', () => {
     let all = '';
@@ -538,6 +539,45 @@ describe('生き物の形', () => {
       }
       // 耳：頭の横から外へ、頭の横の半径の 2.5 倍を越えて広がる
       expect(Math.max(...b.filter((p) => p.part === 'head').map((p) => Math.abs(p.x)))).toBeGreaterThan(H.r[0] * 2.5);
+    }
+  });
+  it('コボルト：腕の点（手・爪・槍も）はどれも肩を、脚の点（足も）は腰を軸に回る。明るさ b は 1.8 まで。目は頭の表面のすぐ外。腰布の帯と背の棘は胴の表面のすぐ外。尾は後ろへ床まで伸び、付け根のほかは揺れる', () => {
+    const H = beasts.KOB_HEAD,
+      T = beasts.KOB_TORSO,
+      C = beasts.KOB_COL;
+    // 胴の表面からの距離（外が正。体を作ったのと同じ式 kobTorsoAt で、点の高さと向きの所の表面と比べる）
+    const out = (p: { x: number; y: number; z: number }): number => {
+      const f = Math.min(1, Math.max(0, (p.y - T.y0) / (T.y1 - T.y0))),
+        zc = T.z(f),
+        a = Math.atan2((p.z - zc) / T.rz(f, p.z < zc), p.x / T.rx(f)),
+        s = beasts.kobTorsoAt(f, a);
+      return Math.hypot(p.x, p.z - zc) - Math.hypot(s.x, s.z - zc);
+    };
+    for (const ty of TYS) {
+      const b = seeded(() => beasts.koboldForm(ty)),
+        axis = (part: string) => new Set(b.filter((p) => p.part === part).map((p) => `${p.piv},${p.pz}`));
+      expect([axis('armL'), axis('armR')]).toEqual([new Set(['0.95,0.17']), new Set(['0.95,0.17'])]);
+      expect([axis('legL'), axis('legR')]).toEqual([new Set(['0.6,0']), new Set(['0.6,0'])]);
+      for (const p of b) expect(p.b).toBeLessThanOrEqual(1.8);
+      expect(new Set(b.map((p) => p.part))).toEqual(new Set(['body', 'head', 'armL', 'armR', 'legL', 'legR', 'tail']));
+      const eyes = b.filter((p) => p.col === C.eye);
+      expect(eyes.length).toBe(2);
+      for (const p of eyes)
+        expect(Math.hypot((p.x - H.c[0]) / H.r[0], (p.y - H.c[1]) / H.r[1], (p.z - H.c[2]) / H.r[2])).toBeCloseTo(1.08, 9);
+      // 腰布の帯（胴の高さにある布の #）と、胴の高さの背の棘：胴の表面のすぐ外（埋もれず、浮かない）
+      const band = b.filter((p) => p.col === C.cloth && p.g === G('#')),
+        // 尾の付け根の棘（腰より後ろ）は除く
+        spines = b.filter((p) => p.part === 'body' && p.col === C.dark && p.y >= T.y0 && p.y <= T.y1 && p.z > -0.2);
+      expect([band.length > 6, spines.length]).toEqual([true, 5]);
+      for (const p of [...band, ...spines]) {
+        expect(out(p)).toBeGreaterThan(0.005);
+        expect(out(p)).toBeLessThan(0.05);
+      }
+      // 尾：揺れる点はどれも腰より後ろで、先は床の近く。揺れの大きさ piv は 0 から
+      const tail = b.filter((p) => p.part === 'tail');
+      expect(tail.every((p) => p.z < -0.2)).toBe(true);
+      expect(Math.min(...tail.map((p) => p.y))).toBeLessThan(0.05);
+      expect(Math.min(...tail.map((p) => p.piv))).toBe(0);
     }
   });
   it('スナップジョー：腕の点（爪・棍棒・槍も）はどれも肩を、脚の点は腰を軸に回る。明るさ b は 1.8 まで。目は頭の表面のすぐ外、たてがみの根もとは背の表面のすぐ外。槍は見張りだけ', () => {
