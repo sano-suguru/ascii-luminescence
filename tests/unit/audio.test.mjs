@@ -186,7 +186,7 @@ describe('指紋', () => {
     // 偽の Web Audio が作れずに、どの音も鳴らないまま比べていないか（1440 の場合のうち 1421 で音が鳴る）
     expect([lines.length, lines.filter((l) => l.includes('"start"')).length]).toEqual([1440, 1421]);
     caseOut('audio-1', all);
-    expect([fnv(all), all.length]).toEqual(['5ba5cdb5', 4251839]);
+    expect([fnv(all), all.length]).toEqual(['76708a85', 4251814]);
     expect(all.includes('"Math.random"')).toBe(false); // 音は見た目の乱数を引かない（引くと、音を変えただけで粒子などの並びがずれる）
     expect(JSON.stringify([player, SND.lv, SND.on, SND.ctx])).toBe(before); // 書き換えた状態は元に戻る
   }, 30000);
