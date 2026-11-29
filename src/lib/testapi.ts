@@ -716,7 +716,8 @@ export function initTestApi(): void {
         return true;
       },
       // creature n's cell, the cell it walks to, its body scale, position, facing, knockback speed, hit flash left (hitT), glow, alertness,
-      // how far a deep one has risen (rise; 0 while the kraken is still under), whether it is under the aim, and a copy of its ailments (st)
+      // how far a deep one has risen (rise; 0 while the kraken is still under), whether it is under the aim, a copy of its ailments (st),
+      // and its number on this level (seq：src/lib/monsters.ts の makeMonster が付ける。番号 n は倒れると詰まるが、seq は変わらない)
       mob(n: number) {
         const m = here.monsters[n];
         return m
@@ -737,6 +738,7 @@ export function initTestApi(): void {
               rise: m.rise || 0,
               aimed: m === ui.aimMon,
               st: { ...m.st },
+              seq: m.seq,
             }
           : null;
       },
