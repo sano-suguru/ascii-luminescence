@@ -758,7 +758,7 @@ export function initTestApi(): void {
       expHere() {
         return {
           place: placeLabel(),
-          mobs: here.monsters.map((m) => ({ key: m.key, exp: expOf(m), elite: !!m.elite })),
+          mobs: here.monsters.map((m) => ({ key: m.key, exp: expOf(m) })),
           need: Array.from({ length: 30 }, (_, i) => expNeed(i + 1)),
         };
       },

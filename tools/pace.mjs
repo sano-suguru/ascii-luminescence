@@ -8,6 +8,13 @@
 //   既定のシードは 202・1〜9、既定の --to は最深部まで。出す物は、シードごとの場所ごとのレベルと、最後に場所ごとのレベルのシードごとの散らばり。
 import { withBrowser, newPage, openTest } from '../tests/lib.mjs';
 
+// 引数：知らない物（--seed の書き間違い、--rate=0.6 の形など）は、黙って既定で走らないように止める
+const VALUED = ['--seeds', '--to', '--rate'];
+for (let i = 2; i < process.argv.length; i++) {
+  const a = process.argv[i];
+  if (VALUED.includes(a)) i++;
+  else if (a !== '--json') throw new Error(`知らない引数：${a}（使えるのは ${[...VALUED, '--json'].join('・')}）`);
+}
 // 値の要る引数：書いたのに値が無い（最後にある・次が -- で始まる）時は止める
 const opt = (k, d) => {
   const i = process.argv.indexOf(k);
@@ -16,8 +23,10 @@ const opt = (k, d) => {
   if (v === undefined || v.startsWith('--')) throw new Error(`${k} の後に値が無い`);
   return v;
 };
-const seeds = opt('--seeds', '202,1,2,3,4,5,6,7,8,9').split(',').map(Number);
-if (seeds.some((s) => !Number.isInteger(s) || s < 0)) throw new Error('--seeds は 0 以上の整数をコンマで区切る');
+const seedArg = opt('--seeds', '202,1,2,3,4,5,6,7,8,9').split(',');
+// 空の項目（202,,1 や終わりのコンマ）は Number で 0 になるので、数字だけの項目かで見る
+if (seedArg.some((s) => !/^\d+$/.test(s))) throw new Error('--seeds は 0 以上の整数をコンマで区切る（空の項目は置かない）');
+const seeds = seedArg.map(Number);
 const to = opt('--to', null);
 const rate = Number(opt('--rate', '0.7'));
 if (!(rate > 0 && rate <= 1)) throw new Error(`--rate は 0 より大きく 1 以下：${rate}`);
@@ -31,15 +40,15 @@ const CASES = [
   ['all', '全部'],
 ];
 
-// 経験 e を、レベル 1 から積んだ時のレベル（need[n-1] はレベル n から次へ要る量）
+// 経験 e を、レベル 1 から積んだ時のレベル（need[n-1] はレベル n から次へ要る量）。表の終わりを越えたら、上限の値を本当の値に見せないよう止める
 const levelOf = (e, need) => {
   let n = 1;
   for (const k of need) {
-    if (e < k) break;
+    if (e < k) return n;
     e -= k;
     n++;
   }
-  return n;
+  throw new Error(`経験が、__test.expHere の要る経験の表（Lv${need.length} まで）を越えた。表を長くする`);
 };
 const sum = (a) => a.reduce((s, v) => s + v, 0);
 // 頭数の割合：階ごとに、その階の敵の round(頭数×割合) 体を、経験の少ない方から（high なら多い方から）取って足す。
@@ -89,42 +98,43 @@ const rows = await withBrowser(async ({ browser, base }) => {
   return out;
 });
 
+// process.exit は使わない（パイプへの書き出しが非同期の所では、JSON が書き切られる前に終わることがある）
 if (errs.length) {
   console.error(errs.join('\n'));
-  process.exit(1);
-}
-if (process.argv.includes('--json')) {
-  console.log(JSON.stringify({ rate, rows }, null, 2));
-  process.exit(0);
-}
-// 全角の文字は2マスとして、幅 w に左寄せ
-const pad = (s, w) => s + ' '.repeat(Math.max(1, w - [...s].reduce((n, c) => n + (c.charCodeAt(0) > 0xff ? 2 : 1), 0)));
-const name = (st) => (st.special ? '＊' : '') + (/^\d+$/.test(st.place) ? `深度${st.place}` : st.place);
-for (const r of rows) {
-  console.log(`\nシード ${r.seed}`);
-  console.log('  ' + pad('着いた場所', 16) + pad('敵', 6) + CASES.map(([, l]) => pad(l, 13)).join(''));
-  for (const st of r.stops)
-    console.log(
-      '  ' +
-        pad(name(st), 16) +
-        pad(String(st.count), 6) +
-        CASES.map(([k]) => pad(`Lv${st.cases[k].lvl}（${st.cases[k].exp}）`, 13)).join(''),
-    );
-}
-// 場所ごとの散らばり（大広間と砦は、シードで入る深さが違うので、場所の名前でまとめる）
-console.log('\nまとめ（着いた場所ごとの、レベルとシードの数）');
-const names = [];
-for (const r of rows) for (const st of r.stops) if (!names.includes(name(st))) names.push(name(st));
-for (const n of names) {
-  const parts = CASES.map(([k, l]) => {
-    const by = {};
-    for (const r of rows) {
-      const st = r.stops.find((s) => name(s) === n);
-      if (st) by[st.cases[k].lvl] = (by[st.cases[k].lvl] || 0) + 1;
-    }
-    return `${l} ${Object.entries(by)
-      .map(([lv, c]) => `Lv${lv}:${c}`)
-      .join(' ')}`;
-  });
-  console.log('  ' + pad(n, 16) + parts.join(' ｜ '));
+  process.exitCode = 1;
+} else if (process.argv.includes('--json')) console.log(JSON.stringify({ rate, rows }, null, 2));
+else printTable();
+
+function printTable() {
+  // 全角の文字は2マスとして、幅 w に左寄せ
+  const pad = (s, w) => s + ' '.repeat(Math.max(1, w - [...s].reduce((n, c) => n + (c.charCodeAt(0) > 0xff ? 2 : 1), 0)));
+  const name = (st) => (st.special ? '＊' : '') + (/^\d+$/.test(st.place) ? `深度${st.place}` : st.place);
+  for (const r of rows) {
+    console.log(`\nシード ${r.seed}`);
+    console.log('  ' + pad('着いた場所', 16) + pad('敵', 6) + CASES.map(([, l]) => pad(l, 13)).join(''));
+    for (const st of r.stops)
+      console.log(
+        '  ' +
+          pad(name(st), 16) +
+          pad(String(st.count), 6) +
+          CASES.map(([k]) => pad(`Lv${st.cases[k].lvl}（${st.cases[k].exp}）`, 13)).join(''),
+      );
+  }
+  // 場所ごとの散らばり（大広間と砦は、シードで入る深さが違うので、場所の名前でまとめる）
+  console.log('\nまとめ（着いた場所ごとの、レベルとシードの数）');
+  const names = [];
+  for (const r of rows) for (const st of r.stops) if (!names.includes(name(st))) names.push(name(st));
+  for (const n of names) {
+    const parts = CASES.map(([k, l]) => {
+      const by = {};
+      for (const r of rows) {
+        const st = r.stops.find((s) => name(s) === n);
+        if (st) by[st.cases[k].lvl] = (by[st.cases[k].lvl] || 0) + 1;
+      }
+      return `${l} ${Object.entries(by)
+        .map(([lv, c]) => `Lv${lv}:${c}`)
+        .join(' ')}`;
+    });
+    console.log('  ' + pad(n, 16) + parts.join(' ｜ '));
+  }
 }
