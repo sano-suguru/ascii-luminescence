@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 水の中に立つ何体かの敵の1体に雷を当て、ほかの敵へ伝わるところを、時間を追って写す（テスト版を組み立てて、テスト用モードで）。
+// 水の中（--floor なら床）に立つ何体かの敵の1体に雷を当て、ほかの敵へ伝わる・跳ぶところを、時間を追って写す（テスト版を組み立てて、テスト用モードで）。
 // 雷が水を伝わる見た目（src/lib/combat.ts の conductWater・chainLightning と、src/lib/fx.ts の描き方）を直す時に使う。
 //   pnpm zap                        既定（蛇の穴の水場、シード202。ゴブリンを4体）
 //   pnpm zap ゴブリン               生き物を図鑑の名前（表の鍵でもよい）で選ぶ
@@ -14,7 +14,7 @@
 //   --hide particles,…              tick の段（src/lib/loop.ts の inPhase の名前）を止めて写す（何が光っているかの切り分けに。__test.skipPhase。稲妻の段 bolt は、遅れて当たる処理も止まる）
 //   --rev <版>                      前の版（git の版。例 origin/main）とも同じ場面・同じカメラで写し、6枚ごとに前（上）と今（下）を並べる（src/ と組み立てを前の版にした一時的な作業場所で。tools/field.mjs と同じ）
 //   --out <ディレクトリ>            置き場所（既定 tests/out/zap/）
-// 写す物：水のマスが固まっている所を探し、当てる1体と、そのまわり 1.6〜4.5 の水のマスに残りを置いて止め（__test.hold）、3.5〜5.5 離れた床から照準を合わせる。
+// 写す物：水のマス（--floor なら、水から離れた床のマス）が固まっている所を探し、当てる1体と、そのまわり 1.6〜4.5 のマスに残りを置いて止め（__test.hold）、3.5〜5.5 離れた床から照準を合わせる。
 // 目の高さ（eye）と、__test.cam で置いたカメラ（high・side）で、当てる前の1枚と、当たったフレームから --frames 枚を写す
 // （テスト用モードなので、2通りとも同じ場面になる）。写真は <見え方>[-old]-<before|hNN>.png（画面全体）と、体のまわりを切り抜いて時間の順に並べた
 // <見え方>.png（行ごとに6枚）。数は summary.json：フレームごとの、置いた生き物の体力と、稲妻の数（__test.traces の bolts）。
@@ -54,6 +54,7 @@ const after = Number(opt('--frames') ?? 18);
 const weapon = opt('--weapon') ?? 'bolt';
 const dry = argv.includes('--dry'),
   floor = argv.includes('--floor');
+if (dry && floor) usage('--dry と --floor は一緒に使えない（床に置く時は、水の外の1体を置かない）');
 const views = (opt('--views') ?? 'eye,high,side').split(',');
 if (!views.every((v) => ['eye', 'high', 'side'].includes(v))) usage('--views は eye・high・side から');
 const hud = argv.includes('--hud');
