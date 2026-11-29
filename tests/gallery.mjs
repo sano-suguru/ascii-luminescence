@@ -103,7 +103,8 @@ await withBrowser(
         if (!(big >= 0.12)) bad.push(`ネズミが小さく写る：体の大きい方の辺が画面の高さの ${(big * 100).toFixed(1)}%`);
         __test.galleryShow(troll.n, {});
         const d = __test.galleryDraw().camera.dist;
-        if (Math.abs(d - (3 + 2 * troll.scale)) > 0.01) bad.push(`トロルの距離が変わった：${d}（大きさで決まる距離は ${3 + 2 * troll.scale}）`);
+        if (Math.abs(d - (3 + 2 * troll.scale)) > 0.01)
+          bad.push(`トロルの距離が変わった：${d}（大きさで決まる距離は ${3 + 2 * troll.scale}）`);
       }
       // center：狙う点を画面の真ん中に写す（カメラの角度が、狙う点への角度と同じ）。書かなければ 0.16 だけ下を向いて、生き物を上に写す。
       // 眠る竜は、眠った形（とぐろ）の高さの真ん中を狙う（起きた形より低い。眠った形は、初めて眠って描いた時に作られるので、少し進めてから見る）
