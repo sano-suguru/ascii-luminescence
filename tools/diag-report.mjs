@@ -2,7 +2,7 @@
 // 診断の記録（src/lib/diag.ts が Artifact のデータベースの diag に書く物）を、読みやすい表にする。
 //   node tools/diag-report.mjs <ファイルかフォルダ…>   JSON のファイル（ArtifactData の道具の list に out_dir を付けて保存した物）か、それを入れたフォルダ
 // 記録ごとに：端末、音の部品の状態の移り変わり、場面が切り替わる時の処理にかかった時間（名前ごとの回数・中央・最大）、
-// 遅いフレーム（近くにあった処理の名前ごと）、メニューの押し方、自動で試した段の表（?auto）、画質の移り変わり、時刻の順の一覧（かかった時間と遅いフレーム）を出す。
+// 遅いフレーム（近くにあった処理の名前ごと）、音切れ（途切れ・曲の予約の遅れが増えた時）、メニューの押し方、自動で試した段の表（?auto）、画質の移り変わり、時刻の順の一覧（かかった時間と遅いフレーム）を出す。
 //   node tools/diag-report.mjs --compare <前.json> <今.json>   自動で試した段を、前と今で並べる（tools/auto-run.mjs も使う）
 // tools/transitions.mjs も、自分で作った記録をこれで出す
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -89,6 +89,35 @@ export function compareRows(prev, cur) {
   return out;
 }
 
+/**
+ * 音切れの行（速さの行 fps に添えた snd。src/lib/audio.ts の soundStats）。先頭は最後の値（記録を始めてからの合計）、
+ * 続けて、途切れか曲の遅れが増えた10秒ごとに、時刻・場所・増えた分。音の部品を作り直すと数が戻るので、減った時は今の値を増えた分とする。
+ * 残っている初めの行は、その時刻までの合計として出す（速さの行は古い物から捨てるので、それより前に増えた分の時刻と場所は分からない）
+ */
+export function sndRows(fps) {
+  const rows = (fps || []).filter((r) => r.snd);
+  const last = rows.at(-1)?.snd;
+  if (!last) return ['音切れ：記録が無い（音を鳴らす前か、snd の無い古い版）'];
+  const out = [
+    `音切れ：途切れ ${last.under === null ? '取れない' : `${last.under}回 ${last.underMs}ms`}・曲の遅れ ${last.late}回（最大 ${last.lateMax}ms）・音の遅れ ${last.base ?? '-'}ms と ${last.out ?? '-'}ms`,
+  ];
+  const up = (a, b) => (b === null || b === undefined ? 0 : a === null || a === undefined || b < a ? b : b - a);
+  let prev = null;
+  for (const r of rows) {
+    const at = `  ${String(r.t).padStart(7)}秒  ${pad(r.place, 16)}`;
+    if (!prev) {
+      if (r.snd.under || r.snd.late)
+        out.push(`${at}ここまでの合計：途切れ ${r.snd.under ?? 0}（${r.snd.underMs ?? 0}ms）・曲の遅れ ${r.snd.late}`);
+    } else {
+      const du = up(prev.under, r.snd.under),
+        dl = up(prev.late, r.snd.late);
+      if (du || dl) out.push(`${at}途切れ +${du}（+${up(prev.underMs, r.snd.underMs)}ms）・曲の遅れ +${dl}`);
+    }
+    prev = r.snd;
+  }
+  return out;
+}
+
 /** 1つの記録を、行の配列にする */
 export function report(rec) {
   const out = [];
@@ -124,6 +153,7 @@ export function report(rec) {
     for (const [k, a] of Object.entries(by))
       out.push(`  ${pad(k, 22)}${pad(a.length + '回', 6)}中央 ${median(a.map((r) => r.ms))}ms・最大 ${Math.max(...a.map((r) => r.ms))}ms`);
   }
+  out.push(...sndRows(rec.fps));
   out.push(...menuRows(rec.menu));
   out.push(...autoRows(rec.auto));
   const qs = qualitySteps(took);

@@ -5,7 +5,7 @@
 // 記録は、開くたびに1件（diag/<開いた時刻>）。書き込みは、変わった時だけ、10秒に1回まで（ページを離れる時と、自動で試し終えた時も1回）。
 // 公開する時は、capabilities に db（diag は持ち主だけが読み書き）と user を渡す（docs/OPERATIONS.md の「Artifact に公開する」）。
 import { nth } from './array.ts';
-import { sndState } from './audio.ts';
+import { soundStats, sndState } from './audio.ts';
 import { autoSt } from './auto.ts';
 import { placeKey } from './levels.ts';
 import { adv, fight, gear, ui } from './state.ts';
@@ -269,6 +269,8 @@ export async function initDiag(onOwner: () => void): Promise<void> {
         place: ui.started && !ui.gallery ? placeKey() : null,
         avg: Math.round((frames * 10_000) / (now - from)) / 10,
         min: worst > 0 ? Math.round(10_000 / worst) / 10 : null,
+        // 音切れを測る数（src/lib/audio.ts の soundStats。数は記録を始めてからの合計。音の部品が無ければ null）
+        snd: soundStats(),
       });
       frames = 0;
       worst = 0;

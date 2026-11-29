@@ -135,7 +135,7 @@ export function initTestApi(): void {
         }
         return { pr: gfx.pixelRatio, bloom: must(gfx.bloom, '光のにじみ gfx.bloom').enabled };
       },
-      // 音楽の今（鳴らしている場面・句を数えた数・句の中の小節・戦いの段・音量の段・作り終えた楽器。src/lib/music.ts）
+      // 音楽の今（鳴らしている場面・句を数えた数・句の中の小節・戦いの段・音量の段・作り終えた楽器・予約が遅れた回数。src/lib/music.ts）
       music() {
         return {
           scene: MUS.scene,
@@ -145,6 +145,7 @@ export function initTestApi(): void {
           lv: MUS.lv,
           ready: Object.keys(MUS.ready).sort(),
           snd: !!SND.ctx,
+          late: MUS.late.n,
         };
       },
       // give every blessing at level n (default 1), so a level-up offers their next level (shown with II)
