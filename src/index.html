@@ -32,6 +32,8 @@ body.started #touchbar{right:auto;left:50%;transform:translateX(-50%);}
 #turn{display:none;position:fixed;inset:0;z-index:40;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(3,2,9,.9);color:var(--ink);font-family:"M PLUS 1 Code","BIZ UDGothic",ui-monospace,monospace;font-size:16px;}
 #turn span{font-size:12px;color:var(--mist);}
 body.portrait.started:not(.over) #turn{display:flex;}
+/* 図鑑も、縦向きでは枠が画面に入らないので、横にする案内を出す */
+body.portrait:has(#gal.show) #turn{display:flex;}
 body.started:not(.over) #touchbar .play{display:block;}
 body.started #fsB{display:none;}
 /* レベルアップと祭壇の画面の間は、[装備] [メニュー] を隠す（画面の見出しに重なる。どちらも画面の中のボタンで閉じる。body.choosing は src/lib/panels.ts） */
@@ -121,7 +123,8 @@ body.paused #help{opacity:0;}
 #gal.show{display:block;}
 #gal .f{color:var(--shade);}
 /* 指で遊ぶ背の低い画面（スマホの横向き）：図鑑の枠を小さくして下に寄せる（生き物の体の下半分が、枠に隠れていた） */
-@media (max-height:520px){ body.touch #gal{bottom:calc(4px + env(safe-area-inset-bottom,0px));font-size:12px;line-height:1.4;} }
+/* 背の低い画面（スマホの横向きなど。指でもマウスでも）では、枠を左に縦に置き、生き物を枠の右の空いた所の真ん中に写す（src/lib/gallery.ts の galSide と同じ境） */
+@media (max-height:520px){ #gal{left:calc(8px + env(safe-area-inset-left,0px));top:50%;bottom:auto;transform:translateY(-50%);font-size:12px;line-height:1.4;} }
 #arrows{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:15;}
 #altarp{display:none;position:fixed;left:50%;bottom:86px;transform:translateX(-50%);z-index:22;margin:0;white-space:pre;font-family:"M PLUS 1 Code","BIZ UDGothic",ui-monospace,monospace;font-size:13px;line-height:1.55;color:#e4dcf6;background:rgba(8,6,16,.82);padding:6px 12px;border-radius:4px;pointer-events:none;}
 #altarp.show{display:block;}

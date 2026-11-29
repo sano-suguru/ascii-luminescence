@@ -285,6 +285,22 @@ export function openBestiary(): void {
   renderGallery();
   must(document.getElementById('gal'), '#gal').classList.add('show');
 }
+/**
+ * 描く絵を、画面の中で横に px（CSS の画素。正なら右へ）ずらす（three.js のカメラの setViewOffset。カメラの向きは変えない）。今と違う時だけ渡す。
+ * 図鑑の updateGallery が毎回呼び、図鑑の外と下に置く枠の時は 0 で戻す
+ */
+function shiftView(px: number): void {
+  const cam = gfx.camera,
+    v = cam.view;
+  if (!px) {
+    if (v && v.enabled) cam.clearViewOffset();
+    return;
+  }
+  const W = innerWidth,
+    H = innerHeight;
+  if (v && v.enabled && v.offsetX === -px && v.fullWidth === W && v.fullHeight === H) return;
+  cam.setViewOffset(W, H, -px, 0, W, H);
+}
 /** 図鑑の i 番目の生き物を出す（一覧の端で回る） */
 export function showBeast(i: number): void {
   const g = must(ui.gallery, '図鑑');
@@ -415,8 +431,18 @@ export function galleryReset(): void {
 }
 /** 図鑑と試しの間の一歩（図鑑：生き物を回し、姿を変え、カメラを置く。試しの間：倒れた的を起こす） */
 export function updateGallery(dt: number): void {
-  if (!ui.gallery) return;
+  if (!ui.gallery) {
+    shiftView(0);
+    return;
+  }
   const g = ui.gallery;
+  // the screen grew or shrank past the low-screen edge (a phone turned, a window resized): lay the panel out again, and on a low screen
+  // draw the picture shifted right by half the panel's width, so the creature stands in the middle of the room right of the panel
+  if (g.mode === 'beast' && galSide() !== !!g.side) renderGallery();
+  {
+    const el = g.mode === 'beast' && g.side ? document.getElementById('gal') : null;
+    shiftView(el ? el.getBoundingClientRect().right / 2 : 0);
+  }
   // g.fix (set only by __test.galleryShow): hold the creature at one angle (yaw from facing the camera) and one pose, and move the camera:
   // zoom divides the distance (still kept inside the room, and a zoom in stops outside the creature's body), pitch puts the camera that many radians above
   // the creature's middle, kept under the ceiling (null: the height the bestiary works out from the creature's size).
@@ -481,6 +507,7 @@ export function updateGallery(dt: number): void {
     const shape = cam ? (m.sleep && ((m.ty.form === 'dragon' && !m.ty.boss) || m.ty.beast) ? m.formSleep : m.form) : null;
     // center (set only by __test.galleryShow): look at the middle of the body's height (halfway between its lowest and highest point, worked out once per creature)
     // and put it in the middle of the picture; otherwise turn the camera a little below the point it aims at, so the creature stands high, above the bestiary's panel
+    // (on a low screen the panel stands at the left instead, so the point it aims at stays in the middle of the height)
     if (fix && fix.center && fix.midOff === undefined && shape) {
       let lo = Infinity,
         hi = -Infinity;
@@ -559,7 +586,7 @@ export function updateGallery(dt: number): void {
     player.x = cx;
     player.z = cz;
     player.yaw = Math.atan2(-(must(g.room, '図鑑の部屋').x - cx), -(must(g.room, '図鑑の部屋').z - cz));
-    player.pitch = Math.atan2(ty2 - ch, Rh) - (centered ? 0 : 0.16);
+    player.pitch = Math.atan2(ty2 - ch, Rh) - (centered || g.side ? 0 : 0.16);
     g.aimY = ty2;
     g.tiltNow = Math.atan2(ch - ty2, Rh);
     g.stretchNow = Math.hypot(Rh, ch - ty2) / R;
@@ -595,33 +622,43 @@ export function updateGallery(dt: number): void {
     }
   }
 }
-// the two lines under the name follow the creature: while it sleeps, its sleeping line (GALLERY_SLEEP: only the dragon has one), otherwise what it does awake.
-// Each line is padded to the same width, so the frame around them never moves when the words change
-/** 名前の下の説明の2行（同じ幅に埋める） */
+// the lines under the name follow the creature: while it sleeps, its sleeping line (GALLERY_SLEEP: only the dragon has one), otherwise what it does awake.
+// Each line is padded to the same width and the count is fixed, so the frame around them never moves when the words change
+/** 背の低い画面の時の、枠の幅と説明の行の数（下に置く時は 64 と 2 行。左に置く時は 34 と 4 行。どちらも説明は 120 マスまで入る） */
+const GAL_W = 64,
+  GAL_SIDE_W = 34;
+/**
+ * 背の低い画面か（枠を左に縦に置き、生き物を枠の右の空いた所の真ん中に写す）。境は src/index.html の #gal の @media (max-height:520px) と同じ。
+ * 指でもマウスでも、高さだけで決める（高さに余裕のある画面では、下に置く方が生き物に重ならない）
+ */
+export const galSide = (): boolean => typeof innerHeight === 'number' && innerHeight <= 520;
+/** 名前の下の説明の行（同じ幅に埋める。下に置く時は2行、左に置く時は4行） */
 export function galleryDesc(g: Gallery): string[] {
   const e = must(g.list, '図鑑の一覧')[must(g.idx, '図鑑の番号')],
     ty = e && e.ty,
-    GW = 64;
+    side = !!g.side,
+    w = (side ? GAL_SIDE_W : GAL_W) - 4,
+    n = side ? 4 : 2;
   g.shownSleep = !!(g.m && g.m.sleep);
   const desc = wrapPlain(
     ty ? (g.shownSleep && GALLERY_SLEEP[must(e, '図鑑の1つ').key]) || ty.verb || '' : '探索で出会ったものが、ここに並ぶ',
-    GW - 4,
+    w,
   );
-  while (desc.length < 2) desc.push('');
-  return desc.slice(0, 2).map((l) => padTo(l, GW - 4));
+  while (desc.length < n) desc.push('');
+  return desc.slice(0, n).map((l) => padTo(l, w));
 }
-// change only those two lines (rebuilding the whole panel would swap the buttons under a press in progress)
-/** 説明の2行だけを書き直す */
+// change only those lines (rebuilding the whole panel would swap the buttons under a press in progress)
+/** 説明の行だけを書き直す */
 export function galleryLine(): void {
   const g = ui.gallery,
     el = document.getElementById('gal');
   if (!g || !el) return;
   const spans = el.querySelectorAll('span[data-gd]');
-  if (spans.length !== 2) {
+  const desc = galleryDesc(g);
+  if (spans.length !== desc.length) {
     renderGallery();
     return;
   }
-  const desc = galleryDesc(g);
   spans.forEach((s, i) => {
     s.textContent = nth(desc, i);
   });
@@ -635,25 +672,52 @@ export function renderGallery(): void {
   if (g.mode === 'beast') {
     const e = must(g.list, '図鑑の一覧')[must(g.idx, '図鑑の番号')],
       ty = e && e.ty,
-      GW = 64;
+      list = must(g.list, '図鑑の一覧'),
+      lab = (t: string) => `<span class="lab">${t}</span>`;
+    g.side = galSide();
     const head = ty
       ? `<b style="color:${css(ty.col || [1, 1, 1])}">${ty.ch === '&' ? '&amp;' : ty.ch}</b> <b>${ty.name}</b>`
-      : '<span class="lab">まだ、何にも出会っていない</span>';
-    const desc = galleryDesc(g);
-    el.innerHTML = boxText(
-      [
-        f('+-- 図鑑 ---'),
-        `${f('|')} ${head}`,
-        `${f('|')} <span class="lab" data-gd="0">${nth(desc, 0)}</span>`,
-        `${f('|')} <span class="lab" data-gd="1">${nth(desc, 1)}</span>`,
-        f('|'),
-        `${f('|')} <button class="row" data-g="prev">[&lt;]</button> ${String(must(g.list, '図鑑の一覧').length ? must(g.idx, '図鑑の番号') + 1 : 0).padStart(2, ' ')} / ${String(must(g.list, '図鑑の一覧').length).padStart(2, ' ')}  <span class="lab">（見つけた数 ${String([...saved.SEEN].filter((k) => k).length).padStart(2, ' ')} / ${must(g.all, '図鑑の全部の数')}）</span> <button class="row" data-g="next">[&gt;]</button>`,
-        `${f('|')} <button class="row" data-g="back">[タイトルへ戻る]</button>   <span class="lab">${byInput('← → で切り替え　Esc で戻る', '')}</span>`,
-        `${f('|')} ${byInput('<span class="lab">ドラッグで回す　ホイールで寄る　R で戻す</span>', '<span class="lab">指で回す　つまんで寄る</span>  <button class="row" data-g="reset">[向きを戻す]</button>')}`,
-        f('+---'),
-      ],
-      GW,
-    );
+      : lab('まだ、何にも出会っていない');
+    const desc = galleryDesc(g).map((l, i) => `${f('|')} <span class="lab" data-gd="${i}">${l}</span>`);
+    const num = `${String(list.length ? must(g.idx, '図鑑の番号') + 1 : 0).padStart(2, ' ')} / ${String(list.length).padStart(2, ' ')}`,
+      found = lab(`（見つけた数 ${String([...saved.SEEN].filter((k) => k).length).padStart(2, ' ')} / ${must(g.all, '図鑑の全部の数')}）`),
+      prev = '<button class="row" data-g="prev">[&lt;]</button>',
+      next = '<button class="row" data-g="next">[&gt;]</button>',
+      back = '<button class="row" data-g="back">[タイトルへ戻る]</button>',
+      reset = '<button class="row" data-g="reset">[向きを戻す]</button>';
+    // a low screen (a phone on its side): the panel stands at the left, one thing to a line, and the creature is drawn in the middle of the room to its right (shiftView)
+    el.innerHTML = g.side
+      ? boxText(
+          [
+            f('+-- 図鑑 ---'),
+            `${f('|')} ${head}`,
+            f('|'),
+            ...desc,
+            f('|'),
+            `${f('|')} ${prev}   ${num}   ${next}`,
+            `${f('|')} ${found}`,
+            f('|'),
+            ...(ui.touch
+              ? [reset, back, lab('指で回す　つまんで寄る')]
+              : [back, lab('← → で切り替え　Esc で戻る'), lab('ドラッグで回す　ホイールで寄る'), lab('R で向きを戻す')]
+            ).map((l) => `${f('|')} ${l}`),
+            f('+---'),
+          ],
+          GAL_SIDE_W,
+        )
+      : boxText(
+          [
+            f('+-- 図鑑 ---'),
+            `${f('|')} ${head}`,
+            ...desc,
+            f('|'),
+            `${f('|')} ${prev} ${num}  ${found} ${next}`,
+            `${f('|')} ${back}   ${lab(byInput('← → で切り替え　Esc で戻る', ''))}`,
+            `${f('|')} ${byInput(lab('ドラッグで回す　ホイールで寄る　R で戻す'), `${lab('指で回す　つまんで寄る')}  ${reset}`)}`,
+            f('+---'),
+          ],
+          GAL_W,
+        );
     for (const b of el.querySelectorAll<HTMLButtonElement>('button[data-g]'))
       b.onclick = () => {
         const k = b.dataset['g'];

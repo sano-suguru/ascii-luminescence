@@ -13,15 +13,15 @@
 //   8. 指の操作（src/lib/touchpad.ts。CDP の Input.dispatchTouchEvent で、2本の指を同時に動かす）：左半分のスティックで進む（離すと止まる）・右半分のドラッグで見回す・
 //      両方を同時に・[右手] を押して溜め、指をずらすと見回し、離すと溜めが終わる・指を取り逃した時（touchCancel）も溜めが終わる・[回避]・
 //      ページが隠れると（アプリの切り替え）メニューが開いて止まり、触れている指は離したことになる・メニューを開いている間は、スティックで動かない・レベルアップと祭壇の画面は、1回目のタップで選んで説明を出し、2回目で決める
-//  10. 図鑑を指で動かす：案内が指の時の文言か（マウスで開いた後に指で触った時も）・離れた知らせを取り逃した指が残っても回せるか・枠が画面の上半分に掛からないか・1本指のドラッグで回り、触れている間はひとりでに回らない・2本指で広げると寄り、[向きを戻す] で戻る
-//  11. 縦向き：探索中だけ、止めて横にする案内を出し、横に戻すと続く・縦のまま死んでも結果の画面から新しい探索へ進める（タイトルと、マウスで遊んでいる時は出さない）
+//  10. 図鑑を指で動かす：案内が指の時の文言か（マウスで開いた後に指で触った時も）・離れた知らせを取り逃した指が残っても回せるか・背の低い画面では、枠が左に収まり、生き物が枠の右の空いた所の真ん中に切れずに写るか・縦にすると横にする案内が出て、戻すと左に置く枠に戻るか・1本指のドラッグで回り、触れている間はひとりでに回らない・2本指で広げると寄り、[向きを戻す] で戻る
+//  11. 縦向き：探索中だけ（図鑑は 10 で確かめる）、止めて横にする案内を出し、横に戻すと続く・縦のまま死んでも結果の画面から新しい探索へ進める（タイトルと、マウスで遊んでいる時は出さない）
 //  12. ホーム画面に置く案内：iPhone の Safari で、ホーム画面から開いていない時だけタイトルに出る（指で触れない端末では出ない）
 //  13. iPhone の横向きの切り欠きとホームの棒（safe-area-inset の真似）：端の表示とボタンが、その分を避けるか
 //  14. 開発用モードでない時のタイトルが、ホーム画面に置く案内と試練が出ても、スマホの横向き（iPhone 13 横・750×312）で送らずに収まる
 //   7. 診断の記録（src/lib/diag.ts）：偽の window.claude（Artifact の中の真似）で、持ち主なら端末・できごと・速さ・かかった時間・遅いフレームを db に書き、持ち主でなければ書かない。
 //      書き込みの途中に頼まれた分（ページが隠れた時）も、途中の分が終わってから書く
 import { FIT_MIN } from '../src/lib/layout.ts';
-import { withBrowser, newPage, openTest, advance, nearAltar } from './lib.mjs';
+import { withBrowser, newPage, openTest, advance, frames, nearAltar } from './lib.mjs';
 import { fakeClaude, readDiag } from './page-fakes.mjs';
 
 const errs = [];
@@ -722,9 +722,49 @@ await withBrowser(async ({ browser, base }) => {
     const txt = await E(() => document.getElementById('gal').innerText);
     if (!txt.includes('つまんで寄る') || !txt.includes('[向きを戻す]') || txt.includes('ホイール'))
       errs.push(`図鑑を指で：案内が指の時の文言でない（${txt.replace(/\s+/g, ' ').slice(0, 200)}）`);
-    // 背の低い画面では、枠を小さくして下に寄せる（画面の上半分に生き物が見えるように）
-    const galTop = await E(() => document.getElementById('gal').getBoundingClientRect().top / innerHeight);
-    if (!(galTop > 0.5)) errs.push(`図鑑を指で：図鑑の枠が画面の上半分に掛かっている（上の端が ${(galTop * 100).toFixed(0)}%）`);
+    // 背の低い画面では、枠を左に縦に置き、生き物を枠の右の空いた所の真ん中に写す（体が枠に掛からず、画面の上と下にも切れない）
+    {
+      await frames(pg, 1);
+      const r = await E(() => {
+        const g = document.getElementById('gal').getBoundingClientRect(),
+          k = __test.state().monsters[0]?.[0],
+          v = k && __test.monsterView(k);
+        return { vw: innerWidth, vh: innerHeight, gal: [g.left, g.top, g.right, g.bottom], body: v && v.screen, cut: v && v.cut };
+      });
+      const [gl, gt, gr, gb] = r.gal;
+      if (!(gl < r.vw * 0.05 && gr < r.vw * 0.4 && gt >= 0 && gb <= r.vh))
+        errs.push(`図鑑を指で：枠が画面の左に収まっていない（${r.gal.map(Math.round)}、画面 ${r.vw}×${r.vh}）`);
+      if (!r.body) errs.push('図鑑を指で：生き物の体の画面の範囲が無い');
+      else {
+        const { x0, x1 } = r.body,
+          mid = (x0 + x1) / 2,
+          free = (gr + r.vw) / 2;
+        if (!(x0 >= gr)) errs.push(`図鑑を指で：生き物の体が枠に掛かる（体の左の端 ${Math.round(x0)}、枠の右の端 ${Math.round(gr)}）`);
+        if (!(Math.abs(mid - free) < r.vw * 0.12))
+          errs.push(
+            `図鑑を指で：生き物が枠の右の空いた所の真ん中にない（体の真ん中 ${Math.round(mid)}、空いた所の真ん中 ${Math.round(free)}）`,
+          );
+        if (r.cut > 0) errs.push(`図鑑を指で：生き物の体が画面の外に出る（${(r.cut * 100).toFixed(1)}%）`);
+      }
+    }
+    // 縦にすると、枠が画面に入らないので横にする案内を出し、下に置く枠に描き直す。横に戻すと案内が消え、左に置く枠に戻る
+    {
+      const turnShown = () => E(() => getComputedStyle(document.getElementById('turn')).display !== 'none');
+      const side = () => E(() => document.getElementById('gal').querySelectorAll('span[data-gd]').length === 4);
+      const resize = async (size) => {
+        await pg.setViewportSize(size);
+        for (let i = 0; i < 50 && (await E(() => innerWidth)) !== size.width; i++) await new Promise((ok) => setTimeout(ok, 100));
+        await new Promise((ok) => setTimeout(ok, 300));
+        await advance(pg, 0.1);
+      };
+      const land = await E(() => ({ width: innerWidth, height: innerHeight }));
+      await resize({ width: 390, height: 664 });
+      if (!(await turnShown()) || (await side()))
+        errs.push(`図鑑を指で：縦にしても、横にする案内が出ないか、枠が左に置く形のまま（案内 ${await turnShown()}）`);
+      await resize(land);
+      if ((await turnShown()) || !(await side()))
+        errs.push(`図鑑を指で：横に戻しても、案内が消えないか、枠が左に置く形に戻らない（案内 ${await turnShown()}）`);
+    }
     // 描く画面の、図鑑の枠に掛からない所（右の上のあたり）
     const vw = await E(() => innerWidth);
     const X = vw * 0.75,
