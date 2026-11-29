@@ -203,6 +203,7 @@ export function initTestApi(): void {
         applyOpen(t);
         return t;
       },
+      // 手 h（'L'・'R'）に武器を持たせる（type は RUNE_DEF の武器の鍵。例：equip('L', 'bolt')）。無い鍵なら、わけの文を返す
       equip(h: 'L' | 'R', type: string) {
         if (!RUNE_DEF[type] || RUNE_DEF[type].cat !== 'atk') return 'no such weapon: ' + type;
         equipWeapon(h, makeRune(type));
@@ -316,6 +317,7 @@ export function initTestApi(): void {
       doors() {
         return level().doors.map((d) => ({ i: d.i, j: d.j, o: +d.o.toFixed(3), gone: !!d.gone }));
       },
+      // マス i の様子：真ん中の位置・床か・今見えているか・灰の印・硫黄か氷の床か・薄い氷か・水か溶岩か沼か・背の高い茂みか・描いている水面の深さ・火の強さ・燃える物
       cell(i: number) {
         return {
           x: ((i % MW) + 0.5) * CELL,
@@ -341,6 +343,7 @@ export function initTestApi(): void {
       size() {
         return { w: MW, h: MH };
       },
+      // マス i に火をつける。gas なら、燃えるガスのように燃える物を少し残す
       ignite(i: number, gas = false) {
         ignite(i, 1, gas);
       },
