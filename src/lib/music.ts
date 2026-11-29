@@ -1042,17 +1042,21 @@ function combatLevel(t: number): number {
  * （タブを隠していた間は、ゲームも曲も止まっているため。画面の処理が1秒より止まった時も数えないが、それは診断の記録の遅いフレームに残る）
  */
 export function lateStart(t: number): void {
+  MUS.late.from = MUS.late.seen;
   MUS.late.ok = t - MUS.late.seen <= 1;
   MUS.late.seen = t;
 }
 /**
- * 予定の時刻 at の予約を、今 t にする時に呼び、鳴らす時刻を返す。at が過ぎていたら、遅れとして数える
- * （先読み LOOK より長く画面の処理が止まると起きる。遅れた小節は、頭が欠けるか後ろへずれる）
+ * 予定の時刻 at の予約を、今 t にする時に呼び、鳴らす時刻を返す。at が前の一歩より後で、今は過ぎていたら、遅れとして数える
+ * （先読み LOOK より長く画面の処理が止まると起きる。遅れた小節は、頭が欠けるか後ろへずれる）。
+ * 前の一歩でもう過ぎていた予定は、止まったせいではない（戦いの刻みの時刻が、曲を止めていた間や楽器を作っていた間に古くなった、など）ので数えない。
+ * 1つの止まりで、小節・目印の音・戦いの刻みが一緒に遅れるので、数えるのは一歩に1回まで（一番の遅れは、初めに数えた物）
  */
 export function onTime(at: number, t: number): number {
-  if (at < t && MUS.late.ok) {
+  if (MUS.late.ok && at < t && at >= MUS.late.from) {
     MUS.late.n++;
     MUS.late.max = Math.max(MUS.late.max, Math.round((t - at) * 1000));
+    MUS.late.ok = false;
   }
   return Math.max(t, at);
 }

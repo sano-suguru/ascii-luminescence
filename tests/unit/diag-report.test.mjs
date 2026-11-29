@@ -34,7 +34,7 @@ describe('音切れ', () => {
     const snd = (under, underMs, late, lateMax = 0) => ({ under, underMs, late, lateMax, base: 10, out: 40 });
     const rows = sndRows([
       { t: 10, place: 'd1', snd: null }, // 音を鳴らす前
-      { t: 20, place: 'd1', snd: snd(0, 0, 0) },
+      { t: 20, place: 'd1', snd: snd(0, 0, 0) }, // 残っている初めの行（合計が 0 なら出さない）
       { t: 30, place: 'd1', snd: snd(2, 30, 0) },
       { t: 40, place: 'd2', snd: snd(2, 30, 1, 120) },
       { t: 50, place: 'd2', snd: snd(1, 5, 1, 120) }, // 作り直した
@@ -46,11 +46,12 @@ describe('音切れ', () => {
       '       50秒  d2              途切れ +1（+5ms）・曲の遅れ +0',
     ]);
   });
-  it('途切れが取れないブラウザは「取れない」、記録の無い古い版はそう出す', () => {
-    const rows = sndRows([{ t: 10, place: null, snd: { under: null, underMs: null, late: 3, lateMax: 80, base: null, out: null } }]);
+  it('途切れが取れないブラウザは「取れない」、残っている初めの行はその時刻までの合計、記録の無い古い版はそう出す', () => {
+    const rows = sndRows([{ t: 610, place: null, snd: { under: null, underMs: null, late: 3, lateMax: 80, base: null, out: null } }]);
     expect(rows).toEqual([
       '音切れ：途切れ 取れない・曲の遅れ 3回（最大 80ms）・音の遅れ -ms と -ms',
-      '       10秒  -               途切れ +0（+0ms）・曲の遅れ +3',
+      // 古い行が捨てられていても、ここで増えたとは書かない
+      '      610秒  -               ここまでの合計：途切れ 0（0ms）・曲の遅れ 3',
     ]);
     expect(sndRows(undefined)).toEqual(['音切れ：記録が無い（音を鳴らす前か、snd の無い古い版）']);
   });

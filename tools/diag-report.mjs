@@ -91,7 +91,8 @@ export function compareRows(prev, cur) {
 
 /**
  * 音切れの行（速さの行 fps に添えた snd。src/lib/audio.ts の soundStats）。先頭は最後の値（記録を始めてからの合計）、
- * 続けて、途切れか曲の遅れが増えた10秒ごとに、時刻・場所・増えた分。音の部品を作り直すと数が戻るので、減った時は今の値を増えた分とする
+ * 続けて、途切れか曲の遅れが増えた10秒ごとに、時刻・場所・増えた分。音の部品を作り直すと数が戻るので、減った時は今の値を増えた分とする。
+ * 残っている初めの行は、その時刻までの合計として出す（速さの行は古い物から捨てるので、それより前に増えた分の時刻と場所は分からない）
  */
 export function sndRows(fps) {
   const rows = (fps || []).filter((r) => r.snd);
@@ -103,11 +104,15 @@ export function sndRows(fps) {
   const up = (a, b) => (b === null || b === undefined ? 0 : a === null || a === undefined || b < a ? b : b - a);
   let prev = null;
   for (const r of rows) {
-    const p = prev ?? { under: 0, underMs: 0, late: 0 },
-      du = up(p.under, r.snd.under),
-      dl = up(p.late, r.snd.late);
-    if (du || dl)
-      out.push(`  ${String(r.t).padStart(7)}秒  ${pad(r.place, 16)}途切れ +${du}（+${up(p.underMs, r.snd.underMs)}ms）・曲の遅れ +${dl}`);
+    const at = `  ${String(r.t).padStart(7)}秒  ${pad(r.place, 16)}`;
+    if (!prev) {
+      if (r.snd.under || r.snd.late)
+        out.push(`${at}ここまでの合計：途切れ ${r.snd.under ?? 0}（${r.snd.underMs ?? 0}ms）・曲の遅れ ${r.snd.late}`);
+    } else {
+      const du = up(prev.under, r.snd.under),
+        dl = up(prev.late, r.snd.late);
+      if (du || dl) out.push(`${at}途切れ +${du}（+${up(prev.underMs, r.snd.underMs)}ms）・曲の遅れ +${dl}`);
+    }
     prev = r.snd;
   }
   return out;

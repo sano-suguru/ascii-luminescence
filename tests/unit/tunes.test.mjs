@@ -58,20 +58,24 @@ describe('音楽が引く乱数', () => {
 });
 
 describe('予約の遅れ（音切れを測る）', () => {
-  it('予定の時刻が過ぎてから予約したら数え、一番の遅れを ms で覚える。前の一歩から音の時計が1秒より進んでいたら（タブを隠していた）数えない', () => {
+  it('前の一歩の後の予定が、今は過ぎていたら数え、一番の遅れを ms で覚える。一歩に1回まで。止まったせいでない遅れは数えない', () => {
     const saved = { ...MUS.late };
     try {
-      MUS.late = { n: 0, max: 0, seen: -Infinity, ok: false };
+      MUS.late = { n: 0, max: 0, seen: -Infinity, from: -Infinity, ok: false };
       lateStart(10); // 初めの一歩（前が無い）：数えない
       expect(onTime(9.5, 10)).toBe(10);
       expect(MUS.late.n).toBe(0);
-      lateStart(10.02);
-      expect(onTime(10.5, 10.02)).toBe(10.5); // 間に合っている
-      expect(onTime(9.9, 10.02)).toBe(10.02); // 120ms 遅れ
-      lateStart(10.4);
-      expect(onTime(10.35, 10.4)).toBe(10.4); // 50ms 遅れ
+      lateStart(10.5); // 0.5秒 止まった
+      expect(onTime(10.9, 10.5)).toBe(10.9); // 間に合っている
+      expect(onTime(10.38, 10.5)).toBe(10.5); // 120ms 遅れ
+      expect(onTime(10.2, 10.5)).toBe(10.5); // 同じ一歩の2つ目（同じ止まり）：数えない
+      expect([MUS.late.n, MUS.late.max]).toEqual([1, 120]);
+      lateStart(10.9);
+      expect(onTime(10.85, 10.9)).toBe(10.9); // 50ms 遅れ
       expect([MUS.late.n, MUS.late.max]).toEqual([2, 120]);
-      lateStart(13); // 2.6秒 止まっていた
+      lateStart(10.92);
+      onTime(9, 10.92); // 前の一歩でもう過ぎていた（曲を止めていた間に古くなった戦いの刻み）：数えない
+      lateStart(13); // 2.1秒 止まっていた（タブを隠していた）：数えない
       onTime(11, 13);
       expect([MUS.late.n, MUS.late.max]).toEqual([2, 120]);
     } finally {

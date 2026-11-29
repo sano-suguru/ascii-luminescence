@@ -456,7 +456,7 @@ const msOf = (s: number | null): number | null => (s === null ? null : Math.roun
 /**
  * 音切れを測る数。診断の記録（src/lib/diag.ts）と速度の表示（src/lib/status.ts）が読む。音の部品が無ければ null。
  * under・underMs：音の出力が途切れた回数と長さ（AudioContext.playbackStats。新しい Chrome だけで、取れなければ null。音の処理が重すぎると増える）。
- * late・lateMax：BGMの予約が遅れた回数と、一番の遅れ（ms。src/lib/music.ts が数える。画面の処理が止まると増える）。
+ * late・lateMax：BGMの予約が遅れた回数（一歩に1回まで）と、一番の遅れ（ms。src/lib/music.ts が数える。画面の処理が止まると増える）。
  * base・out：音の遅れ（ms。取れなければ null）
  */
 export function soundStats(): {
