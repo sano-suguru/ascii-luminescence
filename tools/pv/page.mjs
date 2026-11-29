@@ -16,8 +16,7 @@ export function installPageLib() {
   const index = (name) => {
     const r = P.names[name];
     if (!r) return -1;
-    const n = st().monsters.length;
-    for (let i = 0; i < n; i++) if (__test.mob(i).seq === r.seq) return i;
+    for (let i = 0, m; (m = __test.mob(i)); i++) if (m.seq === r.seq) return i;
     return -1;
   };
   const seqAt = (i) => __test.mob(i).seq;
@@ -218,9 +217,11 @@ export function installPageLib() {
         a = P.y0 + (eye.sway ? eye.sway * Math.sin(t * 1.6) : 0) + (eye.pan ? eye.pan * (0.5 - k) : 0);
       dbg.look(s.pos[0] - Math.sin(a) * 20, 0.9, s.pos[1] - Math.cos(a) * 20);
     },
-    aimTarget() {
-      const c = targetCenter();
-      if (c) dbg.look(...c);
+    // 的（name を書けばその生き物）の体の真ん中を向く
+    aimTarget(name = P.target) {
+      const c = name === P.target ? targetCenter() : center(name);
+      if (!c) return;
+      dbg.look(...c);
       P.lp = c;
     },
     setTarget(name) {
@@ -245,8 +246,12 @@ export function installPageLib() {
     frozen() {
       return __test.frozen().length;
     },
-    targetHp() {
-      const n = P.target ? index(P.target) : -1;
+    // 的の名前（書かなければ今の的）と、その生き物の体力（いなければ null）
+    target() {
+      return P.target;
+    },
+    targetHp(name = P.target) {
+      const n = name ? index(name) : -1;
       return n < 0 ? null : st().monsters[n][3];
     },
     ignite(radius) {

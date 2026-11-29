@@ -20,7 +20,7 @@
 //             track 真なら、的へ少しずつ向き直る（1フレームに残りの角度の track の割合。1人称の戦いに。target が要る）
 //   events  : [時刻, 動作, 引数]。上から順に1つずつ起こす（前の物が起きるまで、後の物は待つ）。時刻の代わりに 'afterHit' と書くと、前の strike が当たってから 0.2 秒後、
 //             'afterHit+0.5' なら 0.5 秒後。
-//             'strike' 手（押して、溜めきったら的へ向き直して離す。溜めない武器は押した時に当たる）・'key' キー・
+//             'strike' 手（押して、溜めきったら押した時の的へ向き直して離す。溜めない武器は押した時に当たる。当たったかも押した時の的で見る）・'key' キー・
 //             'click' {bag: 袋のルーンの名前} か {slot: [手, 枠]}（装備の画面のボタン）・'kill'（一番近い生き物を倒す）・
 //             'ignite' 半径（的の足もとの、燃える物のあるマスに火をつける）・'aim' 名前（的を替える。eye.track なら、そちらへ向き直り始める）
 //   hide    : 消す物。'hud'（画面の表示）・'hands'（手元の武器と詠唱の円）・'others'（的の他の生き物を描かない）。
@@ -91,6 +91,7 @@ export function checkScene(s, names = new Set()) {
     if ((e[1] === 'strike' || e[1] === 'ignite') && s.target === undefined) at(`${e[1]} には target が要る`);
     if (e[1] === 'aim' && !named.has(e[2])) at(`aim の ${e[2]} は summon で置いていない`);
   }
+  if (s.eye?.track !== undefined && !(num(s.eye.track) && s.eye.track > 0 && s.eye.track <= 1)) at('eye.track は 0 より大きく 1 以下の数');
   if (s.eye?.track && s.target === undefined) at('eye.track には target が要る');
   for (const h of s.hide ?? []) if (!HIDE.includes(h)) at(`hide に知らない物：${h}`);
   for (const h of s.show ?? []) if (!SHOW.includes(h)) at(`show に知らない物：${h}`);

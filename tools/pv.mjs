@@ -101,7 +101,7 @@ async function shoot(browser, base, S) {
   }
   const n = Math.round(S.sec * FPS),
     events = (S.events ?? []).map(([at, op, a]) => ({ at, op, a, done: false })),
-    pending = new Map(); // 手 → {phase: 'charge'（溜めている）か 'hit'（当たるのを待つ）, hp0: 押した時の的の体力}
+    pending = new Map(); // 手 → {phase: 'charge'（溜めている）か 'hit'（当たるのを待つ）, name: 押した時の的の名前, hp0: その体力}
   let lastHit = null,
     camBad = 0,
     hand0 = null,
@@ -120,11 +120,15 @@ async function shoot(browser, base, S) {
       if (f < when) break;
       e.done = true;
       if (e.op === 'strike') {
-        const hp0 = await pg.evaluate(() => __pv.targetHp());
-        await pg.evaluate(() => __pv.aimTarget());
+        const [name, hp0] = await pg.evaluate(() => [__pv.target(), __pv.targetHp()]);
         lastHit = null;
-        if (!(await pg.evaluate((h) => __test.press(h), e.a))) fails.push(`${t.toFixed(1)}秒：手 ${e.a} を押しても詠唱が始まらない`);
-        else pending.set(e.a, { phase: (await pg.evaluate(() => !!__test.state().cast)) ? 'charge' : 'hit', hp0 });
+        if (hp0 === null) fails.push(`${t.toFixed(1)}秒：手 ${e.a} で撃つ的 ${name} がいない（倒れた後なら、先に aim で的を替える）`);
+        else if (pending.has(e.a)) fails.push(`${t.toFixed(1)}秒：手 ${e.a} の前の一撃が、まだ当たっていない`);
+        else {
+          await pg.evaluate(() => __pv.aimTarget());
+          if (!(await pg.evaluate((h) => __test.press(h), e.a))) fails.push(`${t.toFixed(1)}秒：手 ${e.a} を押しても詠唱が始まらない`);
+          else pending.set(e.a, { phase: (await pg.evaluate(() => !!__test.state().cast)) ? 'charge' : 'hit', name, hp0 });
+        }
       } else if (e.op === 'key') await pg.keyboard.press(e.a);
       else if (e.op === 'click') {
         if (e.a.slot) hand0 = await pg.evaluate(() => document.getElementById('hotbar').textContent);
@@ -143,16 +147,16 @@ async function shoot(browser, base, S) {
         if (!k) fails.push(`${t.toFixed(1)}秒：的の足もとに燃える物のあるマスが無い`);
       }
     }
-    // 溜めきったら、的へ向き直して離す。離した後（溜めない武器は押した後）は、的の体力が減るのを待つ
+    // 溜めきったら、押した時の的へ向き直して離す。離した後（溜めない武器は押した後）は、的の体力が減るのを待つ
     for (const [h, p] of pending) {
-      if (p.phase === 'charge' && (await pg.evaluate(() => !!__test.state().cast?.full))) {
-        await pg.evaluate(() => __pv.aimTarget());
+      if (p.phase === 'charge' && (await pg.evaluate((hh) => __test.state().cast?.h === hh && !!__test.state().cast.full, h))) {
+        await pg.evaluate((nm) => __pv.aimTarget(nm), p.name);
         await pg.evaluate((hh) => __test.release(hh), h);
         p.phase = 'hit';
       } else if (p.phase === 'hit') {
-        // 倒れた的は、生き物の一覧から消える（体力が null になる）ので、それも当たったと数える
-        const hp = await pg.evaluate(() => __pv.targetHp());
-        if (p.hp0 !== null && (hp === null || hp < p.hp0)) {
+        // 押した時の的で見る（その後に aim で的を替えても）。倒れた的は、生き物の一覧から消える（体力が null になる）ので、それも当たったと数える
+        const hp = await pg.evaluate((nm) => __pv.targetHp(nm), p.name);
+        if (hp === null || hp < p.hp0) {
           lastHit = f;
           pending.delete(h);
           info.push(`${t.toFixed(1)}秒：手 ${h} の一撃が当たった`);

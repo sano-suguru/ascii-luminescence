@@ -59,6 +59,8 @@ describe('台本', () => {
       'a：summon の angle・spread は数：["summon","k",{"ahead":5,"angle":"0.3","as":"x"}]',
     ]);
     expect(one({ eye: { track: 0.2 } })).toEqual(['a：eye.track には target が要る']);
+    expect(one({ ...w, eye: { track: 2 } })).toEqual(['a：eye.track は 0 より大きく 1 以下の数']);
+    expect(one({ ...w, eye: { track: true } })).toEqual(['a：eye.track は 0 より大きく 1 以下の数']);
     expect(one({ ...w, events: [['afterHit+x', 'strike', 'R']] })).toEqual(['a：events に知らない物：["afterHit+x","strike","R"]']);
     expect([afterHit('afterHit'), afterHit('afterHit+0.6'), afterHit(0.5), afterHit('soon')]).toEqual([0.2, 0.6, null, null]);
   });
