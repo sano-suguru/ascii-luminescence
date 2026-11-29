@@ -7,6 +7,7 @@
 //      （指の pointerdown → pointerup → mousedown → mouseup → click。Chromium の真似の tap では、マウスの事件は出ない）。
 //      止める時に mousedown を取り消さないか（タイトルのシードの入力欄に入れなくなるおそれ）も見る
 //   4. タッチのボタン [装備] [メニュー] で、装備の画面とメニューを開け閉めできる。[全画面] は、全画面にできる時だけ出る
+//      装備の画面を開いている間は、まわりの表示を隠し、説明の5行は中を送っても見えたまま（閉じると、まわりの表示が戻る）
 //   5. マウスを動かすと、指の遊び方が終わり、タッチのボタンが消える
 //   6. 探索中のタッチのボタンと指の操作のボタンが、左上の状態の表示・右上のミニマップ・下の HUD・互いと重ならない
 //      （狭い横向きの端末と、claude.ai のアプリの中で測った本物の大きさ 750×312）
@@ -252,10 +253,35 @@ await withBrowser(async ({ browser, base }) => {
   await advance(pg, 0.1);
   v = await view();
   if (!v.pack || !v.paused) errs.push(`[装備] で装備の画面が開かない（pack ${v.pack}、paused ${v.paused}）`);
+  // 4'. 装備の画面を開いている間：まわりの表示を隠し、説明の5行（.pdetbox）は、中を送った上・下のどちらでも、パネルの見えている所に入る
+  const packView = () =>
+    E(() => {
+      const el = document.getElementById('pack'),
+        p = el.getBoundingClientRect(),
+        d = el.querySelector('.pdetbox').getBoundingClientRect(),
+        vis = (id) => getComputedStyle(document.getElementById(id)).visibility !== 'hidden';
+      return {
+        scroll: el.scrollHeight > el.clientHeight,
+        inside: d.top >= p.top - 1 && d.bottom <= p.bottom + 1,
+        shown: ['status', 'log', 'mapwrap', 'hotbar'].filter(vis),
+      };
+    });
+  for (const at of ['top', 'end']) {
+    await E((at) => {
+      const el = document.getElementById('pack');
+      el.scrollTop = at === 'top' ? 0 : el.scrollHeight;
+    }, at);
+    const pv = await packView();
+    if (!pv.scroll) errs.push('装備の画面が送らずに収まった（説明の塊が下に見えたままかを確かめる前提が崩れた）');
+    if (!pv.inside) errs.push(`装備の画面を送った${at === 'top' ? '上' : '下'}で、説明の5行がパネルの見えている所に入らない`);
+    if (pv.shown.length) errs.push(`装備の画面を開いている間も、まわりの表示が出ている（${pv.shown.join('・')}）`);
+  }
   await tap('#packB');
   await advance(pg, 0.1);
   v = await view();
   if (v.pack || v.paused) errs.push(`もう一度 [装備] を押しても、装備の画面が閉じない（pack ${v.pack}）`);
+  if (await E(() => getComputedStyle(document.getElementById('status')).visibility === 'hidden'))
+    errs.push('装備の画面を閉じても、状態の表示が隠れたまま');
   await tap('#menuB');
   await advance(pg, 0.1);
   v = await view();
