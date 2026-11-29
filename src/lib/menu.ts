@@ -6,9 +6,9 @@ import { resetRunes } from './gear.ts';
 import { renderHotbar } from './hotbar.ts';
 import { setInv } from './inventory.ts';
 import { newLevel, newRun } from './levels.ts';
-import { sndToggle, tryLock } from './screens.ts';
+import { musicToggle, sndToggle, tryLock } from './screens.ts';
 import { SND_NAME } from './sound.ts';
-import { SND, adv, gear, here, placeMem, player, ui, vfx } from './state.ts';
+import { MUS, SND, adv, gear, here, placeMem, player, ui, vfx } from './state.ts';
 import { bookRows, chronRows, cycleUi, helpRows, isPaused, renderBook, renderChron, renderStatus, setHelp } from './status.ts';
 import { boxText } from './text.ts';
 import { LOOK, cycleLook, lookLevel } from './touchpad.ts';
@@ -44,6 +44,7 @@ export function renderMenu(): void {
     ['book', '魔導書'],
     ['ui', `表示：${nth(['通常', '最小', 'なし'], ui.uiMode)}`],
     ['snd', `音量：${nth(SND_NAME, SND.lv)}`],
+    ['bgm', `音楽：${nth(SND_NAME, MUS.lv)}`],
     // 指で遊ぶ時だけ（マウスの見回す速さは変わらない）
     ...(ui.touch ? [['look', `見回す速さ：${nth(LOOK.names, lookLevel())}`]] : []),
     ['perf', `速度の表示：${ui.perfOn ? 'オン' : 'オフ'}`],
@@ -118,6 +119,9 @@ export function menuAct(k: string | undefined): void {
     renderMenu();
   } else if (k === 'snd') {
     sndToggle();
+    renderMenu();
+  } else if (k === 'bgm') {
+    musicToggle();
     renderMenu();
   } else if (k === 'perf') {
     ui.perfOn = !ui.perfOn;

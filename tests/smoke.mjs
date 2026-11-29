@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // スモークテスト：開発用の探索で dbg が動くか、探索の始め直しで前の場所や状態が残らないか（特別な階・階段を下りる途中で死んだ時、試しの間から始めた時）と、
 // メニューの「もう一度押して確かめる」待ちが4秒で消えるか、図鑑を開いても探索の記録が変わらないか、閉じた祭壇の画面が離れるまで開かないか、起きている竜を見た時の伝言、
-// 最深部で王の影が出て二つ目の姿になるか（背の高さ・画面への収まり・天井）、伝説の物が揃っていない時に12階の異界から最深部へ出ないか。テスト用モードでない時のタイトルの画面は tests/title.mjs、図鑑の生き物と図鑑を手で動かすのは
+// 最深部で王の影が出て二つ目の姿になるか（背の高さ・画面への収まり・天井）、伝説の物が揃っていない時に12階の異界から最深部へ出ないか、音楽が場所に合わせて鳴り、オフで止まるか。テスト用モードでない時のタイトルの画面は tests/title.mjs、図鑑の生き物と図鑑を手で動かすのは
 // tests/gallery.mjs、扉や火など、世界とのやり取りは tests/world.mjs。ページのエラーを確かめ、画面写真を tests/out/ に保存。
 //   node tests/smoke.mjs          テスト版（.build/test/。既定）
 //   node tests/smoke.mjs --prod   公開用の版（dist/）。JetBrains Mono を指定した所の日本語は、システムのフォントで描く
@@ -316,6 +316,35 @@ await withBrowser(
         errs.push(`10：伝説の物が揃っているのに、12階の異界から最深部へ出ない：${JSON.stringify(withAll)}`);
     }
     await rl.close();
+
+    // 11. 音楽：深さ1では石の迷宮の曲を選んで、楽器を作り終えると句が進む。溶岩の海の層へ移ると曲が変わる。メニューで音楽をオフにすると止まる
+    // （楽器の音は本物の時間で作るので、少し待ちながら進める。鳴り方そのものは、ここでは見ない）
+    console.log('■ 11');
+    const mu = await newPage(browser, errs);
+    await openTest(mu, base, 'seed=202&depth=1&god=1');
+    const musicAfter = async (want) => {
+      let m = null;
+      for (let k = 0; k < 40; k++) {
+        await frames(mu, 15);
+        await mu.waitForTimeout(100);
+        m = await mu.evaluate(() => __test.music());
+        if (want(m)) return m;
+      }
+      return m;
+    };
+    const m1 = await musicAfter((m) => m.scene === 0 && m.cycle >= 1);
+    if (!(m1.scene === 0 && m1.cycle >= 1 && m1.ready.includes('fmLead')))
+      errs.push(`11：深さ1で、石の迷宮の曲が進まない：${JSON.stringify(m1)}`);
+    await mu.evaluate(() => dbg.go(9));
+    const m2 = await musicAfter((m) => m.scene === 3 && m.cycle >= 1);
+    if (!(m2.scene === 3 && m2.cycle >= 1 && m2.ready.includes('fmBrass')))
+      errs.push(`11：深さ9で、溶岩の海の曲に変わらない：${JSON.stringify(m2)}`);
+    await mu.keyboard.press('Escape');
+    for (let k = 0; k < 2; k++) await mu.click('button.row[data-k="bgm"]');
+    await mu.keyboard.press('Escape');
+    const m3 = await musicAfter((m) => m.scene === -1);
+    if (!(m3.scene === -1 && m3.lv === 3)) errs.push(`11：音楽をオフにしても止まらない：${JSON.stringify(m3)}`);
+    await mu.close();
   },
   { prod: process.argv.includes('--prod') },
 );

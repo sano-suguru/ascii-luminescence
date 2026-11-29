@@ -1,8 +1,8 @@
 // テスト用モード（?test=1）の時計と乱数の入れ替え：同じ手順なら、いつも同じ結果になるように、
-// Math.random と音の乱数 sndRand（別の並び）をシードで決め、時計（performance.now・setTimeout・setInterval・音の時計 AudioContext.currentTime）を、ゲームが進む時だけ進める。
+// Math.random と音の乱数 sndRand・音楽の乱数 musRand（それぞれ別の並び）をシードで決め、時計（performance.now・setTimeout・setInterval・音の時計 AudioContext.currentTime）を、ゲームが進む時だけ進める。
 // ゲームは自分では進まない：window.__test.frames(n) が n フレーム描き、__test.advance(秒) が描かずに進める。
 // ゲームの用意の一番初めに、テスト用モードの時だけ呼ぶ（clock.TESTCLK に入れる）。
-import { setSoundRand } from './random.ts';
+import { setMusicRand, setSoundRand } from './random.ts';
 import { mulberry32 } from './rng.ts';
 import type { TestClock } from './state.ts';
 
@@ -52,6 +52,7 @@ export function installTestMode(): TestClock {
   // その後の音（鳴らすか・声のゆらぎ）がマシンごとに違ってしまう。
   // 本物の音の部品は実時間で鳴るので、ゲームを速く進めると、鳴らす音は先の時刻に予約され、その時刻まで残る（テストの間だけのことなので、そのままにする）
   setSoundRand(mulberry32((sd ^ 0x5bd1e995) >>> 0));
+  setMusicRand(mulberry32((sd ^ 0x2545f491) >>> 0));
   if (window.BaseAudioContext) {
     const P = BaseAudioContext.prototype;
     Object.defineProperty(P, 'currentTime', {

@@ -59,6 +59,7 @@
 | 遊びの中身を選ぶ（祭壇の中身・レベルアップの選択肢など） | `keyedRand(何の出来事か, 鍵…)` |
 | 見た目 | `mr()`。ゲームの一歩（src/lib/loop.ts の tick）に足す処理は、どこかの段（`inPhase`・`inMobPhase`）に入れる。生き物が覚える見た目は `withMobRand` で包む |
 | 音 | `sndRand` |
+| 音楽（BGM） | `musRand`（src/lib/music.ts だけ。効果音の並びをずらさないため、`sndRand` とも分けてある） |
 
 なぜ分けたか・何が再現できるかは `docs/TESTING.md` の「テスト用モード」。
 

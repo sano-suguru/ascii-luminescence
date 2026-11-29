@@ -3,6 +3,7 @@
 //   迷宮の乱数（rand・R・RI・pick）：迷宮の生成が、階ごとのシードで setRand して使う。同じシードなら同じ迷宮になる
 //   出来事ごとの乱数（keyedRand）：祭壇の中身・レベルアップの選択肢など、遊びの中身を選ぶ所が、出来事の鍵から作る。見た目の乱数の並びに左右されない
 //   音の乱数（sndRand）：音だけが使う、見た目の乱数とは別の並び。音を足したり変えたりしても、見た目の乱数の並びは変わらない
+//   音楽の乱数（musRand）：音楽（src/lib/music.ts）だけが使う、効果音の乱数ともまた別の並び
 import { nth } from './array.ts';
 import { mulberry32 } from './rng.ts';
 
@@ -101,6 +102,19 @@ export const sndRand = (): number => sound();
 export const setSoundRand = (f: () => number): (() => number) => {
   const old = sound;
   sound = f;
+  return old;
+};
+
+// 音楽の乱数。効果音の sndRand とも分ける：音楽は小節ごとにたくさん引くので、同じ並びにすると、効果音の鳴り方や
+// 詠唱の声の音節の時刻（詠唱の円の文字が光る時刻）が、音楽を変えただけでずれる。テスト用モードは、ゲームの最初に setMusicRand でシードで決める
+let music: () => number = mulberry32((firstSeed() ^ 0x2545f491) >>> 0);
+
+/** 音楽の乱数（0 以上 1 未満）。src/lib/music.ts だけが使う */
+export const musRand = (): number => music();
+/** 音楽の乱数を入れ替え、前の物を返す */
+export const setMusicRand = (f: () => number): (() => number) => {
+  const old = music;
+  music = f;
   return old;
 };
 

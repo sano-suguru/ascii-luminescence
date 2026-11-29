@@ -36,7 +36,9 @@ import {
   gfx,
   here,
   iceT,
+  MUS,
   player,
+  SND,
   skipPhases,
   TEST,
   TEST_STEP,
@@ -132,6 +134,18 @@ export function initTestApi(): void {
           applySize('auto');
         }
         return { pr: gfx.pixelRatio, bloom: must(gfx.bloom, '光のにじみ gfx.bloom').enabled };
+      },
+      // 音楽の今（鳴らしている場面・句を数えた数・句の中の小節・戦いの段・音量の段・作り終えた楽器。src/lib/music.ts）
+      music() {
+        return {
+          scene: MUS.scene,
+          cycle: MUS.cycle,
+          bar: MUS.bar,
+          combat: MUS.combat,
+          lv: MUS.lv,
+          ready: Object.keys(MUS.ready).sort(),
+          snd: !!SND.ctx,
+        };
       },
       // give every blessing at level n (default 1), so a level-up offers their next level (shown with II)
       bless(n = 1) {

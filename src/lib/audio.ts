@@ -1,11 +1,11 @@
 // 音を鳴らす（Web Audio。術を放つ音 castSound と詠唱の声 chantStart も）。
-// 状態の入れ物 SND（音）・player（聞く位置と向き）・here・blaze（まわりの様子）・gear（詠唱の声が溜めに音節を書く）に頼る物。
+// 状態の入れ物 SND（音）・player（聞く位置と向き）・here・blaze（まわりの様子）・gear（詠唱の声が溜めに音節を書く）・MUS（音楽の主音。低い持続音を合わせる。読むだけ）に頼る物。
 // 音の表と小さな道具（SND_LV・sEnv など）は src/lib/sound.ts。
 import { must, nth } from './array.ts';
 import { sndRand } from './random.ts';
 import { clamp } from './rng.ts';
 import { CHANT_STEPS, SND_LV, VOWELS, sEnv } from './sound.ts';
-import { type ChantVoice, type DroneLoop, type SoundLoop, type SoundLoops, SND, blaze, clock, gear, here, player } from './state.ts';
+import { type ChantVoice, type DroneLoop, type SoundLoop, type SoundLoops, MUS, SND, blaze, clock, gear, here, player } from './state.ts';
 import { took } from './took.ts';
 import { CELL, FIRE_TYPES, LQ_BOG, LQ_DEEP, LQ_LAVA, LQ_WATER, MH, MW, TC, TX } from './world.ts';
 
@@ -411,8 +411,9 @@ export function sndUpdate(dt: number): void {
     set(SND.L.fire, Math.min(0.3, E.burn * 0.25 + E.fire * 0.03));
     set(SND.L.wind, E.cave ? 0.025 : 0.008);
     set(drone, 0.03);
-    must(drone.o[0], '低い音の波').frequency.setTargetAtTime(55 * Math.pow(0.97, here.depth - 1), now, 2);
-    must(drone.o[1], '低い音の波').frequency.setTargetAtTime(82.6 * Math.pow(0.97, here.depth - 1), now, 2);
+    const [d0, d1] = droneHz();
+    must(drone.o[0], '低い音の波').frequency.setTargetAtTime(d0, now, 2);
+    must(drone.o[1], '低い音の波').frequency.setTargetAtTime(d1, now, 2);
     must(SND.wet, '響き SND.wet').gain.setTargetAtTime(E.cave ? 0.6 : 0.32, now, 1);
   }
   const roll = (r: number): boolean => sndRand() < r * dt;
@@ -429,6 +430,17 @@ export function sndUpdate(dt: number): void {
   for (const m of here.monsters) {
     if (m.ty.flier && Math.hypot(m.x - player.x, m.z - player.z) < 10 && roll(0.35)) sSqueak(m.x, m.z);
   }
+}
+/**
+ * 低い持続音の高さ。音楽を鳴らしている間は、曲の主音（40Hz から 80Hz の間のオクターブ）に合わせる（ずれると、曲とぶつかる）。
+ * 鳴らしていない時は、深いほど少し下げる。返すのは、主音と5度上の2つ
+ */
+function droneHz(): [number, number] {
+  if (MUS.root === null) return [55 * Math.pow(0.97, here.depth - 1), 82.6 * Math.pow(0.97, here.depth - 1)];
+  let f = 440 * 2 ** ((MUS.root - 69) / 12);
+  while (f >= 80) f /= 2;
+  while (f < 40) f *= 2;
+  return [f, f * 1.5];
 }
 /** 遠吠え（野営の群れ・猟犬が気づいた時） */
 export function sHowl(x: number | undefined, z: number | undefined): void {

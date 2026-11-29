@@ -5,6 +5,7 @@ import { must } from './array.ts';
 import { drawSwing } from './aim.ts';
 import { drawArrows } from './arrows.ts';
 import { sndUpdate } from './audio.ts';
+import { musicUpdate } from './music.ts';
 import { drawMonster } from './bodies/draw.ts';
 import { updateAtmosphere, updateSectionAir } from './camera.ts';
 import { timeScale, updateCast } from './chant.ts';
@@ -308,7 +309,10 @@ export function tick(raw: number, draw: boolean): void {
   });
   inPhase('cross', () => updateCross(raw));
   inPhase('projs', () => updateProjs(dt));
-  inPhase('sound', () => sndUpdate(dt));
+  inPhase('sound', () => {
+    sndUpdate(dt);
+    musicUpdate();
+  });
   inPhase('events', () => updateEvents(dt, t));
   withTestCam(() => {
     cullChunks();
