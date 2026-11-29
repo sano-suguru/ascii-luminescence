@@ -22,6 +22,7 @@ import {
   iceHoundForm,
   lightHoundForm,
   jackalForm,
+  koboldForm,
   krakenForm2,
   lichForm,
   nagaForm,
@@ -314,7 +315,7 @@ export function extraLook(ty: { look?: string | null | undefined }, pts: Body): 
 }
 
 // ---- 人型（作り直した物）：材料ごとに陰を付けた、読める文字の体。割合は種類ごと、種類ごとの特徴も
-/** 人型の形（コボルド・猿・ノーム。ゴブリンは beasts.ts の goblinForm、呪術師は beasts.ts の conjurerForm、スナップジョーは snapjawForm） */
+/** 人型の形（猿・ノーム。コボルトは beasts.ts の koboldForm、ゴブリンは goblinForm、呪術師は beasts.ts の conjurerForm、スナップジョーは snapjawForm） */
 export function humanoid2(ty: FormType): Body {
   const look = ty.look,
     P = propOf(look),
@@ -322,7 +323,6 @@ export function humanoid2(ty: FormType): Body {
     GAP = S * 0.8,
     pts: Body = [];
   const CLT: Readonly<Record<string, Color>> = {
-    kobold: [0.6, 0.42, 0.3],
     monkey: [0.55, 0.42, 0.3],
     ogre: [0.55, 0.42, 0.3],
     gnome: [0.35, 0.45, 0.75],
@@ -384,10 +384,10 @@ export function humanoid2(ty: FormType): Body {
   };
   const lean = look === 'monkey' ? 0.22 : 0,
     lz = (y: number): number => lean * Math.max(0, (y - P.hip) / (P.hc - P.hip));
-  const bw = look === 'ogre' ? 1.45 : look === 'kobold' || look === 'gnome' ? 0.9 : 1,
+  const bw = look === 'ogre' ? 1.45 : look === 'gnome' ? 0.9 : 1,
     legW = P.legW || 1;
   // 脚（布か毛）。腰から振る
-  const furry = look === 'monkey' || look === 'kobold';
+  const furry = look === 'monkey';
   for (const sd of [-1, 1]) {
     const part = sd < 0 ? 'legL' : 'legR';
     for (let y = 0.04; y < P.hip; y += GAP) {
@@ -443,16 +443,6 @@ export function humanoid2(ty: FormType): Body {
   lit(0, P.hc, H[2] + hr * 0.2, ty.ch, S * 1.3, 1.5, SK, 'core');
   const hand = [0.22 * bw + 0.06 + 0.02 * armLen, P.sh - armLen, lz(P.sh) + 0.04 * armLen] as const,
     arm = { piv: P.sh, pz: 0 };
-  if (look === 'kobold') {
-    for (let k = 1; k <= 3; k++) lit(0, H[1] - hr * 0.2, H[2] + hr + k * S * 0.6, k === 3 ? '>' : '=', S * 0.9, 1.4, SK, 'head');
-    for (const sd of [-1, 1]) {
-      lit(sd * hr * 0.6, H[1] + hr * 1.1, H[2], '^', S, 1.4, SK, 'head');
-      lit(sd * hr * 0.65, H[1] + hr * 1.45, H[2] - 0.02, '^', S * 0.8, 1.2, SK, 'head');
-    }
-    stroke([hand[0], hand[1] - 0.3, hand[2]], [hand[0], hand[1] + 0.85, hand[2]], [0.6, 0.5, 0.35], 1.1, S * 0.9, 'armR', arm);
-    lit(hand[0], hand[1] + 0.92, hand[2], '^', S * 1.1, 2.2, [0.85, 0.85, 0.9], 'armR', arm);
-    stroke([0, P.hip, -0.12], [0, P.hip - 0.2, -0.3], SK, 1.0, S * 0.9, 'tail', { piv: 0 });
-  }
   if (look === 'monkey') {
     for (let k = 0; k < 9; k++) {
       const a = (k / 8) * Math.PI * 1.4;
@@ -566,6 +556,7 @@ export function buildForm0(ty: FormType): Body {
   if (ty.form === 'humanoid' && ty.look === 'ogre') return ogreForm(ty);
   if (ty.form === 'humanoid' && ty.look === 'conjurer') return conjurerForm(ty);
   if (ty.form === 'humanoid' && ty.look === 'goblin') return goblinForm(ty);
+  if (ty.form === 'humanoid' && ty.look === 'kobold') return koboldForm(ty);
   if (ty.form === 'humanoid' && ty.look === 'snapjaw') return snapjawForm(ty, ty.sk === 'sw' || !!ty.name?.includes('見張り'));
   if (ty.form === 'humanoid' && ty.look && LOOK_PROP[ty.look] !== undefined) return humanoid2(ty);
   {
