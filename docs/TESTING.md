@@ -78,6 +78,7 @@
 | 手触り（見回す速さ・スティック） | `node tools/feel.mjs` |
 | 本道で入る経験と、着いた場所ごとのレベル（`docs/DESIGN.md` の神託所の集計など） | `node tools/pace.mjs` |
 | 場面の切り替えの重さ・スマホの遅さ | `node tools/transitions.mjs`・`node tools/auto-run.mjs`、記録は `node tools/diag-report.mjs` |
+| PV を撮る | `node tools/pv.mjs`（台本は `tools/pv/scenes.mjs`、決まりは `tools/pv/script.mjs` の頭） |
 | 組み立てた JS のエラーの場所 | `pnpm where ファイル:行:列` |
 
 ## テストの中から使う物
