@@ -5,6 +5,7 @@ import { must } from './array.ts';
 import { drawSwing } from './aim.ts';
 import { drawArrows } from './arrows.ts';
 import { sndUpdate } from './audio.ts';
+import { musicUpdate } from './music.ts';
 import { drawMonster } from './bodies/draw.ts';
 import { updateAtmosphere, updateSectionAir } from './camera.ts';
 import { timeScale, updateCast } from './chant.ts';
@@ -176,6 +177,8 @@ export const withTestCam = <T>(fn: () => T): T => {
 /** ゲームの一歩（raw：前のフレームからの実時間の秒。draw：描くか） */
 export function tick(raw: number, draw: boolean): void {
   if (isPaused() && ui.started) {
+    // 止めている間（メニュー・レベルアップ・祭壇など）も、曲は続ける（ここで返すと小節を予約しなくなり、和音の持続音だけが残る）
+    musicUpdate();
     if (frame.stillDrawn) return;
     frame.stillDrawn = true;
   } else frame.stillDrawn = false;
@@ -308,7 +311,10 @@ export function tick(raw: number, draw: boolean): void {
   });
   inPhase('cross', () => updateCross(raw));
   inPhase('projs', () => updateProjs(dt));
-  inPhase('sound', () => sndUpdate(dt));
+  inPhase('sound', () => {
+    sndUpdate(dt);
+    musicUpdate();
+  });
   inPhase('events', () => updateEvents(dt, t));
   withTestCam(() => {
     cullChunks();

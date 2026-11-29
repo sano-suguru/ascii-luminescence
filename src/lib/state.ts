@@ -1388,6 +1388,111 @@ export const SND: SoundState = {
   envT: 0,
   env: { water: 0, lava: 0, chasm: 0, bog: 0, xtal: 0, burn: 0, fire: 0, fx: 0, fz: 0, cave: false },
 };
+
+/** 音楽の楽器（3半音おきに作った音 buf と、その高さ keys。逆回しの音 rev は、深淵で初めて使う時に作る） */
+export interface MusicInst {
+  buf: Record<number, AudioBuffer>;
+  keys: number[];
+  sustain: boolean;
+  gain: number;
+  rev?: Record<number, AudioBuffer>;
+}
+/** 音楽の旋律の1音（句の初めからの拍 b・長さ len・旋律の主音から数えた度数 d。rev は前に逆回しの音を置く） */
+export interface MusicNote {
+  m: number;
+  d: number;
+  b: number;
+  len: number;
+  vel: number;
+  rev?: boolean;
+}
+/** 音楽の句（並びの記号 kind・小節ごとの和音・旋律・小節の数） */
+export interface MusicPhrase {
+  kind: string;
+  chords: number[];
+  notes: MusicNote[];
+  bars: number;
+}
+/** 予約した音（場面が変わった時に止めるため、鳴り終わるまで覚えておく） */
+export interface MusicLive {
+  src: AudioScheduledSourceNode;
+  g: GainNode;
+}
+/** 和音の持続音の1声（放す時刻と長さを受け取る） */
+export interface MusicVoice {
+  release: (t: number, rel: number) => void;
+}
+/** 音楽の部品（src/lib/music.ts の musicInit が作る。音の部品 SND.ctx の上に作る） */
+export interface MusicParts {
+  out: GainNode;
+  mix: GainNode;
+  send: GainNode;
+  bus: { mel: GainNode; acc: GainNode; pad: GainNode; sig: GainNode; cmb: GainNode };
+  echoIn: GainNode;
+  delay: DelayNode;
+  noise: AudioBuffer;
+}
+/** 音楽（音量の段 lv・部品・今の場面と句・予約した時刻）。丸ごと入れ替えないので、MUS.lv のように読む。src/lib/music.ts だけが書く（lv は src/lib/screens.ts も） */
+export interface MusicState {
+  /** 音量の段（src/lib/sound.ts の SND_LV の番号） */
+  lv: number;
+  parts: MusicParts | null;
+  /** 作り始めた楽器と、作り終えた楽器 */
+  insts: Record<string, Promise<MusicInst>>;
+  ready: Record<string, MusicInst>;
+  /** 鳴らしている場面（src/lib/tunes.ts の TUNES の番号。-1 は鳴らしていない）と、その主音（今の低い持続音を合わせる。鳴らしていない時は null） */
+  scene: number;
+  root: number | null;
+  /** 場面の響き（入れ替える時に、前の物を消していく） */
+  wet: GainNode | null;
+  conv: ConvolverNode | null;
+  wave: PeriodicWave | null;
+  /** 次の小節の時刻（音の時計。用意が済むまでは Infinity）・句の中の小節・句を数えた数・今の句と和音 */
+  nextBar: number;
+  bar: number;
+  cycle: number;
+  phr: MusicPhrase | null;
+  cd: number | null;
+  /** 和音の持続音の、前の高さ（声ごとに近い高さへ移るため）と、鳴らしている声 */
+  prev: number[];
+  voices: MusicVoice[];
+  /** 予約した旋律・伴奏・打つ音（鳴り終わると消える） */
+  live: Set<MusicLive>;
+  nextSig: number;
+  /** 戦い（0 なし・1 気づかれた・2 主との戦い）、鳴らしている戦い、見つかっていなくなってから戻すまでの時刻、戦いの刻みの時刻と番号、戦いの音の入口 */
+  combat: number;
+  cmbOn: number;
+  cmbUntil: number;
+  stepT: number;
+  step: number;
+  cmbIn: GainNode | null;
+}
+export const MUS: MusicState = {
+  lv: 1,
+  parts: null,
+  insts: {},
+  ready: {},
+  scene: -1,
+  root: null,
+  wet: null,
+  conv: null,
+  wave: null,
+  nextBar: Infinity,
+  bar: 0,
+  cycle: 0,
+  phr: null,
+  cd: null,
+  prev: [],
+  voices: [],
+  live: new Set(),
+  nextSig: 0,
+  combat: 0,
+  cmbOn: 0,
+  cmbUntil: 0,
+  stepT: 0,
+  step: 0,
+  cmbIn: null,
+};
 /** 忍び足と灯り（明るさ lum・見つかりやすさの段 level・物音の届く距離 range・忍び足か・表示を描き直すかを見分ける文字列 hudKey・見られているか seen）。丸ごと入れ替えない */
 export interface Stealth {
   lum: number;

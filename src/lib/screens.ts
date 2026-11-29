@@ -1,9 +1,10 @@
-// マウスを捕まえる（ポインタロック）・音量。状態の入れ物 ui・SND に頼る。
+// マウスを捕まえる（ポインタロック）・音量と音楽の音量。状態の入れ物 ui・SND・MUS に頼る。
 // ポインタロックの変わり目（pointerlockchange・pointerlockerror）を受け取る登録は、src/lib/input.ts の initPointer にある。
 import { must, nth } from './array.ts';
 import { msg } from './log.ts';
 import { SND_LV, SND_NAME } from './sound.ts';
-import { SND, adv, ui } from './state.ts';
+import { musicLevel } from './music.ts';
+import { MUS, SND, adv, ui } from './state.ts';
 import { flashHint, isPaused } from './status.ts';
 
 /**
@@ -77,15 +78,21 @@ export function tryLock(): void {
   }
 }
 
-/** 残した音量の段を読む（ページを開いた時に1回。無い・読めない・表に無い番号なら、初めの段のまま） */
+/** 残した段（音量 al_snd・音楽の音量 al_bgm）を読む（ページを開いた時に1回。無い・読めない・表に無い番号なら、初めの段のまま） */
 export function loadSndLevel(): void {
   try {
-    const s = localStorage.getItem('al_snd'),
-      v = s !== null && /^\d$/.test(s) ? Number(s) : -1;
-    if (v >= 0 && v < SND_LV.length) {
+    const level = (key: string): number => {
+      const s = localStorage.getItem(key),
+        v = s !== null && /^\d$/.test(s) ? Number(s) : -1;
+      return v < SND_LV.length ? v : -1;
+    };
+    const v = level('al_snd'),
+      m = level('al_bgm');
+    if (v >= 0) {
       SND.lv = v;
       SND.on = nth(SND_LV, v) > 0;
     }
+    if (m >= 0) MUS.lv = m;
   } catch {
     // 読めない時（サンドボックスなど）は、初めの段のまま
   }
@@ -101,4 +108,15 @@ export function sndToggle(): void {
   }
   if (SND.master) SND.master.gain.setTargetAtTime(nth(SND_LV, SND.lv), must(SND.ctx, 'SND.ctx').currentTime, 0.25);
   flashHint('音量：' + nth(SND_NAME, SND.lv), 1200);
+}
+/** 音楽の音量を次の段にする（大・中・小・オフの順に回る）。選んだ段は al_bgm に残す（残せなくても続ける） */
+export function musicToggle(): void {
+  MUS.lv = (MUS.lv + 1) % SND_LV.length;
+  try {
+    localStorage.setItem('al_bgm', String(MUS.lv));
+  } catch {
+    // 残せない時は、残さないだけ
+  }
+  musicLevel();
+  flashHint('音楽：' + nth(SND_NAME, MUS.lv), 1200);
 }

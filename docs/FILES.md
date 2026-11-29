@@ -29,7 +29,7 @@
 | 9 | 探索のシード `adv.runSeed`、魔導書 `saved.BOOK` |
 | 10 | 方向の矢印・下の HUD・照準の要素 |
 | 11 | 開発用の命令 `initDbg` |
-| 12 | 見た物の記録 `saved.SEEN`・`saved.RSEEN` と試しの間の的の種類、音量の段 `loadSndLevel` |
+| 12 | 見た物の記録 `saved.SEEN`・`saved.RSEEN` と試しの間の的の種類、音量と音楽の音量の段 `loadSndLevel` |
 | 13 | 見た時の説明を出す所 `ui.lookEl`、画面の大きさの変化を受ける |
 | 14 | `initTestApi`（テスト用モードの時だけ `window.__test` を置く） |
 | 15 | `start` → `init` |
@@ -58,6 +58,7 @@
 | `al_seen` | 見た生き物 |
 | `al_look` | 指で遊ぶ時の見回す速さの段 |
 | `al_snd` | 音量の段 |
+| `al_bgm` | 音楽の音量の段 |
 | `al_dev` | 開発用モード（オンだと全部解放済みに見えるので、解放を確かめる時は `0` にする） |
 
 読み書きは `src/lib/save.ts`。
