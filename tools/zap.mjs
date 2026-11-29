@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// 水の中に立つ何体かの敵の1体に雷を当て、ほかの敵へ伝わるところを、時間を追って写す（テスト版を組み立てて、テスト用モードで）。
+// 水の中（--floor なら床）に立つ何体かの敵の1体に雷を当て、ほかの敵へ伝わる・跳ぶところを、時間を追って写す（テスト版を組み立てて、テスト用モードで）。
 // 雷が水を伝わる見た目（src/lib/combat.ts の conductWater・chainLightning と、src/lib/fx.ts の描き方）を直す時に使う。
 //   pnpm zap                        既定（蛇の穴の水場、シード202。ゴブリンを4体）
 //   pnpm zap ゴブリン               生き物を図鑑の名前（表の鍵でもよい）で選ぶ
 //   --scene 4:202                   写す階（深さ:シード。URL の指定そのもの seed=202&branch=snake でもよい）
 //   --n 4                           水の中に置く数（当てる1体を含む。2〜7）
 //   --dry                           水の外にも1体置く（雷は跳ぶが、水を伝わらない物）
+//   --floor                         水の代わりに、水から離れた床に置く（水を伝わる雷を混ぜずに、跳ぶ稲妻だけを見る）
 //   --weapon bolt                   右手の武器（RUNE_DEF の攻撃の鍵）。性質は雷にする
 //   --frames 18                     当たった後に写すフレームの数（1フレーム＝ゲームの1/30秒）
 //   --views eye,high,side           写す見え方（eye：目の高さ・high：真上に近い高い所・side：プレイヤーから見て横の、目の高さ。見え方ごとに自分のページで同じ場面を作る）
@@ -13,7 +14,7 @@
 //   --hide particles,…              tick の段（src/lib/loop.ts の inPhase の名前）を止めて写す（何が光っているかの切り分けに。__test.skipPhase。稲妻の段 bolt は、遅れて当たる処理も止まる）
 //   --rev <版>                      前の版（git の版。例 origin/main）とも同じ場面・同じカメラで写し、6枚ごとに前（上）と今（下）を並べる（src/ と組み立てを前の版にした一時的な作業場所で。tools/field.mjs と同じ）
 //   --out <ディレクトリ>            置き場所（既定 tests/out/zap/）
-// 写す物：水のマスが固まっている所を探し、当てる1体と、そのまわり 1.6〜4.5 の水のマスに残りを置いて止め（__test.hold）、3.5〜5.5 離れた床から照準を合わせる。
+// 写す物：水のマス（--floor なら、水から離れた床のマス）が固まっている所を探し、当てる1体と、そのまわり 1.6〜4.5 のマスに残りを置いて止め（__test.hold）、3.5〜5.5 離れた床から照準を合わせる。
 // 目の高さ（eye）と、__test.cam で置いたカメラ（high・side）で、当てる前の1枚と、当たったフレームから --frames 枚を写す
 // （テスト用モードなので、2通りとも同じ場面になる）。写真は <見え方>[-old]-<before|hNN>.png（画面全体）と、体のまわりを切り抜いて時間の順に並べた
 // <見え方>.png（行ごとに6枚）。数は summary.json：フレームごとの、置いた生き物の体力と、稲妻の数（__test.traces の bolts）。
@@ -31,7 +32,7 @@ const W = 960,
 const argv = process.argv.slice(2);
 const usage = (why) => {
   console.log(
-    `${why}\n使い方：pnpm zap [名前] [--scene 4:202] [--n 4] [--dry] [--weapon bolt] [--frames 18] [--views eye,high,side] [--hide 段,…] [--hud] [--rev <版>] [--out <ディレクトリ>]`,
+    `${why}\n使い方：pnpm zap [名前] [--scene 4:202] [--n 4] [--dry] [--floor] [--weapon bolt] [--frames 18] [--views eye,high,side] [--hide 段,…] [--hud] [--rev <版>] [--out <ディレクトリ>]`,
   );
   process.exit(1);
 };
@@ -51,7 +52,9 @@ const count = Number(opt('--n') ?? 4);
 if (!(count >= 2 && count <= 7)) usage('--n は 2 から 7');
 const after = Number(opt('--frames') ?? 18);
 const weapon = opt('--weapon') ?? 'bolt';
-const dry = argv.includes('--dry');
+const dry = argv.includes('--dry'),
+  floor = argv.includes('--floor');
+if (dry && floor) usage('--dry と --floor は一緒に使えない（床に置く時は、水の外の1体を置かない）');
 const views = (opt('--views') ?? 'eye,high,side').split(',');
 if (!views.every((v) => ['eye', 'high', 'side'].includes(v))) usage('--views は eye・high・side から');
 const hud = argv.includes('--hud');
@@ -82,7 +85,7 @@ async function shootAll(root, suffix) {
           if (got.join() !== hide.join()) throw new Error(`止められない段がある（${hide.join('・')} → ${got.join('・')}）`);
         }
         await advance(pg, 2);
-        const s = await waterScene(pg, { key, count, dry, weapon });
+        const s = await waterScene(pg, { key, count, dry, weapon, floor });
         if (s.err) {
           errs.push(`${view}${suffix}：${s.err}`);
           await pg.close();
