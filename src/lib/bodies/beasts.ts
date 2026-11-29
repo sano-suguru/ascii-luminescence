@@ -1,4 +1,4 @@
-// 四つ足・大きな生き物（オーガ・竜も）・死者の形。q2・q3 の道具で、面の向きに合わせて文字と明るさを決める。
+// 四つ足・大きな生き物（オーガ・竜も）・死者（骸骨兵も）の形。q2・q3 の道具で、面の向きに合わせて文字と明るさを決める。
 import { nth } from '../array.ts';
 import type { Color } from '../color.ts';
 import { G } from '../glyphs.ts';
@@ -3641,5 +3641,113 @@ export function koboldForm(ty: BodyType): Body {
     if (p.col === C.skin) p.b = Math.max(0.85, p.b) * 0.65;
     else if (p.col === C.belly) p.b *= 0.7;
     else if (p.col !== C.eye) p.b *= 0.8;
+  return pts;
+}
+
+/** 骸骨兵の色 */
+const SKEL_COL = {
+  /** 骨：黄ばんだ白（光のにじみで白い塊にならないように、くすませる） */
+  bone: [0.82, 0.78, 0.64],
+  /** 骨の影の筋と、目の穴 */
+  dark: [0.3, 0.27, 0.22],
+  /** 目の奥の青白い光 */
+  eye: [0.55, 0.85, 1.0],
+  /** 錆びた剣の刃と、柄 */
+  rust: [0.74, 0.5, 0.34],
+  hilt: [0.42, 0.32, 0.22],
+} as const satisfies Record<string, Color>;
+
+// skeleton soldier: a bare skeleton standing upright. A round skull with dark eye holes and a faint blue light deep inside them,
+// a row of teeth; a thin spine with ribs curving around the chest; a small pelvis; thin bones for arms and legs with knobs at the joints.
+// A rusty short sword held forward in the right hand
+export function skeletonForm(ty: BodyType): Body {
+  const { S, pts, lit, stroke, ell } = q3({ scale: ty.scale * 1.6 }),
+    C = SKEL_COL,
+    BONE_R: Ramp = ['.', ':', 'o', 'O', '@'];
+  const SHOULDER = { piv: 1.36, pz: 0 },
+    HIP = { piv: 0.86, pz: 0 };
+  const bone = (a: Vec3, b: Vec3, part: string, ex: Extra, bri = 1.0): void => stroke(a, b, C.bone, bri, 0.85, part, ex, S * 0.75);
+  const knob = (p: Vec3, part: string, ex: Extra): void => lit(p[0], p[1], p[2], 'o', 0.8, 1.05, C.bone, part, ex);
+  // 脚：腰から、ひざ（少し前）、足首へ。足は前へ
+  for (const sd of [-1, 1]) {
+    const part = sd < 0 ? 'legL' : 'legR',
+      hip: Vec3 = [sd * 0.11, 0.86, 0],
+      knee: Vec3 = [sd * 0.12, 0.47, 0.04],
+      ankle: Vec3 = [sd * 0.12, 0.08, -0.01];
+    bone(hip, knee, part, HIP);
+    knob(knee, part, HIP);
+    bone(knee, ankle, part, HIP);
+    for (const z of [0.02, 0.08, 0.14]) lit(sd * 0.12, 0.03, z, '=', 0.75, 0.95, C.bone, part, HIP);
+  }
+  // 骨盤：腰の小さな輪
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    lit(Math.cos(a) * 0.13, 0.86 + Math.sin(a * 2) * 0.02, Math.sin(a) * 0.07, k % 2 ? 'v' : 'o', 0.8, 1.0, C.bone);
+  }
+  // 背骨：骨盤から首まで（節ごとに、少し後ろへ反る）
+  for (let y = 0.9; y <= 1.48; y += S * 0.7) {
+    const f = (y - 0.9) / 0.58;
+    lit(0, y, -0.04 - 0.03 * Math.sin(Math.PI * f), f > 0.85 ? '|' : '+', 0.8, 1.0, C.bone);
+  }
+  // あばら：胸の4本の骨。背骨から横へ回り、前の真ん中は空ける（すき間から向こうが見える）
+  for (let j = 0; j < 4; j++) {
+    const y = 1.3 - j * 0.085,
+      rx = 0.17 - j * 0.01,
+      rz = 0.12 - j * 0.008,
+      n = 12;
+    for (let k = 0; k < n; k++) {
+      const a = -Math.PI / 2 + ((k + 0.5) / n) * Math.PI * 2;
+      // 前の真ん中（a が 90 度の近く）は空ける
+      if (Math.abs(a - Math.PI / 2) < 0.45) continue;
+      lit(Math.cos(a) * rx, y - 0.03 * Math.cos(a) * Math.cos(a), Math.sin(a) * rz, '-', 0.8, j % 2 ? 0.95 : 1.05, C.bone);
+    }
+  }
+  // 胸の骨：前の真ん中の細い板
+  stroke([0, 1.32, 0.12], [0, 1.08, 0.11], C.bone, 0.95, 0.7, 'body', {}, S * 0.8);
+  // 鎖骨：肩から肩へ
+  bone([-0.2, 1.37, 0.02], [0.2, 1.37, 0.02], 'body', {});
+  // 首と頭：丸い頭の骨。目の穴は暗く、奥に青白い光。下に歯の列
+  for (let y = 1.42; y <= 1.5; y += S * 0.7) lit(0, y, -0.02, '|', 0.7, 0.95, C.bone, 'head');
+  const HC: Vec3 = [0, 1.62, 0.02];
+  ell(
+    HC,
+    0.135,
+    0.145,
+    0.14,
+    BONE_R,
+    () => C.bone,
+    'head',
+    null,
+    (_nx, ny, nz) => ny < -0.55 && nz > 0,
+  );
+  for (const sd of [-1, 1]) {
+    lit(HC[0] + sd * 0.05, HC[1] + 0.01, HC[2] + 0.125, 'O', 0.75, 0.9, C.dark, 'head');
+    lit(HC[0] + sd * 0.05, HC[1] + 0.01, HC[2] + 0.13, '.', 0.6, 1.6, C.eye, 'head');
+  }
+  lit(HC[0], HC[1] - 0.045, HC[2] + 0.13, 'v', 0.55, 0.9, C.dark, 'head');
+  for (let k = -2; k <= 2; k++) lit(HC[0] + k * 0.025, HC[1] - 0.1, HC[2] + 0.1 - Math.abs(k) * 0.01, '"', 0.55, 1.0, C.bone, 'head');
+  // 腕：肩から、ひじ、手へ（骨の線とひじの節）
+  const LH: Vec3 = [-0.26, 0.92, 0.12],
+    RH: Vec3 = [0.24, 0.98, 0.3];
+  for (const sd of [-1, 1]) {
+    const part = sd < 0 ? 'armL' : 'armR',
+      sh: Vec3 = [sd * 0.2, 1.36, 0.01],
+      el: Vec3 = sd < 0 ? [-0.25, 1.12, 0.0] : [0.25, 1.13, 0.1],
+      hd = sd < 0 ? LH : RH;
+    knob(sh, part, SHOULDER);
+    bone(sh, el, part, SHOULDER);
+    knob(el, part, SHOULDER);
+    bone(el, hd, part, SHOULDER);
+    lit(hd[0], hd[1] - 0.03, hd[2], sd < 0 ? 'w' : 'o', 0.7, 1.0, C.bone, part, SHOULDER);
+  }
+  // 右手：錆びた短い剣。柄を握り、前へ少し上向きに構える（刃は - を並べて、どの向きから見ても線に見せる）
+  {
+    const dl = Math.hypot(0.25, 1),
+      D: Vec3 = [0, 0.25 / dl, 1 / dl],
+      at = (t: number): Vec3 => [RH[0], RH[1] + D[1] * t, RH[2] + D[2] * t];
+    for (const o of [-0.06, 0.06]) lit(RH[0] + o, RH[1], RH[2] + 0.03, '-', 0.7, 1.0, C.hilt, 'armR', SHOULDER);
+    for (let t = 0.07; t <= 0.55; t += S * 0.55) lit(...at(t), '-', 0.8, 1.05, C.rust, 'armR', SHOULDER);
+    lit(...at(0.6), '>', 0.7, 1.05, C.rust, 'armR', SHOULDER);
+  }
   return pts;
 }

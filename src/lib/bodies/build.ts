@@ -30,6 +30,7 @@ import {
   phantomForm,
   ratForm,
   salamanderForm,
+  skeletonForm,
   snapjawForm,
   trollForm2,
   wraithForm2,
@@ -198,6 +199,7 @@ export function addLooks(): void {
     l: 'salamander',
     L: 'lich',
     W: 'wraith',
+    x: 'skeleton',
   })) {
     const ty = MTYPES[k];
     if (ty) ty.look = v;
@@ -557,6 +559,7 @@ export function buildForm0(ty: FormType): Body {
   if (ty.form === 'humanoid' && ty.look === 'conjurer') return conjurerForm(ty);
   if (ty.form === 'humanoid' && ty.look === 'goblin') return goblinForm(ty);
   if (ty.form === 'humanoid' && ty.look === 'kobold') return koboldForm(ty);
+  if (ty.form === 'humanoid' && ty.look === 'skeleton') return skeletonForm(ty);
   if (ty.form === 'humanoid' && ty.look === 'snapjaw') return snapjawForm(ty, ty.sk === 'sw' || !!ty.name?.includes('見張り'));
   if (ty.form === 'humanoid' && ty.look && LOOK_PROP[ty.look] !== undefined) return humanoid2(ty);
   {

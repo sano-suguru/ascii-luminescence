@@ -37,7 +37,7 @@ import { renderStatus, makeNoise, onNoticed } from './status.ts';
 import { LQ_DEEP, LQ_WATER, MW, TF, CELL, MH, NCELL, TC, TW, TX } from './world.ts';
 import { clamp } from './rng.ts';
 import { die } from './levels.ts';
-import { crumble } from './debris.ts';
+import { crumble, scatter } from './debris.ts';
 import { victory } from './results.ts';
 
 /** 今の階 */
@@ -1565,6 +1565,10 @@ export function damageMonster(m: Mob, n: number, how: string): void {
       0,
     );
   }
+  if (m.hp <= 0 && m.ty.rise && !m.risen && m.down === undefined && how !== 'fire') {
+    collapse(m);
+    return;
+  }
   if (m.hp <= 0) {
     m.dead = true;
     adv.runStats.kills++;
@@ -1578,13 +1582,32 @@ export function damageMonster(m: Mob, n: number, how: string): void {
     if (BL('momentum') && clock.time - (m.playerT || -99) < 1) player.momUntil = clock.time + 3;
     if (BL('shatter') && m.st && (m.st.chill ?? NaN) > 0 && clock.time - (m.playerT || -99) < 0.1)
       coldSnap(m.x, m.z, BL('shatter') >= 2 ? 3.5 : 2.5);
-    crumble(m, how);
+    if (m.pile) {
+      // 骨の山を打たれた：塵になって、二度と起き上がらない
+      scatter(m.pile);
+      m.pile = null;
+    } else crumble(m, how);
     if (sndReady()) {
       const t = must(SND.ctx).currentTime;
       sEnv(sTone(t, 'triangle', 300, 90, 0.4, sOut(m.x, m.z, 0.3)), t, 0.01, 0.35);
     }
     msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}を倒した。${how === 'fire' ? '炎に巻かれて崩れ落ちた。' : ''}`);
   }
+}
+/** 骨の山が組み上がるまでの秒と、組み上がるのにかかる秒（骸骨兵） */
+export const DOWN_T = 4,
+  RISE_T = 0.9;
+/** 骨の山から起き上がる生き物が、崩れて骨の山になる（倒れた数・経験・ルーンは、本当に倒れた時に数える） */
+function collapse(m: Mob): void {
+  m.down = DOWN_T + RISE_T;
+  m.hp = 0;
+  m.wind = 0;
+  m.pile = crumble(m);
+  if (sndReady()) {
+    const t = must(SND.ctx).currentTime;
+    sEnv(sTone(t, 'square', 520, 140, 0.25, sOut(m.x, m.z, 0.25)), t, 0.004, 0.22);
+  }
+  msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}が崩れ落ちた。骨はまだ、かすかに震えている。`);
 }
 /**
  * プレイヤーが傷を受ける（加護と護符で増減。受けた分の一部は取り戻せる。体が赤く光って揺れ、音と伝言（同じ原因は 0.8 秒あける）。

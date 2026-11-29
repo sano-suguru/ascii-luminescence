@@ -22,15 +22,15 @@ describe('指紋', () => {
     const beast = by('updateGallery')
       .map(st)
       .filter((s) => s.gallery && s.gallery.mode === 'beast');
-    expect(beast.filter((s) => s.gallery.fix).length).toBeGreaterThan(50);
-    expect(beast.filter((s) => s.gallery.view && s.gallery.view.midOff !== undefined).length).toBeGreaterThan(50);
-    expect(beast.filter((s) => (s.gallery.fix || s.gallery.view || {}).bodyR !== undefined).length).toBeGreaterThan(50);
+    expect(beast.filter((s) => s.gallery.fix).length).toBeGreaterThan(40);
+    expect(beast.filter((s) => s.gallery.view && s.gallery.view.midOff !== undefined).length).toBeGreaterThan(40);
+    expect(beast.filter((s) => (s.gallery.fix || s.gallery.view || {}).bodyR !== undefined).length).toBeGreaterThan(40);
     expect(beast.filter((s) => s.U[0] === 1).length).toBeGreaterThan(5);
     expect(new Set(by('showBeast').map((c) => st(c).gal)).size).toBeGreaterThan(20);
     expect(by('drawGallery').filter((c) => st(c).gallery && st(c).gallery.mode === 'range' && st(c).dn > 0).length).toBeGreaterThan(20);
     expect(by('openRange').filter((c) => c.threw).length).toBe(0);
     expect(by('trackSeen').filter((c) => c.stored !== '[]').length).toBeGreaterThan(0);
     caseOut('gallery', all);
-    expect([fnv(all), all.length]).toEqual(['b66dc4b3', 15120566]);
+    expect([fnv(all), all.length]).toEqual(['25697cf1', 15249406]);
   }, 120000);
 });

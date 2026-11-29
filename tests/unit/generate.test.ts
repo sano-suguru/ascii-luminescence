@@ -74,6 +74,6 @@ describe('迷宮の生成', () => {
     let all = '';
     for (const pl of PLACES) all += text(gen(202, pl));
     caseOut('generate', all);
-    expect([fnv(all), all.length]).toEqual(['32286f5d', 20044568]);
+    expect([fnv(all), all.length]).toEqual(['ac256f03', 20037695]);
   }, 30000);
 });

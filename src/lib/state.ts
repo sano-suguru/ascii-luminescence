@@ -1148,6 +1148,11 @@ export interface Mob extends Monster {
   bladeMsg?: boolean;
   /** 状態異常（残りの秒など。死ぬと null） */
   st?: MonStatus | null;
+  /** 骨の山から起き上がる生き物（骸骨兵）：崩れて骨の山になっている間の、起き上がるまでの秒（倒れていなければ無い）・
+   * 一度起き上がったか・崩れた体（src/lib/debris.ts の crumble が返した物。組み上がる時に逆回しにする） */
+  down?: number | undefined;
+  risen?: boolean;
+  pile?: Debris | null;
 }
 /** 生き物の状態異常（燃える burn・冷える chill・毒 poison・痺れ shock・動けない pin の残りの秒、
  * 次に動けなくなれるゲームの時刻 pinCd、焦がしの加護が効いたか scorched、毒と燃えの傷の溜め pt・bt） */

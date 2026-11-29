@@ -3,7 +3,7 @@
 import { lookup, must, nth } from './array.ts';
 import { beginCast, releaseCast } from './chant.ts';
 import { rockAt } from './camera.ts';
-import { addZone, later } from './combat.ts';
+import { addZone, damageMonster, later } from './combat.ts';
 import { MTYPES } from './creatures.ts';
 import { crumble, debrisInfo } from './debris.ts';
 import { drawMonster, drawMonster0, drawTentacles } from './bodies/draw.ts';
@@ -721,6 +721,13 @@ export function initTestApi(): void {
         here.monsters = [];
         return n;
       },
+      // give creature n (counted from 0) dmg damage of kind how (as damageMonster：'fire' は火、'debug' はふつうの攻撃と同じ)
+      hurt(n: number, dmg: number, how = 'debug') {
+        const m = here.monsters[n];
+        if (!m) return false;
+        damageMonster(m, dmg, how);
+        return true;
+      },
       // knock creature n (counted from 0, as in state().monsters) back with speed kx kz, as a hit's knockback does
       knock(n: number, kx: number, kz: number) {
         const m = here.monsters[n];
@@ -732,6 +739,7 @@ export function initTestApi(): void {
       },
       // creature n's cell, the cell it walks to, its body scale, position, facing, knockback speed, hit flash left (hitT), glow, alertness,
       // how far a deep one has risen (rise; 0 while the kraken is still under), whether it is under the aim, a copy of its ailments (st),
+      // its health (hp), the seconds until a bone pile stands up (down; null when not lying as bones) and whether it already stood up once (risen),
       // and its number on this level (seq：src/lib/monsters.ts の makeMonster が付ける。番号 n は倒れると詰まるが、seq は変わらない)
       mob(n: number) {
         const m = here.monsters[n];
@@ -753,6 +761,9 @@ export function initTestApi(): void {
               rise: m.rise || 0,
               aimed: m === ui.aimMon,
               st: { ...m.st },
+              hp: m.hp,
+              down: m.down ?? null,
+              risen: !!m.risen,
               seq: m.seq,
             }
           : null;

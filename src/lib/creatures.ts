@@ -7,7 +7,7 @@ import type { Color } from './color.ts';
 import type { BeastBody } from './bodies/lords.ts';
 import { DUMMY_KINDS } from './names.ts';
 
-/** 生き物の種類。表に初めからある37種と、探索の途中で足される種類（主・王の影・忘れられた獣・試しの間の的）が持つ欄 */
+/** 生き物の種類。表に初めからある38種と、探索の途中で足される種類（主・王の影・忘れられた獣・試しの間の的）が持つ欄 */
 export interface MonsterType {
   /** 地図に出る文字 */
   ch: string;
@@ -46,6 +46,8 @@ export interface MonsterType {
   flier?: boolean;
   peaceful?: boolean;
   invisible?: boolean;
+  /** 倒れても、骨の山から一度だけ起き上がる（骸骨兵。火で倒れた時と、骨の山を打たれた時は起き上がらない。src/lib/combat.ts の damageMonster） */
+  rise?: boolean;
   /** 見た目（形の上に足す特徴。人型・四つ足・死者・主。src/lib/bodies/build.ts の addLooks が足し、人型の主は元の生き物から引き継ぐ） */
   look?: string | null | undefined;
   /** ここから下は、探索の途中で足される種類（その階の主 lord・王の影 final・忘れられた獣 X と図鑑の見本・試しの間の的）だけが持つ欄 */
@@ -527,6 +529,20 @@ export const MTYPES: Record<string, MonsterType> = {
     peaceful: true,
     verb: '町の通りを、のんびりと歩いている',
   },
+  x: {
+    ch: 'x',
+    name: '骸骨兵',
+    col: [0.86, 0.84, 0.74],
+    lcol: [0.55, 0.8, 1.0],
+    form: 'humanoid',
+    scale: 0.95,
+    speed: 1.1,
+    fl: 0,
+    light: 3.5,
+    trail: 0,
+    rise: true,
+    verb: '骨を鳴らしながら、錆びた剣を手に歩き回っている',
+  },
   P: {
     ch: 'P',
     name: 'ファントム',
@@ -561,6 +577,7 @@ export const MSTAT: Partial<Record<string, readonly [number, number, number, num
   w: [10, 4, 8, 1.6],
   W: [50, 6, 13, 1.5],
   P: [20, 4, 9, 1.4],
+  x: [16, 2, 6, 1.2],
   S: [20, 3, 7, 1.1],
   Zf: [25, 4, 8, 1.0],
   Zi: [25, 4, 8, 1.0],

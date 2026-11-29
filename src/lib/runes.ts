@@ -530,6 +530,7 @@ export const RUNE_DEF: Record<string, RuneDef> = {
 /** 生き物ごとの、性質の効き目の倍率（種類 → 性質 → 倍率。試しの間の的は src/lib/boot.ts の boot が足す） */
 export const RES: Record<string, Record<string, number>> = {
   L: { poison: 0.2, fire: 2 },
+  x: { poison: 0.2 },
   lord: { poison: 0.5 },
   Y: { poison: 0.2, thunder: 2 },
   Rc: { poison: 0.2, thunder: 2 },

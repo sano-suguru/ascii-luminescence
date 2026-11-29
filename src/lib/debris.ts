@@ -2,6 +2,8 @@
 // 倒れた時（src/lib/combat.ts の damageMonster）に crumble が、その時の体を写し取って「崩れる体」を1つ足し、tick の段 debris（src/lib/loop.ts）で updateDebris が動かして描く。
 // 写し取る時と、文字ごとのばらつきは、その生き物の鍵の乱数（keyedRand('fall'…)）で決め、動かす間は乱数を引かない。なので、倒した段のほかの物も、ほかの段もずれない。
 // 描くのは体と同じ dyn の文字（足さない描き方で、にじみが無い）。何枚重なっても白くならない。
+// 骨の山から起き上がる生き物（骸骨兵）は、崩れた体を取っておき、起き上がる時に reassemble で文字を元の体の所へ逆回しに戻す。
+// 起き上がる前に骨の山を打たれたら、scatter で塵にする。
 import { must, nth } from './array.ts';
 import { drawMonster0, drawTentacles, krakenArms } from './bodies/draw.ts';
 import type { Body } from './bodies/kit.ts';
@@ -10,6 +12,7 @@ import { cellLight, litScale } from './lightmap.ts';
 import { dCol, dPar, dPos, dyn } from './particles.ts';
 import { DYN_MAX } from './shaders.ts';
 import { keyedRand, withVisualRand } from './random.ts';
+import { clamp } from './rng.ts';
 import { type Mob, buf, clock, fight, gfx, here, player } from './state.ts';
 import { CELL, LQ_BOG, LQ_DEEP, LQ_LAVA, LQ_WATER, MH, MW, TC, TP, TW, TX } from './world.ts';
 
@@ -57,6 +60,12 @@ export interface Debris {
   bounced: Uint8Array;
   /** 積もった高さ（0.25 ごとの格子） */
   hm: Map<number, number>;
+  /** 写し取った時の体の文字の位置（組み上がる時に戻る所） */
+  hx: Float32Array;
+  hy: Float32Array;
+  hz: Float32Array;
+  /** 組み上がる：始めた秒（崩れてからの秒 t で）と、かかる秒。始めた時の文字の位置 sx・sy・sz。組み上がっていなければ null */
+  up: { t0: number; dur: number; sx: Float32Array; sy: Float32Array; sz: Float32Array } | null;
 }
 
 /** 崩れる体の数と、積もって残る文字の数の上限（越えたら古い物から早く消す） */
@@ -76,7 +85,7 @@ const EMBER_HOT = [1.0, 0.42, 0.12],
   EMBER_COLD = [0.3, 0.12, 0.07];
 
 /** 1体に残す文字の数（試しの間の的は少なく、主と大きな物は多く） */
-const keepOf = (m: Mob): number => (m.ty.dummy ? 40 : m.ty.boss || m.ty.lord || m.ty.scale >= 2 ? 250 : 120);
+const keepOf = (m: Mob): number => (m.ty.dummy ? 40 : m.ty.rise ? 400 : m.ty.boss || m.ty.lord || m.ty.scale >= 2 ? 250 : 120);
 /** 積もった文字が消え始める基の秒 */
 const lifeOf = (m: Mob): number => (m.ty.dummy ? 3 : m.ty.boss || m.ty.lord ? 20 : 10);
 
@@ -127,11 +136,11 @@ function snapBody(m: Mob): { pos: number[]; col: number[]; gs: number[] } {
   return { pos, col, gs };
 }
 
-/** 倒れた生き物の体を写し取り、崩れる体を足す（how が 'fire' なら残り火の色）。見た目の乱数 mr() は引かない */
-export function crumble(m: Mob, how?: string): void {
+/** 倒れた生き物の体を写し取り、崩れる体を足して返す（how が 'fire' なら残り火の色。体の文字が無ければ null）。見た目の乱数 mr() は引かない */
+export function crumble(m: Mob, how?: string): Debris | null {
   const { pos, col, gs } = snapBody(m);
   const n = pos.length / 3;
-  if (!n) return;
+  if (!n) return null;
   const rnd = keyedRand('fall', levelSeed(), m.seq);
   const F = (): Float32Array => new Float32Array(n);
   const d: Debris = {
@@ -165,6 +174,10 @@ export function crumble(m: Mob, how?: string): void {
     keep: new Uint8Array(n),
     bounced: new Uint8Array(n),
     hm: new Map(),
+    hx: F(),
+    hy: F(),
+    hz: F(),
+    up: null,
   };
   let y0 = Infinity,
     y1 = -Infinity;
@@ -190,9 +203,9 @@ export function crumble(m: Mob, how?: string): void {
     const x = nth(pos, i * 3),
       y = nth(pos, i * 3 + 1),
       z = nth(pos, i * 3 + 2);
-    d.x[i] = x;
-    d.y[i] = y;
-    d.z[i] = z;
+    d.x[i] = d.hx[i] = x;
+    d.y[i] = d.hy[i] = y;
+    d.z[i] = d.hz[i] = z;
     d.r[i] = nth(col, i * 3);
     d.gc[i] = nth(col, i * 3 + 1);
     d.b[i] = nth(col, i * 3 + 2);
@@ -245,6 +258,50 @@ export function crumble(m: Mob, how?: string): void {
     total -= e.kept;
     live--;
   }
+  return d;
+}
+
+/** 崩れた体を組み上げ始める（残っている文字が、下から順に、元の体の所へ dur 秒で戻る。戻り終えると消える） */
+export function reassemble(d: Debris, dur: number): void {
+  d.up = { t0: d.t, dur, sx: d.x.slice(), sy: d.y.slice(), sz: d.z.slice() };
+  d.hurry = Infinity;
+}
+
+/** 崩れた体を、その場で塵にする（骨の山を打たれた時。組み上がる途中でも） */
+export function scatter(d: Debris): void {
+  d.up = null;
+  for (let i = 0; i < d.n; i++)
+    if (d.st[i] !== GONE) {
+      d.st[i] = PUFF;
+      d.tl[i] = d.t;
+    }
+}
+
+/** 組み上がる途中の文字 i を描く */
+function stepUp(d: Debris, i: number, lit: readonly number[]): void {
+  const up = must(d.up, '組み上がり d.up'),
+    // 下の文字から先に動き出す（体の高さ 2 までを、かかる秒の半分に散らす）
+    delay = clamp(nth(d.hy, i) / 2, 0, 1) * up.dur * 0.5,
+    p = clamp((d.t - up.t0 - delay) / (up.dur * 0.5), 0, 1),
+    e = p * p * (3 - 2 * p);
+  const x = nth(up.sx, i) + (nth(d.hx, i) - nth(up.sx, i)) * e,
+    y = nth(up.sy, i) + (nth(d.hy, i) - nth(up.sy, i)) * e + Math.sin(Math.PI * p) * 0.15,
+    z = nth(up.sz, i) + (nth(d.hz, i) - nth(up.sz, i)) * e,
+    s = nth(d.s, i) * (REST_K + (1 - REST_K) * e),
+    // 動いている間は少し明るく（呼び戻される光）
+    k = 1 + 0.6 * Math.sin(Math.PI * p);
+  dyn(
+    x,
+    y,
+    z,
+    nth(d.g, i),
+    s,
+    (nth(d.r, i) + nth(lit, 0)) * k,
+    (nth(d.gc, i) + nth(lit, 1)) * k,
+    (nth(d.b, i) + nth(lit, 2)) * k,
+    p < 0.5 ? 1 + nth(d.tilt, i) : 0,
+    p < 0.5 ? nth(d.yaw, i) : 0,
+  );
 }
 
 /** マスの床の種類：通れない（壁・柱・水晶）・底の無い穴・水・溶岩・床 */
@@ -286,6 +343,15 @@ function stepOne(d: Debris, dt: number): void {
   for (let i = 0; i < d.n; i++) {
     let st = nth(d.st, i);
     if (st === GONE) continue;
+    if (d.up && st !== PUFF) {
+      if (d.t - d.up.t0 < d.up.dur) {
+        if (!far) stepUp(d, i, [l0, l1, l2]);
+        continue;
+      }
+      d.st[i] = GONE;
+      d.alive--;
+      continue;
+    }
     const s = nth(d.s, i);
     if (st === ON && t >= nth(d.t0, i)) {
       // 壁の中にある文字（壁に掛かっていた翼や腕）は、出られないので落とさず、塵にする

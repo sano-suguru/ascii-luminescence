@@ -38,6 +38,8 @@
 //  24. 水の中を歩くと、水面に輪（歩く輪）が広がる（蛇の穴の水場に、コボルトを水の中と外に1体ずつ置き、__test.hold で足踏みさせる）。水の中で足踏みすると輪が出て、
 //      水の外で足踏みしても、水の中で止まっていても出ない。水の中のコボルトのマスが視界の外なら、足踏みしても出ない。
 //      大洞窟の湖のクラーケンは、まだ浮かび上がっていない間は足踏みしても出さず（隠れている所が分からない）、近づいて浮かび上がると出す
+//  25. 骸骨兵は、倒しても骨の山になって、しばらくすると組み上がって立ち上がる（体力は半分。組み上がると崩れた体は消える）。立ち上がった後に倒すと、もう起き上がらない。
+//      骨の山を打つと、起き上がらずに倒れ、骨は塵になって消える。火で倒すと、初めから起き上がらない。骨の山の間は攻撃しない
 // 生き物は __test.clearAll() で全部消してから、要る物だけを __test.summon で置く（近くの生き物が扉を開けたり、火を消したりしないように）。
 import { PNG } from 'pngjs';
 import { withBrowser, newPage, openTest, advance, frames, aimAt, strike, waterScene, pickView, setView } from './lib.mjs';
@@ -195,7 +197,7 @@ const findCell = (pg, kind) =>
     const { w, h } = __test.size();
     const inner = (i) => i % w > 5 && i % w < w - 6; // 端から離れている
     const ok = {
-      brim: (c) => c.brim && c.floor,
+      brim: (c) => c.brim && c.floor && !c.burnt, // 灰の野の部屋の、始めから灰の印のある硫黄は除く
       water: (c, i) => c.water && inner(i),
       edgeWater: (c, i) => c.water && (i % w >= w - 4 || i % w <= 3),
       dryFloor: (c, i) => c.floor && !c.water && inner(i),
@@ -1338,6 +1340,70 @@ async function measureChecks(pg, base) {
   );
 }
 
+// 25：骸骨兵が骨の山から起き上がる（src/lib/combat.ts の damageMonster・collapse、src/lib/monsters.ts の downStep、src/lib/debris.ts の reassemble・scatter）
+async function skeletonChecks(pg, base) {
+  await openTest(pg, base, 'seed=202&depth=3');
+  await advance(pg, 2);
+  // 骸骨兵を1体、プレイヤーのすぐ隣に置く（前に倒した物の崩れた体が消えるまで待ってから）
+  const put = () =>
+    pg.evaluate(() => {
+      __test.clearAll();
+      __test.advance(15);
+      const W = __test.size().w,
+        p = __test.state().pos;
+      __test.summon('x', Math.floor(p[1] / 2) * W + Math.floor(p[0] / 2) + 1);
+      __test.advance(0.2);
+    });
+  // 倒す → 骨の山 → 組み上がる → もう一度倒す
+  await put();
+  const r = await pg.evaluate(() => {
+    const hp0 = __test.state().hp;
+    __test.hurt(0, 999);
+    const a = { mob: __test.mob(0), debris: __test.debris().length };
+    // 骨の山の間（すぐ隣でも）攻撃しない
+    __test.advance(3);
+    const b = { mob: __test.mob(0), hp: __test.state().hp, hp0 };
+    __test.advance(2.5);
+    const c = { mob: __test.mob(0), debris: __test.debris().length };
+    __test.hurt(0, 999);
+    __test.advance(0.1);
+    return { a, b, c, d: __test.mob(0) };
+  });
+  if (!r.a.mob || r.a.mob.down === null) errs.push(`25：骸骨兵を倒しても、骨の山にならない（${JSON.stringify(r.a.mob)}）`);
+  else {
+    if (r.a.debris !== 1) errs.push(`25：骸骨兵が崩れても、崩れる体ができない（${r.a.debris}）`);
+    if (r.b.hp < r.b.hp0) errs.push(`25：骨の山なのに、プレイヤーを攻撃した（体力 ${r.b.hp0} → ${r.b.hp}）`);
+    if (!r.b.mob || r.b.mob.down === null) errs.push(`25：骸骨兵が、3秒で立ち上がった（早すぎる。${JSON.stringify(r.b.mob)}）`);
+    if (!r.c.mob || r.c.mob.down !== null || !r.c.mob.risen)
+      errs.push(`25：骸骨兵が、5.5秒たっても立ち上がらない（${JSON.stringify(r.c.mob)}）`);
+    else {
+      if (r.c.mob.hp !== 8) errs.push(`25：立ち上がった骸骨兵の体力が、半分（8）でない（${r.c.mob.hp}）`);
+      if (r.c.debris !== 0) errs.push(`25：立ち上がった後も、崩れた体が残る（${r.c.debris}）`);
+    }
+    if (r.d) errs.push(`25：一度立ち上がった骸骨兵を倒しても、また骨の山になる（${JSON.stringify(r.d)}）`);
+  }
+  // 骨の山を打つと、起き上がらずに倒れ、骨は塵になる
+  await put();
+  const q = await pg.evaluate(() => {
+    __test.hurt(0, 999);
+    __test.advance(1);
+    __test.hurt(0, 1);
+    __test.advance(0.1);
+    const a = __test.mob(0);
+    __test.advance(1);
+    return { a, debris: __test.debris().length };
+  });
+  if (q.a) errs.push(`25：骨の山を打っても、骸骨兵が倒れない（${JSON.stringify(q.a)}）`);
+  if (q.debris) errs.push(`25：骨の山を打った後、1秒たっても骨が残る（${q.debris}）`);
+  // 火で倒すと、初めから起き上がらない
+  await put();
+  const f = await pg.evaluate(() => {
+    __test.hurt(0, 999, 'fire');
+    return __test.mob(0);
+  });
+  if (f && f.down !== null) errs.push(`25：火で倒した骸骨兵が、骨の山になる（${JSON.stringify(f)}）`);
+}
+
 await withBrowser(async ({ browser, base }) => {
   const pg = await newPage(browser, errs);
   await doorChecks(pg, base);
@@ -1359,6 +1425,7 @@ await withBrowser(async ({ browser, base }) => {
   await waterZapChecks(pg, base);
   await wakeChecks(pg, base);
   await measureChecks(pg, base);
+  await skeletonChecks(pg, base);
 });
 console.log('page errors:', errs.length ? errs : 'none');
 process.exit(errs.length ? 1 : 0);

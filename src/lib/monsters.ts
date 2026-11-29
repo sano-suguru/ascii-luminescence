@@ -22,7 +22,8 @@ import { ceilAt } from './lightmap.ts';
 import { clamp } from './rng.ts';
 import { flyOpen, onNoticed } from './status.ts';
 import { lerpAngle } from './math.ts';
-import { monsterStrike } from './combat.ts';
+import { RISE_T, monsterStrike } from './combat.ts';
+import { reassemble } from './debris.ts';
 import { spawn } from './particles.ts';
 
 /** 加護 k の今の段（取っていなければ 0） */
@@ -422,6 +423,25 @@ export const bodyUnseen = (m: Mob, dp: number): boolean =>
   (m.ty.form === 'eel' && !(m.surf > 0.08)) ||
   (m.ty.habitat === 'bog' && !((m.rise || 0) > 0.25)) ||
   (tallAt(m.cz * MW + m.cx) && dp > 3);
+/** 骨の山（骸骨兵が崩れている間）：体は描かず、動かず、攻撃しない。時間が来たら組み上がり始め、組み上がったら体力の半分で立ち上がる */
+function downStep(m: Mob, dt: number, inView: boolean): void {
+  const left = must(m.down, '骨の山 m.down');
+  m.visible = false;
+  m.moving = 0;
+  m.down = left - dt;
+  if (left > RISE_T && m.down <= RISE_T && m.pile) reassemble(m.pile, RISE_T);
+  if (m.down > 0) return;
+  m.down = undefined;
+  m.pile = null;
+  m.risen = true;
+  m.hp = Math.ceil((m.maxHp ?? NaN) / 2);
+  m.wait = 0.4;
+  m.atkCd = Math.max(m.atkCd ?? 0, 0.8);
+  if (inView) {
+    msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>骨が組み上がり、${mname(m)}が立ち上がった！`);
+    sChime(m.x, m.z, 0.3);
+  }
+}
 /**
  * 生き物の動き（毎フレーム）：沼と深みの物が姿を現す、見えるか、茂みと硫黄、小さな生き物、ノームの昔話、
  * 気づき（明るい所ほど遠くから）と眠りから覚める、飛ぶ物・待つ物・歩く物の動き、向きと歩き、うなぎ、膨れた物が弾ける、剣を操る者の剣、
@@ -434,6 +454,10 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
     dp = Math.hypot(dxp, dzp);
   const cell = m.cz * MW + m.cx;
   const inView = here.fovVis[cell] === here.fovStamp && dp < 28;
+  if (m.down !== undefined) {
+    downStep(m, dt, inView);
+    return;
+  }
   if (ty.habitat === 'bog' || ty.habitat === 'deep') {
     const tgt = dp < (ty.habitat === 'bog' ? 4 : 9) || m.noticed ? 1 : 0;
     m.rise = (m.rise || 0) + (tgt - (m.rise || 0)) * Math.min(1, dt * (tgt ? 1.4 : 0.5));

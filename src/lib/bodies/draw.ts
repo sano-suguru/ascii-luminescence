@@ -112,6 +112,7 @@ export function krakenArms(m: Mon, t: number): void {
 /** 生き物を描く：近接の攻撃を溜めている間は頭の上に !、当たって光っている間は明るく描く（hitGlow。__test.hideMonster で隠した物は描かない） */
 export function drawMonster(m: Mon, t: number): void {
   if (m.drawHide) return; // __test.hideMonster: not drawn for a moment (its light stays)
+  if (m.down !== undefined) return; // 骨の山（崩れた体は src/lib/debris.ts が描く）
   if ((m.wind ?? NaN) > 0) dyn(m.x, m.y + markY(m), m.z, G('!'), 0.5, 3.2, 0.6, 0.4);
   drawMonster1(m, t, hitGlow(m));
 }
