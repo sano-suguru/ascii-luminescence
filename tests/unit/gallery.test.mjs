@@ -31,6 +31,6 @@ describe('指紋', () => {
     expect(by('openRange').filter((c) => c.threw).length).toBe(0);
     expect(by('trackSeen').filter((c) => c.stored !== '[]').length).toBeGreaterThan(0);
     caseOut('gallery', all);
-    expect([fnv(all), all.length]).toEqual(['25697cf1', 15249406]);
+    expect([fnv(all), all.length]).toEqual(['be9fb685', 15203702]);
   }, 120000);
 });

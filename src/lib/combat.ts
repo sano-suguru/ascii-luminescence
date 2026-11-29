@@ -1166,6 +1166,10 @@ export function applyHit(m: Mob, dmg: number, sp: Spec, quiet?: boolean): void {
     if (r !== undefined) mult = r;
     if (el === 'thunder' && inWater(m)) mult *= 1.5;
   }
+  if (guarded(m, sp)) {
+    mult *= GUARD_K;
+    clang(m);
+  }
   hitFeedback(m, mult, el, quiet);
   if (clock.time < (player.ctrUntil || 0)) mult *= BL('counter') >= 2 ? 1.8 : 1.5;
   if (clock.time < (player.swapEdgeUntil || 0)) mult *= BL('swapedge') >= 2 ? 1.9 : 1.6;
@@ -1192,6 +1196,56 @@ export function applyHit(m: Mob, dmg: number, sp: Spec, quiet?: boolean): void {
     m.chainT = clock.time;
     conductWater(m, dmg);
   }
+}
+/** 正面の守りが残す傷の倍率と、正面とみなす角度の広さ（向いている向きから左右に 60 度） */
+export const GUARD_K = 0.3,
+  GUARD_COS = 0.5;
+/** 上から落ちる攻撃（弧を描く光の弾・矢の雨・光の柱）。正面の守りを越える */
+const OVER_GUARD = new Set(['orb', 'rain', 'star']);
+/** 生き物 m が、プレイヤーからの攻撃 sp を正面で受けるか（正面の守りを持つ物だけ。攻撃はプレイヤーの方から来るとみなす） */
+export function guarded(m: Mob, sp: Spec): boolean {
+  if (!m.ty.guard || (sp.atk !== undefined && OVER_GUARD.has(sp.atk))) return false;
+  const dx = player.x - m.x,
+    dz = player.z - m.z,
+    d = Math.hypot(dx, dz) || 1;
+  return (Math.sin(m.yaw) * dx + Math.cos(m.yaw) * dz) / d > GUARD_COS;
+}
+/** 正面の守りで攻撃を弾いた：盾の前に火花と、金物の音。伝言は4秒あける */
+export function clang(m: Mob): void {
+  const s = m.ty.scale,
+    fx = Math.sin(m.yaw),
+    fz = Math.cos(m.yaw);
+  for (let q = 0; q < 8; q++) {
+    const a = mr() * 6.28;
+    spawn(
+      m.x + fx * 0.4 * s,
+      m.y + 0.9 * s,
+      m.z + fz * 0.4 * s,
+      Math.cos(a) * 1.8 + fx,
+      0.6 + mr(),
+      Math.sin(a) * 1.8 + fz,
+      0.3,
+      G(mpick(['+', '*', "'"])),
+      0.1,
+      2.6,
+      2.4,
+      1.8,
+      0,
+    );
+  }
+  if (sndReady()) {
+    const t = must(SND.ctx).currentTime;
+    sEnv(sTone(t, 'square', 1500, 1100, 0.12, sOut(m.x, m.z, 0.22)), t, 0.002, 0.18);
+  }
+  if (clock.time - (clang.mt ?? -9) > 4) {
+    clang.mt = clock.time;
+    msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}の盾に弾かれた。横か背中を狙うか、上から落とすとよい。`);
+  }
+}
+// 型だけの declare namespace で、関数の欄の型を付ける（組み立てで消える）
+export declare namespace clang {
+  /** 弾いた伝言を最後に出したゲームの時刻 */
+  let mt: number | undefined;
 }
 /**
  * 性質を生き物に移す（燃える・冷える・痺れる・毒。前の性質と出会えば反応が起きる。連鎖の効き方で、近くの敵へも移る）

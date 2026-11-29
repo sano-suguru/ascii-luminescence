@@ -531,6 +531,7 @@ export const RUNE_DEF: Record<string, RuneDef> = {
 export const RES: Record<string, Record<string, number>> = {
   L: { poison: 0.2, fire: 2 },
   x: { poison: 0.2 },
+  M: { poison: 0.2, thunder: 2 },
   lord: { poison: 0.5 },
   Y: { poison: 0.2, thunder: 2 },
   Rc: { poison: 0.2, thunder: 2 },

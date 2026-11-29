@@ -613,7 +613,7 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
       : (m.alert > 0.3 || (ty.peaceful && dp < 4)) && !ty.flier && ty.form !== 'eel'
         ? Math.atan2(dxp, dzp)
         : m.dirYaw,
-    1 - Math.exp(-dt * (ty.flier ? 8 : 3)),
+    1 - Math.exp(-dt * (ty.flier ? 8 : ty.guard ? 1.2 : 3)),
   );
   m.walk += dt * m.moving * ty.speed * 5.5;
   m.glow = 1 + m.alert * 0.7;

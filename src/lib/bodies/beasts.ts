@@ -3751,3 +3751,145 @@ export function skeletonForm(ty: BodyType): Body {
   }
   return pts;
 }
+
+/** 動く鎧の色 */
+const ARMOR_COL = {
+  /** 鋼：青みの灰 */
+  steel: [0.62, 0.66, 0.74],
+  /** 板の継ぎ目と、兜の覗き穴の奥 */
+  dark: [0.24, 0.26, 0.31],
+  /** 兜の奥の赤い光 */
+  eye: [1.0, 0.32, 0.16],
+  /** 盾の面：くすんだ赤茶の木と、縁の鋼 */
+  shield: [0.72, 0.36, 0.24],
+  /** 盾の紋 */
+  crest: [0.85, 0.72, 0.4],
+} as const satisfies Record<string, Color>;
+
+// living armor: an empty suit of plate armor walking on its own. A closed helm with a narrow slit and a red light deep inside,
+// broad rounded pauldrons, a breastplate, a skirt of plates over the hips, plated arms with gauntlets and plated legs.
+// A tall kite shield held in front on the left arm (the face it turns to you), and a long sword in the right hand
+export function armorForm(ty: BodyType): Body {
+  const { S, pts, lit, stroke, ell, tube } = q3({ scale: ty.scale * 1.3 }),
+    C = ARMOR_COL,
+    METAL: Ramp = ['.', ':', '=', '#', '@'];
+  const SHOULDER = { piv: 1.42, pz: 0 },
+    HIP = { piv: 0.9, pz: 0 };
+  // 脚：すね当てとひざ当て、足先の鉄靴
+  for (const sd of [-1, 1]) {
+    const part = sd < 0 ? 'legL' : 'legR',
+      knee: Vec3 = [sd * 0.13, 0.5, 0.03],
+      ankle: Vec3 = [sd * 0.13, 0.1, 0];
+    tube([sd * 0.12, 0.9, 0], knee, 0.1, 0.085, METAL, C.steel, part, HIP);
+    tube(knee, ankle, 0.085, 0.075, METAL, C.steel, part, HIP);
+    lit(sd * 0.13, 0.5, 0.13, 'O', 0.85, 1.1, C.steel, part, HIP);
+    tube([sd * 0.13, 0.06, -0.06], [sd * 0.13, 0.05, 0.2], 0.06, 0.04, METAL, C.steel, part, HIP);
+  }
+  // 腰の草摺：腰を巻く板の段（下の段ほど広い）
+  for (let r = 0; r < 3; r++) {
+    const y = 0.98 - r * 0.09,
+      rx = 0.24 + r * 0.02,
+      rz = 0.17 + r * 0.015,
+      n = Math.round((2 * Math.PI * rx) / (S * 0.8));
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2;
+      lit(Math.cos(a) * rx, y, Math.sin(a) * rz, r === 2 ? 'v' : '=', 0.9, r === 1 ? 0.95 : 1.05, r === 1 ? C.dark : C.steel);
+    }
+  }
+  // 胴：胸当て（前が膨らみ、背は平ら）
+  ell(
+    [0, 1.22, 0.01],
+    0.26,
+    0.26,
+    0.19,
+    METAL,
+    () => C.steel,
+    'body',
+    null,
+    (_nx, ny) => ny < -0.8,
+  );
+  // 胸の真ん中の稜線
+  stroke([0, 1.42, 0.2], [0, 1.04, 0.18], C.steel, 1.25, 0.8, 'body', {}, S * 0.7);
+  // 肩当て：丸く大きく、腕の付け根を覆う
+  for (const sd of [-1, 1]) {
+    const part = sd < 0 ? 'armL' : 'armR';
+    const n0 = pts.length;
+    ell(
+      [sd * 0.3, 1.45, 0],
+      0.14,
+      0.09,
+      0.14,
+      METAL,
+      () => C.steel,
+      part,
+      null,
+      (_nx, ny) => ny < -0.3,
+    );
+    for (let i = n0; i < pts.length; i++) Object.assign(nth(pts, i), SHOULDER);
+  }
+  // 兜：丸い兜と、前の細い覗き穴（奥に赤い光）、頭の上の稜
+  const HC: Vec3 = [0, 1.68, 0.02];
+  ell(HC, 0.15, 0.17, 0.16, METAL, () => C.steel, 'head');
+  for (let k = -2; k <= 2; k++) {
+    lit(HC[0] + k * 0.035, HC[1] + 0.01, HC[2] + 0.158, '-', 0.7, 0.85, C.dark, 'head');
+    if (Math.abs(k) === 1) lit(HC[0] + k * 0.045, HC[1] + 0.01, HC[2] + 0.165, '.', 0.65, 1.7, C.eye, 'head');
+  }
+  for (let k = 0; k <= 4; k++) {
+    const a = -0.9 + (k / 4) * 1.9;
+    lit(0, HC[1] + Math.cos(a) * 0.18, HC[2] + Math.sin(a) * 0.17, '^', 0.75, 1.1, C.steel, 'head');
+  }
+  // 腕：板金の腕と、籠手
+  const LH: Vec3 = [-0.3, 1.0, 0.28],
+    RH: Vec3 = [0.3, 0.98, 0.26];
+  for (const sd of [-1, 1]) {
+    const part = sd < 0 ? 'armL' : 'armR',
+      sh: Vec3 = [sd * 0.3, 1.4, 0],
+      el: Vec3 = [sd * 0.33, 1.15, 0.05],
+      hd = sd < 0 ? LH : RH;
+    tube(sh, el, 0.075, 0.07, METAL, C.steel, part, SHOULDER);
+    tube(el, hd, 0.07, 0.065, METAL, C.steel, part, SHOULDER);
+    const n0 = pts.length;
+    ell(hd, 0.07, 0.07, 0.07, METAL, () => C.steel, part);
+    for (let i = n0; i < pts.length; i++) Object.assign(nth(pts, i), SHOULDER);
+  }
+  // 左腕：前に構えた縦長の盾（上は広く、下は尖る）。縁は鋼、面は木、真ん中に紋
+  {
+    const cx = -0.14,
+      cz = 0.44,
+      y0 = 0.55,
+      y1 = 1.42,
+      hw = (y: number): number => 0.27 * clamp((y - y0) / 0.32, 0.15, 1);
+    for (let y = y0; y <= y1 + 1e-6; y += S * 0.85) {
+      const w = hw(y),
+        n = Math.max(1, Math.round((2 * w) / (S * 0.85)));
+      for (let k = 0; k <= n; k++) {
+        const x = -w + (2 * w * k) / n,
+          rim = k === 0 || k === n || y + S * 0.85 > y1 + 1e-6 || y === y0,
+          // 盾の面は少し前へ膨らむ
+          z = cz + 0.04 * (1 - (x / 0.27) ** 2);
+        lit(cx + x, y, z, rim ? '#' : '%', 0.9, rim ? 1.15 : 1.1, rim ? C.steel : C.shield, 'armL', SHOULDER);
+      }
+    }
+    for (const [dx, dy, ch] of [
+      [0, 0, '+'],
+      [0, 0.09, '|'],
+      [0, -0.09, '|'],
+      [0.08, 0, '-'],
+      [-0.08, 0, '-'],
+    ] as const)
+      lit(cx + dx, 1.12 + dy, cz + 0.06, ch, 0.85, 1.3, C.crest, 'armL', SHOULDER);
+  }
+  // 右手：長い剣。柄を握り、刃を前へ斜め上に
+  {
+    const dl = Math.hypot(0.45, 1),
+      D: Vec3 = [0, 0.45 / dl, 1 / dl],
+      at = (t: number): Vec3 => [RH[0] + 0.02, RH[1] + D[1] * t, RH[2] + D[2] * t];
+    for (const o of [-0.08, -0.04, 0.04, 0.08])
+      lit(RH[0] + 0.02 + o, RH[1] + 0.03, RH[2] + 0.06, '-', 0.75, 1.05, C.steel, 'armR', SHOULDER);
+    for (let t = 0.1; t <= 0.9; t += S * 0.5) lit(...at(t), '-', 0.85, 1.2, C.steel, 'armR', SHOULDER);
+    lit(...at(0.96), '>', 0.8, 1.2, C.steel, 'armR', SHOULDER);
+  }
+  // 鋼の面は、文字が詰まって白い塊に見えないように暗めにする
+  for (const p of pts) if (p.col === C.steel) p.b *= 0.78;
+  return pts;
+}

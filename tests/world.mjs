@@ -40,6 +40,7 @@
 //      大洞窟の湖のクラーケンは、まだ浮かび上がっていない間は足踏みしても出さず（隠れている所が分からない）、近づいて浮かび上がると出す
 //  25. 骸骨兵は、倒しても骨の山になって、しばらくすると組み上がって立ち上がる（体力は半分。組み上がると崩れた体は消える）。立ち上がった後に倒すと、もう起き上がらない。
 //      骨の山を打つと、起き上がらずに倒れ、骨は塵になって消える。火で倒すと、初めから起き上がらない。骨の山の間は攻撃しない
+//  26. 動く鎧は、正面から受けた小剣の傷を減らし（弾いた伝言が出る）、背中からは減らさない。上から落ちる樫の杖の弾は、正面からでも減らさない
 // 生き物は __test.clearAll() で全部消してから、要る物だけを __test.summon で置く（近くの生き物が扉を開けたり、火を消したりしないように）。
 import { PNG } from 'pngjs';
 import { withBrowser, newPage, openTest, advance, frames, aimAt, strike, waterScene, pickView, setView } from './lib.mjs';
@@ -1404,6 +1405,76 @@ async function skeletonChecks(pg, base) {
   if (f && f.down !== null) errs.push(`25：火で倒した骸骨兵が、骨の山になる（${JSON.stringify(f)}）`);
 }
 
+// 26：動く鎧の正面の守り（src/lib/combat.ts の guarded・clang）
+async function armorChecks(pg, base) {
+  await openTest(pg, base, 'seed=7&depth=3&god=1');
+  await advance(pg, 2);
+  const set = await pg.evaluate(() => {
+    __test.clearAll();
+    const got = [__test.equip('L', 'blade'), __test.equip('R', 'orb')].join();
+    if (got !== 'blade,orb') return `手の用意ができない（${got}）`;
+    __test.fov();
+    const s = __test.state(),
+      { w, h } = __test.size(),
+      fx = -Math.sin(s.yaw),
+      fz = -Math.cos(s.yaw);
+    let best = null;
+    for (let i = 0; i < w * h; i++) {
+      const c = __test.cell(i);
+      if (!c.floor || !c.seen || c.water || c.lava) continue;
+      const dx = c.x - s.pos[0],
+        dz = c.z - s.pos[1],
+        d = Math.hypot(dx, dz);
+      if (d < 2.5 || d > 4) continue;
+      const score = Math.abs(d - 3) - (dx * fx + dz * fz) / d;
+      if (!best || score < best[0]) best = [score, i];
+    }
+    if (!best) return '動く鎧を置く床が無い';
+    __test.summon('M', best[1]);
+    return null;
+  });
+  if (set) {
+    errs.push(`26：${set}（テストの前提が崩れた）`);
+    return;
+  }
+  // 動く鎧を、プレイヤーの方（front）か反対（back）へ向けて止め、向き直り終えるまで待つ
+  const face = (back) =>
+    pg.evaluate((back) => {
+      const s = __test.state(),
+        m = __test.mob(0),
+        yaw = Math.atan2(s.pos[0] - m.x, s.pos[1] - m.z) + (back ? Math.PI : 0);
+      __test.hold(0, { yaw });
+      __test.advance(6);
+    }, back);
+  // 手 hand で n 回撃ち、1回ごとの傷を返す
+  const hits = async (hand, n) => {
+    const out = [];
+    for (let k = 0; k < n; k++) {
+      await aimAt(pg, 'M');
+      const hp0 = await pg.evaluate(() => __test.mob(0).hp);
+      await strike(pg, hand, 'M');
+      await advance(pg, 0.1);
+      out.push(hp0 - (await pg.evaluate(() => __test.mob(0).hp)));
+      await advance(pg, 0.8);
+    }
+    return out;
+  };
+  try {
+    await face(false);
+    const front = await hits('L', 3);
+    const log = await pg.evaluate(() => document.getElementById('log').textContent);
+    const orb = await hits('R', 1);
+    await face(true);
+    const back = await hits('L', 3);
+    if (front.some((d) => d > 2)) errs.push(`26：正面から受けた小剣の傷が減らない（${front.join()}。小剣は 4〜6、正面は 0.3 倍）`);
+    if (back.some((d) => d <= 2)) errs.push(`26：背中から受けた小剣の傷が、正面で残る上限（2）まで減る（${back.join()}）`);
+    if (orb.some((d) => d < 5)) errs.push(`26：上から落ちる樫の杖の弾の傷が、正面で減る（${orb.join()}。樫の杖は 5〜8）`);
+    if (!log.includes('盾に弾かれた')) errs.push(`26：正面で弾いた時の伝言が出ない（${log.slice(-200)}）`);
+  } catch (e) {
+    errs.push(`26：${e.message}（テストの前提が崩れた）`);
+  }
+}
+
 await withBrowser(async ({ browser, base }) => {
   const pg = await newPage(browser, errs);
   await doorChecks(pg, base);
@@ -1426,6 +1497,7 @@ await withBrowser(async ({ browser, base }) => {
   await wakeChecks(pg, base);
   await measureChecks(pg, base);
   await skeletonChecks(pg, base);
+  await armorChecks(pg, base);
 });
 console.log('page errors:', errs.length ? errs : 'none');
 process.exit(errs.length ? 1 : 0);
