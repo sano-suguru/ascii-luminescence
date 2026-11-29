@@ -1,5 +1,7 @@
 // 手元の武器を描く（drawViewWeapons）。形と色の表は src/lib/hands.ts。
 // src/lib/loop.ts の tick の 'hands' の段から、毎フレーム呼ばれる（性質の火花は、その段の見た目の乱数 mr を引く）。
+// 文字は世界の中に描くので、壁に沈みうる（壁が近い時は、目に向かって相似に縮める）。斜めの線の文字は、奥行きで割った「画面での傾き」で選ぶ（vmGlyphS）。
+// 画面の右上3分の1はミニマップが覆うので、武器の頭や刃先をそこに入れない。
 import { must, nth } from './array.ts';
 import { aimOrigin, doorBlock, handUp } from './aim.ts';
 import type { Color } from './color.ts';

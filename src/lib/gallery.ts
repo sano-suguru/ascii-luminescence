@@ -2,6 +2,7 @@
 // 見た物の記録 trackSeen、図鑑（一覧 galleryList・部屋 showroom・開く openBestiary・生き物を出す showBeast・カメラを動かす galleryWheel・galleryDrag・galleryZoom・
 // galleryHold・galleryReset・毎フレームの updateGallery・説明 galleryDesc・galleryLine・renderGallery）、試しの間（部屋 galleryRoom・的 spawnDummy・開く openRange）と、
 // 図鑑と試しの間の世界の中の文字 drawGallery。
+// 図鑑の枠は、背の低い画面（高さ 520px 以下。galSide）では左に縦に置き、絵を右にずらして（shiftView）生き物を枠の右の空いた所の真ん中に写す。それ以外は下に置く。
 import { lookup, must, nth } from './array.ts';
 import { beastSamples, SHADOW_KING_SC } from './bodies/lords.ts';
 import { css } from './color.ts';
