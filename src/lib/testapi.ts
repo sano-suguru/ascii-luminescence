@@ -400,6 +400,7 @@ export function initTestApi(): void {
         fight.trigCd = { L: 60, R: 60 };
         return this.traces();
       },
+      // 階に残る物の数（魔法の場・遅れて当たる攻撃・雨・床の目印・光線・稲妻・稲妻の光・崩れる体と、水の中を歩いた輪 wakes）と、発動のルーンの待ち時間
       traces() {
         return {
           zones: fight.zones.length,
@@ -408,6 +409,7 @@ export function initTestApi(): void {
           marks: fight.marks.length,
           beam: !!fight.beamRun,
           bolts: fight.boltFx.length,
+          wakes: fight.boltFx.filter((f) => f.style === 'wake').length,
           zaps: fight.zapQueue.length,
           flash: !!vfx.zapFlash,
           trig: [fight.trigCd.L, fight.trigCd.R],
@@ -713,7 +715,8 @@ export function initTestApi(): void {
         m.kz = kz;
         return true;
       },
-      // creature n's cell, the cell it walks to, its body scale, position and knockback speed
+      // creature n's cell, the cell it walks to, its body scale, position, facing, knockback speed, hit flash left (hitT), glow, alertness,
+      // how far a deep one has risen (rise; 0 while the kraken is still under), whether it is under the aim, and a copy of its ailments (st)
       mob(n: number) {
         const m = here.monsters[n];
         return m
@@ -731,6 +734,7 @@ export function initTestApi(): void {
               hitT: Math.max(0, m.hitT || 0),
               glow: m.glow,
               alert: m.alert,
+              rise: m.rise || 0,
               aimed: m === ui.aimMon,
               st: { ...m.st },
             }
