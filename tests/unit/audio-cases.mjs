@@ -6,7 +6,7 @@
 // 書き換えた状態（SND・player・here・blaze）と、setTimeout・Math.random・音の乱数・window は、終わったら元に戻す。
 import { setSoundRand } from '../../src/lib/random.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
-import { SND, blaze, here, player } from '../../src/lib/state.ts';
+import { MUS, SND, blaze, here, player } from '../../src/lib/state.ts';
 import { CELL, LQ_BOG, LQ_DEEP, LQ_LAVA, LQ_WATER, MH, MW, NCELL, TC, TX } from '../../src/lib/world.ts';
 import { fakeAudio, fakeAudioClass, logText } from './fake-audio.mjs';
 
@@ -57,6 +57,7 @@ export function audioCases(F, seeds) {
       player: { ...player },
       here: { D: here.D, depth: here.depth, fixtures: here.fixtures, monsters: here.monsters },
       fire: blaze.fire,
+      root: MUS.root,
     };
   globalThis.setTimeout = (fn, ms) => {
     log.push(['setTimeout', ms]);
@@ -189,6 +190,8 @@ export function audioCases(F, seeds) {
             z: player.z + (r() - 0.5) * 24,
             ty: { flier: r() < 0.5 },
           }));
+          // 半分は音楽を鳴らしている時（地鳴りと風が下がり、低い持続音が曲の主音に合う）
+          MUS.root = r() < 0.5 ? 40 + Math.floor(r() * 40) : null;
         },
         () => {
           for (let k = 0; k < 6; k++) F.sndUpdate(0.02 + ((k * 0.11) % 0.4));
@@ -205,6 +208,7 @@ export function audioCases(F, seeds) {
     Object.assign(player, saved.player);
     Object.assign(here, saved.here);
     blaze.fire = saved.fire;
+    MUS.root = saved.root;
   }
   return out.join('\n');
 }

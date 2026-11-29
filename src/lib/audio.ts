@@ -405,11 +405,13 @@ export function sndUpdate(dt: number): void {
       set = (lp: SoundLoop | DroneLoop | undefined, v: number): void => {
         must(lp, '鳴り続ける音 SND.L').g.gain.setTargetAtTime(v, now, 0.6);
       },
-      drone = must(SND.L.drone, '低い音 SND.L.drone');
-    set(SND.L.rumble, 0.05 + E.chasm * 0.45 + E.lava * 0.3 + (E.cave ? 0.04 : 0));
+      drone = must(SND.L.drone, '低い音 SND.L.drone'),
+      // 音楽を鳴らしている間は、どこでも鳴る地鳴りと風を半分にする（曲の下で雑音がずっと鳴って聞こえないように）。崖・溶岩・水・火の音はそのまま
+      bed = MUS.root === null ? 1 : 0.5;
+    set(SND.L.rumble, (0.05 + (E.cave ? 0.04 : 0)) * bed + E.chasm * 0.45 + E.lava * 0.3);
     set(SND.L.water, E.water * 0.05 + (E.fall ?? 0) * 0.22);
     set(SND.L.fire, Math.min(0.3, E.burn * 0.25 + E.fire * 0.03));
-    set(SND.L.wind, E.cave ? 0.025 : 0.008);
+    set(SND.L.wind, (E.cave ? 0.01 : 0.004) * bed);
     set(drone, 0.03);
     const [d0, d1] = droneHz();
     must(drone.o[0], '低い音の波').frequency.setTargetAtTime(d0, now, 2);
