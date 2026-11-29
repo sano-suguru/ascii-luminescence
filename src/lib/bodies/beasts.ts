@@ -3605,24 +3605,25 @@ export function koboldForm(ty: BodyType): Body {
       at = (t: number): Vec3 => [RH[0], RH[1] + D[1] * t, RH[2] + D[2] * t],
       t0 = -0.32,
       t1 = 0.56,
-      n = Math.max(2, Math.round((t1 - t0) / (S * 0.6)));
+      n = Math.max(2, Math.round((t1 - t0) / (S * 0.45)));
+    // 柄の文字は向きを持たない - にし、間を詰めて線に見せる（/ だと、反対の横から見た時に、柄の傾きと文字の傾きが逆になり、縞に見える）
     for (let k = 0; k <= n; k++) {
       const t = t0 + ((t1 - t0) * k) / n;
       if (Math.abs(t) < S * 0.4) continue;
-      lit(...at(t), '/', 0.85, 1.0, C.wood, 'armR', SHOULDER);
+      lit(...at(t), '-', 0.85, 1.0, C.wood, 'armR', SHOULDER);
     }
     // 握った指
     {
       const h = at(0);
       lit(h[0], h[1], h[2], 'o', 0.7, 1.0, C.skin, 'armR', SHOULDER);
     }
-    // 穂：細い木の葉の形（柄の先から、柄の向きに）
+    // 穂：細い木の葉の形（柄の先から、柄の向きに。先は、どちらの横から見ても向きの合う ^）
     for (const [o, t, ch] of [
       [0, 0.05, '='],
       [-0.025, 0.1, '<'],
       [0.025, 0.1, '>'],
       [0, 0.13, '='],
-      [0, 0.19, '>'],
+      [0, 0.19, '^'],
     ] as const) {
       const p = at(t1 + t);
       lit(p[0] + o, p[1], p[2], ch, 0.85, 1.3, C.iron, 'armR', SHOULDER);
