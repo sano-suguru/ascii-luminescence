@@ -55,6 +55,9 @@ describe('台本', () => {
     ).toEqual([]);
     expect(one({ ...w, events: [[0.2, 'aim', 'k3']] })).toEqual(['a：aim の k3 は summon で置いていない']);
     expect(one({ water: { key: 'k' } })).toEqual(['a：water には {key, count, as} が要る']);
+    expect(one({ setup: [['summon', 'k', { ahead: 5, angle: '0.3', as: 'x' }]] })).toEqual([
+      'a：summon の angle・spread は数：["summon","k",{"ahead":5,"angle":"0.3","as":"x"}]',
+    ]);
     expect(one({ eye: { track: 0.2 } })).toEqual(['a：eye.track には target が要る']);
     expect(one({ ...w, events: [['afterHit+x', 'strike', 'R']] })).toEqual(['a：events に知らない物：["afterHit+x","strike","R"]']);
     expect([afterHit('afterHit'), afterHit('afterHit+0.6'), afterHit(0.5), afterHit('soon')]).toEqual([0.2, 0.6, null, null]);

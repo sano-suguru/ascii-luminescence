@@ -63,6 +63,8 @@ export function checkScene(s, names = new Set()) {
       const o = step[2];
       if (typeof step[1] !== 'string' || !o || !num(o.ahead) || typeof o.as !== 'string')
         at(`summon には種類と {ahead, as} が要る：${JSON.stringify(step)}`);
+      else if ((o.angle !== undefined && !num(o.angle)) || (o.spread !== undefined && !num(o.spread)))
+        at(`summon の angle・spread は数：${JSON.stringify(step)}`);
       else named.add(o.as);
     }
     if (step[0] === 'hold' && !named.has(step[1])) at(`hold の ${step[1]} は、前の summon で置いていない`);

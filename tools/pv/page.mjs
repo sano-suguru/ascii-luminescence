@@ -110,7 +110,7 @@ export function installPageLib() {
     return true;
   };
   const lib = {
-    // 水の中の場面（waterScene）で置いた生き物に名前を付ける：cells の順に as1, as2, …
+    // 水の中の場面（waterScene）で置いた生き物に名前を付ける：cells の順に as1, as2, …（置いたマスにいない物は飛ばす）
     adopt(key, cells, as) {
       const ms = st().monsters;
       cells.forEach(([x, z], k) => {
@@ -120,7 +120,8 @@ export function installPageLib() {
           const d = Math.hypot(m[1] - x, m[2] - z);
           if (m[0] === key && d < bd) [best, bd] = [i, d];
         });
-        if (best >= 0) P.names[`${as}${k + 1}`] = { key, seq: seqAt(best) };
+        // 置いたマスから 1 より遠い物は、置けなかった1体の代わりに選んだ別の生き物なので、名前を付けない
+        if (best >= 0 && bd < 1) P.names[`${as}${k + 1}`] = { key, seq: seqAt(best) };
       });
     },
     setup(steps, target, hide) {
