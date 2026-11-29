@@ -21,7 +21,7 @@ export const MARK_H = {
   jelly: 1.0,
   eel: 1.2,
   snake: 0.6,
-  shroom: 1.0,
+  shroom: 1.25,
   spider: 1.0,
   cleaner: 0.8,
   watcher: 2.0,

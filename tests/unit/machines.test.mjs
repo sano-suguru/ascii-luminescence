@@ -1,12 +1,12 @@
-// 掃除機（灰を片付ける）と修復機（焼け落ちた扉を作り直す）が、壁の向こうの仕事で動かなくならないかの単体テスト（src/lib/ground.ts の machineWork・updateCritter と
-// src/lib/monsters.ts の critterStep）。1階の本物の階に、壁で囲んだ床の区画を書き込み（区画の中のマスの床・壁・液体・燃える物・灰は書き直し、
+// 掃除機（灰を片付ける）と修復機（焼け落ちた扉を作り直す）が、壁の向こうの仕事で動かなくならないか、サケビダケが歩き回り、叫ぶ間は立ち止まるかの単体テスト
+// （src/lib/ground.ts の machineWork・updateCritter と src/lib/monsters.ts の critterStep）。1階の本物の階に、壁で囲んだ床の区画を書き込み（区画の中のマスの床・壁・液体・燃える物・灰は書き直し、
 // 生き物・扉も消すので、生成した階の中身によらない）、区画の中に壁と仕事を置いて、updateCritter を直に呼んでゲームの時間を進める。
 // プレイヤーは区画の外に置く。テストを .mjs で書くのは、偽の画面の部品を本物の型に合わせられないため。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { initFire, updateCritter } from '../../src/lib/ground.ts';
-import { makeMonster } from '../../src/lib/monsters.ts';
+import { SHRIEK_LEASH, makeMonster } from '../../src/lib/monsters.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
-import { blaze, clock, fight, gfx, here, player } from '../../src/lib/state.ts';
+import { blaze, clock, fight, gfx, here, player, stealth } from '../../src/lib/state.ts';
 import { CELL, MW, NCELL, TF, TW } from '../../src/lib/world.ts';
 import { fakeDom } from './fight-cases.mjs';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
@@ -75,11 +75,11 @@ function burntDoor(x, z, dx, dz) {
   here.D.doors.push(d);
   return here.D.doors.length - 1;
 }
-/** 小さな生き物 m を sec 秒、0.1 秒ずつ動かす。done が true を返したら止めて、その秒を返す（止まらなければ null） */
-function run(m, sec, done) {
+/** 小さな生き物 m を sec 秒、0.1 秒ずつ動かす（プレイヤーまでの距離は dp）。done が true を返したら止めて、その秒を返す（止まらなければ null） */
+function run(m, sec, done, dp = 99) {
   for (let q = 0; q < Math.round(sec * 10); q++) {
     clock.time += 0.1;
-    updateCritter(m, 0.1, clock.time, 99);
+    updateCritter(m, 0.1, clock.time, dp);
     if (done()) return q / 10;
   }
   return null;
@@ -203,5 +203,50 @@ describe('修復機', () => {
     const k = burntDoor(24, 9, 0, -1);
     const m = put('Re', 12, 16);
     expect(run(m, 60, () => !here.D.doors[k].gone)).not.toBeNull();
+  });
+});
+
+describe('サケビダケ', () => {
+  it('ゆっくり歩いてマスを移り、歩く間は脚を動かす（m.walk が進む）。ときどき立ち止まって休み、生まれたマスから SHRIEK_LEASH マスより遠くへは行かない', () => {
+    const m = put('p', 18, 13),
+      w0 = m.walk;
+    let moved = 0,
+      rested = 0,
+      far = 0;
+    run(m, 600, () => {
+      if (m.moving > 0.5) moved++;
+      else rested++;
+      far = Math.max(far, Math.abs(m.cx - 18), Math.abs(m.cz - 13));
+      return false;
+    });
+    expect(far).toBeGreaterThan(0);
+    expect(far).toBeLessThanOrEqual(SHRIEK_LEASH);
+    expect(`${m.cx},${m.cz}`).not.toBe('18,13');
+    expect(m.walk).toBeGreaterThan(w0);
+    expect(moved).toBeGreaterThan(0);
+    expect(rested).toBeGreaterThan(100);
+  });
+  it('生まれたマスから離れた所に置かれても、それより遠くへは行かない（戻ることはある）', () => {
+    const m = put('p', 18, 13);
+    m.anchor = 13 * MW + 12; // 6マス西
+    let far = 0;
+    run(m, 600, () => {
+      far = Math.max(far, Math.abs(m.cx - 12), Math.abs(m.cz - 13));
+      return false;
+    });
+    expect(far).toBe(6);
+  });
+  it('灯りが近いと叫び、叫んでから 2.5 秒は立ち止まって、灯りの方を向く', () => {
+    const m = put('p', 18, 13);
+    Object.assign(player, { x: m.x + 2, z: m.z });
+    stealth.sneak = false;
+    m.visible = true;
+    run(m, 0.1, () => false, 2);
+    expect(m.shriekT).toBe(clock.time);
+    const x0 = m.x,
+      z0 = m.z;
+    run(m, 2.4, () => false, 2);
+    expect([m.x, m.z]).toEqual([x0, z0]);
+    expect(m.dirYaw).toBeCloseTo(Math.PI / 2, 9);
   });
 });

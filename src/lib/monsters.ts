@@ -115,6 +115,7 @@ function newMonster(s: Spawn, rnd: () => number, seq: number): Mob {
   if (ty.critter === 'mimic') {
     m.hidden = true;
   }
+  if (ty.critter === 'shrieker') m.anchor = s.cz * MW + s.cx;
   initMonsterLife(m);
   if (s.elite) {
     m.maxHp = Math.round((m.maxHp ?? NaN) * 2.5);
@@ -345,13 +346,23 @@ function jobStep(m: Mob, opts: readonly (readonly [number, number])[]): readonly
   }
   return best ?? drop();
 }
-/** 小さな生き物 m が次のマスに着いた時、次に向かうマスを選ぶ。逃げる時はプレイヤーから遠く、掃除機・修復機は仕事の所へ道なりに、草を食べる物は光る苔へ、ほかはなるべくまっすぐ */
+/** 叫ぶ生き物が、生まれたマスから離れてよいマスの数（上下左右・斜めの遠い方で数える。眠る群れのそばの見張りから、遠くへ行かないように） */
+export const SHRIEK_LEASH = 3;
+/**
+ * 小さな生き物 m が次のマスに着いた時、次に向かうマスを選ぶ。逃げる時はプレイヤーから遠く、掃除機・修復機は仕事の所へ道なりに、草を食べる物は光る苔へ、ほかはなるべくまっすぐ。
+ * 叫ぶ物は、生まれたマスから SHRIEK_LEASH マスの中だけを歩く（外にいる時は、生まれたマスから遠ざからない向きへ）
+ */
 export function critterStep(m: Mob, away: boolean): void {
-  const opts = [];
+  const all = [];
   for (const d of D4) {
     const i = (m.cz + d[1]) * MW + m.cx + d[0];
-    if (canStep(m, i)) opts.push(d);
+    if (canStep(m, i)) all.push(d);
   }
+  const a = m.anchor,
+    off = (x: number, z: number): number => (a === undefined ? 0 : Math.max(Math.abs(x - (a % MW)), Math.abs(z - ((a / MW) | 0)))),
+    here0 = off(m.cx, m.cz),
+    leashed = all.filter((d) => off(m.cx + d[0], m.cz + d[1]) <= Math.max(SHRIEK_LEASH, here0)),
+    opts = leashed.length ? leashed : all;
   if (!opts.length) return;
   let ch = null;
   if (away) {
