@@ -25,7 +25,8 @@ interface VmBase {
   tip: V;
   orbit?: boolean;
 }
-/** 弓：弦の両端 top・bot、握り grip、弦を引かない時の真ん中 rest と引ききった時 draw */
+/** 弓：弦の両端 top・bot、握り grip、弦を引かない時の真ん中 rest と引ききった時 draw、矢を乗せる所 seat、矢の長さ arrow、
+ *  引ききった時に弓ごと持ち上げる量 raise（引き具合に比べて動かす） */
 export interface VmBow extends VmBase {
   kind: 'bow';
   top: V3;
@@ -33,6 +34,9 @@ export interface VmBow extends VmBase {
   grip: V3;
   rest: V3;
   draw: V3;
+  seat: V3;
+  arrow: number;
+  raise: V3;
 }
 export interface VmOther extends VmBase {
   kind: 'sword' | 'xbow' | 'staff' | 'bare';
@@ -160,7 +164,9 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     const F = sword(o, P0, T, 0.15, 0.25, 0.05, 0.12, true);
     M['gsword'] = { kind: 'sword', two: true, pivot: F, tip: T, pts: o };
   }
-  // bows: upright, a little left of the middle; the limbs bend away from you, the string toward you; the left fist on the grip
+  // bows: upright, a little left of the middle; the limbs bend away from you, the string toward you; the left fist on the grip.
+  // drawing lifts the whole bow toward the middle (raise) and pulls the string back toward you, not sideways: the arrow lies on the fist (seat),
+  // and at full draw its nock (draw) is where the arrow, through the seat, points at the aim far ahead. Its head then stands just past the bow
   const bow = (tall: boolean): VmBow => {
     const o: Pt[] = [],
       g = S(-0.3, -0.6, 0.72),
@@ -169,7 +175,15 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     curve(o, g, S(-0.3, tall ? -0.2 : -0.28, 0.78), top, 'wood', 0.032);
     curve(o, g, S(-0.3, -1.2, 0.79), bot, 'wood', 0.032);
     fist(o, [g[0] + 0.004, g[1], g[2] - 0.01], -0.05);
-    return { kind: 'bow', two: true, pivot: g, tip: g, top, bot, grip: g, rest: S(-0.31, -0.6, 0.6), draw: S(0.12, -0.8, 0.46), pts: o };
+    const seat: V3 = [g[0] + 0.008, g[1] + 0.045, g[2]],
+      raise: V3 = [0.05, 0.08, 0],
+      arrow = 0.5,
+      aim = S(-0.06, -0.08, 4),
+      d = [0, 1, 2].map((k) => nth(aim, k) - nth(seat, k) - nth(raise, k)),
+      dl = Math.hypot(...d),
+      back = (k: number): number => nth(seat, k) - (nth(d, k) / dl) * arrow * 0.8,
+      draw: V3 = [back(0), back(1), back(2)];
+    return { kind: 'bow', two: true, pivot: g, tip: g, top, bot, grip: g, rest: S(-0.31, -0.6, 0.6), draw, seat, arrow, raise, pts: o };
   };
   M['bolt'] = bow(false);
   M['rain'] = bow(true);

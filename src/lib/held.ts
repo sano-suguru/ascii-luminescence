@@ -84,7 +84,11 @@ export function drawViewWeapons(t: number): void {
       }
       dz += kick * 0.04;
     } else if (M.kind === 'bow') {
-      dz -= kick * 0.03;
+      // 引くほど弓ごと真ん中寄りへ持ち上げ、放った後は跳ね返りの間に下ろす
+      const lift = Math.max(chant, kick);
+      dx += M.raise[0] * lift;
+      dy += M.raise[1] * lift;
+      dz += M.raise[2] * lift - kick * 0.03;
     } else if (M.kind === 'xbow') {
       dx -= 0.05 * chant;
       dy += 0.03 * chant;
@@ -139,7 +143,9 @@ export function drawViewWeapons(t: number): void {
           M.rest[0] + (M.draw[0] - M.rest[0]) * pull,
           M.rest[1] + (M.draw[1] - M.rest[1]) * pull,
           M.rest[2] + (M.draw[2] - M.rest[2]) * pull,
-        ];
+        ],
+        // 線の文字は、持ち上げた後の位置での傾きで選ぶ
+        lineGlyph = (A: V3, B: V3): string => vmGlyphS([A[0] + dx, A[1] + dy, A[2] + dz], [B[0] + dx, B[1] + dy, B[2] + dz]);
       for (const end of [M.top, M.bot]) {
         const n = Math.max(5, Math.round(Math.hypot(end[0] - mid[0], end[1] - mid[1], end[2] - mid[2]) / 0.05));
         for (let i = 1; i < n; i++) {
@@ -148,7 +154,7 @@ export function drawViewWeapons(t: number): void {
             end[0] + (mid[0] - end[0]) * k,
             end[1] + (mid[1] - end[1]) * k,
             end[2] + (mid[2] - end[2]) * k,
-            vmGlyphS(end, mid),
+            lineGlyph(end, mid),
             'string',
             0.035,
           );
@@ -158,20 +164,23 @@ export function drawViewWeapons(t: number): void {
         const o: Pt[] = [];
         VM_FIST(o, mid);
         for (const p of o) put(p[0], p[1], p[2], p[3], p[4], p[5], 0.9);
-        const TV = Math.tan((37 * Math.PI) / 180),
-          tz = 1.0,
-          tip: V3 = [-0.06 * TV * (16 / 9) * tz, -0.08 * TV * tz, tz],
-          n = Math.round(Math.hypot(tip[0] - mid[0], tip[1] - mid[1], tip[2] - mid[2]) / 0.05);
+        // 矢：弦の真ん中（筈）から、握りの上（seat）を通って前へ。木の柄と、性質に染まる矢じり
+        const ax = M.seat[0] - mid[0],
+          ay = M.seat[1] - mid[1],
+          az = M.seat[2] - mid[2],
+          al = Math.hypot(ax, ay, az) || 1,
+          tip: V3 = [mid[0] + (ax / al) * M.arrow, mid[1] + (ay / al) * M.arrow, mid[2] + (az / al) * M.arrow],
+          n = Math.round(M.arrow / 0.045),
+          shaft = lineGlyph(mid, tip);
         for (let i = 1; i <= n; i++) {
           const k = i / n;
           put(
             mid[0] + (tip[0] - mid[0]) * k,
             mid[1] + (tip[1] - mid[1]) * k,
             mid[2] + (tip[2] - mid[2]) * k,
-            i === n ? '^' : vmGlyphS(mid, tip),
-            'glow',
-            0.05,
-            0.8,
+            i === n ? '^' : shaft,
+            i === n ? 'edge' : 'woodedge',
+            i === n ? 0.065 : 0.038,
           );
         }
       }
