@@ -6,7 +6,7 @@ import { RAMP_CH, RUNE_CHARS } from './glyphs.ts';
 import { dCol, dPar, dPos, ptCol, ptGly, ptPos, ptSize } from './particles.ts';
 import { RUNE_FONT } from './runes.ts';
 import { WATER_FS, WATER_VS } from './shaders.ts';
-import { buf, cellData, DLC, DLP, gfx, hudInfo, SL, ui } from './state.ts';
+import { buf, cellData, DLC, DLP, gfx, hudInfo, SL, SLP, ui } from './state.ts';
 import { fogCol, T } from './three.ts';
 import type { Camera } from 'three';
 import { CELL, MH, MW, NCELL } from './world.ts';
@@ -81,13 +81,20 @@ export function makeWater(): void {
       uDLC: must(gfx.U, '分け合う値').uDLC,
       uFogDen: must(gfx.U, '分け合う値').uFogDen,
       uFogColor: must(gfx.U, '分け合う値').uFogColor,
+      uPick: must(gfx.U, '分け合う値').uPick,
+      uPickMask: must(gfx.U, '分け合う値').uPickMask,
+      uSLP: { value: SLP },
       uWater: { value: gfx.waterTex },
       uWaterL: { value: gfx.waterLTex },
     },
     vertexShader: WATER_VS,
     fragmentShader: WATER_FS,
     side: T.DoubleSide,
-    alphaToCoverage: true,
+    // 文字の間を半透明に塗るので、混ぜて描く（ほかの文字より後に描く）。水面と同じ高さの物（床の目印など）に負けるように、奥行きをわずかに奥へずらす
+    transparent: true,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
     extensions: { derivatives: true },
   });
   const geo = new T.PlaneGeometry(MW * CELL, MH * CELL);
@@ -225,6 +232,8 @@ export function initRenderer(): boolean {
     // oxlint-disable-next-line typescript/no-misused-spread -- 明るさの文字は ASCII
     uRamp: { value: new Float32Array([...RAMP_CH].map((c) => c.charCodeAt(0) - 32)) },
     uAmb: { value: 1 },
+    uPick: { value: 0 },
+    uPickMask: { value: null },
   };
 
   // ---------------------------------------------------------------- dynamic glyph billboards

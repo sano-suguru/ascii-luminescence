@@ -3,10 +3,11 @@
 //   pnpm lords                    全部（不死の王・年老いた竜・深みの主・蜘蛛の女王・ナーガの女王・王の影）
 //   pnpm lords nest final         場所の鍵で選ぶ（crypt・lair・sunken・nest・snake・final）
 //   --dist <数>                   主からの床の上の距離（既定 8）
+//   --hud                         画面に重ねた表示（状態・ミニマップ・伝言・操作の案内・矢印など）も写して数える（ふだんは隠す）
 //   --out <ディレクトリ>          置き場所（既定 tests/out/lords/）
 // 写真ごとに、主の体が描かれた画面の範囲（まわりの飾りの粒子や頭の上の印は含めない）の中で、主が足した眩しい画素の割合（眩しさ：主の体だけを描かずに
 // 同じ所を写し（主の灯りは残る）、主の体がある時だけ明るさ（輝度）が 200 以上になる画素。光のにじみで形が白や色の塊になった所）と、
-// 主の体の文字のうち画面の外に出た割合（はみ出し）を出し、summary.json にも書く。眩しさと大きさを、目で見るのと数で比べる時に使う。
+// 主の体の文字のうち画面の外に出た割合（はみ出し）を出し、summary.json にも書く（距離 dist と、表示を写したか hud も）。眩しさと大きさを、目で見るのと数で比べる時に使う。
 // <場所>.glare.png は、数えた眩しい画素を赤く、主の体の範囲を黄色い枠で塗った写真（主の体を描かないと、目の慣れなどで周りの明るさもわずかに変わるので、
 // 範囲の外は数えない）。主は、見通せて床のある向きのうち最初の物から写す（16の向きを順に試す）。王の影は、最深部で伝説の物を3つ持って呼び出す。
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -25,8 +26,9 @@ const PLACES = {
 const W = 1280,
   H = 720;
 const argv = process.argv.slice(2);
+const hud = argv.includes('--hud');
 const usage = (why) => {
-  console.log(`${why}\n使い方：pnpm lords [${Object.keys(PLACES).join('|')}…] [--dist <数>] [--out <ディレクトリ>]`);
+  console.log(`${why}\n使い方：pnpm lords [${Object.keys(PLACES).join('|')}…] [--dist <数>] [--hud] [--out <ディレクトリ>]`);
   process.exit(1);
 };
 const dist = Number(arg('--dist', '8'));
@@ -59,7 +61,7 @@ const rows = [],
 await withBrowser(async ({ browser, base }) => {
   for (const key of want) {
     const pageErrs = [];
-    const pg = await newPage(browser, pageErrs, { width: W, height: H, still: true });
+    const pg = await newPage(browser, pageErrs, { width: W, height: H, still: true, hud });
     await openTest(pg, base, `seed=202&god=1${key === 'final' ? '&depth=13' : ''}`);
     await advance(pg, 1);
     const r = await pg.evaluate(
@@ -150,7 +152,8 @@ await withBrowser(async ({ browser, base }) => {
     await pg.close();
   }
 });
-writeFileSync(join(outDir, 'summary.json'), JSON.stringify(rows, null, 2) + '\n');
+writeFileSync(join(outDir, 'summary.json'), JSON.stringify({ dist, hud, rows }, null, 2) + '\n');
+console.log(`画面に重ねた表示：${hud ? '写して数えた（--hud）' : '隠した（前の結果と比べる時は、--hud の有無を揃える）'}`);
 console.log(`写真と summary.json：${outDir}`);
 if (errs.length) {
   console.log('うまくいかなかった物：', errs);

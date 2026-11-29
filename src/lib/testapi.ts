@@ -1,5 +1,5 @@
 // テスト用モードの道具 window.__test。テスト用モード（?test=1）の時だけ initTestApi が置く。
-// 使い方は CLAUDE.md の「テスト用モード」。ゲームは自分では進まないので、advance（描かずに進める）か frames（描いて進める）で進める。
+// 使い方は docs/TESTING.md の「テスト用モード」。ゲームは自分では進まないので、advance（描かずに進める）か frames（描いて進める）で進める。
 import { lookup, must, nth } from './array.ts';
 import { beginCast, releaseCast } from './chant.ts';
 import { rockAt } from './camera.ts';
@@ -10,12 +10,13 @@ import { drawMonster, drawMonster0, drawTentacles } from './bodies/draw.ts';
 import { buildWorld } from './build.ts';
 import { openBestiary, showBeast } from './gallery.ts';
 import { applyOpen, canPutAt, equipWeapon, makeRune, slotSet, syncHands } from './gear.ts';
-import { chillArea, ignite } from './ground.ts';
+import { chillArea, ignite, tallAt } from './ground.ts';
 import { renderHotbar } from './hotbar.ts';
 import { computeFOV, generate, interAt, levelSeed } from './levels.ts';
 import { ceilAt } from './lightmap.ts';
 import { applySize, testTick, tick, withTestCam } from './loop.ts';
 import { jagged } from './math.ts';
+import { findPatches, measure, PATCH_KINDS, PICK_PARTS, type PickPart } from './measure.ts';
 import { makeMonster, summon } from './monsters.ts';
 import { dCol, dPar, dPos, P } from './particles.ts';
 import { BLESS } from './progress.ts';
@@ -49,7 +50,22 @@ import { SPECIALS } from './strata.ts';
 import { visW } from './text.ts';
 import { T } from './three.ts';
 import { TUNE } from './touchpad.ts';
-import { BRANCHES, blocksWalk, CELL, FINAL_DEPTH, LQ_DEEP, LQ_LAVA, LQ_WATER, MW, MH, REALMS, SF_BRIM, SF_ICE, TF } from './world.ts';
+import {
+  BRANCHES,
+  blocksWalk,
+  CELL,
+  FINAL_DEPTH,
+  LQ_BOG,
+  LQ_DEEP,
+  LQ_LAVA,
+  LQ_WATER,
+  MW,
+  MH,
+  REALMS,
+  SF_BRIM,
+  SF_ICE,
+  TF,
+} from './world.ts';
 
 /** __test の中で、this から呼ぶ物（ほかの欄は、置いた物の型のまま） */
 interface TestApi {
@@ -187,6 +203,7 @@ export function initTestApi(): void {
         applyOpen(t);
         return t;
       },
+      // 手 h（'L'・'R'）に武器を持たせる（type は RUNE_DEF の武器の鍵。例：equip('L', 'bolt')）。無い鍵なら、わけの文を返す
       equip(h: 'L' | 'R', type: string) {
         if (!RUNE_DEF[type] || RUNE_DEF[type].cat !== 'atk') return 'no such weapon: ' + type;
         equipWeapon(h, makeRune(type));
@@ -272,6 +289,19 @@ export function initTestApi(): void {
         gfx.testCam = { pos: o.pos.slice() as [number, number, number], at: o.at.slice() as [number, number, number], lvl: here.D };
         return { pos: gfx.testCam.pos, at: gfx.testCam.at, clear };
       },
+      // 測る描画（src/lib/measure.ts）：見たい物（マス cells の上の、部品 parts。'static'・'water'・'dyn'）が、今のカメラで画面に占める割合と、手前の物に隠された割合。
+      // 置いた文字は最後に描いたフレームの物なので、frames で描いてから呼ぶ。w は測る絵の横の画素
+      measure(o: { cells: number[]; parts: PickPart[]; w?: number }) {
+        if (!Array.isArray(o?.cells) || !Array.isArray(o.parts)) return 'cells and parts must be arrays';
+        const bad = o.parts.filter((p) => !Object.hasOwn(PICK_PARTS, p));
+        if (bad.length) return 'unknown parts: ' + bad.join(',') + '（' + Object.keys(PICK_PARTS).join('・') + '）';
+        if (o.w !== undefined && !(Number.isInteger(o.w) && o.w > 0)) return 'w must be a positive integer';
+        return measure(o.cells, o.parts, o.w);
+      },
+      // 見る物の種類 kind（water・deep・river・lava・bog・ice・tall・light）のマスがまとまっている所を、大きい順に max 個。測る部品 parts と見る点の高さ lookY も返す
+      find(kind: string, max?: number) {
+        return findPatches(kind, max) ?? 'unknown kind: ' + kind + '（' + PATCH_KINDS.join('・') + '）';
+      },
       // true when the hand started charging, or attacked at once (a weapon with no charge, such as the short sword)
       press(h: 'L' | 'R') {
         const r0 = player.recover || 0;
@@ -282,11 +312,12 @@ export function initTestApi(): void {
         releaseCast(h);
       },
       // the doors of this level (cell i, the room cell j next to it, how open o, burnt away), a cell (its middle x z, floor to stand on, seen now, explored, ash,
-      // sulphur or ice floor, thin ice and the seconds stood on it, water, lava, fire, fuel), the size of the map, setting a cell on fire (gas: as burning gas does, leaving a little fuel),
+      // sulphur or ice floor, thin ice and the seconds stood on it, water, lava, bog, tall plants, the water surface drawn there (its depth in the water picture; 0 for none), fire, fuel), the size of the map, setting a cell on fire (gas: as burning gas does, leaving a little fuel),
       // and putting a creature (an MTYPES key such as 'Re') on a cell
       doors() {
         return level().doors.map((d) => ({ i: d.i, j: d.j, o: +d.o.toFixed(3), gone: !!d.gone }));
       },
+      // マス i の様子：真ん中の位置・床か・今見えているか・灰の印・硫黄か氷の床か・薄い氷か・水か溶岩か沼か・背の高い茂みか・描いている水面の深さ・火の強さ・燃える物
       cell(i: number) {
         return {
           x: ((i % MW) + 0.5) * CELL,
@@ -301,6 +332,9 @@ export function initTestApi(): void {
           iceT: iceT.get(i) || 0,
           water: level().liquid[i] === LQ_WATER || level().liquid[i] === LQ_DEEP,
           lava: level().liquid[i] === LQ_LAVA,
+          bog: level().liquid[i] === LQ_BOG,
+          tall: tallAt(i),
+          wave: gfx.waterTex ? (gfx.waterTex.image.data[i * 4] ?? 0) : 0,
           fire: +(blaze.fire[i] || 0).toFixed(3),
           fuel: +(blaze.fuel[i] || 0).toFixed(3),
         };
@@ -309,6 +343,7 @@ export function initTestApi(): void {
       size() {
         return { w: MW, h: MH };
       },
+      // マス i に火をつける。gas なら、燃えるガスのように燃える物を少し残す
       ignite(i: number, gas = false) {
         ignite(i, 1, gas);
       },
@@ -365,6 +400,7 @@ export function initTestApi(): void {
         fight.trigCd = { L: 60, R: 60 };
         return this.traces();
       },
+      // 階に残る物の数（魔法の場・遅れて当たる攻撃・雨・床の目印・光線・稲妻・稲妻の光・崩れる体と、水の中を歩いた輪 wakes）と、発動のルーンの待ち時間
       traces() {
         return {
           zones: fight.zones.length,
@@ -373,6 +409,7 @@ export function initTestApi(): void {
           marks: fight.marks.length,
           beam: !!fight.beamRun,
           bolts: fight.boltFx.length,
+          wakes: fight.boltFx.filter((f) => f.style === 'wake').length,
           zaps: fight.zapQueue.length,
           flash: !!vfx.zapFlash,
           trig: [fight.trigCd.L, fight.trigCd.R],
@@ -678,7 +715,8 @@ export function initTestApi(): void {
         m.kz = kz;
         return true;
       },
-      // creature n's cell, the cell it walks to, its body scale, position and knockback speed
+      // creature n's cell, the cell it walks to, its body scale, position, facing, knockback speed, hit flash left (hitT), glow, alertness,
+      // how far a deep one has risen (rise; 0 while the kraken is still under), whether it is under the aim, and a copy of its ailments (st)
       mob(n: number) {
         const m = here.monsters[n];
         return m
@@ -696,9 +734,15 @@ export function initTestApi(): void {
               hitT: Math.max(0, m.hitT || 0),
               glow: m.glow,
               alert: m.alert,
+              rise: m.rise || 0,
               aimed: m === ui.aimMon,
+              st: { ...m.st },
             }
           : null;
+      },
+      // the water frozen by cold: cell, seconds left, and the liquid it was
+      frozen() {
+        return [...blaze.frozen].map(([i, f]) => ({ i, t: f.t, liq: f.liq }));
       },
       // every place a run can visit, for generation checks
       places() {

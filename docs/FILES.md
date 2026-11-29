@@ -1,0 +1,63 @@
+# 入口・用意の順番・保存データ
+
+どのファイルに何があるかは、各ファイルの頭のコメントに書いてある（`head -5 src/lib/*.ts tools/*.mjs tests/*.mjs` で一覧になる）。
+組み立ての出力先は vite.config.mjs の頭、型の設定は tsconfig.json、テストと道具のコマンドは package.json の scripts。
+ここには、1つのファイルを読んでも分からない、ファイルをまたぐ事だけを書く。
+
+## 入口
+1. `src/index.html`：画面の作りと CSS。Vite の入口。
+2. `src/main.js`：フォント（@fontsource）を読み、`src/lib/boot.ts` の `boot` を呼ぶ。
+3. `boot`：下の「用意の順番」のとおりに用意し、最後に `start` を呼ぶ。`start` が呼ぶ `init` が、文字の部品と最初の階を作ってメインループ（`src/lib/loop.ts`）を回し始める。
+
+## 用意の順番
+`boot` は次の順に用意する。順番が大事なのは、次の2つのため。
+- **Math.random を引く物は、1 より後に作る。** 1 の前に引くと、テスト用モードのシードで決まらない。モジュールは 1 より前に読まれるので、
+  モジュールの一番外では何も作らない（CLAUDE.md の「コードの決まり」）。
+- **下の表の欄は、入れる段より前に読むと、止まらずに黙って仮の値になる。** 状態の入れ物（`src/lib/state.ts`）は先に読まれているので
+  エラー（TDZ）にはならず、気づきにくい。
+
+| 段 | すること |
+|---|---|
+| 1 | テスト用モードの時計と乱数の入れ替え `installTestMode` |
+| 2 | エラーを出す所 `ui.errEl`、`autoGuard`、タイトルのロゴ `buildLogo` |
+| 3 | 描画の部品 `initRenderer`（WebGL を作れなければ、ここでやめる） |
+| 4 | 表に見た目を書き足す `addLooks` |
+| 5 | ミニマップ・伝言の描き直し・タイトルの画面の要素 |
+| 6 | 指の土台 `initPointer`（マウスとキーより先に登録する） |
+| 7 | タイトル `initIntro`（`saved.META`・`saved.DEVALL` を読む） |
+| 8 | マウスとキー `initInput` |
+| 9 | 探索のシード `adv.runSeed`、魔導書 `saved.BOOK` |
+| 10 | 方向の矢印・下の HUD・照準の要素 |
+| 11 | 開発用の命令 `initDbg` |
+| 12 | 見た物の記録 `saved.SEEN`・`saved.RSEEN` と試しの間の的の種類、音量の段 `loadSndLevel` |
+| 13 | 見た時の説明を出す所 `ui.lookEl`、画面の大きさの変化を受ける |
+| 14 | `initTestApi`（テスト用モードの時だけ `window.__test` を置く） |
+| 15 | `start` → `init` |
+
+前に読むと仮の値になる欄：
+| 欄 | 入れる所 | 前に読んだ時の値 |
+|---|---|---|
+| `gfx.camera` | initRenderer（段 3） | 位置 0,0,0 の仮のカメラ（行列は単位行列のまま、更新しても何もしない） |
+| `gfx.pixelRatio` | initRenderer | 1 |
+| `gfx.canvas`・`gfx.scene`・`gfx.renderer`・`gfx.U`・`gfx.composer`・`gfx.bloom`・`gfx.finalPass`・`gfx.dynGeo` など | initRenderer | null か undefined |
+| `gfx.cellTex` | initRenderer | needsUpdate だけの仮の物 |
+| `gfx.staticMat`・`gfx.occMat`・`gfx.dynMat`・`gfx.ptMat` | init（段 15） | null か undefined |
+| `gfx.waterTex`・`gfx.waterLTex` | init が呼ぶ `src/lib/render.ts` の makeWater | null か undefined |
+| `ui.mapC`・`ui.mctx`・`ui.introEl`・`ui.arrowCv`・`ui.arrowCtx`・`ui.hotbarEl`・`ui.crossEl`・`ui.lookEl` | boot（段 5・10・13） | null |
+
+正確な順番と欄は `src/lib/boot.ts` の `boot` と `src/lib/render.ts` の `initRenderer`。順番を変えたら、この節も直す。
+
+## 保存データ（localStorage）
+探索をまたいで残る物。鍵の名前を変えると、遊んでいる人の記録が消える。
+| 鍵 | 中身 |
+|---|---|
+| `al_meta` | 伝承・解放・墓・試練・始めの案内を出したか（マウスと指それぞれ） |
+| `al_book` | 魔導書（記した反応） |
+| `al_beasts` | 忘れられた獣 |
+| `al_runes` | 見たルーン |
+| `al_seen` | 見た生き物 |
+| `al_look` | 指で遊ぶ時の見回す速さの段 |
+| `al_snd` | 音量の段 |
+| `al_dev` | 開発用モード（オンだと全部解放済みに見えるので、解放を確かめる時は `0` にする） |
+
+読み書きは `src/lib/save.ts`。

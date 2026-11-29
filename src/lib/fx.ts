@@ -1,6 +1,6 @@
-// 火と術の跡を描く（drawFire・drawFrozen・addBolt・addRipple・sparkCrown・shockRise・drawBoltFx・drawZones・drawWave）：
+// 火と術の跡を描く（drawFire・drawFrozen・addBolt・addRipple・wakeOf・sparkCrown・shockRise・drawBoltFx・drawZones・drawWave）：
 // 燃えているマスの炎、凍らせた水、たどれる稲妻（ぎざぎざの線がちらつき、遅れて落ちる稲妻を順に起こす。水を伝わる雷は、水面を這う線と、水面に広がる輪と、足元から上る火花）、
-// 当たった生き物の頭の火花の輪、床の目印と魔法の場、剣が飛ばす風の刃。毎フレーム、世界の中に文字を置き（dyn）、粒子を出す（spawn）。
+// 水の中を歩く物の足元に広がる輪、当たった生き物の頭の火花の輪、床の目印と魔法の場、剣が飛ばす風の刃。毎フレーム、世界の中に文字を置き（dyn）、粒子を出す（spawn）。
 // 状態の入れ物 blaze（火）・fight（稲妻・目印）・vfx（稲妻の光り）・player・gfx（カメラの位置。読むだけ）に頼る。呼ぶのは描画（src/lib/loop.ts の tick と
 // src/lib/fixtures.ts の drawRunesWorld）と、稲妻を出す処理（src/lib/combat.ts）。
 // 見た目の乱数 mr() を引く順番を変えると、同じシードでも違う見た目になるので、順番を変えないこと。
@@ -13,7 +13,7 @@ import { dyn, spawn } from './particles.ts';
 import { mpick, mr } from './random.ts';
 import { clamp } from './rng.ts';
 import { elemCol } from './runes.ts';
-import { type Bolt, type Monster, type Proj, blaze, fight, gfx, here, player, vfx } from './state.ts';
+import { type Bolt, type Mob, type Monster, type Proj, blaze, fight, gfx, here, player, vfx } from './state.ts';
 import { CELL, LQ_DEEP, LQ_WATER, MW, cpos } from './world.ts';
 
 /** 燃えているマスの炎（34 より遠いマスは描かない。ときどき火の粉を出す） */
@@ -61,16 +61,44 @@ export function drawFire(t: number, dt: number): void {
   }
 }
 
-/** 凍らせた水のマス（30 より遠いマスは描かない。溶けかけの5秒は、ひびが入る） */
+/** 凍らせた水の1マスに並べる氷の文字の、1辺の数（4×4） */
+export const ICE_N = 4;
+/** 凍らせた水が解けるまでの残りの秒がこれより短くなると、ひびが入り始める（残り 0 で全部の文字がひびになる） */
+export const ICE_CRACK = 10;
+/**
+ * マス i の氷の文字 (a, b)（0 から ICE_N-1）がひびになる順番の鍵（0 から 1。小さいほど先にひびになる）。
+ * 凍っていないマスに接する辺の文字は 0 から 0.5、内の文字は 0.5 から 1 なので、縁の側から内へひびが進む。同じ側の中の順番は、マスと文字の位置から作った決まった値
+ */
+export function iceCrackKey(i: number, a: number, b: number): number {
+  // 行の端のマスの横は、隣の行のマスではなく、凍っていない所と見る
+  const x = i % MW,
+    edge =
+      (a === 0 && (x === 0 || !blaze.frozen.has(i - 1))) ||
+      (a === ICE_N - 1 && (x === MW - 1 || !blaze.frozen.has(i + 1))) ||
+      (b === 0 && !blaze.frozen.has(i - MW)) ||
+      (b === ICE_N - 1 && !blaze.frozen.has(i + MW));
+  let h = Math.sin(i * 12.9898 + a * 78.233 + b * 37.719) * 43758.5453;
+  h -= Math.floor(h);
+  return (edge ? 0 : 0.5) + h * 0.5;
+}
+/**
+ * 凍らせた水（30 より遠いマスは描かない）：1マスに ICE_N×ICE_N の氷の文字（# と + を互い違いに）を床に寝かせて並べ、青白く少し光らせる（下の水面は描かない。src/lib/build.ts の updateWaterCell）。
+ * 解けるまでの残りが ICE_CRACK 秒を切ると、縁の側から順に文字がひび（/ と \）に変わり、ひびの割合は 1 から 残り/ICE_CRACK を引いた物
+ */
 export function drawFrozen(t: number): void {
+  const step = CELL / ICE_N;
   for (const [i, f] of blaze.frozen) {
     const [x, z] = cpos(i);
     if (Math.hypot(x - player.x, z - player.z) > 30) continue;
-    const crack = f.t < 5;
-    for (let a = 0; a < 3; a++)
-      for (let b = 0; b < 3; b++) {
-        const sh = 0.85 + 0.15 * Math.sin(t * 2 + a + b * 1.7);
-        dyn(x + (a - 1) * 0.62, 0.08, z + (b - 1) * 0.62, G(crack && (a + b) % 2 ? '/' : '='), 0.36, 0.7 * sh, 0.92 * sh, 1.25 * sh);
+    const crack = 1 - f.t / ICE_CRACK;
+    for (let a = 0; a < ICE_N; a++)
+      for (let b = 0; b < ICE_N; b++) {
+        const px = x + (a - (ICE_N - 1) / 2) * step,
+          pz = z + (b - (ICE_N - 1) / 2) * step,
+          sh = 0.85 + 0.15 * Math.sin(t * 1.6 + px * 1.3 + pz * 0.9);
+        if (crack > 0 && iceCrackKey(i, a, b) < crack)
+          dyn(px, 0.07, pz, G((a + b) % 2 ? '/' : '\\'), 0.44, 0.45 * sh, 0.7 * sh, 1.05 * sh, 1);
+        else dyn(px, 0.07, pz, G((a + b) % 2 ? '+' : '#'), 0.44, 0.62 * sh, 0.82 * sh, 1.12 * sh, 1);
       }
   }
 }
@@ -142,6 +170,52 @@ export function addRipple(x: number, z: number, r: number, col: readonly number[
     re: 0,
     pts: [],
   });
+}
+/** 歩く輪（style 'wake'）の色（しぶきと同じ水の色）・広がる速さ（1秒に何進むか）・同時に出ている数の上限（超えたら古い物から消す） */
+const WAKE_COL = [0.25, 0.55, 0.9] as const,
+  WAKE_SPEED = 1,
+  WAKE_MAX = 20;
+/**
+ * 水面の (x, z) から、大きさ s（生き物の scale。プレイヤーは小さめに 0.5）の物が歩いた輪を足す。
+ * 雷の輪（'ripple'）と違う種類 'wake' にして、src/lib/combat.ts の waterShock が雷を伝えるかの判定に数えない
+ */
+export function addWake(x: number, z: number, s: number): void {
+  const r = Math.min(2.2, 0.6 + 0.5 * s);
+  fight.boltFx.push({
+    a: [x, WATER_ZAP_Y, z],
+    b: [x, WATER_ZAP_Y, z],
+    col: WAKE_COL,
+    style: 'wake',
+    amp: r,
+    spd: WAKE_SPEED,
+    t: 0,
+    life: r / WAKE_SPEED + 0.2,
+    re: 0,
+    pts: [],
+  });
+  const wakes = fight.boltFx.filter((f) => f.style === 'wake');
+  if (wakes.length > WAKE_MAX) {
+    const old = wakes.slice(0, wakes.length - WAKE_MAX);
+    fight.boltFx = fight.boltFx.filter((f) => !old.includes(f));
+  }
+}
+/**
+ * 生き物 m が、歩きの位相が w0 から今の m.walk まで進んだ間に、水の上を歩いた道のり（0.5 + 0.4 x scale。魚は 1.5）ごとに輪を出す
+ * （src/lib/loop.ts の tick が、生き物を動かした後に呼ぶ）。倒れた物・飛ぶ物・浮く高さ 0.3 より上の物・うなぎ（潜っている間は、もう輪の粒を出す）・跳ねている魚・
+ * まだ浮かび上がっていない深みの物（クラーケン。狙えない間は隠れている物として扱う。src/lib/aim.ts と同じ）は出さない。
+ * マスが視界の外か、24 より遠い時も出さない。体が見えるかは問わない（見えない生き物も、水を渡ると輪で分かる）。乱数は引かない
+ */
+export function wakeOf(m: Mob, w0: number): void {
+  const ty = m.ty,
+    ci = m.cz * MW + m.cx,
+    lq = here.D?.liquid[ci];
+  if (m.walk <= w0 || (lq !== LQ_WATER && lq !== LQ_DEEP)) return;
+  if (m.dead || ty.flier || ty.fl > 0.3 || ty.form === 'eel' || m.jump) return;
+  if (ty.habitat === 'deep' && (m.rise || 0) < 0.3) return;
+  if (here.fovVis[ci] !== here.fovStamp || Math.hypot(m.x - player.x, m.z - player.z) > 24) return;
+  // m.walk は 1 進むごとに 5.5 ずつ増える（src/lib/monsters.ts の updateMonster・src/lib/ground.ts の updateCritter）
+  const step = 5.5 * (ty.critter === 'fish' ? 1.5 : 0.5 + 0.4 * ty.scale);
+  if (Math.floor(m.walk / step) > Math.floor(w0 / step)) addWake(m.x, m.z, ty.scale);
 }
 /** 水を伝わる雷と水面の輪が広がる速さ（1秒に何進むか。src/lib/combat.ts の waterShock は、輪が届いた敵に雷を走らせる） */
 export const RIPPLE_SPEED = 15;
@@ -256,7 +330,7 @@ function drawWaterLine(pts: readonly (readonly [number, number, number])[], c: r
   }
 }
 
-/** 水面の輪（今の半径に、水のマスの上だけ、輪に沿う向きの文字を並べる。1つの輪に160字まで。少し内側に、薄いもう1つの輪。真ん中が 34 より遠い輪は描かない） */
+/** 水面の輪（今の半径に、水のマスの上だけ、輪に沿う向きの文字を並べる。1つの輪に160字まで。少し内側に、薄いもう1つの輪。真ん中が 34 より遠い輪は描かない。歩く輪 'wake' は暗く、文字の間を空ける） */
 function drawRipple(f: Bolt): void {
   const D = here.D;
   if (!D) return;
@@ -265,15 +339,21 @@ function drawRipple(f: Bolt): void {
   const [fw, rt, up] = handUp(),
     o = aimOrigin(),
     c = f.col,
-    rNow = Math.min(f.amp, f.t * RIPPLE_SPEED),
-    fade = Math.max(0, 1 - f.t / f.life);
-  for (const [k, b] of [
-    [1, 3],
-    [0.8, 1.2],
-  ] as const) {
+    rNow = Math.min(f.amp, f.t * (f.spd ?? RIPPLE_SPEED)),
+    fade = Math.max(0, 1 - f.t / f.life),
+    wake = f.style === 'wake';
+  for (const [k, b] of wake
+    ? ([
+        [1, 1.6],
+        [0.8, 0.7],
+      ] as const)
+    : ([
+        [1, 3],
+        [0.8, 1.2],
+      ] as const)) {
     const r = rNow * k;
     if (r < 0.2) continue;
-    const n = Math.min(160, Math.max(12, Math.round((Math.PI * 2 * r) / 0.22))),
+    const n = Math.min(160, Math.max(12, Math.round((Math.PI * 2 * r) / (wake ? 0.28 : 0.22)))),
       bb = b * fade * (1 - 0.45 * (r / f.amp));
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2,
@@ -328,7 +408,7 @@ export function drawBoltFx(_t: number, dt: number): void {
   if (vfx.zapFlash && vfx.zapFlash.t < 900) vfx.zapFlash.t -= dt;
   for (const f of fight.boltFx) {
     f.t += dt;
-    if (f.style === 'ripple') {
+    if (f.style === 'ripple' || f.style === 'wake') {
       drawRipple(f);
       continue;
     }

@@ -8,10 +8,10 @@
 //      発動のルーンの待ち時間は、新しい探索を始めると0に戻る。遅れて起きることの中の例外は、テスト用モードではページのエラーになる
 //   6. 猟犬は、匂いの無いマスを追わない（ページを開いてすぐの、ゲームの時刻が40秒より前も）
 //   7. 硫黄の床は、燃え尽きても硫黄のまま残り、しばらくすると灰の印が消えて、また燃えるようになる
-//   8. 火で氷が溶けて水に戻ると、そのマスの火は消える（水の上で燃えず、灰の印も付かない）
+//   8. 火で氷が溶けて水に戻ると、そのマスの火は消える（水の上で燃えず、灰の印も付かない）。凍っている間はそのマスの水面を描かず、解けるとまた描く
 //   9. 冷気は、マップの端で反対側の端に届かない
 //  10. 消してすぐまた火がついたマスは、燃えているマスの一覧に1回だけ入る
-//  11. 薄い氷に乗っていた秒は、階を移ると0に戻る（前の階の同じ番号のマスの秒が残らない）
+//  11. 薄い氷を踏み割ると、そのマスに水面を描く。薄い氷に乗っていた秒は、階を移ると0に戻る（前の階の同じ番号のマスの秒が残らない）
 //  12. 火山の異界の火口は、噴き上がると溶岩が流れ出し（状態 1）、しばらく待って（2）引き（3）、また待って（0）噴き上がる
 //  13. 加護の身軽な詠唱と返しの一撃は、敵の攻撃を転がってかわすと効き始める（ただ転がっただけでは効かない）
 //  14. 火口の溶岩は、生き物のいるマスにも、生き物が歩いて向かっているマスにも流れない（溶岩の上に立つ生き物がいない）。
@@ -32,9 +32,15 @@
 //      光り終わった後（照準の先のまま）が 2% 以下）。当たった光は残っている（当たって光っている間の体の明るさが、光り終わった後より 1.05 倍を越えて明るい）
 //  22. 雷は水を伝わる（蛇の穴の水場に、コボルトを水の中に4体と水の外に1体置き、雷の短弓で水の中の1体を一撃で倒す）。倒した一撃でも、水の中のほかの3体に伝わる。
 //      当たったフレームには、まだほかの体力は減らず、当てた1体から近い順に、遅れて減る（水面の輪が届いた時。距離 / 15 秒、2フレームまでの遅れは許す）。水の外の1体には伝わらない
+//  23. 測る描画（__test.measure）：大洞窟の湖を岸から見ると、見る点のまわりの水は写り、ほとんど隠されていない。カメラと水の間（カメラから 2）にトロルを置くと、隠された割合が大きく増える
+//      （隠す物の一覧を持たずに、描画の奥行きで数える）。迷宮の動かない文字・水面・置いた文字のどれを見たい物にしても白が出て、測る描画に応えない部品は無い。
+//      __test.find は水のまとまりを大きい順に返し、知らない種類と部品は受け付けない
+//  24. 水の中を歩くと、水面に輪（歩く輪）が広がる（蛇の穴の水場に、コボルトを水の中と外に1体ずつ置き、__test.hold で足踏みさせる）。水の中で足踏みすると輪が出て、
+//      水の外で足踏みしても、水の中で止まっていても出ない。水の中のコボルトのマスが視界の外なら、足踏みしても出ない。
+//      大洞窟の湖のクラーケンは、まだ浮かび上がっていない間は足踏みしても出さず（隠れている所が分からない）、近づいて浮かび上がると出す
 // 生き物は __test.clearAll() で全部消してから、要る物だけを __test.summon で置く（近くの生き物が扉を開けたり、火を消したりしないように）。
 import { PNG } from 'pngjs';
-import { withBrowser, newPage, openTest, advance, frames, aimAt, strike, waterScene } from './lib.mjs';
+import { withBrowser, newPage, openTest, advance, frames, aimAt, strike, waterScene, pickView, setView } from './lib.mjs';
 
 const errs = [];
 
@@ -270,10 +276,13 @@ async function chillChecks(pg, base) {
   const w = await findCell(pg, 'water');
   if (w < 0) errs.push('8：水のマスが無い（テストの前提が崩れた）');
   else {
+    const wave0 = await pg.evaluate((i) => __test.cell(i).wave, w);
+    if (!(wave0 > 0)) errs.push(`8：凍らせる前の水のマスに、水面が描かれていない（${wave0}。テストの前提が崩れた）`);
     await pg.evaluate((i) => __test.chill(i, 1), w);
-    const iced = await pg.evaluate((i) => __test.cell(i).ice, w);
-    if (!iced) errs.push('8：冷気で水が凍らない（テストの前提が崩れた）');
+    const iced = await pg.evaluate((i) => __test.cell(i), w);
+    if (!iced.ice) errs.push('8：冷気で水が凍らない（テストの前提が崩れた）');
     else {
+      if (iced.wave !== 0) errs.push(`8：凍った水のマスに、水面が描かれたまま（${iced.wave}）`);
       await pg.evaluate((i) => __test.ignite(i, true), w); // 燃えるガスのように、燃える物を少し残す
       let melted = null;
       for (let n = 0; n < 30 && !melted; n++) {
@@ -285,6 +294,7 @@ async function chillChecks(pg, base) {
       else {
         if (melted.fire > 0) errs.push(`8：氷が溶けて水に戻っても、そのマスが燃えている（火 ${melted.fire}）`);
         if (melted.fuel > 0) errs.push(`8：氷が溶けて水に戻っても、そのマスに燃える物が残っている（${melted.fuel}）`);
+        if (melted.wave !== wave0) errs.push(`8：氷が溶けて水に戻っても、水面が元に戻らない（${wave0} → ${melted.wave}）`);
         await advance(pg, 1);
         if (await pg.evaluate((i) => __test.cell(i).burnt, w)) errs.push('8：水に戻ったマスに、灰の印が付いた');
       }
@@ -341,6 +351,12 @@ async function thinIceChecks(pg, base) {
     errs.push(`11：薄い氷に乗っても、乗っていた秒が増えない（${before}。テストの前提が崩れた）`);
     return;
   }
+  const iceWave = await pg.evaluate((i) => __test.cell(i).wave, t);
+  if (iceWave !== 0) errs.push(`11：割れる前の薄い氷のマスに、水面が描かれている（${iceWave}）`);
+  await advance(pg, 1); // 割れる
+  const broke = await pg.evaluate((i) => __test.cell(i), t);
+  if (!broke.water) errs.push('11：薄い氷に 1.3 秒乗っても割れない（テストの前提が崩れた）');
+  else if (!(broke.wave > 0)) errs.push(`11：薄い氷が割れて水になったのに、水面が描かれない（${broke.wave}）`);
   await pg.evaluate(() => dbg.go(2));
   await advance(pg, 0.5);
   const after = await pg.evaluate((i) => __test.cell(i).iceT, t);
@@ -1147,6 +1163,181 @@ async function sceneToolChecks(pg, base) {
   );
 }
 
+// 24：歩く輪（src/lib/fx.ts の wakeOf）
+async function wakeChecks(pg, base) {
+  await openTest(pg, base, 'seed=202&branch=snake&god=1');
+  await advance(pg, 2);
+  const s = await waterScene(pg, { key: 'k', count: 1, dry: true, weapon: 'bolt' });
+  if (s.err) return void errs.push(`24：${s.err}（テストの前提が崩れた）`);
+  // 足踏みさせる生き物（0 が水の中、1 が水の外。どちらでもなければ止める）にして、輪が消えきるまで待ってから、secs 秒の間の歩く輪の数の一番多い時
+  const wakes = (walker, secs) =>
+    pg.evaluate(
+      ([walker, secs]) => {
+        [0, 1].forEach((n) => __test.hold(n, { walk: n === walker }));
+        for (let k = 0; k < 90 && __test.traces().wakes; k++) __test.advance(1 / 30);
+        let most = 0;
+        for (let k = 0; k < secs * 30; k++) {
+          __test.advance(1 / 30);
+          most = Math.max(most, __test.traces().wakes);
+        }
+        return most;
+      },
+      [walker, secs],
+    );
+  const wet = await wakes(0, 3),
+    dry = await wakes(1, 3),
+    still = await wakes(-1, 3);
+  if (!wet) errs.push('24：水の中で足踏みしても、輪が出ない');
+  if (dry) errs.push(`24：水の外で足踏みしても、輪が出る（${dry}）`);
+  if (still) errs.push(`24：水の中で止まっていても、輪が出る（${still}）`);
+  // 水の中のコボルトのマスが見えない、24 より近い床に立つ
+  const hid = await pg.evaluate(([x, z]) => {
+    const { w, h } = __test.size();
+    for (let i = 0; i < w * h; i++) {
+      const c = __test.cell(i);
+      if (!c.floor || c.water || Math.hypot(c.x - x, c.z - z) > 20) continue;
+      dbg.step(c.x, c.z);
+      __test.fov();
+      const m = __test.mob(0);
+      if (!__test.cell(m.cz * w + m.cx).seen) return true;
+    }
+    return false;
+  }, s.cells[0]);
+  if (!hid) errs.push('24：水の中のコボルトが見えない所が無い（テストの前提が崩れた）');
+  else {
+    const unseen = await wakes(0, 3);
+    if (unseen) errs.push(`24：視界の外で足踏みしても、輪が出る（${unseen}）`);
+  }
+  // クラーケン：湖の真ん中に置き、見えていて 10〜20 離れた床から（近づかなければ浮かび上がらない）。次に 6 より近い床へ寄る
+  await openTest(pg, base, 'seed=202&depth=3&god=1');
+  await advance(pg, 2);
+  const k = await pg.evaluate(() => {
+    __test.clearAll();
+    const found = __test.find('deep', 1),
+      p = typeof found === 'string' ? null : found.patches[0];
+    if (!p) return { err: '深い水が無い' };
+    const { w, h } = __test.size(),
+      mid = p.cells
+        .map((i) => ({ i, ...__test.cell(i) }))
+        .sort((a, b) => Math.hypot(a.x - p.center[0], a.z - p.center[1]) - Math.hypot(b.x - p.center[0], b.z - p.center[1]))[0],
+      far = [],
+      near = [];
+    for (let i = 0; i < w * h; i++) {
+      const c = __test.cell(i);
+      if (!c.floor || c.water) continue;
+      const d = Math.hypot(c.x - mid.x, c.z - mid.z);
+      if (d >= 10 && d <= 20) far.push(c);
+      if (d < 6) near.push(c);
+    }
+    __test.summon('K', mid.i);
+    for (const c of far) {
+      dbg.step(c.x, c.z);
+      __test.fov();
+      const m = __test.mob(0);
+      if (__test.cell(m.cz * w + m.cx).seen) return { ok: true, near: near.map((c) => [c.x, c.z]) };
+    }
+    return { err: 'クラーケンが見える、10〜20 離れた床が無い' };
+  });
+  if (k.err) return void errs.push(`24：${k.err}（テストの前提が崩れた）`);
+  const kWalk = (secs) =>
+    pg.evaluate((secs) => {
+      __test.hold(0, { walk: true });
+      let most = 0;
+      for (let i = 0; i < secs * 30; i++) {
+        __test.advance(1 / 30);
+        most = Math.max(most, __test.traces().wakes);
+      }
+      return { most, rise: __test.mob(0).rise };
+    }, secs);
+  const sunk = await kWalk(3);
+  if (sunk.rise >= 0.3) errs.push(`24：遠くのクラーケンが浮かび上がった（${sunk.rise.toFixed(2)}。テストの前提が崩れた）`);
+  else if (sunk.most) errs.push(`24：まだ浮かび上がっていないクラーケンが、歩く輪を出す（${sunk.most}）`);
+  const stood = await pg.evaluate((cs) => {
+    const { w } = __test.size();
+    for (const [x, z] of cs) {
+      dbg.step(x, z);
+      __test.fov();
+      const m = __test.mob(0);
+      if (__test.cell(m.cz * w + m.cx).seen) return true;
+    }
+    return false;
+  }, k.near);
+  const risen = stood ? await kWalk(3) : null;
+  if (!risen) errs.push('24：クラーケンが見える、6 より近い床が無い（テストの前提が崩れた）');
+  else if (risen.rise < 0.3) errs.push(`24：近づいても、クラーケンが浮かび上がらない（${risen.rise.toFixed(2)}。テストの前提が崩れた）`);
+  else if (!risen.most) errs.push('24：浮かび上がったクラーケンが足踏みしても、歩く輪を出さない');
+  console.log(
+    `24：歩く輪の数（一番多い時） 水の中で足踏み ${wet}・水の外で足踏み ${dry}・水の中で止まる ${still}。クラーケン 沈んでいる間 ${sunk.most}（浮かび ${sunk.rise.toFixed(2)}）・浮かび上がった後 ${risen?.most}（${risen?.rise.toFixed(2)}）`,
+  );
+}
+
+// 23：測る描画
+async function measureChecks(pg, base) {
+  await openTest(pg, base, 'seed=202&depth=3&god=1');
+  await pg.evaluate(() => __test.skipPhase(['hands', 'castfx']));
+  await advance(pg, 2);
+  await pg.evaluate(() => __test.clearAll());
+  const f = await pg.evaluate(() => __test.find('water', 3));
+  const bad = await pg.evaluate(() => [__test.find('sea'), __test.measure({ cells: [0], parts: ['sky'] })]);
+  if (!bad.every((b) => typeof b === 'string')) errs.push(`23：知らない種類・部品を受け付けた（${JSON.stringify(bad)}）`);
+  const sizes = f.patches.map((p) => p.size);
+  if (f.parts.join() !== 'water' || !(sizes[0] >= 100) || sizes.some((n, i) => i && n > sizes[i - 1]))
+    errs.push(`23：水のまとまりが大きい順でない（部品 ${f.parts}、大きさ ${sizes}）`);
+  const patch = f.patches[0],
+    pick = await pickView(pg, patch, f.parts, 'eye');
+  if (!pick.ok) {
+    errs.push(`23：大洞窟の湖を岸から見る角度が無い（${JSON.stringify(pick.tried)}）`);
+    return;
+  }
+  // トロルを立たせるマス：カメラから見る点へ 2 の所。見る点は、カメラからトロルのマスの真ん中を通る線の上に置き直す（トロルはマスの真ん中に立つので）。
+  // 見たい物は、その見る点から 2.5 以内の水（トロルが前に立つと大きく隠れる範囲）
+  const { w } = await pg.evaluate(() => __test.size()),
+    [px, , pz] = pick.setup.pos,
+    [ax0, , az0] = pick.setup.at,
+    d = Math.hypot(ax0 - px, az0 - pz),
+    tc = Math.floor((pz + ((az0 - pz) / d) * 2) / 2) * w + Math.floor((px + ((ax0 - px) / d) * 2) / 2),
+    tx = ((tc % w) + 0.5) * 2,
+    tz = (Math.floor(tc / w) + 0.5) * 2,
+    td = Math.hypot(tx - px, tz - pz),
+    setup = { ...pick.setup, at: [px + ((tx - px) / td) * d, 0, pz + ((tz - pz) / td) * d] },
+    cells = await pg.evaluate(
+      ([cells, at]) => cells.filter((i) => Math.hypot(__test.cell(i).x - at[0], __test.cell(i).z - at[2]) <= 2.5),
+      [patch.cells, setup.at],
+    ),
+    measureAll = () =>
+      pg.evaluate((cells) => {
+        const all = [...Array(__test.size().w * __test.size().h).keys()],
+          m = (cells, parts) => {
+            const r = __test.measure({ cells, parts });
+            return { cover: r.cover, hidden: r.hidden, unknown: r.unknown };
+          };
+        return { water: m(cells, ['water']), static: m(all, ['static']), dyn: m(all, ['dyn']) };
+      }, cells);
+  await setView(pg, setup);
+  await frames(pg, 1);
+  const open = await measureAll();
+  await pg.evaluate((tc) => {
+    __test.summon('T', tc);
+    __test.hold(0, {});
+  }, tc);
+  await setView(pg, setup);
+  await frames(pg, 1);
+  const blocked = await measureAll();
+  if (!(open.water.cover > 0.001) || !(open.water.hidden < 0.1))
+    errs.push(`23：岸から見た湖が写らないか、隠されている（${JSON.stringify(open.water)}）`);
+  if (!(blocked.water.hidden > open.water.hidden + 0.15))
+    errs.push(
+      `23：カメラの前にトロルを置いても、隠された割合が増えない（置く前 ${JSON.stringify(open.water)}、置いた後 ${JSON.stringify(blocked.water)}）`,
+    );
+  for (const [k, m] of Object.entries(blocked)) {
+    if (!(m.cover > 0)) errs.push(`23：部品 ${k} を見たい物にしても白が出ない（${JSON.stringify(m)}）`);
+    if (m.unknown.length) errs.push(`23：測る描画に応えない部品がある（${m.unknown.join('・')}）`);
+  }
+  console.log(
+    `23：岸から見た湖 ${JSON.stringify(open.water)}・トロルを置いた後 ${JSON.stringify(blocked.water)}・部品ごと ${JSON.stringify(blocked)}`,
+  );
+}
+
 await withBrowser(async ({ browser, base }) => {
   const pg = await newPage(browser, errs);
   await doorChecks(pg, base);
@@ -1166,6 +1357,8 @@ await withBrowser(async ({ browser, base }) => {
   await hitGlowChecks(pg, base);
   await sceneToolChecks(pg, base);
   await waterZapChecks(pg, base);
+  await wakeChecks(pg, base);
+  await measureChecks(pg, base);
 });
 console.log('page errors:', errs.length ? errs : 'none');
 process.exit(errs.length ? 1 : 0);

@@ -2,11 +2,27 @@
 // シェーダーのソースは、three.js の ShaderMaterial に渡す GLSL。迷宮の大きさ（MW・MH・CELL）と灯りの数（NSL・NDL）をソースに埋め込む。
 import { CELL, MH, MW, NDL, NSL } from './world.ts';
 
-/** どのシェーダーも使う関数（hash と、文字の絵の表の中の座標 glyphUV） */
+/**
+ * どのシェーダーも使う関数（hash と、文字の絵の表の中の座標 glyphUV）と、測る描画の値。
+ * 測る描画（src/lib/measure.ts）：uPick が 0 ならふだんどおり。1 なら、色の代わりに、見たい物を白・ほかの物を黒で描く。2 なら、見たい物だけを白で描く。
+ * 見たい物は、描く部品の印（PICK_STATIC・PICK_WATER・PICK_DYN）とマスで決める：マスの印の絵 uPickMask の赤に、そのマスで見たい部品の印の和が入っている。
+ * pickOf(点, 印) は、点のあるマスで、その部品が見たい物なら 1
+ */
 export const GLSL_COMMON = `
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 vec2 glyphUV(float g, vec2 uv){ uv=uv*0.94+0.03; float cx=mod(g,16.0); float cy=floor(g/16.0); return vec2((cx+uv.x)/16.0, 1.0-(cy+1.0-uv.y)/7.0); }
+uniform float uPick; uniform sampler2D uPickMask;
+float pickOf(vec3 p, float bit){
+  vec2 c=floor(p.xz/${CELL}.0);
+  if(c.x<0.0||c.y<0.0||c.x>=${MW}.0||c.y>=${MH}.0) return 0.0;
+  float m=floor(texture2D(uPickMask,(c+0.5)/vec2(${MW}.0,${MH}.0)).r*255.0+0.5);
+  return mod(floor(m/bit),2.0);
+}
 `;
+/** 測る描画で、描く部品ごとの印（マスの印の絵の赤に、和で入れる）：迷宮の動かない文字・水面・置いた文字 */
+export const PICK_STATIC = 1,
+  PICK_WATER = 2,
+  PICK_DYN = 4;
 /**
  * 迷宮の動かない文字（壁・床・備品など）の頂点シェーダー。文字1つは四角1枚（頂点4つ）で、i で始まる値は文字ごとの値（4つの頂点に同じ値。
  * iM0・iM1・iM2・iM3 は文字の置き方の行列の列。src/lib/build.ts の buildWorld が写す）
@@ -16,7 +32,7 @@ export const STATIC_VS = `
 #define NDL ${NDL}
 attribute float iGlyph; attribute vec3 iColor; attribute vec4 iEmit; attribute vec3 iLI; attribute vec3 iLW; attribute vec3 iM0; attribute vec3 iM1; attribute vec3 iM2; attribute vec3 iM3;
 uniform float uTime; uniform vec3 uSL[NSL]; uniform vec4 uDLP[NDL]; uniform vec3 uDLC[NDL]; uniform float uFogDen; uniform float uRamp[16]; uniform float uAmb; uniform sampler2D uCell; uniform float uCollT; uniform vec3 uCamP; uniform vec3 uCutP; uniform float uCut;
-varying vec2 vUv; varying vec3 vCol; varying float vFog;
+varying vec2 vUv; varying vec3 vCol; varying float vFog; varying float vPick;
 ${GLSL_COMMON}
 void main(){
   float kind=iEmit.z; float ph=iEmit.y;
@@ -114,12 +130,17 @@ void main(){
   if(kind>12.5&&kind<13.5&&evf>15.0&&evf<25.0) vCol*=0.55;
   if(cutG>0.5) vCol*=0.22; else if(cutG<-0.5) vCol=vCol*1.35+vec3(0.08,0.06,0.04);
   vUv=glyphUV(g,uv);
+  vPick=uPick>0.5?pickOf(ctr,${PICK_STATIC}.0):0.0;
   vec4 mv=viewMatrix*wp;
   float dd=length(mv.xyz);
   vFog=1.0-exp(-uFogDen*uFogDen*dd*dd);
   gl_Position=projectionMatrix*mv;
 }`;
-// 水面：1枚の板に、フラグメントシェーダーで '~' の文字を描く
+/**
+ * 水面：1枚の板に、フラグメントシェーダーで '~' '-' '=' の文字を描く。文字の間は、ごく暗い水の色で半透明に塗る（深い所ほど暗い。水面より下の魚や底の文字がうっすら透ける）。
+ * 文字ごとに、波の傾きから水面の向きを決め、近い灯り（水面の絵のマスごとの2つ uWaterL と、その位置 uSLP）と動く灯りの光が目へ跳ね返る所を、
+ * 明るく・少し大きくする（灯りの下から目の方へ伸びる、光の筋になる）。筋は文字の間にも、うすく敷く。低い目線の遠くの水面ほど、霧の色を映して明るい
+ */
 export const WATER_VS = `
 varying vec3 vW;
 void main(){ vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
@@ -127,9 +148,36 @@ export const WATER_FS = `
 #define NSL ${NSL}
 #define NDL ${NDL}
 uniform sampler2D uAtlas; uniform sampler2D uWater; uniform sampler2D uWaterL; uniform float uTime;
-uniform vec3 uSL[NSL]; uniform vec4 uDLP[NDL]; uniform vec3 uDLC[NDL]; uniform float uFogDen; uniform vec3 uFogColor;
+uniform vec3 uSL[NSL]; uniform vec4 uSLP[NSL]; uniform vec4 uDLP[NDL]; uniform vec3 uDLC[NDL]; uniform float uFogDen; uniform vec3 uFogColor;
 varying vec3 vW;
 ${GLSL_COMMON}
+// 止まった水の波：向きと速さの違う3つの波を重ねる（1つだけだと、模様がそろって同じ向きに進み、タイルの床に見える）。
+// 返すのは、高さ（-1 から 1 ほど）と、x・z の傾き
+vec3 waveAt(vec2 p){
+  float p1=dot(p,vec2(2.1,1.3))-uTime*1.8, p2=dot(p,vec2(-1.1,2.4))-uTime*1.3, p3=dot(p,vec2(3.3,-1.7))-uTime*2.6;
+  vec2 g=cos(p1)*vec2(2.1,1.3)*0.55+cos(p2)*vec2(-1.1,2.4)*0.3+cos(p3)*vec2(3.3,-1.7)*0.15;
+  return vec3(sin(p1)*0.55+sin(p2)*0.3+sin(p3)*0.15,g);
+}
+// 灯り lp（位置）の色 lc の光が、水面の点 p で、向き n の水面に跳ね返って目 v へ届く強さ（光の筋）
+vec3 glint(vec3 p, vec3 n, vec3 v, vec3 lp, vec3 lc, float reach){
+  vec3 d=lp-p; float dist=length(d);
+  float h=max(dot(n,normalize(v+d/max(dist,0.001))),0.0);
+  return lc*pow(h,28.0)*clamp(1.4-dist/max(reach*2.2,0.001),0.0,1.0);
+}
+// 点 p の、階の灯りの光の筋。まわりの4マスの近い灯り（uWaterL）を、マスの真ん中までの近さで混ぜる
+// （p のマスの灯りだけで数えると、マスの境で灯りが入れ替わった所で、筋が横にまっすぐ切れる）
+vec3 glintCells(vec3 p, vec3 n, vec3 v){
+  vec2 csz=vec2(${MW}.0,${MH}.0), fq=p.xz/${CELL}.0-0.5, f0=floor(fq), ft=fq-f0;
+  vec3 s=vec3(0.0);
+  for(int j=0;j<4;j++){
+    vec2 o=vec2(mod(float(j),2.0),floor(float(j)/2.0));
+    float wt=(o.x>0.5?ft.x:1.0-ft.x)*(o.y>0.5?ft.y:1.0-ft.y);
+    vec4 L=texture2D(uWaterL,(f0+o+0.5)/csz);
+    if(L.x>0.5){ int k=int(L.x-0.5); s+=wt*glint(p,n,v,uSLP[k].xyz,uSL[k],uSLP[k].w*1.6); }
+    if(L.z>0.5){ int k=int(L.z-0.5); s+=wt*glint(p,n,v,uSLP[k].xyz,uSL[k],uSLP[k].w*1.6); }
+  }
+  return s;
+}
 void main(){
   vec2 csz=vec2(${MW}.0,${MH}.0); vec2 cc=floor(vW.xz/${CELL}.0);
   if(cc.x<0.0||cc.y<0.0||cc.x>=csz.x||cc.y>=csz.y) discard;
@@ -141,44 +189,88 @@ void main(){
   vec2 ctr=(si+0.5)*sub;
   float hh=hash(si*0.37+1.3);
   lp+=vec2(hash(si+7.1),hash(si+3.3))*0.36-0.18;
-  float wv=sin(ctr.x*2.1+ctr.y*1.3-uTime*1.8);
-  if(w.g>0.0005){ float an=(w.g-0.001)*6.2831; vec2 fd=vec2(cos(an),sin(an)); wv=sin(dot(ctr,fd)*1.8-uTime*3.2+sin(dot(ctr,vec2(-fd.y,fd.x))*0.7+uTime*0.4)*0.9); }
-  float g=wv>0.62?13.0:(wv<-0.75?29.0:94.0);
-  float scale=(deep?0.58:0.5)/sub*(0.75+0.5*hash(si+11.7));
-  vec2 uv=(lp-0.5)/scale+0.5; uv.y=1.0-uv.y;
-  if(uv.x<0.0||uv.y<0.0||uv.x>1.0||uv.y>1.0) discard;
-  float a=texture2D(uAtlas,glyphUV(g,uv),-0.6).a;
-  float fw=max(fwidth(a),0.04); a=clamp((a-0.42)/fw+0.5,0.0,1.0);
-  if(a<0.03) discard;
+  // 文字の真ん中の、世界の位置（ctr は、1行おきに半分ずらした座標の物）。光の筋はここで数える
+  vec2 cw=vec2(ctr.x-mod(si.y,2.0)*0.5*sub,ctr.y);
+  // 波の高さ wv と、その傾き gr（文字ごと。水面の向きにする）
+  // 文字を選ぶ境 hiT・loT は、波の高さの散らばりに合わせる（重ねた波は、端の値が出にくい。'-' と '=' が、1つの波の時と同じくらいの割合で出るように）
+  vec3 wa=waveAt(ctr); float wv=wa.x; vec2 gr=wa.yz; float hiT=0.25, loT=-0.34;
+  // 文字の横の向き（流れのある水では、流れの向き。文字を流れに沿って置く）
+  vec2 ax=vec2(1.0,0.0); bool flow=false;
+  if(w.g>0.0005){ float an=(w.g-0.001)*6.2831; vec2 fd=vec2(cos(an),sin(an)), sd=vec2(-fd.y,fd.x); ax=fd; flow=true;
+    float ph2=dot(ctr,fd)*1.8-uTime*3.2+sin(dot(ctr,sd)*0.7+uTime*0.4)*0.9;
+    wv=sin(ph2); gr=cos(ph2)*fd*1.8; hiT=0.62; loT=-0.75; }
+  vec2 tw=vec2(hash(si+5.7),hash(si+9.1))-0.5;
+  vec2 tl=-gr*0.1+tw*0.3+0.05*vec2(sin(uTime*2.3+hh*6.2831),cos(uTime*1.9+hh*6.2831));
+  vec3 nrm=normalize(vec3(tl.x,1.0,tl.y));
+  vec3 P=vec3(cw.x,vW.y,cw.y), V=normalize(cameraPosition-P);
   vec4 L=texture2D(uWaterL,(cc+0.5)/csz);
-  vec3 lit=vec3(0.0);
+  vec3 lit=vec3(0.0), gl=glintCells(P,nrm,V);
   if(L.x>0.5) lit+=uSL[int(L.x-0.5)]*L.y;
   if(L.z>0.5) lit+=uSL[int(L.z-0.5)]*L.w;
-  for(int i=0;i<NDL;i++){ vec3 d=uDLP[i].xyz-vW; float dist=length(d); float x=clamp(1.0-dist/max(uDLP[i].w,0.001),0.0,1.0); lit+=uDLC[i]*x*x*(max(d.y/max(dist,0.001),0.0)*0.6+0.4); }
+  for(int i=0;i<NDL;i++){ vec3 d=uDLP[i].xyz-vW; float dist=length(d); float x=clamp(1.0-dist/max(uDLP[i].w,0.001),0.0,1.0); lit+=uDLC[i]*x*x*(max(d.y/max(dist,0.001),0.0)*0.6+0.4);
+    // 0番の手元の灯りは目のすぐそばなので、映ると足元が四角く光るだけになる。筋には数えない
+    if(i>0) gl+=glint(P,nrm,V,uDLP[i].xyz,uDLC[i],uDLP[i].w); }
   float lm=max(max(lit.r,lit.g),lit.b); lit*=1.55/(1.0+lm*0.8);
+  float gm=max(max(gl.r,gl.g),gl.b); gl*=1.0/(1.0+gm*0.6);
+  // 低い目線ほど 1 に近い（斜めから見た水面）
+  float fr=pow(1.0-clamp(V.y,0.0,1.0),4.0);
   vec3 wc=deep?vec3(0.1,0.22,0.55):(w.b>0.5?vec3(0.22,0.72,1.0):vec3(0.28,0.62,1.0));
-  float emis=(deep?(w.b>0.5?0.12:0.06):(w.b>0.5?0.24:0.16))*(0.7+0.6*(0.5+0.5*wv));
-  vec3 col=wc*(0.8+0.4*hh)*(lit+vec3(emis));
-  if(w.a>0.5){ float ap=0.5+0.5*sin(uTime*0.9+ctr.x*0.7+ctr.y*0.5+hh*6.0); col+=vec3(0.15,0.9,0.55)*(0.25+0.55*ap*ap); }
+  float g=wv>hiT?13.0:(wv<loT?29.0:94.0);
+  if(gm>0.35) g=29.0;
+  float scale=(deep?0.58:0.5)/sub*(0.75+0.5*hash(si+11.7))*(flow?1.0:1.0+0.35*clamp(gm,0.0,1.0)); // 流れに沿って傾けた文字は、大きくすると枠からはみ出して端が切れるので大きくしない
+  vec2 q=lp-0.5; q=vec2(dot(q,ax),dot(q,vec2(-ax.y,ax.x)));
+  vec2 uv=q/scale+0.5; uv.y=1.0-uv.y;
+  // 文字の絵を読むのと fwidth は、枠の外の点でも同じように行い、後で枠の外を 0 にする（画素ごとに違う if の中で読むと、隣の画素との差が決まらない）
+  float inb=step(0.0,uv.x)*step(0.0,uv.y)*step(uv.x,1.0)*step(uv.y,1.0);
+  float a=texture2D(uAtlas,glyphUV(g,clamp(uv,0.0,1.0)),-0.6).a; float fw=max(fwidth(a),0.04); a=clamp((a-0.42)/fw+0.5,0.0,1.0)*inb;
+  vec3 col;
+  if(a>=0.03){
+    float wn=clamp(wv*0.62/hiT,-1.0,1.0); // 波の高さを、1つの波の時の幅にそろえた物
+    float emis=(deep?(w.b>0.5?0.12:0.06):(w.b>0.5?0.24:0.16))*(0.7+0.6*(0.5+0.5*wn));
+    col=wc*(0.8+0.4*hh)*(lit+vec3(emis))*(1.0+0.8*fr)+gl*0.7;
+    if(w.a>0.5){ float ap=0.5+0.5*sin(uTime*0.9+ctr.x*0.7+ctr.y*0.5+hh*6.0); col+=vec3(0.15,0.9,0.55)*(0.25+0.55*ap*ap); }
+  } else {
+    // 文字の間：ごく暗い水の色と、うすい光の筋と、斜めから見た時に映る霧の色
+    // 深さ（深い 1・浅い 0）を、まわりの4マスからなめらかにつなぐ（マスの境で四角く変わらないように。水でないマスは浅い所として数える）
+    vec2 fq=vW.xz/${CELL}.0-0.5, f0=floor(fq), ft=fq-f0;
+    float d00=step(0.75,texture2D(uWater,(f0+0.5)/csz).r), d10=step(0.75,texture2D(uWater,(f0+vec2(1.5,0.5))/csz).r);
+    float d01=step(0.75,texture2D(uWater,(f0+vec2(0.5,1.5))/csz).r), d11=step(0.75,texture2D(uWater,(f0+1.5)/csz).r);
+    float dk=mix(mix(d00,d10,ft.x),mix(d01,d11,ft.x),ft.y);
+    vec3 base=mix(vec3(0.28,0.62,1.0)*0.015,vec3(0.1,0.22,0.55)*0.011,dk);
+    // 文字の間の光の筋は、文字ごとの向きでなく、その点のなめらかな波の向きで数える（文字の形の四角いまだらにならないように）
+    // 流れのある水では、文字と同じ流れの波から向きを出す（止まった水の波だと、筋が流れと食い違って動く）。遠い所（小さくしか写らない）では数えない（重いので）
+    vec3 gs3=vec3(0.0);
+    if(distance(cameraPosition,vW)<24.0){
+      vec2 gs=waveAt(vW.xz).yz*0.1;
+      if(flow){ vec2 sd=vec2(-ax.y,ax.x); float pf=dot(vW.xz,ax)*1.8-uTime*3.2+sin(dot(vW.xz,sd)*0.7+uTime*0.4)*0.9; gs=cos(pf)*ax*1.8*0.1; }
+      gs3=glintCells(vW,normalize(vec3(-gs.x,1.0,-gs.y)),normalize(cameraPosition-vW));
+    }
+    float sm=max(max(gs3.r,gs3.g),gs3.b); gs3*=1.0/(1.0+sm*0.6);
+    col=base*(0.5+lit*0.6)+gs3*0.1+uFogColor*fr*0.08;
+    // 半分ほど透けさせる（水面より下の魚や、深い水の底の文字が、うっすら見えるように）
+    a=0.55;
+  }
   float dd=distance(cameraPosition,vW); float fog=1.0-exp(-uFogDen*uFogDen*dd*dd);
   gl_FragColor=vec4(mix(col,uFogColor,fog),a);
+  if(uPick>0.5){ float pk=pickOf(vW,${PICK_WATER}.0); if(uPick>1.5&&pk<0.5) discard; gl_FragColor=vec4(vec3(pk),1.0); }
 }`;
 /** 文字のフラグメントシェーダー */
 export const GLYPH_FS = `
-uniform sampler2D uAtlas; uniform vec3 uFogColor;
-varying vec2 vUv; varying vec3 vCol; varying float vFog;
+uniform sampler2D uAtlas; uniform vec3 uFogColor; uniform float uPick;
+varying vec2 vUv; varying vec3 vCol; varying float vFog; varying float vPick;
 void main(){
   float a=texture2D(uAtlas,vUv,-0.6).a;
   float fw=max(fwidth(a),0.04);
   a=clamp((a-0.42)/fw+0.5,0.0,1.0);
   if(a<0.03) discard;
   gl_FragColor=vec4(mix(vCol,uFogColor,vFog),a);
+  if(uPick>0.5){ if(uPick>1.5&&vPick<0.5) discard; gl_FragColor=vec4(vec3(vPick),1.0); }
 }`;
 /** dyn の文字（その時だけ描く文字）の頂点シェーダー */
 export const DYN_VS = `
 attribute vec3 iPos; attribute vec3 iCol; attribute vec4 iP;
 uniform float uFogDen;
-varying vec2 vUv; varying vec3 vCol; varying float vFog;
+varying vec2 vUv; varying vec3 vCol; varying float vFog; varying float vPick;
 ${GLSL_COMMON}
 void main(){
   vec2 p=position.xy*iP.y;
@@ -191,6 +283,7 @@ void main(){
     mv=viewMatrix*vec4(w,1.0);
   }
   vCol=iCol; vUv=glyphUV(iP.x,uv);
+  vPick=uPick>0.5?pickOf(iPos,${PICK_DYN}.0):0.0;
   float dd=length(mv.xyz); vFog=1.0-exp(-uFogDen*uFogDen*dd*dd);
   gl_Position=projectionMatrix*mv;
 }`;

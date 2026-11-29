@@ -99,7 +99,13 @@ export async function withBrowser(fn, { prod = false, root = ROOT } = {}) {
 // still: CSS のアニメーションとトランジションを止める（実際の時間で進むので、撮るたびに画面写真が変わる。いつも終わった後の姿にする）
 // realLock: ポインタロックを止めない（ブラウザ本来の動きのまま。tests/frame.mjs のサンドボックスの iframe で使う）
 // device: Playwright の端末の名前（'iPhone 13 landscape' など）。その端末の画面の大きさ・タッチ・UA で開く（width・height は使わない。tests/touch.mjs）
-export async function newPage(browser, errs, { width = 960, height = 540, still = false, realLock = false, device = null } = {}) {
+// hud: false なら、画面に重ねた表示（状態・ミニマップ・伝言・操作の案内・矢印・照準など。描く画面 #gl のほか全部）を隠す。世界の見た目を写す道具が使い、
+//      --hud を付けた時だけ表示を出す（tools/ の field・glare・lords・zap・frost・scene・ailment）
+export async function newPage(
+  browser,
+  errs,
+  { width = 960, height = 540, still = false, realLock = false, device = null, hud = true } = {},
+) {
   const pg = device
     ? await (await browser.newContext({ ...must(devices[device], `端末 ${String(device)}`) })).newPage()
     : await browser.newPage({ viewport: { width, height } });
@@ -114,6 +120,14 @@ export async function newPage(browser, errs, { width = 960, height = 540, still 
       document.addEventListener('DOMContentLoaded', () => {
         const st = document.createElement('style');
         st.textContent = '*,*::before,*::after{transition:none!important;animation:none!important;}';
+        document.head.appendChild(st);
+      });
+    });
+  if (!hud)
+    await pg.addInitScript(() => {
+      document.addEventListener('DOMContentLoaded', () => {
+        const st = document.createElement('style');
+        st.textContent = 'body > :not(#gl) { visibility: hidden !important; }';
         document.head.appendChild(st);
       });
     });
@@ -216,16 +230,17 @@ export const nearAltar = (pg) =>
     dbg.step(ax + (px - ax) * k, az + (pz - az) * k);
     return true;
   });
-// 雷が水を伝わる場面（tools/zap.mjs と tests/world.mjs の 22 が使う）：右手を雷の武器 weapon にし、生き物を全部消して、水のマスが固まっている所に、鍵 key の生き物を count 体
+// 生き物を水の中に置く場面（tools/zap.mjs・tools/frost.mjs と tests/world.mjs が使う）：右手を武器 weapon にして性質 elem（書かなければ雷）を付け、生き物を全部消して、水のマスが固まっている所に、鍵 key の生き物を count 体
 // （当てる1体 target と、そのまわり 1.6〜4.5 の、互いに 1.4 以上離れた水のマス。dry なら水の外にも1体）置いて止め（__test.hold）、プレイヤーを当てる1体から 3.5〜5.5 離れた
 // 水でない床（水の外の1体から 2.5 以上離れた所）に立たせる。置いた物が全部見える所を選ぶ。{ok, stand, target, cells（置いた順。dry の1体は最後）, dry} か {err} を返す
-export const waterScene = (pg, { key, count, dry, weapon }) =>
+// floor なら、水のマスの代わりに、水から 2.5 以上離れた、まわりの8マスも床のマスに置く（dry は使わない）
+export const waterScene = (pg, { key, count, dry, weapon, elem = 'thunder', floor: onFloor = false }) =>
   pg.evaluate(
-    ([key, count, dry, weapon]) => {
+    ([key, count, dry, weapon, elem, onFloor]) => {
       const eq = __test.equip('R', weapon);
       if (eq !== weapon) return { err: `武器 ${weapon}：${eq}` };
-      const el = __test.elem('R', 'thunder');
-      if (el !== 'thunder') return { err: `雷：${el}` };
+      const el = __test.elem('R', elem);
+      if (el !== elem) return { err: `性質 ${elem}：${el}` };
       __test.clearAll();
       const { w, h } = __test.size(),
         cells = [];
@@ -233,9 +248,15 @@ export const waterScene = (pg, { key, count, dry, weapon }) =>
         const c = __test.cell(i);
         cells.push({ i, ...c });
       }
-      const water = cells.filter((c) => c.water && c.floor),
+      const d = (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
+        wet = cells.filter((c) => c.water && c.floor),
         floor = cells.filter((c) => c.floor),
-        d = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+        // floor の時は、まわりの8マスも床の所（狭い通路の行き止まりに置かない）
+        open = (c) =>
+          [-1, 0, 1].every((dz) => [-1, 0, 1].every((dx) => (c.i % w) + dx >= 0 && (c.i % w) + dx < w && cells[c.i + dx + dz * w]?.floor)),
+        water = onFloor
+          ? floor.filter((c) => !c.water && !c.ice && !c.lava && !c.bog && !c.tall && open(c) && wet.every((w) => d(w, c) >= 2.5))
+          : wet;
       for (const t of water) {
         // まわりの水：互いに 1.4 以上離れた物を、近い順に選ぶ
         const near = water.filter((c) => c !== t && d(c, t) >= 1.6 && d(c, t) <= 4.5).sort((a, b) => d(a, t) - d(b, t)),
@@ -260,7 +281,116 @@ export const waterScene = (pg, { key, count, dry, weapon }) =>
           return { ok: true, stand: [s.x, s.z], target: [t.x, t.z], cells: all.map((c) => [c.x, c.z]), dry: !!dryCell };
         }
       }
-      return { err: `水の中に ${count} 体を置ける所が無い` };
+      return { err: `${onFloor ? '床' : '水の中'}に ${count} 体を置ける所が無い` };
     },
-    [key, count, dry, weapon],
+    [key, count, dry, weapon, elem, onFloor],
   );
+// 場面（waterScene の結果 s）を、置いたカメラで写す所に置く（tools/zap.mjs・tools/frost.mjs が使う）。view は high（置いた物の真ん中の、プレイヤー側の少し手前の高い所から、ほぼ真下を見る）か
+// side（置いた物の真ん中から見て、プレイヤーの向きを 40〜120 度回した横から、目の高さで見る）。置けたら __test.cam の結果、どこも見通せなければ目に戻して null
+export const sceneCam = (pg, s, view) =>
+  pg.evaluate(
+    ([s, view]) => {
+      const [px, pz] = s.stand,
+        mx = s.cells.reduce((a, c) => a + c[0], 0) / s.cells.length,
+        mz = s.cells.reduce((a, c) => a + c[1], 0) / s.cells.length,
+        dl = Math.hypot(mx - px, mz - pz) || 1,
+        ux = (mx - px) / dl,
+        uz = (mz - pz) / dl,
+        tries = [];
+      if (view === 'high')
+        for (const y of [7, 6, 5, 4.2, 3.6, 3, 2.6]) for (const back of [1.5, 2.5, 0.8]) tries.push([mx - ux * back, y, mz - uz * back]);
+      else
+        for (const deg of [90, -90, 60, -60, 120, -120, 40, -40])
+          for (const d of [6, 5, 4.2])
+            for (const y of [1.6, 2.2]) {
+              const a = (deg * Math.PI) / 180;
+              tries.push([mx - (ux * Math.cos(a) - uz * Math.sin(a)) * d, y, mz - (ux * Math.sin(a) + uz * Math.cos(a)) * d]);
+            }
+      for (const pos of tries) {
+        // 置いた物から 3 より近い所には置かない（体で前が塞がる）
+        if (view === 'side' && s.cells.some(([x, z]) => Math.hypot(x - pos[0], z - pos[2]) < 3)) continue;
+        const r = __test.cam({ pos, at: [mx, 0.4, mz] });
+        if (typeof r !== 'string' && r.clear) return r;
+      }
+      // どこも見通せなければ、最後に置いたカメラを外して目に戻す
+      __test.cam(null);
+      return null;
+    },
+    [s, view],
+  );
+
+// 見る所を選ぶ（tools/scene.mjs と tests/world.mjs が使う）。まとまり patch（__test.find の1つ）の部品 parts を、見え方 view で、一番よく見える角度を探す。見る点の高さは lookY（__test.find が返す）。
+// view：eye（岸に立ち、目の高さから見たい物を見る）・across（岸に立ち、見たい物の向こうを水平に近く見渡す）・high（岸の上の高い所から見下ろす）。
+// 立つ所は、まとまりのまわりの歩ける床（patch.shore）から、見る点（まとまりの真ん中に一番近いマス。大きなまとまりでは、立つ所から 5 入ったマス）を囲む8つの向きごとに1つずつ選ぶ（2.5〜14 の、5 に近い所）。
+// 角度ごとに、プレイヤーをそこに立たせて向かせ、__test.cam でカメラを置き、1フレーム描いてから __test.measure で測る。
+// 隠された割合が maxHidden 以下で、画面に占める割合が minCover 以上の角度のうち、画面に占める割合が一番大きい物を選ぶ（high は一番高い物の中で）。
+// {ok, setup（立つ所 stand・カメラ pos・見る点 at。setView で置き直せる）, m（測った結果。mask は外す）, tried（試した角度ごとの結果と、捨てたわけ）} を返す。選べなければ ok は false
+export async function pickView(pg, patch, parts, view, { maxHidden = 0.2, minCover = 0.02, lookY = 0 } = {}) {
+  const cands = await pg.evaluate(
+    ([patch, view, lookY]) => {
+      const EYE = 1.62,
+        cell = (i) => __test.cell(i),
+        cells = patch.cells.map(cell),
+        shore = patch.shore.map(cell),
+        near = (pts, x, z) => pts.reduce((a, c) => (Math.hypot(c.x - x, c.z - z) < Math.hypot(a.x - x, a.z - z) ? c : a));
+      if (!shore.length) return [];
+      let [cx, cz] = patch.center,
+        anchor = near(cells, cx, cz);
+      // 大きなまとまりで、真ん中から 14 以内に立つ所が無ければ、真ん中に一番近い立つ所から、真ん中へ 5 入った所を見る点にする
+      const s0 = near(shore, cx, cz),
+        d0 = Math.hypot(anchor.x - s0.x, anchor.z - s0.z);
+      const dc = Math.hypot(cx - s0.x, cz - s0.z) || 1;
+      if (d0 > 14) anchor = near(cells, s0.x + ((cx - s0.x) / dc) * 5, s0.z + ((cz - s0.z) / dc) * 5);
+      const sectors = new Map();
+      for (const s of shore) {
+        const d = Math.hypot(s.x - anchor.x, s.z - anchor.z);
+        if (d < 2.5 || d > 14) continue;
+        const k = Math.round(Math.atan2(s.z - anchor.z, s.x - anchor.x) / (Math.PI / 4)) & 7,
+          old = sectors.get(k);
+        // 向きごとに、見る点から 5 に一番近い所
+        if (!old || Math.abs(d - 5) < Math.abs(old.d - 5)) sectors.set(k, { s, d });
+      }
+      const out = [];
+      for (const { s, d } of sectors.values()) {
+        const ux = (anchor.x - s.x) / d,
+          uz = (anchor.z - s.z) / d,
+          stand = [s.x, s.z];
+        if (view === 'eye') out.push({ stand, pos: [s.x, EYE, s.z], at: [anchor.x, lookY, anchor.z] });
+        else if (view === 'across') out.push({ stand, pos: [s.x, EYE, s.z], at: [anchor.x + ux * 10, 0.9, anchor.z + uz * 10] });
+        else for (const y of [6, 4.5, 3.2]) out.push({ stand, pos: [s.x - ux * 1.5, y, s.z - uz * 1.5], at: [anchor.x, lookY, anchor.z] });
+      }
+      return out;
+    },
+    [patch, view, lookY],
+  );
+  const tried = [];
+  let best = null;
+  for (const c of cands) {
+    const why = await setView(pg, c);
+    if (why) {
+      tried.push({ ...c, why });
+      continue;
+    }
+    await frames(pg, 1);
+    const m = await pg.evaluate(([cells, parts]) => __test.measure({ cells, parts }), [patch.cells, parts]);
+    if (typeof m === 'string') throw new Error(`__test.measure：${m}`);
+    delete m.mask;
+    const why2 = m.hidden === null ? '写らない' : m.hidden > maxHidden ? '隠された' : m.cover < minCover ? '小さい' : null;
+    tried.push({ ...c, cover: m.cover, hidden: m.hidden, ...(why2 ? { why: why2 } : {}) });
+    // 高い所からの見え方は、通った中で一番高い物を選ぶ（低い物ほど大きく写るので、画面に占める割合だけで選ぶと、いつも一番低くなる）
+    const better = !best || (view === 'high' && c.pos[1] !== best.setup.pos[1] ? c.pos[1] > best.setup.pos[1] : m.cover > best.m.cover);
+    if (!why2 && better) best = { setup: c, m };
+  }
+  return best ? { ok: true, ...best, tried } : { ok: false, tried };
+}
+// 見る角度 setup（pickView の setup）に置き直す：プレイヤーを立たせて見る点へ向かせ、カメラを置き、見えるマスを数え直す。置けなければ、わけの文
+export const setView = (pg, setup) =>
+  pg.evaluate((c) => {
+    dbg.step(c.stand[0], c.stand[1]);
+    dbg.look(c.at[0], c.at[1], c.at[2]);
+    const r = __test.cam({ pos: c.pos, at: c.at });
+    if (typeof r === 'string') return 'カメラを置けない（岩の中か、壁が近い）';
+    if (!r.clear) return '見る点まで岩がある';
+    __test.fov();
+    return null;
+  }, setup);

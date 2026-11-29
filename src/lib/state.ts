@@ -196,6 +196,8 @@ export interface Gallery {
   water?: boolean;
   /** 今出している説明が眠っている時の物か */
   shownSleep?: boolean;
+  /** 今の枠が、背の低い画面の形（左に置く）で描いてあるか（src/lib/gallery.ts の galSide） */
+  side?: boolean;
   /** 試しの間の的 */
   dummies?: GalleryDummy[];
   /** 生き物を出した後、目の慣れと霧をすぐ合わせるまでの段（1：カメラを置くのを待つ、2：次の一歩で src/lib/camera.ts の updateAtmosphere が合わせて 0 にする） */
@@ -762,9 +764,11 @@ export interface Bolt {
   a: readonly [number, number, number];
   b: readonly [number, number, number];
   col: readonly number[];
-  /** 描き方（'thunder'・'fire'・'ice'、水面を這う雷 'water'、水面に広がる輪 'ripple'（a が真ん中、amp が広がりきった半径）と、ほか） */
+  /** 描き方（'thunder'・'fire'・'ice'、水面を這う雷 'water'、水面に広がる輪 'ripple'・水の中を歩いた輪 'wake'（a が真ん中、amp が広がりきった半径）と、ほか） */
   style: string;
   amp: number;
+  /** 輪の広がる速さ（無ければ src/lib/fx.ts の RIPPLE_SPEED） */
+  spd?: number;
   t: number;
   life: number;
   /** ぎざぎざの線を引き直すまでの秒 */
@@ -1143,8 +1147,8 @@ export interface Mob extends Monster {
   /** 状態異常（残りの秒など。死ぬと null） */
   st?: MonStatus | null;
 }
-/** 生き物の状態異常（燃える burn・冷える chill・毒 poison・痺れ shock・動けない pin の残りの秒、次に動けなくなれるゲームの時刻 pinCd、
- * 焦がしの加護が効いたか scorched、毒と燃えの傷の溜め pt・bt） */
+/** 生き物の状態異常（燃える burn・冷える chill・毒 poison・痺れ shock・動けない pin の残りの秒、
+ * 次に動けなくなれるゲームの時刻 pinCd、焦がしの加護が効いたか scorched、毒と燃えの傷の溜め pt・bt） */
 export interface MonStatus {
   burn?: number;
   chill?: number;
@@ -1416,6 +1420,10 @@ export interface CameraView {
   readonly fov: number;
   readonly projectionMatrix: Matrix4;
   readonly matrixWorldInverse: Matrix4;
+  /** 描く絵を、画面の中でずらす（図鑑で、生き物を枠の横の空いた所の真ん中に写す。src/lib/gallery.ts の shiftView）。ずらしていなければ view は null か enabled が false */
+  readonly view: { readonly enabled: boolean; readonly offsetX: number; readonly fullWidth: number; readonly fullHeight: number } | null;
+  setViewOffset(fullWidth: number, fullHeight: number, x: number, y: number, width: number, height: number): void;
+  clearViewOffset(): void;
   updateProjectionMatrix(): void;
   updateMatrixWorld(): void;
 }
@@ -1495,6 +1503,10 @@ export interface Uniforms {
   uScale: { value: number };
   uRamp: { value: Float32Array };
   uAmb: { value: number };
+  /** 測る描画（src/lib/measure.ts）：0 ならふだんどおり、1 なら見たい物を白・ほかを黒、2 なら見たい物だけを白で描く */
+  uPick: { value: number };
+  /** 測る描画のマスの印の絵（初めて測る時に src/lib/measure.ts が作る。それまでは null） */
+  uPickMask: { value: Texture | null };
 }
 export const gfx: Gfx = {
   // 仮のカメラ（本物の PerspectiveCamera は、作る時に Math.random を引くので、src/lib/render.ts の initRenderer がテスト用モードの乱数の入れ替えの後に作る。
@@ -1506,6 +1518,9 @@ export const gfx: Gfx = {
     fov: 74,
     projectionMatrix: new Matrix4(),
     matrixWorldInverse: new Matrix4(),
+    view: null,
+    setViewOffset: () => undefined,
+    clearViewOffset: () => undefined,
     updateProjectionMatrix: () => undefined,
     updateMatrixWorld: () => undefined,
   },
@@ -1549,6 +1564,8 @@ export const iceT = new Map<number, number>();
 /** 灯りを描画に渡す配列（src/lib/lightmap.ts の updateLights が毎フレーム書き、src/lib/render.ts の initRenderer が作る U が描画に渡す）。丸ごと入れ替えない。
  * SL：階の灯りの色と強さ（灯り1つに3つ）、DLP：動く灯りの位置と届く距離（1つに4つ。0番は手元の灯り、最後は稲妻の光り）、DLC：動く灯りの色（1つに3つ） */
 export const SL = new Float32Array(NSL * 3),
+  /** 階の灯りの位置と届く距離（灯り1つに4つ。水面に映る灯りの筋に使う。階を作った時に src/lib/build.ts の updateWater が書く） */
+  SLP = new Float32Array(NSL * 4),
   DLP = new Float32Array(NDL * 4),
   DLC = new Float32Array(NDL * 3);
 /** 押しているキー（キーの code → 押しているか）。丸ごと入れ替えない */
