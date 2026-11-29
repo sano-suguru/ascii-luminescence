@@ -2,7 +2,7 @@
 // 状態の表示（体力・経験・場所・明るさ・伝説の物・見つかっているか・速さ）、明るさと気配の範囲、年代記・操作の案内・魔導書、表示の量、
 // 生き物に見つかった時と物音、立ち止まって辺りを調べる、生き物の頭の上の印（世界の中に文字を置く）
 import { lookup, must, nth } from './array.ts';
-import { sAlarm, sAlert, sChime, sHowl, sRoar } from './audio.ts';
+import { sAlarm, sAlert, sChime, sHowl, sRoar, soundStats } from './audio.ts';
 import { cssOf } from './color.ts';
 import { G } from './glyphs.ts';
 import { bodyN } from './gear.ts';
@@ -120,8 +120,16 @@ export function renderStatus(): void {
     (ui.started ? '\n' + legendLine() : '') +
     (l4 ? '\n' + l4 : '') +
     (ui.perfOn
-      ? `\n<span class="lab">${hudInfo.pfFps} fps   文字 ${(hudInfo.glyphCount / 10000).toFixed(1)}万   描画 ${(hudInfo.chunksDrawn / 10000).toFixed(1)}万   生き物 ${here.monsters.length}</span>`
+      ? `\n<span class="lab">${hudInfo.pfFps} fps   文字 ${(hudInfo.glyphCount / 10000).toFixed(1)}万   描画 ${(hudInfo.chunksDrawn / 10000).toFixed(1)}万   生き物 ${here.monsters.length}</span>` +
+        sndLine()
       : '');
+}
+/** 速度の表示の、音切れを測る行（音の部品が無ければ空。途切れの数が取れないブラウザでは「-」） */
+function sndLine(): string {
+  const s = soundStats();
+  if (!s) return '';
+  const under = s.under === null ? '-' : `${s.under}回 ${s.underMs ?? 0}ms`;
+  return `\n<span class="lab">音の途切れ ${under}   曲の遅れ ${s.late}回 最大 ${s.lateMax}ms</span>`;
 }
 const f = (t: string): string => `<span class="f">${t}</span>`;
 /** 年代記の枠の行（この探索の文明と、王たちの出来事。年代記が無ければ空）。案内の欄 #help と、指で遊ぶ時のメニューの中に出す */

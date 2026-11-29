@@ -317,7 +317,8 @@ await withBrowser(
     }
     await rl.close();
 
-    // 11. 音楽：深さ1では石の迷宮の曲を選んで、楽器を作り終えると句が進む。溶岩の海の層へ移ると曲が変わる。メニューを開いている間も進み、音楽をオフにすると止まる
+    // 11. 音楽：深さ1では石の迷宮の曲を選んで、楽器を作り終えると句が進む。溶岩の海の層へ移ると曲が変わる。メニューを開いている間も進み、音楽をオフにすると止まる。
+    //     ゲームの時計で進める間は、予約が遅れない（遅れを数える仕組みが、遅れていない時に数えていないか）
     // （楽器の音は本物の時間で作るので、少し待ちながら進める。鳴り方そのものは、ここでは見ない）
     console.log('■ 11');
     const mu = await newPage(browser, errs);
@@ -345,6 +346,7 @@ await withBrowser(
       before = at(await mu.evaluate(() => __test.music())),
       m2b = await musicAfter((m) => at(m) >= before + 2);
     if (!(at(m2b) >= before + 2)) errs.push(`11：メニューを開いている間に、曲が止まる：${before} → ${JSON.stringify(m2b)}`);
+    if (m2b.late !== 0) errs.push(`11：遅れていないのに、予約の遅れを数えた：${JSON.stringify(m2b)}`);
     for (let k = 0; k < 2; k++) await mu.click('button.row[data-k="bgm"]');
     await mu.keyboard.press('Escape');
     const m3 = await musicAfter((m) => m.scene === -1);
