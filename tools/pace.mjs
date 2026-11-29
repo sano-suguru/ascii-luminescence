@@ -3,20 +3,31 @@
 // シードごとに、テスト用モードで、本道を進む順（深さと、その間に入る特別な階。順は __test.route）に dbg で入り、入った時にいる生き物の経験
 // （src/lib/progress.ts の expOf）を数えて積み上げ、場所ごとに、そこに着いた時（それより前の場所の敵を倒した後）のレベルを出す。実際に戦って倒すのではなく、倒せば入る量を足すだけ。
 // 数えない物：途中で湧く生き物（群れ・呼び出し・部屋の出来事・最深部で立ち上がる王の影）、支道と異界、見逃し、経験が入らない倒れ方。
-// 条件は4つ：合計経験値の割合・頭数の割合（階ごとに経験の少ない方から・多い方から）・全部。割合は --rate（既定 0.7）。
+// 条件は4つ：合計経験値の割合・頭数の割合（階ごとに経験の少ない方から・多い方から。階ごとに丸める）・全部。割合は --rate（既定 0.7）。
 // 使い方：node tools/pace.mjs [--seeds 202,1,2] [--to oracle|town|bigroom|fortress|深さの数] [--rate 0.7] [--json]
 //   既定のシードは 202・1〜9、既定の --to は最深部まで。出す物は、シードごとの場所ごとのレベルと、最後に場所ごとのレベルのシードごとの散らばり。
-import { withBrowser, newPage, openTest, advance, arg } from '../tests/lib.mjs';
+import { withBrowser, newPage, openTest } from '../tests/lib.mjs';
 
-const seeds = String(arg('--seeds', '202,1,2,3,4,5,6,7,8,9')).split(',').map(Number);
-const to = arg('--to', null);
-const rate = Number(arg('--rate', 0.7));
+// 値の要る引数：書いたのに値が無い（最後にある・次が -- で始まる）時は止める
+const opt = (k, d) => {
+  const i = process.argv.indexOf(k);
+  if (i < 0) return d;
+  const v = process.argv[i + 1];
+  if (v === undefined || v.startsWith('--')) throw new Error(`${k} の後に値が無い`);
+  return v;
+};
+const seeds = opt('--seeds', '202,1,2,3,4,5,6,7,8,9').split(',').map(Number);
+if (seeds.some((s) => !Number.isInteger(s) || s < 0)) throw new Error('--seeds は 0 以上の整数をコンマで区切る');
+const to = opt('--to', null);
+const rate = Number(opt('--rate', '0.7'));
 if (!(rate > 0 && rate <= 1)) throw new Error(`--rate は 0 より大きく 1 以下：${rate}`);
+// 見出しの割合（0.7 は「7割」、0.65 は「6.5割」。小数の誤差を出さない）
+const wari = `${Math.round(rate * 100) / 10}割`;
 
 const CASES = [
-  ['total', `合計の${rate * 10}割`],
-  ['headLow', `頭数${rate * 10}割(少)`],
-  ['headHigh', `頭数${rate * 10}割(多)`],
+  ['total', `合計の${wari}`],
+  ['headLow', `頭数${wari}(少)`],
+  ['headHigh', `頭数${wari}(多)`],
   ['all', '全部'],
 ];
 
@@ -31,7 +42,8 @@ const levelOf = (e, need) => {
   return n;
 };
 const sum = (a) => a.reduce((s, v) => s + v, 0);
-// 頭数の割合：その階の敵の round(頭数×割合) 体を、経験の少ない方から（high なら多い方から）
+// 頭数の割合：階ごとに、その階の敵の round(頭数×割合) 体を、経験の少ない方から（high なら多い方から）取って足す。
+// 階ごとに丸めるので、敵の少ない階が多いと、全部の頭数の割合からずれる（0.7 なら、1体の階は1体、3体の階は2体）
 const headPart = (exp, high) => sum([...exp].sort((x, y) => (high ? y - x : x - y)).slice(0, Math.round(exp.length * rate)));
 // 道を --to で切る（特別な階の key か、深さの数。そこまでを含む）
 const cut = (route) => {
@@ -51,9 +63,12 @@ const rows = await withBrowser(async ({ browser, base }) => {
     const acc = { total: 0, headLow: 0, headHigh: 0, all: 0 };
     const stops = [];
     for (const p of route) {
-      await pg.evaluate((p) => (p.inter ? dbg.inter(p.inter) : dbg.go(p.depth)), p);
-      await advance(pg, 2);
-      const h = await pg.evaluate(() => __test.expHere());
+      // 入った直後に読む（newLevel がその場で生き物を置く。ゲームを進めると、倒れる物や湧く物で数がずれる）
+      const h = await pg.evaluate((p) => {
+        if (p.inter) dbg.inter(p.inter);
+        else dbg.go(p.depth);
+        return __test.expHere();
+      }, p);
       const exp = h.mobs.map((m) => m.exp).filter((e) => e > 0);
       // 着いた時のレベル（それより前の場所で入った経験）を記してから、この場所の敵の分を足す
       stops.push({
