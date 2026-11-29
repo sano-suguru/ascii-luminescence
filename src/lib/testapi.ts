@@ -405,6 +405,7 @@ export function initTestApi(): void {
           marks: fight.marks.length,
           beam: !!fight.beamRun,
           bolts: fight.boltFx.length,
+          wakes: fight.boltFx.filter((f) => f.style === 'wake').length,
           zaps: fight.zapQueue.length,
           flash: !!vfx.zapFlash,
           trig: [fight.trigCd.L, fight.trigCd.R],
@@ -728,6 +729,7 @@ export function initTestApi(): void {
               hitT: Math.max(0, m.hitT || 0),
               glow: m.glow,
               alert: m.alert,
+              rise: m.rise || 0,
               aimed: m === ui.aimMon,
               st: { ...m.st },
             }

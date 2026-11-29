@@ -762,9 +762,11 @@ export interface Bolt {
   a: readonly [number, number, number];
   b: readonly [number, number, number];
   col: readonly number[];
-  /** 描き方（'thunder'・'fire'・'ice'、水面を這う雷 'water'、水面に広がる輪 'ripple'（a が真ん中、amp が広がりきった半径）と、ほか） */
+  /** 描き方（'thunder'・'fire'・'ice'、水面を這う雷 'water'、水面に広がる輪 'ripple'・水の中を歩いた輪 'wake'（a が真ん中、amp が広がりきった半径）と、ほか） */
   style: string;
   amp: number;
+  /** 輪の広がる速さ（無ければ src/lib/fx.ts の RIPPLE_SPEED） */
+  spd?: number;
   t: number;
   life: number;
   /** ぎざぎざの線を引き直すまでの秒 */

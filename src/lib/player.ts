@@ -4,6 +4,7 @@ import { must } from './array.ts';
 import { sRumble, sSplash } from './audio.ts';
 import { dashCuts } from './combat.ts';
 import { webTouch } from './fixtures.ts';
+import { addWake } from './fx.ts';
 import { bodyN } from './gear.ts';
 import { G } from './glyphs.ts';
 import { brimFlare, crackIce, tallAt, trample } from './ground.ts';
@@ -115,6 +116,7 @@ export function updatePlayer(dt: number): void {
         player.splash--;
         const a0 = mr() * 6.28;
         sSplash(lq === LQ_DEEP ? 0.22 : 0.12);
+        if (lq === LQ_WATER || lq === LQ_DEEP) addWake(player.x, player.z, 0.5);
         for (let q = 0; q < 5; q++) {
           const a = a0 + (q / 5) * Math.PI * 2;
           spawn(
