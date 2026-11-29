@@ -12,14 +12,14 @@ import { openBestiary, showBeast } from './gallery.ts';
 import { applyOpen, canPutAt, equipWeapon, makeRune, slotSet, syncHands } from './gear.ts';
 import { chillArea, ignite, tallAt } from './ground.ts';
 import { renderHotbar } from './hotbar.ts';
-import { computeFOV, generate, interAt, levelSeed } from './levels.ts';
+import { computeFOV, generate, interAfter, interAt, levelSeed } from './levels.ts';
 import { ceilAt } from './lightmap.ts';
 import { applySize, testTick, tick, withTestCam } from './loop.ts';
 import { jagged } from './math.ts';
 import { findPatches, measure, PATCH_KINDS, PICK_PARTS, type PickPart } from './measure.ts';
 import { makeMonster, summon } from './monsters.ts';
 import { dCol, dPar, dPos, P } from './particles.ts';
-import { BLESS } from './progress.ts';
+import { BLESS, expNeed, expOf } from './progress.ts';
 import { keyedRand, withVisualRand } from './random.ts';
 import { RUNE_DEF } from './runes.ts';
 import type { Spec } from './gear.ts';
@@ -743,6 +743,24 @@ export function initTestApi(): void {
       // the water frozen by cold: cell, seconds left, and the liquid it was
       frozen() {
         return [...blaze.frozen].map(([i, f]) => ({ i, t: f.t, liq: f.liq }));
+      },
+      // 今の探索のシードで、本道を進む順の場所：深さ（{depth}）と、その後に入る特別な階（{inter}。どこに入るかは interAfter）。支道と異界は入れない。tools/pace.mjs が使う
+      route() {
+        const out: ({ depth: number } | { inter: string })[] = [];
+        for (let d = 1; d <= FINAL_DEPTH; d++) {
+          out.push({ depth: d });
+          const k = d < FINAL_DEPTH ? interAfter(d) : null;
+          if (k) out.push({ inter: k });
+        }
+        return out;
+      },
+      // 今の階にいる生き物ごとの、倒せば入る経験（expOf。的・小さな生き物・おとなしい生き物は 0）と、レベル 1 から 30 まで、次へ上がるのに要る経験（expNeed）。tools/pace.mjs が使う
+      expHere() {
+        return {
+          place: placeLabel(),
+          mobs: here.monsters.map((m) => ({ key: m.key, exp: expOf(m) })),
+          need: Array.from({ length: 30 }, (_, i) => expNeed(i + 1)),
+        };
       },
       // every place a run can visit, for generation checks
       places() {

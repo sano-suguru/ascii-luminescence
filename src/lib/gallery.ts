@@ -370,6 +370,7 @@ export function showBeast(i: number): void {
   here.monsters.push(m);
   g.m = m;
   g.t = 0;
+  g.span = bodySpan(m);
   renderGallery();
 }
 // the player's hands on the bestiary: the wheel moves in and out (the distance from 0.6 to 2 times the usual one), a drag with the left button turns the creature
@@ -378,6 +379,7 @@ export function showBeast(i: number): void {
 // GAL_EASE: in the player's view, the aim and the distance move toward new ones at this rate (per second; most of the way in about half a second),
 // so the camera does not jump when the wheel turns or a dragon wakes or falls asleep (its body changes over about a second)
 export const GAL_IDLE = 3,
+  GAL_FILL = 0.3,
   GAL_ZOOM = [0.5, 1 / 0.6] as const,
   GAL_EASE = 8;
 // a new view starts its eased aim and distance from where the camera is now (g.aimY, g.rNow), so the first turn of the wheel does not jump either
@@ -429,6 +431,24 @@ export function galleryReset(): void {
   if (!g || g.mode !== 'beast') return;
   g.view = null;
   g.drag = null;
+}
+/**
+ * 体の大きさ（高さと、横の長さ（向きを変えても同じになるよう、前後と左右の長い方）の 6 割の、大きい方。引きずる裾 train は数えない）。
+ * 起きた形で数える（眠った形で数え直さない。竜や獣が眠ったり起きたりするたびに、カメラが寄ったり引いたりしないように）
+ */
+function bodySpan(m: Mob): number {
+  const sc = m.ty.scale || 1,
+    lo = [Infinity, Infinity, Infinity],
+    hi = [-Infinity, -Infinity, -Infinity];
+  for (const p of m.form) {
+    if (p.part === 'train') continue;
+    [p.x || 0, p.y || 0, p.z || 0].forEach((v, i) => {
+      lo[i] = Math.min(nth(lo, i), v * sc);
+      hi[i] = Math.max(nth(hi, i), v * sc);
+    });
+  }
+  const len = (i: number) => Math.max(0, nth(hi, i) - nth(lo, i));
+  return Math.max(len(1), 0.6 * Math.max(len(0), len(2))) || 1;
 }
 /** 図鑑と試しの間の一歩（図鑑：生き物を回し、姿を変え、カメラを置く。試しの間：倒れた的を起こす） */
 export function updateGallery(dt: number): void {
@@ -555,7 +575,12 @@ export function updateGallery(dt: number): void {
       );
     }
     const ball = cam && zoom > 1 && cam.bodyR !== undefined ? cam.bodyR + 0.8 : 0;
-    const want = ((3.0 + 2.0 * sc) * tall) / zoom,
+    // a small creature is shown from nearer (near < 1): only when its body (g.span) would fill less than GAL_FILL of the usual distance,
+    // the camera comes in until it fills that much (but not nearer than 2), and keeps the angle it would look down at from the usual distance
+    // (the height below shrinks with the distance it really has, also when the floor of 2, the ball round the body or the wall holds it). A big creature stays where it was
+    const base = (3.0 + 2.0 * sc) * tall,
+      near = Math.min(1, Math.max(2, must(g.span, '体の大きさ') / GAL_FILL) / base),
+      want = (base * near) / zoom,
       a = (must(g.room, '図鑑の部屋').dir ?? NaN) + 0.25;
     let R = Math.max(Math.min(2, 2 / zoom), ball, Math.min(want, (must(g.room, '図鑑の部屋').far ?? NaN) - 0.8));
     if (!fix && g.view) {
@@ -567,8 +592,10 @@ export function updateGallery(dt: number): void {
     const Rt = R * ((cam && cam.stretch) || 1);
     let Rh = tilt === null ? R : Rt * Math.cos(tilt),
       ch;
-    if (tilt === null) ch = (1.0 + 0.75 * sc) * tall + (m.ty.flier || m.ty.fl > 0.5 ? m.y * 0.5 : 0);
-    else {
+    if (tilt === null) {
+      const fit = near < 1 ? Math.min(1, (R * zoom) / base) : 1;
+      ch = ty2 + ((1.0 + 0.75 * sc) * tall + (m.ty.flier || m.ty.fl > 0.5 ? m.y * 0.5 : 0) - ty2) * fit;
+    } else {
       ch = Math.max(
         0.3,
         Math.min(

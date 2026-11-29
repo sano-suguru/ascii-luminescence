@@ -198,6 +198,8 @@ export interface Gallery {
   shownSleep?: boolean;
   /** 今の枠が、背の低い画面の形（左に置く）で描いてあるか（src/lib/gallery.ts の galSide） */
   side?: boolean;
+  /** 出している生き物の体の大きさ（src/lib/gallery.ts の bodySpan） */
+  span?: number;
   /** 試しの間の的 */
   dummies?: GalleryDummy[];
   /** 生き物を出した後、目の慣れと霧をすぐ合わせるまでの段（1：カメラを置くのを待つ、2：次の一歩で src/lib/camera.ts の updateAtmosphere が合わせて 0 にする） */
