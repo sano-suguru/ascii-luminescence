@@ -432,7 +432,10 @@ export function galleryReset(): void {
   g.view = null;
   g.drag = null;
 }
-/** 体の大きさ（高さと、横の長さ（向きを変えても同じになるよう、前後と左右の長い方）の 6 割の、大きい方。引きずる裾 train は数えない） */
+/**
+ * 体の大きさ（高さと、横の長さ（向きを変えても同じになるよう、前後と左右の長い方）の 6 割の、大きい方。引きずる裾 train は数えない）。
+ * 起きた形で数える（眠った形で数え直さない。竜や獣が眠ったり起きたりするたびに、カメラが寄ったり引いたりしないように）
+ */
 function bodySpan(m: Mob): number {
   const sc = m.ty.scale || 1,
     lo = [Infinity, Infinity, Infinity],
@@ -573,7 +576,8 @@ export function updateGallery(dt: number): void {
     }
     const ball = cam && zoom > 1 && cam.bodyR !== undefined ? cam.bodyR + 0.8 : 0;
     // a small creature is shown from nearer (near < 1): only when its body (g.span) would fill less than GAL_FILL of the usual distance,
-    // the camera comes in until it fills that much (but not nearer than 2), and keeps the angle it looks down at. A big creature stays where it was
+    // the camera comes in until it fills that much (but not nearer than 2), and keeps the angle it would look down at from the usual distance
+    // (the height below shrinks with the distance it really has, also when the floor of 2, the ball round the body or the wall holds it). A big creature stays where it was
     const base = (3.0 + 2.0 * sc) * tall,
       near = Math.min(1, Math.max(2, must(g.span, '体の大きさ') / GAL_FILL) / base),
       want = (base * near) / zoom,
@@ -588,8 +592,10 @@ export function updateGallery(dt: number): void {
     const Rt = R * ((cam && cam.stretch) || 1);
     let Rh = tilt === null ? R : Rt * Math.cos(tilt),
       ch;
-    if (tilt === null) ch = ty2 + ((1.0 + 0.75 * sc) * tall + (m.ty.flier || m.ty.fl > 0.5 ? m.y * 0.5 : 0) - ty2) * near;
-    else {
+    if (tilt === null) {
+      const fit = near < 1 ? Math.min(1, (R * zoom) / base) : 1;
+      ch = ty2 + ((1.0 + 0.75 * sc) * tall + (m.ty.flier || m.ty.fl > 0.5 ? m.y * 0.5 : 0) - ty2) * fit;
+    } else {
       ch = Math.max(
         0.3,
         Math.min(

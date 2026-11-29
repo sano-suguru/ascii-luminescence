@@ -84,6 +84,10 @@ await withBrowser(
       else {
         const cam = (opt) => (__test.galleryShow(watcher.n, opt), __test.galleryDraw().camera);
         const [c1, c2, c05, side, top] = [cam({}), cam({ zoom: 2 }), cam({ zoom: 0.5 }), cam({ pitch: 0 }), cam({ pitch: 0.8 })];
+        if (Math.abs(c1.dist - (3 + 2 * watcher.scale)) > 0.01)
+          bad.push(
+            `監視機の初めの距離が、大きさで決まる距離（${3 + 2 * watcher.scale}）でない（体が小さくなって寄せている？）：${c1.dist}`,
+          );
         if (!(c05.dist < c05.roomR - 0.01))
           bad.push(`監視機の zoom 0.5 の距離が部屋の壁で止まっていて、寄る・引くを比べられない：${JSON.stringify(c05)}`);
         if (!(c2.dist < c1.dist * 0.6)) bad.push(`zoom 2 で寄っていない：距離 ${c1.dist} → ${c2.dist}`);
