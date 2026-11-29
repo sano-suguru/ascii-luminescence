@@ -1,10 +1,12 @@
 // 音楽の曲の表（src/lib/tunes.ts）と、音楽を鳴らす所（src/lib/music.ts）の単体テスト。
-// 音楽は Node では鳴らせない（Web Audio が無い）ので、ここでは表の形と、引く乱数の種類だけを確かめる。鳴り方はブラウザで聞いて確かめる。
+// 音楽は Node では鳴らせない（Web Audio が無い）ので、ここでは表の形と、引く乱数の種類と、予約の遅れの数え方だけを確かめる。鳴り方はブラウザで聞いて確かめる。
 // .mjs で書くのは、ファイルを読む（node:fs）ため（.ts のテストには Node の型が無い）
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BRANCH_STRATA, REALM_STRATA, SPECIALS, STRATA } from '../../src/lib/strata.ts';
+import { lateStart, onTime } from '../../src/lib/music.ts';
+import { MUS } from '../../src/lib/state.ts';
 import { TUNES, TUNE_OF } from '../../src/lib/tunes.ts';
 
 const SRC = join(import.meta.dirname, '../../src/lib');
@@ -51,6 +53,29 @@ describe('音楽が引く乱数', () => {
       expect(/\b(mr|mpick|roll|sndRand|rand|R|RI|keyedRand)\(|Math\.random/.test(text), f).toBe(false);
       const imports = [...text.matchAll(/^import .* from '\.\/random\.ts';$/gm)].map((m) => m[0]);
       expect(imports, f).toEqual(f === 'music.ts' ? ["import { musRand } from './random.ts';"] : []);
+    }
+  });
+});
+
+describe('予約の遅れ（音切れを測る）', () => {
+  it('予定の時刻が過ぎてから予約したら数え、一番の遅れを ms で覚える。前の一歩から音の時計が1秒より進んでいたら（タブを隠していた）数えない', () => {
+    const saved = { ...MUS.late };
+    try {
+      MUS.late = { n: 0, max: 0, seen: -Infinity, ok: false };
+      lateStart(10); // 初めの一歩（前が無い）：数えない
+      expect(onTime(9.5, 10)).toBe(10);
+      expect(MUS.late.n).toBe(0);
+      lateStart(10.02);
+      expect(onTime(10.5, 10.02)).toBe(10.5); // 間に合っている
+      expect(onTime(9.9, 10.02)).toBe(10.02); // 120ms 遅れ
+      lateStart(10.4);
+      expect(onTime(10.35, 10.4)).toBe(10.4); // 50ms 遅れ
+      expect([MUS.late.n, MUS.late.max]).toEqual([2, 120]);
+      lateStart(13); // 2.6秒 止まっていた
+      onTime(11, 13);
+      expect([MUS.late.n, MUS.late.max]).toEqual([2, 120]);
+    } finally {
+      MUS.late = saved;
     }
   });
 });

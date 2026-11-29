@@ -1,6 +1,6 @@
-// 診断の記録の表（tools/diag-report.mjs）の単体テスト：メニューの押し方の数え方・画質の移り変わり・自動で試した段の比べ方
+// 診断の記録の表（tools/diag-report.mjs）の単体テスト：メニューの押し方の数え方・音切れ・画質の移り変わり・自動で試した段の比べ方
 import { describe, expect, it } from 'vitest';
-import { compareRows, menuRows, qualitySteps } from '../../tools/diag-report.mjs';
+import { compareRows, menuRows, qualitySteps, sndRows } from '../../tools/diag-report.mjs';
 
 describe('メニューの押し方', () => {
   it('すぐ別の項目を押した回数と、切り替えを押し戻した回数を数える', () => {
@@ -26,6 +26,33 @@ describe('メニューの押し方', () => {
     expect(rows[2]).toBe('  1.5秒以内に押し戻した：0 回');
     expect(menuRows(undefined)).toEqual([]);
     expect(menuRows([])).toEqual(['メニューの押し方：押していない']);
+  });
+});
+
+describe('音切れ', () => {
+  it('最後の合計と、途切れか曲の遅れが増えた10秒ごとを出す（音の部品を作り直して数が戻った時は、今の値を増えた分にする）', () => {
+    const snd = (under, underMs, late, lateMax = 0) => ({ under, underMs, late, lateMax, base: 10, out: 40 });
+    const rows = sndRows([
+      { t: 10, place: 'd1', snd: null }, // 音を鳴らす前
+      { t: 20, place: 'd1', snd: snd(0, 0, 0) },
+      { t: 30, place: 'd1', snd: snd(2, 30, 0) },
+      { t: 40, place: 'd2', snd: snd(2, 30, 1, 120) },
+      { t: 50, place: 'd2', snd: snd(1, 5, 1, 120) }, // 作り直した
+    ]);
+    expect(rows).toEqual([
+      '音切れ：途切れ 1回 5ms・曲の遅れ 1回（最大 120ms）・音の遅れ 10ms と 40ms',
+      '       30秒  d1              途切れ +2（+30ms）・曲の遅れ +0',
+      '       40秒  d2              途切れ +0（+0ms）・曲の遅れ +1',
+      '       50秒  d2              途切れ +1（+5ms）・曲の遅れ +0',
+    ]);
+  });
+  it('途切れが取れないブラウザは「取れない」、記録の無い古い版はそう出す', () => {
+    const rows = sndRows([{ t: 10, place: null, snd: { under: null, underMs: null, late: 3, lateMax: 80, base: null, out: null } }]);
+    expect(rows).toEqual([
+      '音切れ：途切れ 取れない・曲の遅れ 3回（最大 80ms）・音の遅れ -ms と -ms',
+      '       10秒  -               途切れ +0（+0ms）・曲の遅れ +3',
+    ]);
+    expect(sndRows(undefined)).toEqual(['音切れ：記録が無い（音を鳴らす前か、snd の無い古い版）']);
   });
 });
 

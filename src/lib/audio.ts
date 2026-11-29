@@ -1,5 +1,5 @@
 // 音を鳴らす（Web Audio。術を放つ音 castSound と詠唱の声 chantStart も）。
-// 状態の入れ物 SND（音）・player（聞く位置と向き）・here・blaze（まわりの様子）・gear（詠唱の声が溜めに音節を書く）・MUS（音楽の主音と、曲が鳴っているか。低い持続音を主音に合わせ、鳴っている間はまわりの音を下げる。読むだけ）に頼る物。
+// 状態の入れ物 SND（音）・player（聞く位置と向き）・here・blaze（まわりの様子）・gear（詠唱の声が溜めに音節を書く）・MUS（音楽の主音と、曲が鳴っているか。低い持続音を主音に合わせ、鳴っている間はまわりの音を下げる。音切れを測る soundStats は予約の遅れも読む。読むだけ）に頼る物。
 // 音の表と小さな道具（SND_LV・sEnv など）は src/lib/sound.ts。
 import { must, nth } from './array.ts';
 import { sndRand } from './random.ts';
@@ -444,6 +444,40 @@ function droneHz(): [number, number] {
   while (f >= 80) f /= 2;
   while (f < 40) f *= 2;
   return [f, f * 1.5];
+}
+/** 物 o の欄 k が数ならその値、そうでなければ null */
+function numIn(o: unknown, k: string): number | null {
+  if (typeof o !== 'object' || o === null) return null;
+  const v: unknown = Reflect.get(o, k);
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+/** 秒を ms にする（null はそのまま） */
+const msOf = (s: number | null): number | null => (s === null ? null : Math.round(s * 1000));
+/**
+ * 音切れを測る数。診断の記録（src/lib/diag.ts）と速度の表示（src/lib/status.ts）が読む。音の部品が無ければ null。
+ * under・underMs：音の出力が途切れた回数と長さ（AudioContext.playbackStats。新しい Chrome だけで、取れなければ null。音の処理が重すぎると増える）。
+ * late・lateMax：BGMの予約が遅れた回数と、一番の遅れ（ms。src/lib/music.ts が数える。画面の処理が止まると増える）。
+ * base・out：音の遅れ（ms。取れなければ null）
+ */
+export function soundStats(): {
+  under: number | null;
+  underMs: number | null;
+  late: number;
+  lateMax: number;
+  base: number | null;
+  out: number | null;
+} | null {
+  const ctx = SND.ctx;
+  if (!ctx) return null;
+  const ps: unknown = Reflect.get(ctx, 'playbackStats');
+  return {
+    under: numIn(ps, 'underrunEvents'),
+    underMs: msOf(numIn(ps, 'underrunDuration')),
+    late: MUS.late.n,
+    lateMax: MUS.late.max,
+    base: msOf(numIn(ctx, 'baseLatency')),
+    out: msOf(numIn(ctx, 'outputLatency')),
+  };
 }
 /** 遠吠え（野営の群れ・猟犬が気づいた時） */
 export function sHowl(x: number | undefined, z: number | undefined): void {

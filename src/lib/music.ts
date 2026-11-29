@@ -8,6 +8,7 @@ import { musRand } from './random.ts';
 import { clamp } from './rng.ts';
 import { SND_LV } from './sound.ts';
 import { MUS, type MusicInst, type MusicNote, type MusicPhrase, type MusicVoice, SND, adv, here, player, stealth, ui } from './state.ts';
+import { took } from './took.ts';
 import { type Tune, TUNES, TUNE_OF } from './tunes.ts';
 
 /** 音楽の大きさ（音量の段 SND_LV に掛ける。曲は途切れず音が詰まっていて、同じ値でも効果音より大きく聞こえるので、低めに置く） */
@@ -457,7 +458,8 @@ function resetPlay(t: number, rel: number): void {
 }
 /** 場面 i に入る：響きと楽器を作り、作り終わったら、伴奏だけの2小節から始める */
 function enterScene(i: number): void {
-  const ctx = ctxOf(),
+  const t0 = performance.now(),
+    ctx = ctxOf(),
     P = partsOf(),
     t = ctx.currentTime,
     first = MUS.scene < 0;
@@ -501,6 +503,8 @@ function enterScene(i: number): void {
       MUS.conv = conv;
       MUS.nextBar = now + 0.4;
       MUS.nextSig = now + rnd(3, 6);
+      // 場面に入ってから鳴り出すまで（その間は曲が鳴らない。診断の記録 src/lib/diag.ts に残す）
+      took('music', t0, { scene: s.name });
     })
     .catch(() => {
       // 楽器か響きを作れなかった時（OfflineAudioContext が描き出せない端末など）は、この場面を鳴らさない
@@ -1032,6 +1036,27 @@ function combatLevel(t: number): number {
   return t < MUS.cmbUntil ? MUS.combat : 0;
 }
 
+// ---------------------------------------------------------------- 予約の遅れ（音切れを測る）
+/**
+ * 一歩ごとに、予約する前に呼ぶ（t は音の時計）。前の一歩から音の時計が1秒より進んでいたら、この一歩の遅れは数えない
+ * （タブを隠していた間は、ゲームも曲も止まっているため。画面の処理が1秒より止まった時も数えないが、それは診断の記録の遅いフレームに残る）
+ */
+export function lateStart(t: number): void {
+  MUS.late.ok = t - MUS.late.seen <= 1;
+  MUS.late.seen = t;
+}
+/**
+ * 予定の時刻 at の予約を、今 t にする時に呼び、鳴らす時刻を返す。at が過ぎていたら、遅れとして数える
+ * （先読み LOOK より長く画面の処理が止まると起きる。遅れた小節は、頭が欠けるか後ろへずれる）
+ */
+export function onTime(at: number, t: number): number {
+  if (at < t && MUS.late.ok) {
+    MUS.late.n++;
+    MUS.late.max = Math.max(MUS.late.max, Math.round((t - at) * 1000));
+  }
+  return Math.max(t, at);
+}
+
 // ---------------------------------------------------------------- 外から呼ぶ物
 /** ゲームの一歩ごとに呼ぶ：場面を選び、次の小節・目印の音・戦いの刻みを先読みして予約する。迷宮の外・倒れた後・音楽がオフの時は、だんだん止める */
 export function musicUpdate(): void {
@@ -1049,10 +1074,11 @@ export function musicUpdate(): void {
   const want = TUNE_OF[must(here.D, '今の階 here.D').stratum.name] ?? 0,
     t = ctx.currentTime;
   if (want !== MUS.scene) enterScene(want);
-  if (MUS.nextBar < t + LOOK) barStep(Math.max(t, MUS.nextBar));
+  lateStart(t);
+  if (MUS.nextBar < t + LOOK) barStep(onTime(MUS.nextBar, t));
   const s = tune();
   if (s.sig && MUS.nextSig < t + LOOK && MUS.nextBar < Infinity) {
-    const at = Math.max(t, MUS.nextSig);
+    const at = onTime(MUS.nextSig, t);
     lookup(SIG, s.sig)(at);
     MUS.nextSig = at + rnd(s.sigEvery[0], s.sigEvery[1]);
   }
@@ -1065,7 +1091,7 @@ export function musicUpdate(): void {
       MUS.stepT = t + 0.1;
       MUS.step = 0;
     }
-    while (MUS.stepT < t + LOOK) combatStep(Math.max(t, MUS.stepT));
+    while (MUS.stepT < t + LOOK) combatStep(onTime(MUS.stepT, t));
   } else if (MUS.cmbOn) {
     MUS.cmbOn = 0;
     cin.gain.setTargetAtTime(0, t, 1.3);

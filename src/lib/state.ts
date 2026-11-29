@@ -1466,6 +1466,8 @@ export interface MusicState {
   stepT: number;
   step: number;
   cmbIn: GainNode | null;
+  /** 予約の遅れ（音切れを測る。src/lib/audio.ts の soundStats が読む）：遅れた回数 n・一番の遅れ max（ms）・前の一歩の音の時計 seen・この一歩の遅れを数えるか ok */
+  late: { n: number; max: number; seen: number; ok: boolean };
 }
 export const MUS: MusicState = {
   lv: 1,
@@ -1492,6 +1494,7 @@ export const MUS: MusicState = {
   stepT: 0,
   step: 0,
   cmbIn: null,
+  late: { n: 0, max: 0, seen: -Infinity, ok: false },
 };
 /** 忍び足と灯り（明るさ lum・見つかりやすさの段 level・物音の届く距離 range・忍び足か・表示を描き直すかを見分ける文字列 hudKey・見られているか seen）。丸ごと入れ替えない */
 export interface Stealth {
