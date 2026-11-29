@@ -3,7 +3,7 @@
 // 状態の入れ物 adv（選んでいる試練・加護の段・年代記）・here（今の階と生き物）・blaze（火と匂い）・player・clock・ui（伝言の時刻）・stealth（忍び足）・vfx（揺れ）に頼る。
 // 見た目の乱数 mr() を引く順番を変えると、同じシードでも違う動きになるので、順番を変えないこと。
 import { lookup, must, nth } from './array.ts';
-import { hittable } from './aim.ts';
+import { hittable, losClear } from './aim.ts';
 import { sHowl, sBubble, sChime, sRumble, sSplash } from './audio.ts';
 import { buildForm } from './bodies/build.ts';
 import { css } from './color.ts';
@@ -24,6 +24,7 @@ import { flyOpen, onNoticed } from './status.ts';
 import { lerpAngle } from './math.ts';
 import { RISE_T, monsterStrike } from './combat.ts';
 import { reassemble } from './debris.ts';
+import { shooterStep } from './foeshots.ts';
 import { spawn } from './particles.ts';
 
 /** 加護 k の今の段（取っていなければ 0） */
@@ -292,6 +293,17 @@ export function chooseNext(m: Mob): void {
     }
   }
   if (m.ty.form === 'bloat' && m.noticed) goal = [player.x, player.z];
+  // 撃つ生き物は間を保つ：近すぎると離れ、撃てる距離で見通せれば、その場で止まる
+  if (m.ty.shooter && m.noticed && hostile(m)) {
+    const dx = m.x - player.x,
+      dz = m.z - player.z,
+      d = Math.hypot(dx, dz) || 1;
+    if (d < KEEP_NEAR) goal = [m.x + (dx / d) * 4, m.z + (dz / d) * 4];
+    else if (d < KEEP_FAR && losClear(m.x, 1.4, m.z, player.x, 1.2, player.z)) {
+      m.wait = 0.4 + mr() * 0.4;
+      return;
+    }
+  }
   if (goal) {
     let best = nth(opts, 0),
       bd = 1e9;
@@ -316,6 +328,9 @@ export function chooseNext(m: Mob): void {
   m.tx = m.cx + ch[0];
   m.tz = m.cz + ch[1];
 }
+/** 撃つ生き物が保つ間（これより近いと離れ、これより近く見通せれば止まる） */
+const KEEP_NEAR = 5,
+  KEEP_FAR = 10;
 /**
  * 掃除機・修復機 m が仕事の所へ向かう、歩数が一番少ない隣の向き（opts から選ぶ。歩数が同じなら opts の順）。仕事が無ければ null。
  * 仕事がもう済んでいるか（ほかの物が先に片付けた）、仕事の所へもう行けなければ（火が回った・鉄格子が閉じた・吹き飛ばされたなど）、
@@ -772,7 +787,7 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
       msg(`<b style="color:${css(c)}">?</b>何かが、すぐ近くで空気を揺らしている……。`);
     }
   }
-  if (!m.hold) monsterStrike(m, dt, dp);
+  if (!m.hold) (ty.shooter ? shooterStep : monsterStrike)(m, dt, dp);
   if ((m.hitT ?? NaN) > 0) m.hitT = (m.hitT ?? NaN) - dt;
   if (ty.heavy && !m.sleep && m.moving > 0.4 && dp < 16) {
     m.stepT = (m.stepT || 0) + dt * m.moving * ty.speed * 1.6;

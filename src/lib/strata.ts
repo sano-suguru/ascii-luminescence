@@ -371,6 +371,7 @@ export const HORDES: Horde[] = [
   { lead: 'x', fol: [['x', 1, 3]], d: [2, 9], w: 1.4 },
   { lead: 'M', fol: [], d: [7, 99], w: 0.9 },
   { lead: 'U', fol: [['j', 1, 3]], d: [4, 99], w: 0.8 },
+  { lead: 'A', fol: [], d: [11, 99], w: 0.6 },
   { lead: 'w', fol: [], d: [1, 99], w: 1.4 },
   { lead: 'Zf', fol: [['Zf', 2, 3]], d: [4, 99], w: 1.0 },
   { lead: 'Zi', fol: [['Zi', 2, 3]], d: [4, 99], w: 1.0 },

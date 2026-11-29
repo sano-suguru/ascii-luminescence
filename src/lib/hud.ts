@@ -16,6 +16,7 @@ export const MARK_H = {
   armor: 1.85,
   werewolf: 1.7,
   wolf: 1.1,
+  angel: 1.85,
   quad: 1.1,
   salamander: 0.5,
   orb: 0.55,

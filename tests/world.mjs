@@ -41,6 +41,7 @@
 //  25. 骸骨兵は、倒しても骨の山になって、しばらくすると組み上がって立ち上がる（体力は半分。組み上がると崩れた体は消える）。立ち上がった後に倒すと、もう起き上がらない。
 //      骨の山を打つと、起き上がらずに倒れ、骨は塵になって消える。火で倒すと、初めから起き上がらない。骨の山の間は攻撃しない
 //  27. 人狼は、体力が半分を切るまでは人の姿のまま。半分を切ると、狼の姿（Uw。体が大きく、足が速い）に変わり、体力はそのまま
+//  28. 天使は、離れた所から光を溜めて（頭の上に !）光の矢を撃つ。矢が当たると体力が減る。転がっている間に矢が来ると、すり抜けて体力は減らない
 //  26. 動く鎧は、正面から受けた小剣の傷を減らし（弾いた伝言が出る）、背中からは減らさない。上から落ちる樫の杖の弾は、正面からでも減らさない
 // 生き物は __test.clearAll() で全部消してから、要る物だけを __test.summon で置く（近くの生き物が扉を開けたり、火を消したりしないように）。
 import { PNG } from 'pngjs';
@@ -1503,6 +1504,68 @@ async function wereChecks(pg, base) {
   }
 }
 
+// 28：天使の光の矢（src/lib/foeshots.ts）
+async function angelChecks(pg, base) {
+  await openTest(pg, base, 'seed=7&depth=2');
+  await advance(pg, 2);
+  await pg.mouse.click(480, 270); // キーを届かせる（押すと撃つので、生き物を置く前に）
+  await advance(pg, 1);
+  // 6〜8 先の、見えている床に天使を置く
+  const set = await pg.evaluate(() => {
+    __test.clearAll();
+    __test.fov();
+    const s = __test.state(),
+      { w, h } = __test.size();
+    let best = null;
+    for (let i = 0; i < w * h; i++) {
+      const c = __test.cell(i);
+      if (!c.floor || !c.seen || c.water || c.lava) continue;
+      const d = Math.hypot(c.x - s.pos[0], c.z - s.pos[1]);
+      if (d < 6 || d > 8) continue;
+      if (!best || Math.abs(d - 7) < best[0]) best = [Math.abs(d - 7), i];
+    }
+    if (!best) return '天使を置く床が無い';
+    __test.summon('A', best[1]);
+    return null;
+  });
+  if (set) {
+    errs.push(`28：${set}（テストの前提が崩れた）`);
+    return;
+  }
+  // 矢が当たるまで進める（溜めている所を一度は見る）
+  const hit = await pg.evaluate(() => {
+    const hp0 = __test.state().hp;
+    let charged = false;
+    for (let k = 0; k < 30 * 8; k++) {
+      if (__test.mob(0).charge > 0) charged = true;
+      __test.advance(1 / 30);
+      if (__test.state().hp < hp0) return { charged, hp0, hp: __test.state().hp, log: document.getElementById('log').textContent };
+    }
+    return { charged, hp0, hp: __test.state().hp, log: '' };
+  });
+  if (!hit.charged) errs.push('28：天使が光を溜めない');
+  if (!(hit.hp < hit.hp0)) errs.push(`28：天使の光の矢が、8秒たっても当たらない（体力 ${hit.hp0} → ${hit.hp}）`);
+  else if (!hit.log.includes('光の矢')) errs.push(`28：光の矢が当たった時の伝言が出ない（${hit.log.slice(-200)}）`);
+  // 次の矢が 1 まで近づいたら転がる（転がり始めは、まだ矢の通り道にいる）
+  await advance(pg, 0.5);
+  const near = await pg.evaluate(() => {
+    for (let k = 0; k < 30 * 8; k++) {
+      __test.advance(1 / 30);
+      if (__test.foeShots().some((s) => s.d < 1)) return __test.state().hp;
+    }
+    return null;
+  });
+  if (near === null) {
+    errs.push('28：2本目の光の矢が来ない（テストの前提が崩れた）');
+    return;
+  }
+  await pg.keyboard.press('Space');
+  await advance(pg, 0.6);
+  const after = await pg.evaluate(() => ({ hp: __test.state().hp, log: document.getElementById('log').textContent }));
+  if (after.hp < near) errs.push(`28：転がっている間に来た光の矢が当たった（体力 ${near} → ${after.hp}）`);
+  if (!after.log.includes('光の矢をかわした')) errs.push(`28：光の矢をかわした伝言が出ない（${after.log.slice(-200)}）`);
+}
+
 await withBrowser(async ({ browser, base }) => {
   const pg = await newPage(browser, errs);
   await doorChecks(pg, base);
@@ -1527,6 +1590,7 @@ await withBrowser(async ({ browser, base }) => {
   await skeletonChecks(pg, base);
   await armorChecks(pg, base);
   await wereChecks(pg, base);
+  await angelChecks(pg, base);
 });
 console.log('page errors:', errs.length ? errs : 'none');
 process.exit(errs.length ? 1 : 0);

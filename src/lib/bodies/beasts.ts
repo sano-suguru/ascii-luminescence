@@ -3987,3 +3987,97 @@ export function werewolfForm(ty: BodyType): Body {
   for (const p of pts) if (p.col === C.fur) p.b *= 0.85;
   return pts;
 }
+
+/** 天使の色 */
+const ANGEL_COL = {
+  /** 衣：白に近いクリーム */
+  robe: [0.9, 0.87, 0.78],
+  /** 翼：白（先は少し金色） */
+  wing: [0.92, 0.92, 0.9],
+  tip: [0.95, 0.82, 0.5],
+  /** 肌と、髪・帯・光の輪の金 */
+  skin: [0.95, 0.84, 0.72],
+  gold: [1.0, 0.8, 0.35],
+} as const satisfies Record<string, Color>;
+
+// angel: a tall robed figure hovering above the floor. A long pale robe flaring toward the hem with a gold belt, a calm pale face
+// framed by gold hair, a gold ring of light floating above the head, two large white wings behind the shoulders that beat slowly
+// (part 'wing': src/lib/bodies/draw.ts turns them), the right hand held forward where the arrow of light gathers, the left hanging at the side
+export function angelForm(ty: BodyType): Body {
+  const { S, pts, lit, ell, tube } = q3({ scale: ty.scale * 1.4 }),
+    C = ANGEL_COL,
+    ROBE: Ramp = ['.', ':', '|', '"', '#'];
+  const SHOULDER = { piv: 1.38, pz: 0 };
+  // 衣：裾へ広がる長い衣（脚は見えない）。腰に金の帯
+  tube([0, 0.12, 0], [0, 1.3, 0.02], 0.34, 0.16, ROBE, C.robe, 'body');
+  for (let k = 0; k < 14; k++) {
+    const a = (k / 14) * Math.PI * 2;
+    lit(Math.cos(a) * 0.22, 0.95, Math.sin(a) * 0.19 + 0.01, '=', 0.8, 1.2, C.gold);
+  }
+  // 肩
+  ell(
+    [0, 1.34, 0.01],
+    0.22,
+    0.08,
+    0.14,
+    ROBE,
+    () => C.robe,
+    'body',
+    null,
+    (_nx, ny) => ny < -0.3,
+  );
+  // 頭：穏やかな顔と、後ろへ流れる金の髪
+  const HC: Vec3 = [0, 1.56, 0.03];
+  ell(
+    HC,
+    0.11,
+    0.13,
+    0.11,
+    SKINR,
+    () => C.skin,
+    'head',
+    null,
+    (_nx, _ny, nz) => nz < -0.2,
+  );
+  ell(
+    [HC[0], HC[1] + 0.02, HC[2] - 0.04],
+    0.125,
+    0.14,
+    0.11,
+    FUR,
+    () => C.gold,
+    'head',
+    null,
+    (_nx, ny, nz) => nz > 0.3 && ny < 0.6,
+  );
+  for (const sd of [-1, 1]) lit(sd * 0.04, HC[1] + 0.01, HC[2] + 0.11, '.', 0.6, 1.0, [0.3, 0.25, 0.3], 'head');
+  // 頭の上に浮かぶ光の輪
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2;
+    lit(Math.cos(a) * 0.15, HC[1] + 0.24, HC[2] + Math.sin(a) * 0.15, 'o', 0.6, 1.8, C.gold, 'head');
+  }
+  // 腕：右は前へ差し出し（手元に光が集まる。src/lib/foeshots.ts の handOf と同じ所）、左は横に下ろす。袖は衣と同じ
+  const RH: Vec3 = [0.12, 1.2, 0.42],
+    LH: Vec3 = [-0.26, 0.92, 0.08];
+  for (const sd of [-1, 1]) {
+    const part = sd < 0 ? 'armL' : 'armR',
+      sh: Vec3 = [sd * 0.2, 1.36, 0.01],
+      hd = sd < 0 ? LH : RH,
+      el: Vec3 = sd < 0 ? [-0.25, 1.14, 0.02] : [0.2, 1.22, 0.2];
+    tube(sh, el, 0.07, 0.06, ROBE, C.robe, part, SHOULDER);
+    tube(el, hd, 0.06, 0.05, ROBE, C.robe, part, SHOULDER);
+    lit(hd[0], hd[1], hd[2], 'o', 0.6, 1.1, C.skin, part, SHOULDER);
+  }
+  // 翼：肩の後ろから左右へ。r は体の真ん中からの遠さ（描く時に、羽ばたく角度で上下に回す）。上の縁は ^、内は羽の " と '、先は金色
+  for (const sd of [-1, 1])
+    for (let r = 0.16; r <= 1.0 + 1e-6; r += S * 0.8) {
+      const f = (r - 0.16) / 0.84,
+        rows = Math.max(2, Math.round((0.75 - 0.45 * f) / (S * 0.8)));
+      for (let k = 0; k < rows; k++) {
+        const y = 1.42 + 0.12 * Math.sin(Math.PI * f) - k * S * 0.8,
+          edge = k === 0;
+        lit(0, y, -0.2 - k * 0.01, edge ? '^' : k % 2 ? "'" : '"', 0.85, edge ? 1.15 : 0.95, f > 0.8 ? C.tip : C.wing, 'wing', { sd, r });
+      }
+    }
+  return pts;
+}

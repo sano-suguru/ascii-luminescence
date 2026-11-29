@@ -33,6 +33,7 @@ import {
   skeletonForm,
   armorForm,
   werewolfForm,
+  angelForm,
   WOLF,
   snapjawForm,
   trollForm2,
@@ -206,6 +207,7 @@ export function addLooks(): void {
     M: 'armor',
     U: 'werewolf',
     Uw: 'wolf',
+    A: 'angel',
   })) {
     const ty = MTYPES[k];
     if (ty) ty.look = v;
@@ -569,6 +571,7 @@ export function buildForm0(ty: FormType): Body {
   if (ty.form === 'humanoid' && ty.look === 'skeleton') return skeletonForm(ty);
   if (ty.form === 'humanoid' && ty.look === 'armor') return armorForm(ty);
   if (ty.form === 'humanoid' && ty.look === 'werewolf') return werewolfForm(ty);
+  if (ty.form === 'humanoid' && ty.look === 'angel') return angelForm(ty);
   if (ty.form === 'humanoid' && ty.look === 'snapjaw') return snapjawForm(ty, ty.sk === 'sw' || !!ty.name?.includes('見張り'));
   if (ty.form === 'humanoid' && ty.look && LOOK_PROP[ty.look] !== undefined) return humanoid2(ty);
   {

@@ -7,6 +7,7 @@ import { type History } from './history.ts';
 import type { HandsSnap, Spec } from './gear.ts';
 import type { LoreResult } from './results.ts';
 import type { Debris } from './debris.ts';
+import type { FoeShot } from './foeshots.ts';
 import type { Body, Glyph } from './bodies/kit.ts';
 import { type Rune } from './runes.ts';
 import type {
@@ -106,10 +107,12 @@ export interface Vfx {
   hpFlash: number;
   zapFlash: ZapFlash | null;
   expo: number;
+  /** 目の慣れが向かう露出（まわりの明るさから、src/lib/camera.ts の updateAtmosphere が毎フレーム決める。眠る竜の息や灯りの揺らぎで動く） */
+  expoT: number;
   ambK: number;
   slowFx: number;
 }
-export const vfx: Vfx = { shake: 0, flash: 0, hurtFlash: 0, hpFlash: 0, zapFlash: null, expo: 1.1, ambK: 1, slowFx: 0 };
+export const vfx: Vfx = { shake: 0, flash: 0, hurtFlash: 0, hpFlash: 0, zapFlash: null, expo: 1.1, expoT: 1.1, ambK: 1, slowFx: 0 };
 
 /** 図鑑の一覧の1つ（鍵と種類。忘れられた獣・主・王の影は、図鑑のために作った種類） */
 export interface GalleryEntry {
@@ -855,6 +858,8 @@ export interface Fight {
   rockfall: Rockfall | null;
   /** 倒れた生き物が崩れて積もった文字（src/lib/debris.ts の crumble が足し、updateDebris が動かして描く。新しい階で空にする） */
   debris: Debris[];
+  /** 敵が撃って飛んでいる矢（src/lib/foeshots.ts。新しい階で空にする） */
+  foeShots: FoeShot[];
 }
 /** 落石（経った秒 t、崩れる秒 dur、石が落ちうる床のマス cells、落ちている石 rocks（位置・落ち始めてからの秒・落ちきったか）、次の石までの秒 next） */
 export interface Rockfall {
@@ -896,6 +901,7 @@ export const fight: Fight = {
   rallyChime: 0,
   rockfall: null,
   debris: [],
+  foeShots: [],
 };
 
 /** 階を移る途中（out：暗くなって出ていく、in：明るくなって入る。go は行き先の種類） */
@@ -1153,6 +1159,8 @@ export interface Mob extends Monster {
   down?: number | undefined;
   risen?: boolean;
   pile?: Debris | null;
+  /** 撃つ生き物（天使）：撃つまでに溜める残りの秒（溜めていなければ 0 か無い） */
+  charge?: number;
 }
 /** 生き物の状態異常（燃える burn・冷える chill・毒 poison・痺れ shock・動けない pin の残りの秒、
  * 次に動けなくなれるゲームの時刻 pinCd、焦がしの加護が効いたか scorched、毒と燃えの傷の溜め pt・bt） */

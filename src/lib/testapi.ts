@@ -560,7 +560,8 @@ export function initTestApi(): void {
         const cp = gfx.camera.position;
         // turn: the creature's angle from facing the camera (radians, -pi to pi), so a check can see it turn or hold still
         const turn = Math.atan2(Math.sin(m.yaw - player.yaw), Math.cos(m.yaw - player.yaw));
-        // exposure: the eye's exposure now (the screen's brightness factor), so a check can see that it settles at once when a creature is shown
+        // exposure: the eye's exposure now (the screen's brightness factor) and target: the exposure the eye is moving to (src/lib/camera.ts の updateAtmosphere),
+        // so a check can see that it settles at once when a creature is shown
         return {
           name: m.ty.name,
           turn: +turn.toFixed(4),
@@ -569,6 +570,7 @@ export function initTestApi(): void {
           bad,
           hash: h.toString(16),
           exposure: +lookup(must(gfx.finalPass, '後処理 gfx.finalPass').uniforms, 'uExposure').value.toFixed(4),
+          target: +vfx.expoT.toFixed(4),
           box: n ? { w: f(nth(hi, 0) - nth(lo, 0)), d: f(nth(hi, 2) - nth(lo, 2)), y0: f(nth(lo, 1)), y1: f(nth(hi, 1)) } : null,
           camera: {
             dist: +Math.hypot(cp.x - m.x, cp.z - m.z).toFixed(3),
@@ -721,6 +723,15 @@ export function initTestApi(): void {
         here.monsters = [];
         return n;
       },
+      // the enemy shots in flight (src/lib/foeshots.ts)：位置と、プレイヤーの胸までの距離 d
+      foeShots() {
+        return fight.foeShots.map((s) => ({
+          x: s.x,
+          y: s.y,
+          z: s.z,
+          d: Math.hypot(s.x - player.x, s.y - (player.eye - 0.45), s.z - player.z),
+        }));
+      },
       // give creature n (counted from 0) dmg damage of kind how (as damageMonster：'fire' は火、'debug' はふつうの攻撃と同じ)
       hurt(n: number, dmg: number, how = 'debug') {
         const m = here.monsters[n];
@@ -740,6 +751,7 @@ export function initTestApi(): void {
       // creature n's cell, the cell it walks to, its body scale, position, facing, knockback speed, hit flash left (hitT), glow, alertness,
       // how far a deep one has risen (rise; 0 while the kraken is still under), whether it is under the aim, a copy of its ailments (st),
       // its health (hp), the seconds until a bone pile stands up (down; null when not lying as bones) and whether it already stood up once (risen),
+      // the seconds of charging left before a shooter shoots (charge; 0 when not charging),
       // and its number on this level (seq：src/lib/monsters.ts の makeMonster が付ける。番号 n は倒れると詰まるが、seq は変わらない)
       mob(n: number) {
         const m = here.monsters[n];
@@ -764,6 +776,7 @@ export function initTestApi(): void {
               hp: m.hp,
               down: m.down ?? null,
               risen: !!m.risen,
+              charge: m.charge ?? 0,
               seq: m.seq,
             }
           : null;

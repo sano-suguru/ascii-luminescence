@@ -13,6 +13,7 @@ import { clamp } from '../rng.ts';
 import { mr, withMobRand } from '../random.ts';
 import { type Mob, clock, gfx, player, ui } from '../state.ts';
 import { bodyUnseen } from '../monsters.ts';
+import { SHOT_CHARGE, handOf } from '../foeshots.ts';
 import { drawMark } from '../status.ts';
 import {
   bogAura,
@@ -114,6 +115,13 @@ export function drawMonster(m: Mon, t: number): void {
   if (m.drawHide) return; // __test.hideMonster: not drawn for a moment (its light stays)
   if (m.down !== undefined) return; // 骨の山（崩れた体は src/lib/debris.ts が描く）
   if ((m.wind ?? NaN) > 0) dyn(m.x, m.y + markY(m), m.z, G('!'), 0.5, 3.2, 0.6, 0.4);
+  // 撃つ前の溜め：頭の上の !（金色）と、手元で育つ光の玉
+  if ((m.charge ?? 0) > 0) {
+    const f = 1 - (m.charge ?? 0) / SHOT_CHARGE,
+      h = handOf(m);
+    dyn(m.x, m.y + markY(m), m.z, G('!'), 0.5, 3.0, 2.4, 0.8);
+    dyn(h[0], h[1], h[2], G('*'), 0.15 + 0.3 * f, 2.6, 2.2, 1.2);
+  }
   drawMonster1(m, t, hitGlow(m));
 }
 /** 当たって光っている間の明るさの倍率の山 */
@@ -502,9 +510,11 @@ export function drawMonster0(m: Mon, t: number): void {
           mo = ty.beast && ty.spec && ty.spec.plan === 'moth',
           fa = dr
             ? 0.8 + Math.sin(t * 1.3 + m.ph) * (m.sleep ? 0.06 : 0.3)
-            : mo
-              ? Math.sin(t * 4 + m.ph) * 0.55
-              : Math.sin(t * 16 + m.ph) * 0.9;
+            : ty.look === 'angel'
+              ? 0.45 + Math.sin(t * 1.8 + m.ph) * 0.35
+              : mo
+                ? Math.sin(t * 4 + m.ph) * 0.55
+                : Math.sin(t * 16 + m.ph) * 0.9;
         lx = (p.sd ?? NaN) * (p.r ?? NaN) * Math.cos(fa);
         ly = p.y + (p.r ?? NaN) * Math.sin(fa) * 0.9;
         break;
