@@ -1,10 +1,10 @@
 // 敵が撃つ飛び道具（天使の光の矢）：溜め始める・溜めて放つ（shooterStep）、飛ばす・当てる（updateFoeShots）、描く（drawFoeShots）。
 // 溜めている間は、手元に光が集まり、頭の上に ! が出る（src/lib/bodies/draw.ts の drawMonster）。放った矢は、その時のプレイヤーの胸へまっすぐ飛ぶ（先を読まない）。
-// 壁に当たると消え、プレイヤーに当たると傷を与える。転がっている間はすり抜ける（かわした扱い。発動のルーンと加護も効く）。
+// 壁と閉じた扉に当たると消え、プレイヤーに当たると傷を与える。転がっている間はすり抜ける（かわした扱い。発動のルーンと加護も効く）。
 // 状態の入れ物 fight（飛んでいる矢 foeShots）・player・here・clock・adv に頼る。プレイヤーの飛ぶ物は src/lib/projs.ts（別の仕組み）。
 // 乱数：溜め・放つ・当たるは tick の段 'mob'（生き物ごと）と 'foeshots' の中で、見た目の乱数 mr() だけを引く。描く段 'foeshots draw' は乱数を引かない。
 import { must, nth } from './array.ts';
-import { losClear } from './aim.ts';
+import { doorBlock, losClear } from './aim.ts';
 import { rockAt } from './camera.ts';
 import { sOut, sTone, sndReady } from './audio.ts';
 import { css } from './color.ts';
@@ -15,8 +15,9 @@ import { hostile, statOf } from './monsters.ts';
 import { mname } from './names.ts';
 import { dyn, spawn } from './particles.ts';
 import { mr, mpick, roll } from './random.ts';
+import { CELL, MW } from './world.ts';
 import { sEnv } from './sound.ts';
-import { type Mob, SND, adv, clock, fight, player } from './state.ts';
+import { type Mob, SND, adv, clock, fight, player, ui } from './state.ts';
 
 /** 溜める秒・矢の速さ・矢が消えるまでの秒・プレイヤーに当たる近さ・撃つ距離の範囲 */
 export const SHOT_CHARGE = 0.8,
@@ -127,7 +128,7 @@ export function updateFoeShots(dt: number): void {
     s.x += s.vx * dt;
     s.y += s.vy * dt;
     s.z += s.vz * dt;
-    if (s.t > SHOT_LIFE || rockAt(s.x, s.y, s.z)) {
+    if (s.t > SHOT_LIFE || rockAt(s.x, s.y, s.z) || doorBlock(Math.floor(s.z / CELL) * MW + Math.floor(s.x / CELL))) {
       for (let q = 0; q < 6; q++) {
         const a = mr() * 6.28;
         spawn(
@@ -154,14 +155,14 @@ export function updateFoeShots(dt: number): void {
         // 転がっている間は、すり抜ける（かわした）
         s.dodged = true;
         onDodged(s.src);
-        if (clock.time - (updateFoeShots.mt ?? -9) > 2) {
-          updateFoeShots.mt = clock.time;
+        if (clock.time - ui.shotDodgeMsgT > 2) {
+          ui.shotDodgeMsgT = clock.time;
           msg(`<b style="color:#9fe0ff">~</b>転がって${mname(s.src)}の光の矢をかわした！`);
         }
       } else {
         hurtPlayer(s.dmg, `${s.src.ty.name}の光の矢`);
-        if (clock.time - (updateFoeShots.ht ?? -9) > 4) {
-          updateFoeShots.ht = clock.time;
+        if (clock.time - ui.shotHitMsgT > 4) {
+          ui.shotHitMsgT = clock.time;
           msg(
             `<b style="color:${css(s.src.ty.col)}">${s.src.ty.ch}</b>${mname(s.src)}の光の矢が刺さった。撃つ前の光を見て、転がってかわせる。`,
           );
@@ -172,12 +173,6 @@ export function updateFoeShots(dt: number): void {
     keep.push(s);
   }
   fight.foeShots = keep;
-}
-// 型だけの declare namespace で、関数の欄の型を付ける（組み立てで消える）
-export declare namespace updateFoeShots {
-  /** かわした伝言・刺さった伝言を最後に出したゲームの時刻 */
-  let mt: number | undefined;
-  let ht: number | undefined;
 }
 
 /** 敵の矢を描く（tick の段 'foeshots draw'。乱数は引かない）：明るい矢じりと、後ろへ細くなる光の尾 */

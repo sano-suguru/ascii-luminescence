@@ -732,6 +732,13 @@ export function initTestApi(): void {
           d: Math.hypot(s.x - player.x, s.y - (player.eye - 0.45), s.z - player.z),
         }));
       },
+      // put creature n (counted from 0) under ailment kind（'burn'・'chill'・'poison'）for sec seconds
+      ail(n: number, kind: 'burn' | 'chill' | 'poison', sec: number) {
+        const m = here.monsters[n];
+        if (!m) return false;
+        (m.st ??= {})[kind] = sec;
+        return true;
+      },
       // give creature n (counted from 0) dmg damage of kind how (as damageMonster：'fire' は火、'debug' はふつうの攻撃と同じ)
       hurt(n: number, dmg: number, how = 'debug') {
         const m = here.monsters[n];

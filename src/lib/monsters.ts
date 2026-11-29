@@ -23,7 +23,7 @@ import { clamp } from './rng.ts';
 import { flyOpen, onNoticed } from './status.ts';
 import { lerpAngle } from './math.ts';
 import { RISE_T, monsterStrike } from './combat.ts';
-import { reassemble } from './debris.ts';
+import { reassemble, release } from './debris.ts';
 import { shooterStep } from './foeshots.ts';
 import { spawn } from './particles.ts';
 
@@ -501,6 +501,7 @@ function downStep(m: Mob, dt: number, inView: boolean): void {
   if (left > RISE_T && m.down <= RISE_T && m.pile) reassemble(m.pile, RISE_T);
   if (m.down > 0) return;
   m.down = undefined;
+  if (m.pile) release(m.pile);
   m.pile = null;
   m.risen = true;
   m.hp = Math.ceil((m.maxHp ?? NaN) / 2);

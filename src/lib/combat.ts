@@ -205,7 +205,7 @@ export function hitReact(m: Mob, n: number): void {
     now = performance.now();
   m.flinchUntil = clock.time + Math.min(0.26, 0.08 + n * 0.015);
   if (!boss && !ty.habitat && !['shroom', 'kraken', 'deepkraken'].includes(ty.form)) {
-    const heavy = ['O', 'T', 'Y', 'B', 'D', 'X'].includes(m.key) || ty.beast ? 2.5 : 1,
+    const heavy = ['O', 'T', 'Y', 'B', 'D', 'X'].includes(m.key) || ty.beast || ty.heavy ? 2.5 : 1,
       w = Math.max(0.3, (ty.scale || 1) * (ty.scale || 1) * heavy),
       v = Math.min(6, (n * 0.9) / w);
     const ak =
@@ -1211,7 +1211,7 @@ export function guarded(m: Mob, sp: Spec): boolean {
   return (Math.sin(m.yaw) * dx + Math.cos(m.yaw) * dz) / d > GUARD_COS;
 }
 /** 正面の守りで攻撃を弾いた：盾の前に火花と、金物の音。伝言は4秒あける */
-export function clang(m: Mob): void {
+function clang(m: Mob): void {
   const s = m.ty.scale,
     fx = Math.sin(m.yaw),
     fz = Math.cos(m.yaw);
@@ -1237,15 +1237,10 @@ export function clang(m: Mob): void {
     const t = must(SND.ctx).currentTime;
     sEnv(sTone(t, 'square', 1500, 1100, 0.12, sOut(m.x, m.z, 0.22)), t, 0.002, 0.18);
   }
-  if (clock.time - (clang.mt ?? -9) > 4) {
-    clang.mt = clock.time;
+  if (clock.time - ui.clangMsgT > 4) {
+    ui.clangMsgT = clock.time;
     msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}の盾に弾かれた。横か背中を狙うか、上から落とすとよい。`);
   }
-}
-// 型だけの declare namespace で、関数の欄の型を付ける（組み立てで消える）
-export declare namespace clang {
-  /** 弾いた伝言を最後に出したゲームの時刻 */
-  let mt: number | undefined;
 }
 /**
  * 性質を生き物に移す（燃える・冷える・痺れる・毒。前の性質と出会えば反応が起きる。連鎖の効き方で、近くの敵へも移る）
@@ -1620,7 +1615,8 @@ export function damageMonster(m: Mob, n: number, how: string): void {
     );
   }
   if (m.hp > 0 && m.ty.shift && m.hp <= (m.maxHp ?? NaN) / 2) shapeShift(m);
-  if (m.hp <= 0 && m.ty.rise && !m.risen && m.down === undefined && how !== 'fire') {
+  // 燃えている時に倒れたら、火で倒れたのと同じ（骨の山にならない。なれば、すぐ次の燃える傷で倒れてしまう）
+  if (m.hp <= 0 && m.ty.rise && !m.risen && m.down === undefined && how !== 'fire' && !((m.st?.burn ?? 0) > 0)) {
     collapse(m);
     return;
   }
@@ -1658,6 +1654,7 @@ function collapse(m: Mob): void {
   m.hp = 0;
   m.wind = 0;
   m.pile = crumble(m);
+  if (m.pile) m.pile.held = true;
   if (sndReady()) {
     const t = must(SND.ctx).currentTime;
     sEnv(sTone(t, 'square', 520, 140, 0.25, sOut(m.x, m.z, 0.25)), t, 0.004, 0.22);

@@ -332,6 +332,10 @@ export interface Ui {
   /** 伝言を出したゲームの時刻：生き物が炎から逃げた（6秒あける）・叫ぶ生き物が叫んだ（8秒あける）。src/lib/monsters.ts の chooseNext・src/lib/ground.ts の updateCritter */
   fleeMsgT: number;
   shriekMsgT: number;
+  /** 伝言を出したゲームの時刻：動く鎧の盾が弾いた（4秒あける）・天使の光の矢をかわした（2秒）・刺さった（4秒）。src/lib/combat.ts の clang・src/lib/foeshots.ts の updateFoeShots */
+  clangMsgT: number;
+  shotDodgeMsgT: number;
+  shotHitMsgT: number;
   /** 草を食べる生き物が灯りに驚いた伝言を出したか（探索の間に一度だけ） */
   grazeMsg: boolean;
   /** 照準の先の生き物を最後に探したゲームの時刻と、その生き物（src/lib/aim.ts の aimTarget。0.1秒ごとに探し直す） */
@@ -411,6 +415,9 @@ export const ui: Ui = {
   lookEl: null,
   crossEl: null,
   fleeMsgT: -10,
+  clangMsgT: -10,
+  shotDodgeMsgT: -10,
+  shotHitMsgT: -10,
   shriekMsgT: -99,
   grazeMsg: false,
   aimT: 0,

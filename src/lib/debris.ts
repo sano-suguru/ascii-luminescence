@@ -2,7 +2,7 @@
 // 倒れた時（src/lib/combat.ts の damageMonster）に crumble が、その時の体を写し取って「崩れる体」を1つ足し、tick の段 debris（src/lib/loop.ts）で updateDebris が動かして描く。
 // 写し取る時と、文字ごとのばらつきは、その生き物の鍵の乱数（keyedRand('fall'…)）で決め、動かす間は乱数を引かない。なので、倒した段のほかの物も、ほかの段もずれない。
 // 描くのは体と同じ dyn の文字（足さない描き方で、にじみが無い）。何枚重なっても白くならない。
-// 骨の山から起き上がる生き物（骸骨兵）は、崩れた体を取っておき、起き上がる時に reassemble で文字を元の体の所へ逆回しに戻す。
+// 骨の山から起き上がる生き物（骸骨兵）は、崩れた体を取っておき（held）、起き上がる時に reassemble で文字を元の体の所へ逆回しに戻し、立ち上がったら release で消す。
 // 起き上がる前に骨の山を打たれたら、scatter で塵にする。
 import { must, nth } from './array.ts';
 import { drawMonster0, drawTentacles, krakenArms } from './bodies/draw.ts';
@@ -66,6 +66,8 @@ export interface Debris {
   hz: Float32Array;
   /** 組み上がる：始めた秒（崩れてからの秒 t で）と、かかる秒。始めた時の文字の位置 sx・sy・sz。組み上がっていなければ null */
   up: { t0: number; dur: number; sx: Float32Array; sy: Float32Array; sz: Float32Array } | null;
+  /** 骸骨兵がまだ持っている骨の山：数が多すぎても早く消さず、積もった文字を縮めない。組み上がり終えても、手放す（release）まで元の体の所に描く */
+  held: boolean;
 }
 
 /** 崩れる体の数と、積もって残る文字の数の上限（越えたら古い物から早く消す） */
@@ -178,6 +180,7 @@ export function crumble(m: Mob, how?: string): Debris | null {
     hy: F(),
     hz: F(),
     up: null,
+    held: false,
   };
   let y0 = Infinity,
     y1 = -Infinity;
@@ -253,7 +256,7 @@ export function crumble(m: Mob, how?: string): Debris | null {
     }
   for (const e of fight.debris) {
     if (live <= DEBRIS_MAX && total <= DEBRIS_KEEP) break;
-    if (e === d || e.hurry !== Infinity) continue;
+    if (e === d || e.hurry !== Infinity || e.held) continue;
     e.hurry = e.t;
     total -= e.kept;
     live--;
@@ -261,14 +264,23 @@ export function crumble(m: Mob, how?: string): Debris | null {
   return d;
 }
 
-/** 崩れた体を組み上げ始める（残っている文字が、下から順に、元の体の所へ dur 秒で戻る。戻り終えると消える） */
+/** 崩れた体を組み上げ始める（残っている文字が、下から順に、元の体の所へ dur 秒で戻る。戻り終えると消える。持っている（held）間は、戻った所に描き続ける） */
 export function reassemble(d: Debris, dur: number): void {
   d.up = { t0: d.t, dur, sx: d.x.slice(), sy: d.y.slice(), sz: d.z.slice() };
   d.hurry = Infinity;
 }
 
+/** 組み上がった体を手放す（骸骨兵が立ち上がった時。残っている文字を全部消す） */
+export function release(d: Debris): void {
+  d.held = false;
+  d.up = null;
+  for (let i = 0; i < d.n; i++) d.st[i] = GONE;
+  d.alive = 0;
+}
+
 /** 崩れた体を、その場で塵にする（骨の山を打たれた時。組み上がる途中でも） */
 export function scatter(d: Debris): void {
+  d.held = false;
   d.up = null;
   for (let i = 0; i < d.n; i++)
     if (d.st[i] !== GONE) {
@@ -344,7 +356,7 @@ function stepOne(d: Debris, dt: number): void {
     let st = nth(d.st, i);
     if (st === GONE) continue;
     if (d.up && st !== PUFF) {
-      if (d.t - d.up.t0 < d.up.dur) {
+      if (d.held || d.t - d.up.t0 < d.up.dur) {
         if (!far) stepUp(d, i, [l0, l1, l2]);
         continue;
       }
@@ -447,7 +459,7 @@ function stepOne(d: Debris, dt: number): void {
         break;
       case REST: {
         // 消え始める秒（数が多すぎる時は早める）
-        const dieAt = Math.min(d.life * (0.6 + 0.3 * nth(d.u, i)), d.hurry + 0.8 * nth(d.u, i));
+        const dieAt = d.held ? Infinity : Math.min(d.life * (0.6 + 0.3 * nth(d.u, i)), d.hurry + 0.8 * nth(d.u, i));
         size = s * REST_K;
         if (t >= dieAt) size *= 1 - (t - dieAt) / SHRINK;
         if (size <= 0) st = GONE;
