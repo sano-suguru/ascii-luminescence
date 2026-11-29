@@ -26,7 +26,7 @@ interface VmBase {
   orbit?: boolean;
 }
 /** 弓：弦の両端 top・bot、握り grip、弦を引かない時の真ん中 rest と引ききった時 draw、矢を乗せる所 seat、矢の長さ arrow、
- *  引ききった時に弓ごと持ち上げる量 raise（引き具合に比べて動かす） */
+ *  引ききった時に弓ごと動かす量 raise と、握りのまわりに傾ける角 cant（右回りが正。どちらも引き具合に比べて動かす） */
 export interface VmBow extends VmBase {
   kind: 'bow';
   top: V3;
@@ -37,6 +37,7 @@ export interface VmBow extends VmBase {
   seat: V3;
   arrow: number;
   raise: V3;
+  cant: number;
 }
 export interface VmOther extends VmBase {
   kind: 'sword' | 'xbow' | 'staff' | 'bare';
@@ -165,8 +166,10 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     M['gsword'] = { kind: 'sword', two: true, pivot: F, tip: T, pts: o };
   }
   // bows: upright, a little left of the middle; the limbs bend away from you, the string toward you; the left fist on the grip.
-  // drawing lifts the whole bow toward the middle (raise) and pulls the string back toward you, not sideways: the arrow lies on the fist (seat),
-  // and at full draw its nock (draw) is where the arrow, through the seat, points at the aim far ahead. Its head then stands just past the bow
+  // drawing brings the whole bow up toward the middle (raise) and tilts its top to the right (cant), and pulls the string back toward you,
+  // not sideways: the arrow lies on the fist (seat). At full draw its nock (draw) is where the arrow, through the seat, points at a spot
+  // a little up and left of the aim (aim): aimed right at the aim, it would point straight away from the eye and shrink to a dot.
+  // The drawing hand then comes in low near the middle, and the arrowhead stands just past the bow
   const bow = (tall: boolean): VmBow => {
     const o: Pt[] = [],
       g = S(-0.3, -0.6, 0.72),
@@ -176,14 +179,40 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     curve(o, g, S(-0.3, -1.2, 0.79), bot, 'wood', 0.032);
     fist(o, [g[0] + 0.004, g[1], g[2] - 0.01], -0.05);
     const seat: V3 = [g[0] + 0.008, g[1] + 0.045, g[2]],
-      raise: V3 = [0.05, 0.08, 0],
+      raise: V3 = [0.15, 0.11, 0],
+      cant = 0.16,
       arrow = 0.5,
-      aim = S(-0.06, -0.08, 4),
-      d = [0, 1, 2].map((k) => nth(aim, k) - nth(seat, k) - nth(raise, k)),
-      dl = Math.hypot(...d),
-      back = (k: number): number => nth(seat, k) - (nth(d, k) / dl) * arrow * 0.8,
+      aim = S(-0.3, 0, 4),
+      // the seat at full draw, turned by the cant round the grip and moved by the raise
+      c = Math.cos(-cant),
+      n = Math.sin(-cant),
+      sx = seat[0] - g[0],
+      sy = seat[1] - g[1],
+      seen: V3 = [g[0] + sx * c - sy * n + raise[0], g[1] + sx * n + sy * c + raise[1], seat[2] + raise[2]],
+      // the arrow's way as seen, turned back by the cant into the bow's own frame
+      wx = aim[0] - seen[0],
+      wy = aim[1] - seen[1],
+      wz = aim[2] - seen[2],
+      wl = Math.hypot(wx, wy, wz),
+      d: V3 = [(wx * c + wy * n) / wl, (-wx * n + wy * c) / wl, wz / wl],
+      back = (k: number): number => nth(seat, k) - nth(d, k) * arrow * 0.8,
       draw: V3 = [back(0), back(1), back(2)];
-    return { kind: 'bow', two: true, pivot: g, tip: g, top, bot, grip: g, rest: S(-0.31, -0.6, 0.6), draw, seat, arrow, raise, pts: o };
+    return {
+      kind: 'bow',
+      two: true,
+      pivot: g,
+      tip: g,
+      top,
+      bot,
+      grip: g,
+      rest: S(-0.31, -0.6, 0.6),
+      draw,
+      seat,
+      arrow,
+      raise,
+      cant,
+      pts: o,
+    };
   };
   M['bolt'] = bow(false);
   M['rain'] = bow(true);

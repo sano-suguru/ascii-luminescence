@@ -84,8 +84,9 @@ export function drawViewWeapons(t: number): void {
       }
       dz += kick * 0.04;
     } else if (M.kind === 'bow') {
-      // 引くほど弓ごと真ん中寄りへ持ち上げ、放った後は跳ね返りの間に下ろす
+      // 引くほど弓ごと真ん中寄りへ持ち上げて上を右へ傾け、放った後は跳ね返りの間に戻す
       const lift = Math.max(chant, kick);
+      th = -M.cant * lift;
       dx += M.raise[0] * lift;
       dy += M.raise[1] * lift;
       dz += M.raise[2] * lift - kick * 0.03;
@@ -106,12 +107,14 @@ export function drawViewWeapons(t: number): void {
       cs = Math.cos(th),
       sn = Math.sin(th);
     // 形の点を、振る・突く時の回り（軸 pv のまわりに th）・揺れと動き（dx dy dz）・左右の入れ替えを通して、世界の中の点にする
-    const place = (x: number, y: number, z: number): V3 => {
+    const local = (x: number, y: number, z: number): V3 => {
       const lx = x - nth(pv, 0),
         ly = y - nth(pv, 1);
-      const rx = lx * cs - ly * sn + nth(pv, 0),
-        ry = lx * sn + ly * cs + nth(pv, 1);
-      return W(mirror ? -(rx + dx) : rx + dx, ry + dy, z + dz);
+      return [lx * cs - ly * sn + nth(pv, 0) + dx, lx * sn + ly * cs + nth(pv, 1) + dy, z + dz];
+    };
+    const place = (x: number, y: number, z: number): V3 => {
+      const [lx, ly, lz] = local(x, y, z);
+      return W(mirror ? -lx : lx, ly, lz);
     };
     const put = (x: number, y: number, z: number, g: string, part: string, sz: number, bri?: number): V3 => {
       if (mirror) g = VM_MIRROR[g] || g;
@@ -144,8 +147,8 @@ export function drawViewWeapons(t: number): void {
           M.rest[1] + (M.draw[1] - M.rest[1]) * pull,
           M.rest[2] + (M.draw[2] - M.rest[2]) * pull,
         ],
-        // 線の文字は、持ち上げた後の位置での傾きで選ぶ
-        lineGlyph = (A: V3, B: V3): string => vmGlyphS([A[0] + dx, A[1] + dy, A[2] + dz], [B[0] + dx, B[1] + dy, B[2] + dz]);
+        // 線の文字は、傾けて持ち上げた後の位置での傾きで選ぶ
+        lineGlyph = (A: V3, B: V3): string => vmGlyphS(local(A[0], A[1], A[2]), local(B[0], B[1], B[2]));
       for (const end of [M.top, M.bot]) {
         const n = Math.max(5, Math.round(Math.hypot(end[0] - mid[0], end[1] - mid[1], end[2] - mid[2]) / 0.05));
         for (let i = 1; i < n; i++) {
