@@ -12,7 +12,8 @@
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --void:#030209; --ink:#e6e0ff; --mist:#8c86bd; --shade:#3d3870; } }
 :root[data-theme="dark"]{ --void:#030209; --ink:#e6e0ff; --mist:#8c86bd; --shade:#3d3870; }
-html{scroll-padding-top:env(safe-area-inset-top,0px);}
+/* iPhone の Safari が横向きで一部の文字だけを大きくする働き（text autosizing）を止める。止めないと、枠の中で文字の大きさがばらばらになり、パネルが横にはみ出す */
+html{scroll-padding-top:env(safe-area-inset-top,0px);-webkit-text-size-adjust:100%;text-size-adjust:100%;}
 html,body{height:100%;margin:0;overflow:hidden;background:var(--void);color:var(--ink);
   font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;}
 *{box-sizing:border-box;}
@@ -54,6 +55,11 @@ body.touch.started:not(.over):not(.paused) #tctl{display:block;}
 body.touch #log .m:nth-last-child(n+3){display:none;}
 /* 指で遊ぶ時のパネル（装備・メニュー・祭壇とレベルアップ・結果）：画面に入るまで縮め、入らない分は中を送る（src/lib/layout.ts の fitPanels） */
 body.touch #pack,body.touch #menu,body.touch #altarp.open,body.touch #death{overflow-y:auto;overscroll-behavior:contain;}
+/* 指の時の装備の画面：画面が狭いので、開いている間は、まわりの表示（状態・伝言・ミニマップ・下の HUD・照準・世界の中の名前）を隠す。
+   説明の5行（.pdetbox。src/lib/inventory.ts の renderInv）は、中を送っても、パネルの下の端に見えたままにする */
+body.touch.inv :is(#status,#help,#log,#mapwrap,#hotbar,#look,#hint,#cross,#arrows){visibility:hidden;}
+#pack .pdetbox{display:block;}
+body.touch #pack .pdetbox{position:sticky;bottom:-16px;padding-bottom:16px;margin-bottom:-16px;background:rgb(7,5,18);box-shadow:0 -6px 10px rgb(7,5,18);}
 /* 指で遊ぶ時、パネルの行のボタンの押せる範囲を広げる（文字の大きさと並びは変えない）。::after がまわりに広げた範囲（左右は1字。同じ行のボタンの間の2字を半分ずつ分ける）、::before がボタンそのものの範囲。
    ::before を上の層に置くので、広げた範囲が隣のボタンに重なっても、隣のボタンそのものを押した時は隣のボタンになる。
    ただし装備の画面の薄い枠（.dimmed。選んだルーンをはめられない枠）は、opacity で層の組が分かれ、::before が上の層に出ないので、重なった所は隣の枠が取る（はめられる枠を押しやすいので、そのままにしている） */

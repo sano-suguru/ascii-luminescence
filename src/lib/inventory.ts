@@ -243,7 +243,19 @@ export function renderInv(): void {
     `${f('|')} <span class="lab">閉じると付け替えの詠唱（約1.5秒）。石碑のそばなら一瞬</span>`,
     f('+---'),
   );
-  el.innerHTML = boxText(rows, PACK_W);
+  // 説明の5行は1つの塊に包む（指の時は、送っても画面の下に見えたままにする。src/index.html の .pdetbox）。
+  // 塊の後ろの改行は塊の中に入れる（塊の外に置くと、塊の後に空の行ができる）
+  const lines = boxText(rows, PACK_W).split('\n'),
+    d0 = lines.findIndex((l) => l.includes('class="pdet"')),
+    // findLastIndex は iOS 15.4 より前の Safari に無いので使わない（説明の5行は続いて並ぶ）
+    d1 = d0 + lines.slice(d0).filter((l) => l.includes('class="pdet"')).length - 1;
+  el.innerHTML =
+    d0 < 0
+      ? lines.join('\n')
+      : [
+          ...lines.slice(0, d0),
+          `<span class="pdetbox">${lines.slice(d0, d1 + 1).join('\n')}\n</span>${lines.slice(d1 + 1).join('\n')}`,
+        ].join('\n');
   updatePackSel();
   if (!el.dataset['bound']) {
     el.dataset['bound'] = '1';
@@ -283,9 +295,12 @@ function revealSlots(ru: Rune): void {
     if (!el || !b || !ui.invOpen || ui.packSel?.ru !== ru || !gear.bag.includes(ru)) return;
     const r = b.getBoundingClientRect(),
       p = el.getBoundingClientRect(),
-      z = Number(el.style.zoom) || 1;
+      z = Number(el.style.zoom) || 1,
+      // 下に見えたままの説明の塊が覆う所は、見えていないものとして数える
+      foot = el.querySelector('.pdetbox')?.getBoundingClientRect(),
+      bottom = foot && foot.top > p.top ? Math.min(p.bottom, foot.top) : p.bottom;
     // 枠の行が、画面の中の装備の画面の上下に入っていなければ、その行が上から2行目あたりに来るまで送る（scrollTop は縮める前の大きさ）
-    if (r.top < p.top || r.bottom > p.bottom) el.scrollTop += (r.top - p.top) / z - (2 * r.height) / z;
+    if (r.top < p.top || r.bottom > bottom) el.scrollTop += (r.top - p.top) / z - (2 * r.height) / z;
   }, 650);
 }
 /** 装備の画面のクリック（ボタンの無い所：選んだ物を取り消す。ページ送り・枠・袋のルーン（続けて押すと自動ではめる）・ビルドの保存と呼び出し） */
@@ -514,6 +529,8 @@ export function setInv(on: boolean): void {
   if (on === ui.invOpen) return;
   ui.invOpen = on;
   document.body.classList.toggle('paused', isPaused());
+  // 開いている間の印（指の時は、まわりの表示を隠す。src/index.html）
+  document.body.classList.toggle('inv', on);
   const el = document.getElementById('pack');
   if (!el) return;
   el.classList.toggle('show', on);

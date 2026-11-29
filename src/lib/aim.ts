@@ -1,11 +1,12 @@
-// 照準と線（aimOrigin・viewDir・groundPoint・reflectDir・hittable・handUp・aimPoint・centerPoint・castPoint・handPoint・aimTarget・assistPoint・shotFrame・
-// drawSwing・doorBlock・losClear・beamFrame）：目の位置と見ている向き、攻撃や投げた物が出る所、照準の先の点と生き物、狙いを助ける点、撃つ所と向き、
+// 照準と線（aimOrigin・viewDir・groundPoint・reflectDir・hittable・handUp・aimPoint・centerPoint・castPoint・handPoint・aimTarget・assistPoint・vmScale・bowShotPoint・shotFrame・
+// drawSwing・doorBlock・losClear・beamFrame）：目の位置と見ている向き、攻撃や投げた物が出る所、照準の先の点と生き物、狙いを助ける点、撃つ所と向き（弓は構えた矢じりから）、手元の武器を壁の手前に縮める倍率、
 // 手の前の点、詠唱の円の位置、武器を振った線、閉じた扉・見通し・地面に落とす所・跳ね返る向き。
 // 状態の入れ物 player・ui（照準の先を探した時刻 aimT と生き物 crossMon は読み書きする）・gfx（カメラの位置。読むだけ）・here（今の階）・clock に頼る。
 import { must, nth } from './array.ts';
 import { G } from './glyphs.ts';
 import { dyn } from './particles.ts';
 import { clamp } from './rng.ts';
+import { VM_MODELS } from './hands.ts';
 import { foe } from './monsters.ts';
 import { type Mob, type Monster, clock, gfx, here, player, ui } from './state.ts';
 import { CELL, MH, MW, NCELL, TW, TX } from './world.ts';
@@ -247,15 +248,59 @@ export function assistPoint(o: readonly number[], kind: string | undefined): V3 
   const t = Math.hypot(c[0] - nth(o, 0), c[1] - nth(o, 1), c[2] - nth(o, 2)) / 20;
   return [c[0] + (m.vlx || 0) * t, c[1], c[2] + (m.vlz || 0) * t];
 }
-/** 撃つ所 o と向き d（長さ1）：詠唱した時は詠唱の円の少し下から、ほかは手の前から、狙いを助ける点か照準の先の点へ（近すぎる時は見ている向き） */
-export function shotFrame(h: string, chanted: boolean, kind: string | undefined): { o: V3; d: V3 } {
-  const o: V3 = chanted
-      ? (() => {
-          const c = castPoint(h, 1),
-            u = handUp()[2];
-          return [c[0] - u[0] * 0.14, c[1] - u[1] * 0.14, c[2] - u[2] * 0.14];
-        })()
-      : handPoint(h),
+/**
+ * 手元の武器を目に向かって縮める倍率（0.3 から 1）。目の前 0.62 までに壁・閉じた扉があれば、その手前に収まるように縮める
+ * （手元の武器を描く src/lib/held.ts の drawViewWeapons と、弓の矢じりの点 bowShotPoint が使う）
+ */
+export function vmScale(): number {
+  const D = here.D;
+  if (!D) return 1;
+  const [f, r] = handUp(),
+    [ex, , ez] = aimOrigin();
+  let dw = 0.62;
+  for (const side of [-0.3, 0, 0.3])
+    for (let st = 0.05; st <= 0.62; st += 0.04) {
+      const x = ex + nth(f, 0) * st + nth(r, 0) * side,
+        z = ez + nth(f, 2) * st + nth(r, 2) * side,
+        ci = Math.floor(z / CELL) * MW + Math.floor(x / CELL);
+      if (ci < 0 || ci >= NCELL || D.tile[ci] === TW || D.tile[ci] === TX || doorBlock(ci)) {
+        dw = Math.min(dw, st - 0.07);
+        break;
+      }
+    }
+  return clamp(dw / 0.62, 0.3, 1);
+}
+/** 弓（手元の形が bow の武器 weapon）を引ききった時の矢じりの、世界の中の点（描いた弓と同じく、壁が近いと目に向かって縮む）。弓でなければ null（形と矢じりは src/lib/hands.ts） */
+export function bowShotPoint(weapon: string | undefined): V3 | null {
+  const M = weapon ? VM_MODELS[weapon] : undefined;
+  if (!M || M.kind !== 'bow') return null;
+  const [ex, ey, ez] = aimOrigin(),
+    [f, r, u] = handUp(),
+    q = vmScale(),
+    // 手元の武器と同じく、横に狭い画面では横を縮める（src/lib/held.ts の drawViewWeapons）
+    x = M.shot[0] * Math.min(1, (gfx.camera.aspect || 1.78) / (16 / 9)),
+    y = M.shot[1],
+    z = M.shot[2];
+  return [
+    ex + (nth(f, 0) * z + nth(r, 0) * x + nth(u, 0) * y) * q,
+    ey + (nth(f, 1) * z + nth(u, 1) * y) * q,
+    ez + (nth(f, 2) * z + nth(r, 2) * x + nth(u, 2) * y) * q,
+  ];
+}
+/**
+ * 撃つ所 o と向き d（長さ1）：弓（weapon）は構えた矢じりから、ほかは、詠唱した時は詠唱の円の少し下から、詠唱しない時は手の前から。
+ * 狙いを助ける点か照準の先の点へ向ける（近すぎる時は見ている向き）
+ */
+export function shotFrame(h: string, chanted: boolean, kind: string | undefined, weapon?: string): { o: V3; d: V3 } {
+  const o: V3 =
+      bowShotPoint(weapon) ??
+      (chanted
+        ? (() => {
+            const c = castPoint(h, 1),
+              u = handUp()[2];
+            return [c[0] - u[0] * 0.14, c[1] - u[1] * 0.14, c[2] - u[2] * 0.14];
+          })()
+        : handPoint(h)),
     a = assistPoint(o, kind) || aimPoint(),
     dx = a[0] - o[0],
     dy = a[1] - o[1],

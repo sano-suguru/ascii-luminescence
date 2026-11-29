@@ -91,6 +91,11 @@ export const isTwo = (): boolean =>
     gear.hands.L.atk === gear.hands.R.atk &&
     lookup(RUNE_DEF, gear.hands.R.atk.type).two
   );
+/** 手 h が持つ武器の種類（両手持ちは右手の枠にある）。素手なら undefined */
+export function heldWeapon(h: Side): string | undefined {
+  const hs = gear.hands;
+  return hs ? hs[isTwo() ? 'R' : h].atk?.type : undefined;
+}
 /** 実際に使う手（両手持ちなら、左右の枠を合わせて、多くても TWO_SLOTS 枠） */
 export function effHand(h: Side): EffHand {
   const hs = hands();

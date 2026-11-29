@@ -41,6 +41,6 @@ describe('指紋', () => {
     }
     expect(by('updateSectionAir').filter((c) => c.uni[1] !== 1).length).toBeGreaterThan(50);
     caseOut('hints', all);
-    expect([fnv(all), all.length]).toEqual(['0d2314b7', 5416588]);
+    expect([fnv(all), all.length]).toEqual(['a5062f13', 5428806]);
   }, 60000);
 });

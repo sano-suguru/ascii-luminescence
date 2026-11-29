@@ -21,13 +21,13 @@ const fnv = (s) => {
 };
 
 describe('指紋', () => {
-  it('詠唱と当たり・プレイヤーと生き物の動き（16の場合、59の関数）の指紋', { timeout: 120000 }, async () => {
+  it('詠唱と当たり・プレイヤーと生き物の動き（16の場合、62の関数）の指紋', { timeout: 120000 }, async () => {
     const all = await fightCases({ ...AIM, ...AUDIO, ...COMBAT, ...GEAR, ...MON, ...PLAYER, ...RESULTS }, 16, fakeDom()),
       body = fightText(all),
       calls = all.flatMap((c) => c.calls);
     caseOut('fight', body);
-    expect([fnv(body), body.length]).toEqual(['f04df52b', 4015059]);
-    // 場合が中身を通っているか：59の関数が全部呼ばれ、どれも止まらない。見た目の乱数・音の乱数・伝言・setTimeout を使う呼び出しもある
+    expect([fnv(body), body.length]).toEqual(['11d1ec2b', 4459419]);
+    // 場合が中身を通っているか：62の関数が全部呼ばれ、どれも止まらない。見た目の乱数・音の乱数・伝言・setTimeout を使う呼び出しもある
     expect(new Set(calls.map((c) => c.name))).toEqual(new Set(NAMES));
     expect(calls.filter((c) => c.threw).length).toBe(0);
     expect(all.every((c) => c.timers.threw === 0)).toBe(true);
