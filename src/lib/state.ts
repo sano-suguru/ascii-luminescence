@@ -1413,6 +1413,11 @@ export interface MusicPhrase {
   notes: MusicNote[];
   bars: number;
 }
+/** 予約した音（場面が変わった時に止めるため、鳴り終わるまで覚えておく） */
+export interface MusicLive {
+  src: AudioScheduledSourceNode;
+  g: GainNode;
+}
 /** 和音の持続音の1声（放す時刻と長さを受け取る） */
 export interface MusicVoice {
   release: (t: number, rel: number) => void;
@@ -1451,6 +1456,8 @@ export interface MusicState {
   /** 和音の持続音の、前の高さ（声ごとに近い高さへ移るため）と、鳴らしている声 */
   prev: number[];
   voices: MusicVoice[];
+  /** 予約した旋律・伴奏・打つ音（鳴り終わると消える） */
+  live: Set<MusicLive>;
   nextSig: number;
   /** 戦い（0 なし・1 気づかれた・2 主との戦い）、鳴らしている戦い、見つかっていなくなってから戻すまでの時刻、戦いの刻みの時刻と番号、戦いの音の入口 */
   combat: number;
@@ -1477,6 +1484,7 @@ export const MUS: MusicState = {
   cd: null,
   prev: [],
   voices: [],
+  live: new Set(),
   nextSig: 0,
   combat: 0,
   cmbOn: 0,

@@ -317,16 +317,16 @@ await withBrowser(
     }
     await rl.close();
 
-    // 11. 音楽：深さ1では石の迷宮の曲を選んで、楽器を作り終えると句が進む。溶岩の海の層へ移ると曲が変わる。メニューで音楽をオフにすると止まる
+    // 11. 音楽：深さ1では石の迷宮の曲を選んで、楽器を作り終えると句が進む。溶岩の海の層へ移ると曲が変わる。メニューを開いている間も進み、音楽をオフにすると止まる
     // （楽器の音は本物の時間で作るので、少し待ちながら進める。鳴り方そのものは、ここでは見ない）
     console.log('■ 11');
     const mu = await newPage(browser, errs);
     await openTest(mu, base, 'seed=202&depth=1&god=1');
     const musicAfter = async (want) => {
       let m = null;
-      for (let k = 0; k < 40; k++) {
-        await frames(mu, 15);
-        await mu.waitForTimeout(100);
+      for (let k = 0; k < 60; k++) {
+        await advance(mu, 0.5); // 描かずに進める（描くと、CPU で描くヘッドレスでは1フレームに1秒ほどかかる）
+        await mu.waitForTimeout(50);
         m = await mu.evaluate(() => __test.music());
         if (want(m)) return m;
       }
@@ -339,7 +339,12 @@ await withBrowser(
     const m2 = await musicAfter((m) => m.scene === 3 && m.cycle >= 1);
     if (!(m2.scene === 3 && m2.cycle >= 1 && m2.ready.includes('fmBrass')))
       errs.push(`11：深さ9で、溶岩の海の曲に変わらない：${JSON.stringify(m2)}`);
+    // メニューを開いて止めている間も、曲の小節は進む
     await mu.keyboard.press('Escape');
+    const at = (m) => m.cycle * 100 + m.bar,
+      before = at(await mu.evaluate(() => __test.music())),
+      m2b = await musicAfter((m) => at(m) >= before + 2);
+    if (!(at(m2b) >= before + 2)) errs.push(`11：メニューを開いている間に、曲が止まる：${before} → ${JSON.stringify(m2b)}`);
     for (let k = 0; k < 2; k++) await mu.click('button.row[data-k="bgm"]');
     await mu.keyboard.press('Escape');
     const m3 = await musicAfter((m) => m.scene === -1);

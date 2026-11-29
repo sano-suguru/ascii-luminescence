@@ -177,6 +177,8 @@ export const withTestCam = <T>(fn: () => T): T => {
 /** ゲームの一歩（raw：前のフレームからの実時間の秒。draw：描くか） */
 export function tick(raw: number, draw: boolean): void {
   if (isPaused() && ui.started) {
+    // 止めている間（メニュー・レベルアップ・祭壇など）も、曲は続ける（ここで返すと小節を予約しなくなり、和音の持続音だけが残る）
+    musicUpdate();
     if (frame.stillDrawn) return;
     frame.stillDrawn = true;
   } else frame.stillDrawn = false;

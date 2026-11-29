@@ -212,10 +212,10 @@ async function makeInst(ctx: AudioContext, name: string): Promise<MusicInst> {
     const d = b.getChannelData(0),
       key = nth(keys, i);
     let pk = 0;
-    for (let j = 0; j < d.length; j++) pk = Math.max(pk, Math.abs(nth(d, j)));
+    for (const v of d) pk = Math.max(pk, Math.abs(v));
     // どの高さも同じ大きさにそろえ、高い音ほど少し小さくする
     const k = pk > 0 ? (0.8 / pk) * (mtof(key) / 440) ** -0.18 : 1;
-    for (let j = 0; j < d.length; j++) d[j] = nth(d, j) * k;
+    d.set(d.map((v) => v * k));
     buf[key] = b;
   });
   return { buf, keys, sustain: I.sustain, gain: I.gain };
@@ -227,6 +227,27 @@ function need(name: string): Promise<MusicInst> {
   const p = makeInst(ctxOf(), name).then((v) => (MUS.ready[name] = v));
   MUS.insts[name] = p;
   return p;
+}
+/** 予約した音 src（大きさは g）を覚えておく。鳴り終われば忘れて、done を呼ぶ */
+function track(src: AudioScheduledSourceNode, g: GainNode, done: () => void): void {
+  const e = { src, g };
+  MUS.live.add(e);
+  src.onended = () => {
+    MUS.live.delete(e);
+    done();
+  };
+}
+/** 予約した音を、だんだん小さくして止める（場面が変わった時・やめる時。前の場面の音が、新しい場面の中で鳴らないように） */
+function hushLive(t: number): void {
+  for (const { src, g } of MUS.live) {
+    g.gain.cancelScheduledValues(t);
+    g.gain.setTargetAtTime(0, t, 0.08);
+    try {
+      src.stop(t + 0.6);
+    } catch {
+      // stop を2度呼べない古いブラウザでは、予約どおりに鳴り終わるのを待つ（大きさはもう下げてある）
+    }
+  }
 }
 const nearKey = (I: MusicInst, m: number): number => I.keys.reduce((a, b) => (Math.abs(b - m) < Math.abs(a - m) ? b : a));
 
@@ -241,6 +262,7 @@ function playNote(name: string, bus: AudioNode, m: number, t: number, dur: numbe
     p = panner(ctx, pan);
   src.buffer = lookup(I.buf, k);
   src.playbackRate.value = 2 ** ((m - k) / 12);
+  g.gain.value = 0;
   g.gain.setValueAtTime(vel * I.gain, t);
   src.connect(g);
   g.connect(p);
@@ -251,10 +273,10 @@ function playNote(name: string, bus: AudioNode, m: number, t: number, dur: numbe
     g.gain.setTargetAtTime(0, e, 0.16);
     src.stop(e + 1);
   }
-  src.onended = () => {
+  track(src, g, () => {
     g.disconnect();
     p.disconnect();
-  };
+  });
 }
 /** 逆回しの音（終わりが時刻 t に来るように、音が吸い込まれていく。深淵） */
 function playReverse(m: number, t: number, len: number, vel: number): void {
@@ -265,10 +287,8 @@ function playReverse(m: number, t: number, len: number, vel: number): void {
     const rev: Record<number, AudioBuffer> = {};
     for (const k of I.keys) {
       const b = lookup(I.buf, k),
-        r = ctx.createBuffer(1, b.length, b.sampleRate),
-        s = b.getChannelData(0),
-        d = r.getChannelData(0);
-      for (let i = 0; i < s.length; i++) d[i] = nth(s, s.length - 1 - i);
+        r = ctx.createBuffer(1, b.length, b.sampleRate);
+      r.getChannelData(0).set(b.getChannelData(0).slice().reverse());
       rev[k] = r;
     }
     I.rev = rev;
@@ -425,6 +445,7 @@ function musicInit(): void {
 }
 /** 鳴らしている声を放し、句を初めからにする */
 function resetPlay(t: number, rel: number): void {
+  hushLive(t);
   for (const v of MUS.voices) v.release(t, rel);
   MUS.voices = [];
   MUS.cd = null;
@@ -454,32 +475,36 @@ function enterScene(i: number): void {
     ...(s.acc === 'flow' || s.acc === 'ripple' || s.sig === 'reverse' ? ['fmEP'] : []),
     ...(s.acc === 'pedal' || s.acc === 'waltz' ? ['fmPluck'] : []),
   ];
-  void Promise.all([makeIR(ctx, s), ...names.map(need)]).then(([ir]) => {
-    if (MUS.scene !== i || !MUS.parts) return;
-    const conv = ctx.createConvolver(),
-      wet = ctx.createGain(),
-      now = ctx.currentTime;
-    conv.buffer = ir;
-    wet.gain.value = 0;
-    P.send.connect(conv);
-    conv.connect(wet);
-    wet.connect(P.mix);
-    wet.gain.setTargetAtTime(s.wet, now, 1.2);
-    const ow = MUS.wet,
-      oconv = MUS.conv;
-    if (ow && oconv) {
-      ow.gain.setTargetAtTime(0, now, 1.2);
-      setTimeout(() => {
-        P.send.disconnect(oconv);
-        oconv.disconnect();
-        ow.disconnect();
-      }, 8000);
-    }
-    MUS.wet = wet;
-    MUS.conv = conv;
-    MUS.nextBar = now + 0.4;
-    MUS.nextSig = now + rnd(3, 6);
-  });
+  void Promise.all([makeIR(ctx, s), ...names.map(need)])
+    .then(([ir]) => {
+      if (MUS.scene !== i || !MUS.parts) return;
+      const conv = ctx.createConvolver(),
+        wet = ctx.createGain(),
+        now = ctx.currentTime;
+      conv.buffer = ir;
+      wet.gain.value = 0;
+      P.send.connect(conv);
+      conv.connect(wet);
+      wet.connect(P.mix);
+      wet.gain.setTargetAtTime(s.wet, now, 1.2);
+      const ow = MUS.wet,
+        oconv = MUS.conv;
+      if (ow && oconv) {
+        ow.gain.setTargetAtTime(0, now, 1.2);
+        setTimeout(() => {
+          P.send.disconnect(oconv);
+          oconv.disconnect();
+          ow.disconnect();
+        }, 8000);
+      }
+      MUS.wet = wet;
+      MUS.conv = conv;
+      MUS.nextBar = now + 0.4;
+      MUS.nextSig = now + rnd(3, 6);
+    })
+    .catch(() => {
+      // 楽器か響きを作れなかった時（OfflineAudioContext が描き出せない端末など）は、この場面を鳴らさない
+    });
 }
 /** 音楽をやめる（だんだん小さくして、声を放す） */
 function stopMusic(fade: number): void {
@@ -498,6 +523,8 @@ function voice(m: number, t: number, att: number, lvl: number, pan: number): Mus
     p = panner(ctx, pan),
     b = tune().bright,
     wave = must(MUS.wave, '和音の波 MUS.wave');
+  // 既定の大きさ 1 のままだと、始まる前に放した時（cancelAndHoldAtTime が t の予約を消す）に、1 から下げていく大きな音になる
+  g.gain.value = 0;
   g.gain.setValueAtTime(0, t);
   g.gain.linearRampToValueAtTime(lvl, t + att);
   f.type = 'lowpass';
@@ -586,6 +613,7 @@ function thump(t: number, f0: number, f1: number, dec: number, lvl: number, out:
     g = ctx.createGain();
   o.frequency.setValueAtTime(f0, t);
   o.frequency.exponentialRampToValueAtTime(f1, t + dec * 0.4);
+  g.gain.value = 0;
   g.gain.setValueAtTime(0, t);
   g.gain.linearRampToValueAtTime(lvl, t + 0.008);
   g.gain.setTargetAtTime(0, t + 0.01, dec / 4);
@@ -593,7 +621,7 @@ function thump(t: number, f0: number, f1: number, dec: number, lvl: number, out:
   g.connect(out);
   o.start(t);
   o.stop(t + dec * 1.5);
-  o.onended = () => g.disconnect();
+  track(o, g, () => g.disconnect());
 }
 /** 皮を打つ手触り（濾した雑音） */
 function skin(t: number, cut: number, dec: number, lvl: number, out: AudioNode): void {
@@ -604,16 +632,17 @@ function skin(t: number, cut: number, dec: number, lvl: number, out: AudioNode):
   s.buffer = partsOf().noise;
   f.type = 'lowpass';
   f.frequency.value = cut;
+  g.gain.value = 0;
   g.gain.setValueAtTime(lvl, t);
   g.gain.setTargetAtTime(0, t + 0.005, dec / 4);
   s.connect(f);
   f.connect(g);
   g.connect(out);
   s.start(t, rnd(0, 0.5), dec * 1.5);
-  s.onended = () => {
+  track(s, g, () => {
     f.disconnect();
     g.disconnect();
-  };
+  });
 }
 /** 細かい刻み（FM の金属的な音） */
 function hat(t: number, vel: number): void {
@@ -629,6 +658,7 @@ function hat(t: number, vel: number): void {
   mg.gain.value = 5200 * 2.6;
   f.type = 'highpass';
   f.frequency.value = 6500;
+  g.gain.value = 0;
   g.gain.setValueAtTime(vel * 0.7, t);
   g.gain.setTargetAtTime(0, t + 0.002, 0.014);
   m.connect(mg);
@@ -640,11 +670,11 @@ function hat(t: number, vel: number): void {
   m.start(t);
   c.stop(t + 0.12);
   m.stop(t + 0.12);
-  c.onended = () => {
+  track(c, g, () => {
     mg.disconnect();
     f.disconnect();
     g.disconnect();
-  };
+  });
 }
 /** 縁を打つ音 */
 function rim(t: number, vel: number): void {
@@ -653,13 +683,14 @@ function rim(t: number, vel: number): void {
     g = ctx.createGain(),
     acc = partsOf().bus.acc;
   o.frequency.value = 1750;
+  g.gain.value = 0;
   g.gain.setValueAtTime(vel, t);
   g.gain.setTargetAtTime(0, t + 0.001, 0.012);
   o.connect(g);
   g.connect(acc);
   o.start(t);
   o.stop(t + 0.1);
-  o.onended = () => g.disconnect();
+  track(o, g, () => g.disconnect());
   skin(t, 3000, 0.03, vel * 0.5, acc);
 }
 /** 金属を打つ音（倍音の比 ratios・強さ amps・残る長さ decay・立ち上がり strike） */
