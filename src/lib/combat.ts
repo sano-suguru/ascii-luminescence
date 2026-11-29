@@ -1337,13 +1337,17 @@ export function react(kind: string, m: Mob, sp: Spec, base: number): void {
     setTimeout(() => sChime(player.x, player.z, 0.35), 120);
   }
 }
-/** 稲妻が近くの敵へ跳ぶ（jumps 回まで。少しずつ遅れて、雷の効き目と水の中の倍率で傷を与え、痺れさせる） */
+/** 稲妻が1回跳ぶごとの間（秒）。前の線が暗くなってから次が光り、跳ぶ音が分かれて聞こえる長さ */
+const CHAIN_STEP = 0.15;
+/** 稲妻の光りの半径：当たった1体と、跳んだ先。跳ぶ距離（4）より小さくして、まだ届いていない敵を先に照らさない */
+const CHAIN_FLASH_R = 2.5;
+/** 稲妻が近くの敵へ跳ぶ（jumps 回まで。CHAIN_STEP 秒ずつ遅れて（その間に届かない所へ動いた敵へは跳ばない）、雷の効き目と水の中の倍率で傷を与え、痺れさせる） */
 export function chainLightning(m: Mob, jumps: number, dmg: number, areaK: number): void {
   let from = m;
   const seen = new Set([m]),
     order: [Mob, Mob][] = [];
   sparkCrown(m, must(lookup(RUNE_DEF, 'thunder').col));
-  vfx.zapFlash = { x: m.x, y: m.y + 0.6 * m.ty.scale, z: m.z, col: must(lookup(RUNE_DEF, 'thunder').col), t: 0.16, r: 6 };
+  vfx.zapFlash = { x: m.x, y: m.y + 0.6 * m.ty.scale, z: m.z, col: must(lookup(RUNE_DEF, 'thunder').col), t: 0.16, r: CHAIN_FLASH_R };
   for (let k = 0; k < jumps; k++) {
     const nx = nearestFoe(from.x, from.z, 4 * areaK, seen, from.y + 0.6 * from.ty.scale);
     if (!nx) break;
@@ -1353,11 +1357,13 @@ export function chainLightning(m: Mob, jumps: number, dmg: number, areaK: number
   }
   order.forEach(([a, b], k) =>
     fight.zapQueue.push({
-      t: 0.08 * (k + 1),
+      t: CHAIN_STEP * (k + 1),
       fn: () => {
         if (b.dead) return;
         const ay = a.y + 0.6 * a.ty.scale,
           by = b.y + 0.6 * b.ty.scale;
+        // 選んでから跳ぶまでに、跳ぶ先が届かない所（跳ぶ距離の 1.5 倍より遠く、または壁の向こう）へ動いていれば、跳ばない
+        if (Math.hypot(b.x - a.x, b.z - a.z) > 6 * areaK || !losClear(a.x, ay, a.z, ...mCenter(b))) return;
         addBolt([a.x, ay, a.z], [b.x, by, b.z], must(lookup(RUNE_DEF, 'thunder').col), 'thunder');
         let mult = (RES[b.key] || {})['thunder'];
         if (mult === undefined) mult = 1;
@@ -1370,7 +1376,7 @@ export function chainLightning(m: Mob, jumps: number, dmg: number, areaK: number
           b.wind = 0;
         }
         sparkCrown(b, must(lookup(RUNE_DEF, 'thunder').col));
-        vfx.zapFlash = { x: b.x, y: by, z: b.z, col: must(lookup(RUNE_DEF, 'thunder').col), t: 0.16, r: 6 };
+        vfx.zapFlash = { x: b.x, y: by, z: b.z, col: must(lookup(RUNE_DEF, 'thunder').col), t: 0.16, r: CHAIN_FLASH_R };
         if (sndReady()) {
           const t = must(SND.ctx).currentTime,
             o = sOut(b.x, b.z, 0.3);
