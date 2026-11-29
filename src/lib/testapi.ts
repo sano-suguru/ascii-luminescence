@@ -729,6 +729,7 @@ export function initTestApi(): void {
               hitT: Math.max(0, m.hitT || 0),
               glow: m.glow,
               alert: m.alert,
+              rise: m.rise || 0,
               aimed: m === ui.aimMon,
               st: { ...m.st },
             }

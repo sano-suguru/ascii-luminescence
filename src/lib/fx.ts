@@ -201,7 +201,8 @@ export function addWake(x: number, z: number, s: number): void {
 }
 /**
  * 生き物 m が、歩きの位相が w0 から今の m.walk まで進んだ間に、水の上を歩いた道のり（0.5 + 0.4 x scale。魚は 1.5）ごとに輪を出す
- * （src/lib/loop.ts の tick が、生き物を動かした後に呼ぶ）。高く飛ぶ物（浮く高さ 0.3 より上）・うなぎ（潜っている間は、もう輪の粒を出す）・跳ねている魚は出さない。
+ * （src/lib/loop.ts の tick が、生き物を動かした後に呼ぶ）。倒れた物・飛ぶ物・浮く高さ 0.3 より上の物・うなぎ（潜っている間は、もう輪の粒を出す）・跳ねている魚・
+ * まだ浮かび上がっていない深みの物（クラーケン。狙えない間は隠れている物として扱う。src/lib/aim.ts と同じ）は出さない。
  * マスが視界の外か、24 より遠い時も出さない。体が見えるかは問わない（見えない生き物も、水を渡ると輪で分かる）。乱数は引かない
  */
 export function wakeOf(m: Mob, w0: number): void {
@@ -209,7 +210,8 @@ export function wakeOf(m: Mob, w0: number): void {
     ci = m.cz * MW + m.cx,
     lq = here.D?.liquid[ci];
   if (m.walk <= w0 || (lq !== LQ_WATER && lq !== LQ_DEEP)) return;
-  if (ty.flier || ty.fl > 0.3 || ty.form === 'eel' || m.jump) return;
+  if (m.dead || ty.flier || ty.fl > 0.3 || ty.form === 'eel' || m.jump) return;
+  if (ty.habitat === 'deep' && (m.rise || 0) < 0.3) return;
   if (here.fovVis[ci] !== here.fovStamp || Math.hypot(m.x - player.x, m.z - player.z) > 24) return;
   // m.walk は 1 進むごとに 5.5 ずつ増える（src/lib/monsters.ts の updateMonster・src/lib/ground.ts の updateCritter）
   const step = 5.5 * (ty.critter === 'fish' ? 1.5 : 0.5 + 0.4 * ty.scale);
