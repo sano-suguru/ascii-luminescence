@@ -24,7 +24,7 @@ import { G } from './glyphs.ts';
 import { chillArea, chillMob, ignite } from './ground.ts';
 import { getLegend, legendOfBranch } from './legend.ts';
 import { msg } from './log.ts';
-import { foe, BL, hostile, statOf } from './monsters.ts';
+import { foe, BL, hostile, shapeShift, statOf } from './monsters.ts';
 import { mCenter, turnDir } from './math.ts';
 import { LEGEND_KINDS, mname } from './names.ts';
 import { dyn, spawn } from './particles.ts';
@@ -1619,6 +1619,7 @@ export function damageMonster(m: Mob, n: number, how: string): void {
       0,
     );
   }
+  if (m.hp > 0 && m.ty.shift && m.hp <= (m.maxHp ?? NaN) / 2) shapeShift(m);
   if (m.hp <= 0 && m.ty.rise && !m.risen && m.down === undefined && how !== 'fire') {
     collapse(m);
     return;

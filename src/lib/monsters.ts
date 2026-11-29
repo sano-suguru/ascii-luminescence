@@ -423,6 +423,49 @@ export const bodyUnseen = (m: Mob, dp: number): boolean =>
   (m.ty.form === 'eel' && !(m.surf > 0.08)) ||
   (m.ty.habitat === 'bog' && !((m.rise || 0) > 0.25)) ||
   (tallAt(m.cz * MW + m.cx) && dp > 3);
+/**
+ * 姿が変わる（人狼が、体力が半分を切って狼の姿に）：種類を変わる先の種類にし、体を作り直す（体力はそのまま）。その場で少し止まって吠え、
+ * まわりの敵を起こす。体を作り直す乱数は、この生き物の鍵の乱数（keyedRand('shift'…)）なので、ほかの見た目の乱数はずれない
+ */
+export function shapeShift(m: Mob): void {
+  const key = must(m.ty.shift, '変わる先 shift'),
+    ty = lookup(MTYPES, key),
+    was = mname(m);
+  m.key = key;
+  m.ty = ty;
+  m.form = withVisualRand(keyedRand('shift', levelSeed(), m.seq), () => buildForm(ty));
+  m.wind = 0;
+  m.wait = 0.8;
+  m.atkCd = Math.max(m.atkCd ?? 0, 0.8);
+  for (let q = 0; q < 18; q++) {
+    const a = mr() * 6.28;
+    spawn(
+      m.x,
+      m.y + 0.9,
+      m.z,
+      Math.cos(a) * 1.6,
+      0.5 + mr() * 1.2,
+      Math.sin(a) * 1.6,
+      0.6,
+      G(mpick(['"', ',', "'"])),
+      0.12,
+      ty.col[0],
+      ty.col[1],
+      ty.col[2],
+      0,
+    );
+  }
+  vfx.shake = Math.max(vfx.shake, 0.22);
+  sHowl(m.x, m.z);
+  msg(`<b style="color:${css(ty.col)}">${ty.ch}</b>${was}が天を仰いで吠え、狼の姿に変わった！`);
+  // 吠え声で、まわりの敵が起きて気づく
+  for (const o of here.monsters)
+    if (o !== m && hostile(o) && Math.hypot(o.x - m.x, o.z - m.z) < 16) {
+      o.sleep = false;
+      o.aware = 1.25;
+      if (!o.noticed) onNoticed(o);
+    }
+}
 /** 骨の山（骸骨兵が崩れている間）：体は描かず、動かず、攻撃しない。時間が来たら組み上がり始め、組み上がったら体力の半分で立ち上がる */
 function downStep(m: Mob, dt: number, inView: boolean): void {
   const left = must(m.down, '骨の山 m.down');

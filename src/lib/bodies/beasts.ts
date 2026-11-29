@@ -12,6 +12,7 @@ import {
   type Ramp,
   type Vec3,
   FUR,
+  HRAMP,
   MUD,
   SCALE,
   SKINR,
@@ -272,13 +273,23 @@ export const JACKAL = {
   /** 目：琥珀 */
   eye: [1.0, 0.72, 0.22],
 } as const satisfies Record<string, Color>;
+/** ジャッカルの体の色の組（狼の姿の人狼も、同じ体に色の組を変えて使う） */
+type JackalPalette = Readonly<Record<keyof typeof JACKAL, Color>>;
+/** 狼の姿の人狼の色：灰色がかった焦げ茶の毛、黒い背、黄色い目 */
+export const WOLF: JackalPalette = {
+  tawny: [0.36, 0.31, 0.28],
+  saddle: [0.12, 0.11, 0.11],
+  silver: [0.52, 0.52, 0.55],
+  cream: [0.6, 0.57, 0.52],
+  black: [0.06, 0.06, 0.06],
+  eye: [1.0, 0.88, 0.25],
+};
 
 // jackal: a lean, leggy wild dog. A narrow pointed muzzle, very large upright ears, a deep chest and a tucked waist,
 // a tawny coat with a dark grizzled saddle along the back, a cream throat and belly, and a bushy tail hanging low with a black tip
-export function jackalForm(ty: BodyType): Body {
+export function jackalForm(ty: BodyType, C: JackalPalette = JACKAL): Body {
   const { S, pts, put, lit, tube } = q3({ scale: ty.scale * 1.5 }),
     B = jackalBody,
-    C = JACKAL,
     // 段の初め（0番目）は使われない（光の当たらない面でも 1番目）。光の当たらない脇と腹がすかすかにならないように、1番目は詰まった文字にする
     PELT: Ramp = [':', '%', '"', '%', '#'],
     DARK: Ramp = [':', '%', '%', '#', '#'],
@@ -3891,5 +3902,88 @@ export function armorForm(ty: BodyType): Body {
   }
   // 鋼の面は、文字が詰まって白い塊に見えないように暗めにする
   for (const p of pts) if (p.col === C.steel) p.b *= 0.78;
+  return pts;
+}
+
+/** 人の姿の人狼の色 */
+const WERE_COL = {
+  /** 毛：灰色がかった焦げ茶 */
+  fur: [0.44, 0.37, 0.31],
+  /** 毛の影と、鼻 */
+  dark: [0.17, 0.14, 0.13],
+  /** ぼろの服：くすんだ紺 */
+  cloth: [0.3, 0.3, 0.4],
+  /** 爪と牙 */
+  bone: [0.74, 0.7, 0.6],
+  /** 目：黄色 */
+  eye: [1.0, 0.88, 0.25],
+} as const satisfies Record<string, Color>;
+
+// werewolf (man shape): a hunched, hairy man halfway to a wolf. A wolfish head thrust forward with a short muzzle, pointed ears
+// and yellow eyes; shaggy fur over the shoulders and back; long arms hanging low with claws; torn dark trousers and bare feet
+export function werewolfForm(ty: BodyType): Body {
+  const { pts, lit, ell, tube } = q3({ scale: ty.scale * 1.5 }),
+    C = WERE_COL;
+  const SHOULDER = { piv: 1.3, pz: 0.12 },
+    HIP = { piv: 0.86, pz: 0 };
+  // 脚：ぼろの服のすね（裾は裂けて V）と、はだしの足
+  for (const sd of [-1, 1]) {
+    const part = sd < 0 ? 'legL' : 'legR',
+      knee: Vec3 = [sd * 0.13, 0.48, 0.06],
+      ankle: Vec3 = [sd * 0.13, 0.12, -0.02];
+    tube([sd * 0.12, 0.86, 0], knee, 0.09, 0.075, HRAMP.cloth, C.cloth, part, HIP);
+    tube(knee, ankle, 0.075, 0.055, HRAMP.cloth, C.cloth, part, HIP);
+    for (const o of [-0.04, 0, 0.04]) lit(sd * 0.13 + o, 0.2, 0.05, 'V', 0.7, 0.9, C.cloth, part, HIP);
+    tube(ankle, [sd * 0.13, 0.04, 0.16], 0.045, 0.035, FUR, C.fur, part, HIP);
+    for (const o of [-0.03, 0, 0.03]) lit(sd * 0.13 + o, 0.03, 0.2, 'v', 0.6, 1.0, C.bone, part, HIP);
+  }
+  // 胴：前にかがんだ太い胴（腰から肩へ、前へ傾く）。背と肩は毛深く盛り上がる
+  tube([0, 0.86, 0], [0, 1.3, 0.12], 0.2, 0.25, FUR, C.fur, 'body', {}, 0.1);
+  ell(
+    [0, 1.32, 0.06],
+    0.3,
+    0.14,
+    0.2,
+    FUR,
+    () => C.fur,
+    'body',
+    null,
+    (_nx, ny) => ny < -0.4,
+  );
+  // 背の逆立った毛
+  for (let k = 0; k < 6; k++) lit(0, 1.0 + k * 0.08, -0.17 + k * 0.035, '^', 0.85, 0.95, C.dark);
+  // 首と頭：前へ突き出た狼の頭。短い鼻づら、尖った耳、黄色い目
+  const HC: Vec3 = [0, 1.48, 0.3];
+  tube([0, 1.34, 0.14], HC, 0.1, 0.09, FUR, C.fur, 'head');
+  ell(HC, 0.13, 0.12, 0.13, FUR, () => C.fur, 'head');
+  tube([0, HC[1] - 0.03, HC[2] + 0.08], [0, HC[1] - 0.06, HC[2] + 0.28], 0.07, 0.045, FUR, C.fur, 'head');
+  lit(0, HC[1] - 0.04, HC[2] + 0.31, 'o', 0.7, 0.9, C.dark, 'head');
+  for (const sd of [-1, 1]) {
+    lit(sd * 0.06, HC[1] + 0.04, HC[2] + 0.12, 'o', 0.65, 1.6, C.eye, 'head');
+    for (let k = 0; k < 3; k++)
+      lit(
+        sd * (0.08 + k * 0.012),
+        HC[1] + 0.12 + k * 0.05,
+        HC[2] - 0.02 - k * 0.015,
+        k === 2 ? '^' : 'A',
+        0.8 - k * 0.1,
+        1.0,
+        C.fur,
+        'head',
+      );
+    lit(sd * 0.03, HC[1] - 0.1, HC[2] + 0.24, 'v', 0.55, 1.1, C.bone, 'head');
+  }
+  // 腕：長く、低く垂れる。先に爪
+  for (const sd of [-1, 1]) {
+    const part = sd < 0 ? 'armL' : 'armR',
+      sh: Vec3 = [sd * 0.28, 1.3, 0.12],
+      el: Vec3 = [sd * 0.34, 1.0, 0.22],
+      hd: Vec3 = [sd * 0.32, 0.72, 0.3];
+    tube(sh, el, 0.08, 0.065, FUR, C.fur, part, SHOULDER);
+    tube(el, hd, 0.065, 0.05, FUR, C.fur, part, SHOULDER);
+    for (const o of [-0.035, 0, 0.035]) lit(hd[0] + o, hd[1] - 0.07, hd[2] + 0.03, sd < 0 ? '/' : '\\', 0.7, 1.05, C.bone, part, SHOULDER);
+  }
+  // 毛の面は、文字が詰まって明るくなりすぎないように少し暗めにする
+  for (const p of pts) if (p.col === C.fur) p.b *= 0.85;
   return pts;
 }

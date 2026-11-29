@@ -40,6 +40,7 @@
 //      大洞窟の湖のクラーケンは、まだ浮かび上がっていない間は足踏みしても出さず（隠れている所が分からない）、近づいて浮かび上がると出す
 //  25. 骸骨兵は、倒しても骨の山になって、しばらくすると組み上がって立ち上がる（体力は半分。組み上がると崩れた体は消える）。立ち上がった後に倒すと、もう起き上がらない。
 //      骨の山を打つと、起き上がらずに倒れ、骨は塵になって消える。火で倒すと、初めから起き上がらない。骨の山の間は攻撃しない
+//  27. 人狼は、体力が半分を切るまでは人の姿のまま。半分を切ると、狼の姿（Uw。体が大きく、足が速い）に変わり、体力はそのまま
 //  26. 動く鎧は、正面から受けた小剣の傷を減らし（弾いた伝言が出る）、背中からは減らさない。上から落ちる樫の杖の弾は、正面からでも減らさない
 // 生き物は __test.clearAll() で全部消してから、要る物だけを __test.summon で置く（近くの生き物が扉を開けたり、火を消したりしないように）。
 import { PNG } from 'pngjs';
@@ -1475,6 +1476,33 @@ async function armorChecks(pg, base) {
   }
 }
 
+// 27：人狼が狼の姿に変わる（src/lib/monsters.ts の shapeShift）
+async function wereChecks(pg, base) {
+  await openTest(pg, base, 'seed=202&depth=5&god=1');
+  await advance(pg, 2);
+  const r = await pg.evaluate(() => {
+    __test.clearAll();
+    const W = __test.size().w,
+      p = __test.state().pos;
+    __test.summon('U', Math.floor(p[1] / 2) * W + Math.floor(p[0] / 2) + 2);
+    __test.advance(0.2);
+    const kind = () => __test.state().monsters[0]?.[0];
+    __test.hurt(0, 10);
+    const a = { kind: kind(), hp: __test.mob(0).hp };
+    __test.hurt(0, 15);
+    const b = { kind: kind(), hp: __test.mob(0).hp, scale: __test.mob(0).scale };
+    __test.advance(1);
+    return { a, b, log: document.getElementById('log').textContent };
+  });
+  if (r.a.kind !== 'U') errs.push(`27：体力が半分より多いのに、人狼が人の姿でない（${JSON.stringify(r.a)}）`);
+  if (r.b.kind !== 'Uw') errs.push(`27：体力が半分を切っても、人狼が狼の姿に変わらない（${JSON.stringify(r.b)}）`);
+  else {
+    if (r.b.hp !== 20) errs.push(`27：狼の姿に変わった時に、体力が変わった（45 - 25 = 20 のはずが ${r.b.hp}）`);
+    if (!(r.b.scale > 1.2)) errs.push(`27：狼の姿の体が大きくならない（${r.b.scale}）`);
+    if (!r.log.includes('狼の姿に変わった')) errs.push(`27：変わった時の伝言が出ない（${r.log.slice(-200)}）`);
+  }
+}
+
 await withBrowser(async ({ browser, base }) => {
   const pg = await newPage(browser, errs);
   await doorChecks(pg, base);
@@ -1498,6 +1526,7 @@ await withBrowser(async ({ browser, base }) => {
   await measureChecks(pg, base);
   await skeletonChecks(pg, base);
   await armorChecks(pg, base);
+  await wereChecks(pg, base);
 });
 console.log('page errors:', errs.length ? errs : 'none');
 process.exit(errs.length ? 1 : 0);

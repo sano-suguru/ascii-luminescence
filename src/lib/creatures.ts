@@ -7,7 +7,7 @@ import type { Color } from './color.ts';
 import type { BeastBody } from './bodies/lords.ts';
 import { DUMMY_KINDS } from './names.ts';
 
-/** 生き物の種類。表に初めからある39種と、探索の途中で足される種類（主・王の影・忘れられた獣・試しの間の的）が持つ欄 */
+/** 生き物の種類。表に初めからある41種と、探索の途中で足される種類（主・王の影・忘れられた獣・試しの間の的）が持つ欄 */
 export interface MonsterType {
   /** 地図に出る文字 */
   ch: string;
@@ -50,6 +50,8 @@ export interface MonsterType {
   rise?: boolean;
   /** 正面からの攻撃が通りにくい（動く鎧。上から落ちる攻撃は通る。向き直るのが遅い。src/lib/combat.ts の applyHit） */
   guard?: boolean;
+  /** 体力が半分を切ると、この鍵の種類に変わる（人狼が狼の姿に。src/lib/combat.ts の shapeShift） */
+  shift?: string;
   /** 見た目（形の上に足す特徴。人型・四つ足・死者・主。src/lib/bodies/build.ts の addLooks が足し、人型の主は元の生き物から引き継ぐ） */
   look?: string | null | undefined;
   /** ここから下は、探索の途中で足される種類（その階の主 lord・王の影 final・忘れられた獣 X と図鑑の見本・試しの間の的）だけが持つ欄 */
@@ -560,6 +562,31 @@ export const MTYPES: Record<string, MonsterType> = {
     guard: true,
     verb: '空っぽの兜の奥に赤い光を灯し、盾を構えて歩いている',
   },
+  U: {
+    ch: 'U',
+    name: '人狼',
+    col: [0.6, 0.5, 0.4],
+    form: 'humanoid',
+    scale: 1.0,
+    speed: 0.95,
+    fl: 0,
+    light: 3,
+    trail: 0,
+    shift: 'Uw',
+    verb: '背を丸め、鼻を鳴らして何かの匂いを嗅いでいる',
+  },
+  Uw: {
+    ch: 'U',
+    name: '狼になった人狼',
+    col: [0.55, 0.5, 0.46],
+    form: 'quad',
+    scale: 1.35,
+    speed: 2.1,
+    fl: 0,
+    light: 3,
+    trail: 0,
+    verb: '牙をむき、低くうなりながら駆けてくる',
+  },
   P: {
     ch: 'P',
     name: 'ファントム',
@@ -596,6 +623,8 @@ export const MSTAT: Partial<Record<string, readonly [number, number, number, num
   P: [20, 4, 9, 1.4],
   x: [16, 2, 6, 1.2],
   M: [80, 7, 13, 1.8],
+  U: [45, 4, 9, 1.0],
+  Uw: [45, 5, 10, 0.7],
   S: [20, 3, 7, 1.1],
   Zf: [25, 4, 8, 1.0],
   Zi: [25, 4, 8, 1.0],
