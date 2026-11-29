@@ -1,7 +1,7 @@
 // PV の台本の決まり（tools/pv/script.mjs）の単体テスト：入れてある台本に誤りが無い・誤りを見つける・消す物の既定・字幕の出し入れ
 import { describe, expect, it } from 'vitest';
 import SCENES from '../../tools/pv/scenes.mjs';
-import { captionAlpha, checkScene, checkScenes, ease, hideOf } from '../../tools/pv/script.mjs';
+import { afterHit, captionAlpha, checkScene, checkScenes, ease, hideOf } from '../../tools/pv/script.mjs';
 
 const base = { name: 'a', place: 'seed=1&depth=1', sec: 2 };
 const one = (s) => checkScene({ ...base, ...s });
@@ -39,6 +39,25 @@ describe('台本', () => {
       'a：show に知らない物：map',
       'a：expect に知らない物：fun',
     ]);
+  });
+
+  it('水の中の場面の名前・的を替える・当たってからの秒・的へ向き直る', () => {
+    const w = { water: { key: 'k', count: 2, as: 'k' }, target: 'k1' };
+    expect(
+      one({
+        ...w,
+        events: [
+          [0.2, 'strike', 'R'],
+          ['afterHit', 'aim', 'k2'],
+          ['afterHit+0.6', 'strike', 'R'],
+        ],
+      }),
+    ).toEqual([]);
+    expect(one({ ...w, events: [[0.2, 'aim', 'k3']] })).toEqual(['a：aim の k3 は summon で置いていない']);
+    expect(one({ water: { key: 'k' } })).toEqual(['a：water には {key, count, as} が要る']);
+    expect(one({ eye: { track: 0.2 } })).toEqual(['a：eye.track には target が要る']);
+    expect(one({ ...w, events: [['afterHit+x', 'strike', 'R']] })).toEqual(['a：events に知らない物：["afterHit+x","strike","R"]']);
+    expect([afterHit('afterHit'), afterHit('afterHit+0.6'), afterHit(0.5), afterHit('soon')]).toEqual([0.2, 0.6, null, null]);
   });
 
   it('消す物の既定は、画面の表示と、カメラのある場面の手元の武器', () => {

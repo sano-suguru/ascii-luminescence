@@ -13,10 +13,10 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { withBrowser, newPage, openTest, advance, frames, arg, OUT } from '../tests/lib.mjs';
+import { withBrowser, newPage, openTest, advance, frames, waterScene, arg, OUT } from '../tests/lib.mjs';
 import { installPageLib } from './pv/page.mjs';
 import SCENES from './pv/scenes.mjs';
-import { FPS, captionAlpha, checkScenes, ease, hideOf } from './pv/script.mjs';
+import { FPS, afterHit, captionAlpha, checkScenes, ease, hideOf } from './pv/script.mjs';
 
 const argv = process.argv.slice(2);
 const FULL = argv.includes('--full'),
@@ -83,6 +83,12 @@ async function shoot(browser, base, S) {
   await pg.evaluate(installPageLib);
   if (!S.title) {
     await advance(pg, 2.5); // 階に入ると、約1.25秒かけて明るくなる
+    if (S.water) {
+      const w = S.water,
+        r = await waterScene(pg, { key: w.key, count: w.count, dry: false, weapon: w.weapon ?? 'bolt', elem: w.elem ?? 'thunder' });
+      if (r.err) fails.push(`water：${r.err}`);
+      else await pg.evaluate(([k, cells, as]) => __pv.adopt(k, cells, as), [w.key, r.cells, w.as]);
+    }
     fails.push(...(await pg.evaluate(([steps, target, h]) => __pv.setup(steps, target, h), [S.setup ?? [], S.target ?? null, [...hide]])));
     if (S.cam) {
       const c = await pg.evaluate((C) => __pv.findCam(C), S.cam);
@@ -101,20 +107,23 @@ async function shoot(browser, base, S) {
     camBad = 0,
     hand0 = null,
     mid = null;
+  let frozenMax = 0;
   const away = {},
     held = new Set(),
     book0 = await pg.evaluate(() => localStorage.getItem('al_book'));
   for (let f = 0; f < n; f++) {
     const t = f / FPS;
+    // 上から順に。前の物が起きるまで、後の物は待つ
     for (const e of events) {
       if (e.done) continue;
-      const when = e.at === 'afterHit' ? (lastHit === null ? Infinity : lastHit + 6) : Math.round(e.at * FPS);
-      if (f < when) continue;
+      const wait = afterHit(e.at),
+        when = wait === null ? Math.round(e.at * FPS) : lastHit === null ? Infinity : lastHit + Math.round(wait * FPS);
+      if (f < when) break;
       e.done = true;
       if (e.op === 'strike') {
         hp0 = await pg.evaluate(() => __pv.targetHp());
         await pg.evaluate(() => __pv.aimTarget());
-        await pg.evaluate((h) => __test.press(h), e.a);
+        if (!(await pg.evaluate((h) => __test.press(h), e.a))) fails.push(`${t.toFixed(1)}秒：手 ${e.a} を押しても詠唱が始まらない`);
         const charging = await pg.evaluate(() => !!__test.state().cast);
         lastHit = null;
         pending.set(e.a, charging ? 'charge' : 'hit');
@@ -130,6 +139,7 @@ async function shoot(browser, base, S) {
         }, e.a);
         if (!ok) fails.push(`${t.toFixed(1)}秒：押すボタンが無い ${JSON.stringify(e.a)}`);
       } else if (e.op === 'kill') await pg.evaluate(() => dbg.kill('near'));
+      else if (e.op === 'aim') await pg.evaluate((nm) => __pv.setTarget(nm), e.a);
       else if (e.op === 'ignite') {
         const k = await pg.evaluate((r) => __pv.ignite(r), e.a);
         if (!k) fails.push(`${t.toFixed(1)}秒：的の足もとに燃える物のあるマスが無い`);
@@ -146,6 +156,9 @@ async function shoot(browser, base, S) {
         if (hp !== null && hp0 !== null && hp < hp0) {
           lastHit = f;
           pending.delete(h);
+          info.push(`${t.toFixed(1)}秒：手 ${h} の一撃が当たった`);
+          // 撃って火をつけた時は、当たった所を火の起きた所にする
+          if (S.expect?.away) await pg.evaluate(() => __pv.markFire());
         }
       }
     }
@@ -162,7 +175,8 @@ async function shoot(browser, base, S) {
           await pg.keyboard.up(k);
           held.delete(k);
         }
-      await pg.evaluate(([tt, k, eye]) => __pv.eyeLook(tt, k, eye), [t, f / n, S.eye]);
+      if (S.eye.track) await pg.evaluate((r) => __pv.track(r), S.eye.track);
+      else await pg.evaluate(([tt, k, eye]) => __pv.eyeLook(tt, k, eye), [t, f / n, S.eye]);
     }
     if (S.cam) {
       const r = await pg.evaluate(([C, k]) => __pv.placeCam(C, k), [S.cam, ease(f / n)]);
@@ -174,6 +188,7 @@ async function shoot(browser, base, S) {
       await pg.screenshot({ path: join(dir, `${String(f).padStart(4, '0')}.jpg`), type: 'jpeg', quality: FULL ? 93 : 85, timeout: 90000 });
       if (!mid && f >= n / 2 && S.target) mid = await pg.evaluate(() => __pv.targetView());
       // 火から逃げるのは 1.6 秒ほどで、その後はまたプレイヤーへ向かうので、場面の間で一番離れた距離を覚える
+      if (S.expect?.frozen) frozenMax = Math.max(frozenMax, await pg.evaluate(() => __pv.frozen()));
       if (S.expect?.away)
         for (const [k, v] of Object.entries(await pg.evaluate(() => __pv.away()))) away[k] = Math.max(away[k] ?? -Infinity, v);
     } else await advance(pg, 1 / FPS);
@@ -197,6 +212,15 @@ async function shoot(browser, base, S) {
     if (!Object.values(d).some((v) => v >= X.away))
       fails.push(`火から ${X.away} 以上離れた生き物がいない（一番離れた時 ${JSON.stringify(d)}）`);
     else info.push(`火から一番離れた距離 ${JSON.stringify(d)}`);
+  }
+  if (X.hurt) {
+    const k = await pg.evaluate(() => __pv.hurt());
+    if (k < X.hurt) fails.push(`体力が減った生き物が ${k}（${X.hurt} 以上のはず）`);
+    else info.push(`体力が減った生き物 ${k}`);
+  }
+  if (X.frozen) {
+    if (frozenMax < X.frozen) fails.push(`凍らせた水のマスが一番多い時で ${frozenMax}（${X.frozen} 以上のはず）`);
+    else info.push(`凍らせた水のマス（一番多い時） ${frozenMax}`);
   }
   if (X.hand) {
     const h1 = await pg.evaluate(() => document.getElementById('hotbar').textContent);

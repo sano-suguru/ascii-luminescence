@@ -5,31 +5,37 @@
 //   title   : 真ならタイトルの画面を撮る（ロゴだけを見せる）
 //   sec     : 長さ（秒）
 //   setup   : 置く物（上から順に）。['clear'] 生き物を全部消す・['equip', 手, 武器]・['elem', 手, 性質]・['give', 物]（dbg.give）・
-//             ['summon', 種類, {ahead: 距離, spread: 向きのずれ（ラジアン。既定 0.3）, as: 名前}]（プレイヤーの前の、見えている床に置く）・
+//             ['summon', 種類, {ahead: 距離, angle: 向き（ラジアン。左が正。既定 0）, spread: そこからのずれ（既定 0.3）, as: 名前}]（プレイヤーの前の、見えている床に置く）・
 //             ['hold', 名前, {face: 'player'}]（その場に止めて、プレイヤーの方を向かせる）
+//   water   : {key, count, as, weapon, elem}：水の中の場面（tests/lib.mjs の waterScene）。生き物を全部消し、水のマスが固まっている所に種類 key を count 体置いて止め、
+//             プレイヤーを 3.5〜5.5 離れた水の外の床に立たせ、右手を weapon（既定 bolt）にして性質 elem（既定 thunder）を付ける。setup より先に置く。
+//             名前は as に 1 から番号を付けた物（as1 が真ん中の1体）
 //   target  : カメラと照準の的にする生き物の名前（summon の as）。倒れた後は、倒れた所を的にする
 //   cam     : 無ければプレイヤーの目のまま撮る。
 //             {from, to, at}：的とプレイヤーを結ぶ線から見た位置（side 横・back 後ろ（負なら前）・up 高さ）を、from から to へ動かす。
 //             {orbit: {r, a0, a1, up}, at}：的のまわりを、半径 r で角度 a0 から a1 へ回る（度。0 がプレイヤーの側）。
 //             at は見る所（'target' 的・'between' プレイヤーと的の間）。clear は壁から離す距離（既定 1.2。横にこれだけ、見る向きの斜め前に2倍）。
 //             決めた位置が岩の中・壁に近い・見る所まで岩を通る時は、左右を入れ替える・近づけるを試して置ける所を探す
-//   eye     : プレイヤーの目のまま撮る時の動き。walk: [始め, 終わり]（W を押す秒）・sway 左右に振る量・pan 左右の向きを変える量（ラジアン）
-//   events  : [時刻, 動作, 引数]。時刻の代わりに 'afterHit' と書くと、前の strike が当たってから 0.2 秒後。
+//   eye     : プレイヤーの目のまま撮る時の動き。walk: [始め, 終わり]（W を押す秒）・sway 左右に振る量・pan 左右の向きを変える量（ラジアン）・
+//             track 真なら、的へ少しずつ向き直る（1フレームに残りの角度の track の割合。1人称の戦いに。target が要る）
+//   events  : [時刻, 動作, 引数]。上から順に1つずつ起こす（前の物が起きるまで、後の物は待つ）。時刻の代わりに 'afterHit' と書くと、前の strike が当たってから 0.2 秒後、
+//             'afterHit+0.5' なら 0.5 秒後。
 //             'strike' 手（押して、溜めきったら的へ向き直して離す。溜めない武器は押した時に当たる）・'key' キー・
 //             'click' {bag: 袋のルーンの名前} か {slot: [手, 枠]}（装備の画面のボタン）・'kill'（一番近い生き物を倒す）・
-//             'ignite' 半径（的の足もとの、燃える物のあるマスに火をつける）
+//             'ignite' 半径（的の足もとの、燃える物のあるマスに火をつける）・'aim' 名前（的を替える。eye.track なら、そちらへ向き直り始める）
 //   hide    : 消す物。'hud'（画面の表示）・'hands'（手元の武器と詠唱の円）・'others'（的の他の生き物を描かない）。
 //             既定は 'hud' と、cam のある場面の 'hands'
 //   show    : hud の中で見せる物（'pack' 装備の画面）
 //   expect  : 撮った後に確かめること。book: 反応の種類（al_book に記されたか）・visible: 的が半ばで画面に写っているか・
-//             burning: 燃えているマスの数の下限・away: 生き物が火から離れた距離の下限（場面の間で一番離れた時。逃げるのは 1.6 秒ほど）・hand: 手の名前が変わったか（真）
+//             burning: 燃えているマスの数の下限・away: 生き物が火から離れた距離の下限（場面の間で一番離れた時。逃げるのは 1.6 秒ほど）・hand: 手の名前が変わったか（真）・
+//             hurt: 名前を付けた生き物のうち、体力が減った（倒れたも含む）数の下限・frozen: 凍らせた水のマスの数の下限（場面の間で一番多い時）
 //   caption : 字幕（無ければ出さない）
 export const FPS = 30;
 const SETUP = ['clear', 'equip', 'elem', 'give', 'summon', 'hold'];
-const EVENTS = ['strike', 'key', 'click', 'kill', 'ignite'];
+const EVENTS = ['strike', 'key', 'click', 'kill', 'ignite', 'aim'];
 const HIDE = ['hud', 'hands', 'others'];
 const SHOW = ['pack'];
-const EXPECT = ['book', 'visible', 'burning', 'away', 'hand'];
+const EXPECT = ['book', 'visible', 'burning', 'away', 'hand', 'hurt', 'frozen'];
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 
 /** 場面 s の誤りの一覧（無ければ空）。names は、それより前の場面の名前（重なりを見る） */
@@ -42,6 +48,12 @@ export function checkScene(s, names = new Set()) {
   if (!num(s.sec) || s.sec <= 0) at('sec は正の数');
   if (!s.title && typeof s.place !== 'string') at('place が無い（title でなければ要る）');
   const named = new Set();
+  if (s.water !== undefined) {
+    const w = s.water;
+    if (!w || typeof w.key !== 'string' || !num(w.count) || w.count < 1 || typeof w.as !== 'string')
+      at('water には {key, count, as} が要る');
+    else for (let i = 1; i <= w.count; i++) named.add(`${w.as}${i}`);
+  }
   for (const step of s.setup ?? []) {
     if (!Array.isArray(step) || !SETUP.includes(step[0])) {
       at(`setup に知らない物：${JSON.stringify(step)}`);
@@ -67,7 +79,7 @@ export function checkScene(s, names = new Set()) {
     if (c.at && s.target === undefined) at('cam.at には target が要る');
   }
   for (const e of s.events ?? []) {
-    if (!Array.isArray(e) || !(num(e[0]) || e[0] === 'afterHit') || !EVENTS.includes(e[1])) {
+    if (!Array.isArray(e) || !(num(e[0]) || afterHit(e[0]) !== null) || !EVENTS.includes(e[1])) {
       at(`events に知らない物：${JSON.stringify(e)}`);
       continue;
     }
@@ -75,7 +87,9 @@ export function checkScene(s, names = new Set()) {
     if (e[1] === 'click' && !(e[2] && (typeof e[2].bag === 'string' || (Array.isArray(e[2].slot) && e[2].slot.length === 2))))
       at('click には {bag} か {slot} が要る');
     if ((e[1] === 'strike' || e[1] === 'ignite') && s.target === undefined) at(`${e[1]} には target が要る`);
+    if (e[1] === 'aim' && !named.has(e[2])) at(`aim の ${e[2]} は summon で置いていない`);
   }
+  if (s.eye?.track && s.target === undefined) at('eye.track には target が要る');
   for (const h of s.hide ?? []) if (!HIDE.includes(h)) at(`hide に知らない物：${h}`);
   for (const h of s.show ?? []) if (!SHOW.includes(h)) at(`show に知らない物：${h}`);
   for (const k of Object.keys(s.expect ?? {})) if (!EXPECT.includes(k)) at(`expect に知らない物：${k}`);
@@ -91,6 +105,12 @@ export function checkScenes(list) {
     if (s && s.name) names.add(s.name);
   }
   return errs;
+}
+
+/** 'afterHit' か 'afterHit+秒' なら、当たってから待つ秒（'afterHit' は 0.2）。ほかは null */
+export function afterHit(at) {
+  const m = typeof at === 'string' ? /^afterHit(?:\+(\d+(?:\.\d+)?))?$/.exec(at) : null;
+  return m ? (m[1] === undefined ? 0.2 : Number(m[1])) : null;
 }
 
 /** 消す物（既定を足した物） */

@@ -3,33 +3,24 @@
 export function installPageLib() {
   const st = () => __test.state();
   const P = {
-    names: {}, // 名前 → {key, x, z}（最後に見た所。生き物の番号は倒れると詰まるので、同じ種類で一番近い物を探し直す）
+    names: {}, // 名前 → {key, seq}（seq は階の中の通し番号）
     target: null,
     lastC: null, // 的の体の真ん中（倒れた後もこれを使う）
     y0: 0,
     cam: null, // 置き場所を探した結果 {sign, s}
     fire: null, // 火をつけた所と、その時の生き物までの距離
+    hp0: {}, // 名前 → 置いた時の体力（hurt で比べる）
+    lp: null, // eye.track で今見ている点
   };
+  // 名前の生き物の、今の番号（いなければ -1）。番号は倒れると詰まるので、階の中の通し番号 seq で探す
   const index = (name) => {
     const r = P.names[name];
     if (!r) return -1;
-    let best = -1,
-      bd = 1e9;
-    st().monsters.forEach((m, i) => {
-      if (m[0] !== r.key) return;
-      const d = Math.hypot(m[1] - r.x, m[2] - r.z);
-      if (d < bd && d < 3) {
-        bd = d;
-        best = i;
-      }
-    });
-    if (best >= 0) {
-      const m = st().monsters[best];
-      r.x = m[1];
-      r.z = m[2];
-    }
-    return best;
+    const n = st().monsters.length;
+    for (let i = 0; i < n; i++) if (__test.mob(i).seq === r.seq) return i;
+    return -1;
   };
+  const seqAt = (i) => __test.mob(i).seq;
   const center = (name) => {
     const n = index(name);
     if (n < 0) return null;
@@ -42,8 +33,8 @@ export function installPageLib() {
     if (c) P.lastC = c;
     return P.lastC;
   };
-  // プレイヤーの前の、見えている床（燃えていない・水や溶岩でない）。向きのずれが小さい順
-  const floorAhead = (dist, spread) => {
+  // プレイヤーの前（向きから angle 回した向き。左が正）の、見えている床（燃えていない・水や溶岩でない）。その向きからのずれが小さい順
+  const floorAhead = (dist, spread, angle = 0) => {
     const s = st(),
       { w, h } = __test.size(),
       out = [];
@@ -56,6 +47,7 @@ export function installPageLib() {
       if (Math.abs(d - dist) > 1.2) continue;
       let da = Math.atan2(-dx, -dz) - s.yaw;
       da = Math.atan2(Math.sin(da), Math.cos(da));
+      da -= angle;
       if (Math.abs(da) <= spread) out.push([Math.abs(da), i]);
     }
     return out.sort((a, b) => a[0] - b[0]).map((e) => e[1]);
@@ -118,6 +110,19 @@ export function installPageLib() {
     return true;
   };
   const lib = {
+    // 水の中の場面（waterScene）で置いた生き物に名前を付ける：cells の順に as1, as2, …
+    adopt(key, cells, as) {
+      const ms = st().monsters;
+      cells.forEach(([x, z], k) => {
+        let best = -1,
+          bd = 1e9;
+        ms.forEach((m, i) => {
+          const d = Math.hypot(m[1] - x, m[2] - z);
+          if (m[0] === key && d < bd) [best, bd] = [i, d];
+        });
+        if (best >= 0) P.names[`${as}${k + 1}`] = { key, seq: seqAt(best) };
+      });
+    },
     setup(steps, target, hide) {
       const notes = [],
         s0 = st();
@@ -134,15 +139,14 @@ export function installPageLib() {
           if (r !== b) notes.push(`elem ${a} ${b}：${r}`);
         } else if (op === 'give') dbg.give(a);
         else if (op === 'summon') {
-          const c = floorAhead(b.ahead, b.spread ?? 0.3).find((c) => !used.has(c));
+          const c = floorAhead(b.ahead, b.spread ?? 0.3, b.angle ?? 0).find((c) => !used.has(c));
           if (c === undefined) {
             notes.push(`summon ${b.as}：${b.ahead} 先に置ける床が無い`);
             continue;
           }
           used.add(c);
           __test.summon(a, c);
-          const m = st().monsters.at(-1);
-          P.names[b.as] = { key: a, x: m[1], z: m[2] };
+          P.names[b.as] = { key: a, seq: seqAt(st().monsters.length - 1) };
         } else if (op === 'hold') {
           const n = index(a);
           if (n < 0) {
@@ -158,6 +162,11 @@ export function installPageLib() {
       __test.advance(0.3);
       const c = targetCenter();
       if (c) dbg.look(...c);
+      P.lp = c;
+      for (const nm in P.names) {
+        const n = index(nm);
+        if (n >= 0) P.hp0[nm] = st().monsters[n][3];
+      }
       const skip = hide.includes('hands') ? ['hands', 'castfx'] : [];
       __test.skipPhase(skip);
       if (hide.includes('others')) {
@@ -211,6 +220,29 @@ export function installPageLib() {
     aimTarget() {
       const c = targetCenter();
       if (c) dbg.look(...c);
+      P.lp = c;
+    },
+    setTarget(name) {
+      P.target = name;
+    },
+    // 的へ少しずつ向き直る（1フレームに残りの rate の割合）
+    track(rate) {
+      const c = targetCenter();
+      if (!c) return;
+      P.lp = P.lp ? P.lp.map((v, i) => v + (c[i] - v) * rate) : c;
+      dbg.look(...P.lp);
+    },
+    // 名前を付けた生き物のうち、体力が減ったか倒れた物の数
+    hurt() {
+      let k = 0;
+      for (const nm in P.hp0) {
+        const n = index(nm);
+        if (n < 0 || st().monsters[n][3] < P.hp0[nm]) k++;
+      }
+      return k;
+    },
+    frozen() {
+      return __test.frozen().length;
     },
     targetHp() {
       const n = P.target ? index(P.target) : -1;
@@ -233,12 +265,19 @@ export function installPageLib() {
             k++;
           }
         }
+      P.fire = null;
+      lib.markFire();
+      return k;
+    },
+    // 火が起きた所（的の体の真ん中）と、その時の生き物までの距離を覚える（away で比べる）。もう覚えていれば何もしない
+    markFire() {
+      const c = targetCenter();
+      if (P.fire || !c) return;
       P.fire = { x: c[0], z: c[2], d0: {} };
       for (const nm in P.names) {
         const n = index(nm);
         if (n >= 0) P.fire.d0[nm] = Math.hypot(__test.mob(n).x - c[0], __test.mob(n).z - c[2]);
       }
-      return k;
     },
     burning() {
       const { w, h } = __test.size();
