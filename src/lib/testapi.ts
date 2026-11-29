@@ -1,5 +1,5 @@
 // テスト用モードの道具 window.__test。テスト用モード（?test=1）の時だけ initTestApi が置く。
-// 使い方は CLAUDE.md の「テスト用モード」。ゲームは自分では進まないので、advance（描かずに進める）か frames（描いて進める）で進める。
+// 使い方は docs/TESTING.md の「テスト用モード」。ゲームは自分では進まないので、advance（描かずに進める）か frames（描いて進める）で進める。
 import { lookup, must, nth } from './array.ts';
 import { beginCast, releaseCast } from './chant.ts';
 import { rockAt } from './camera.ts';
@@ -405,6 +405,7 @@ export function initTestApi(): void {
           marks: fight.marks.length,
           beam: !!fight.beamRun,
           bolts: fight.boltFx.length,
+          wakes: fight.boltFx.filter((f) => f.style === 'wake').length,
           zaps: fight.zapQueue.length,
           flash: !!vfx.zapFlash,
           trig: [fight.trigCd.L, fight.trigCd.R],
@@ -728,6 +729,7 @@ export function initTestApi(): void {
               hitT: Math.max(0, m.hitT || 0),
               glow: m.glow,
               alert: m.alert,
+              rise: m.rise || 0,
               aimed: m === ui.aimMon,
               st: { ...m.st },
             }

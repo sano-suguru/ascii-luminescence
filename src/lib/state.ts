@@ -764,9 +764,11 @@ export interface Bolt {
   a: readonly [number, number, number];
   b: readonly [number, number, number];
   col: readonly number[];
-  /** 描き方（'thunder'・'fire'・'ice'、水面を這う雷 'water'、水面に広がる輪 'ripple'（a が真ん中、amp が広がりきった半径）と、ほか） */
+  /** 描き方（'thunder'・'fire'・'ice'、水面を這う雷 'water'、水面に広がる輪 'ripple'・水の中を歩いた輪 'wake'（a が真ん中、amp が広がりきった半径）と、ほか） */
   style: string;
   amp: number;
+  /** 輪の広がる速さ（無ければ src/lib/fx.ts の RIPPLE_SPEED） */
+  spd?: number;
   t: number;
   life: number;
   /** ぎざぎざの線を引き直すまでの秒 */
@@ -1562,6 +1564,8 @@ export const iceT = new Map<number, number>();
 /** 灯りを描画に渡す配列（src/lib/lightmap.ts の updateLights が毎フレーム書き、src/lib/render.ts の initRenderer が作る U が描画に渡す）。丸ごと入れ替えない。
  * SL：階の灯りの色と強さ（灯り1つに3つ）、DLP：動く灯りの位置と届く距離（1つに4つ。0番は手元の灯り、最後は稲妻の光り）、DLC：動く灯りの色（1つに3つ） */
 export const SL = new Float32Array(NSL * 3),
+  /** 階の灯りの位置と届く距離（灯り1つに4つ。水面に映る灯りの筋に使う。階を作った時に src/lib/build.ts の updateWater が書く） */
+  SLP = new Float32Array(NSL * 4),
   DLP = new Float32Array(NDL * 4),
   DLC = new Float32Array(NDL * 3);
 /** 押しているキー（キーの code → 押しているか）。丸ごと入れ替えない */
