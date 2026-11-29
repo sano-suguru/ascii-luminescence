@@ -2,6 +2,9 @@
 //
 // パネルのフォントは M PLUS 1 Code（半角は1マス、全角は2マス）。M PLUS 1 Code に無い文字（← → と全角の ！：？［］）は
 // BIZ UDGothic で補っていて、そこでも全角（2マス）。全角スペース（U+3000）は M PLUS 1 Code では半角なので1マス。
+// なので、列を揃える時は全角スペースで埋めず、visW で数えた半角スペースで埋める。
+// 新しい記号は、M PLUS 1 Code にあるかを tests/glyphs.mjs（pnpm check）で確かめ、無ければ別の文字にするか BIZ_CHARS と visW に足す。
+// 1文字のローマ数字のように BIZ UDGothic にも無い文字は使わない（II と書く）。
 // tests/panels.mjs が、本物のフォントで測った幅と合うかを確かめている。
 
 /**
