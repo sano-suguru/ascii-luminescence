@@ -12,7 +12,8 @@
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --void:#030209; --ink:#e6e0ff; --mist:#8c86bd; --shade:#3d3870; } }
 :root[data-theme="dark"]{ --void:#030209; --ink:#e6e0ff; --mist:#8c86bd; --shade:#3d3870; }
-html{scroll-padding-top:env(safe-area-inset-top,0px);}
+/* iPhone の Safari が横向きで一部の文字だけを大きくする働き（text autosizing）を止める。止めないと、枠の中で文字の大きさがばらばらになり、パネルが横にはみ出す */
+html{scroll-padding-top:env(safe-area-inset-top,0px);-webkit-text-size-adjust:100%;text-size-adjust:100%;}
 html,body{height:100%;margin:0;overflow:hidden;background:var(--void);color:var(--ink);
   font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;}
 *{box-sizing:border-box;}

@@ -18,6 +18,8 @@
 //  12. ホーム画面に置く案内：iPhone の Safari で、ホーム画面から開いていない時だけタイトルに出る（指で触れない端末では出ない）
 //  13. iPhone の横向きの切り欠きとホームの棒（safe-area-inset の真似）：端の表示とボタンが、その分を避けるか
 //  14. 開発用モードでない時のタイトルが、ホーム画面に置く案内と試練が出ても、スマホの横向き（iPhone 13 横・750×312）で送らずに収まる
+//  15. iPhone の Safari の文字の自動拡大（text autosizing）を止める CSS（text-size-adjust: 100%）が効いている。
+//      自動拡大そのものは Chromium の真似では起きないので、CSS が効いているかだけを見る（止めないと、パネルの中で文字の大きさがばらばらになり、横にはみ出す）
 //   7. 診断の記録（src/lib/diag.ts）：偽の window.claude（Artifact の中の真似）で、持ち主なら端末・できごと・速さ・かかった時間・遅いフレームを db に書き、持ち主でなければ書かない。
 //      書き込みの途中に頼まれた分（ページが隠れた時）も、途中の分が終わってから書く
 import { FIT_MIN } from '../src/lib/layout.ts';
@@ -170,6 +172,12 @@ await withBrowser(async ({ browser, base }) => {
     }));
 
   if (await shown('#touchbar')) errs.push('指で触れる前から、タッチのボタンが出ている');
+  // 15. 文字の自動拡大を止める CSS
+  const tsa = await E(() => {
+    const st = getComputedStyle(document.documentElement);
+    return [st.textSizeAdjust, st.webkitTextSizeAdjust];
+  });
+  if (tsa.some((v) => v !== '100%')) errs.push(`文字の自動拡大を止める text-size-adjust が 100% でない（${tsa.join('・')}）`);
   // iPhone の順番で、指の後にタイトルのシードの入力欄へ来た mousedown を、取り消していないか（取り消すと、入力欄に入れなくなるおそれ）
   const seedOk = await E(() => {
     const el = document.getElementById('seedIn');
