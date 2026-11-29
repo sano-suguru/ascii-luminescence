@@ -103,8 +103,8 @@ describe('生き物の形', () => {
       all += JSON.stringify(b) + JSON.stringify(lords.beastSleep(b, { spec }));
     }
     caseOut('bodies-1', all);
-    expect(all.length).toBe(7690369);
-    expect(fnv(all)).toBe('9183d702'); // 王の影の一つ目の姿は、この指紋に入れず、下の別のテストで確かめる
+    expect(all.length).toBe(7776767);
+    expect(fnv(all)).toBe('e2b327a'); // 王の影の一つ目の姿は、この指紋に入れず、下の別のテストで確かめる
   });
   it('主と大きな生き物の形の指紋（形と、形を作る時に見た目の乱数を引く順番が、思わず変わっていない）', () => {
     let all = '';
@@ -745,6 +745,28 @@ describe('生き物の形', () => {
     }
     // 顎の付け根の幅は、首の太さの倍より広い（遠くでも頭と胴が分かれて見える）
     expect(H.w(0.3)).toBeGreaterThan(2 * H.rad(1));
+  });
+  it('ウィル・オ・ウィスプ：点はどれも炎（wisp）で、揺れの大きさ fh は 0 から 1。明るさ b は 1.8 まで。離れて浮く点が無い。尾の先は頭より上で後ろ、一番よく揺れる。色は3つより多い', () => {
+    for (const ty of TYS) {
+      const b = seeded(() => small.wispForm(ty));
+      for (const p of b) {
+        expect(p.part).toBe('wisp');
+        expect(p.fh).toBeGreaterThanOrEqual(0);
+        expect(p.fh).toBeLessThanOrEqual(1);
+        expect(p.b).toBeLessThanOrEqual(1.8);
+      }
+      // どの点も、ほかの点の、文字の大きさ S（初めの点は頭の殻で、大きさが S）の 1.6 倍以内にある（離れると、宙に浮いた粒に見える）
+      const S = nth(b, 0).s;
+      for (const p of b) {
+        const near = Math.min(...b.filter((q) => q !== p).map((q) => Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z)));
+        expect(near).toBeLessThan(S * 1.6);
+      }
+      const top = b.reduce((a, p) => (p.y > a.y ? p : a));
+      expect(top.y).toBeGreaterThan(0.5);
+      expect(top.z).toBeLessThan(-0.2);
+      expect(top.fh).toBe(Math.max(...b.map((p) => p.fh ?? 0)));
+      expect(new Set(b.map((p) => JSON.stringify(p.col))).size).toBeGreaterThan(3);
+    }
   });
   it('眠った獣は、脚を体に畳み、低くなる', () => {
     const spec = nth(SPECS, 0),

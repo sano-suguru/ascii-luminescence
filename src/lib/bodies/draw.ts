@@ -362,10 +362,12 @@ export function drawMonster0(m: Mon, t: number): void {
         lz *= k;
         break;
       }
+      // 鬼火の炎：下は動かず、先（fh が 1）ほど大きく揺れて上へ伸び縮みし、進む時は後ろへなびく
       case 'wisp': {
-        lx += Math.sin(t * 5 + p.ph) * 0.03;
-        ly += Math.sin(t * 4.3 + p.ph * 1.3) * 0.04;
-        lz += Math.cos(t * 5.4 + p.ph) * 0.03;
+        const f = p.fh || 0;
+        lx += Math.sin(t * 5 + p.ph) * 0.02 * f;
+        ly += (Math.sin(t * 7.3 + p.ph * 1.3) * 0.025 + 0.01) * f;
+        lz += Math.cos(t * 4.4 + p.y * 6 + m.ph) * 0.02 * f - (m.moving || 0) * 0.1 * f;
         break;
       }
       case 'eelw':

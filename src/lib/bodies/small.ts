@@ -123,18 +123,65 @@ export function bloatForm(ty: BodyType): Body {
   return pts;
 }
 
+// ウィル・オ・ウィスプ：宙に浮く人魂。丸く光る頭と、その後ろから上へなびいて細くなる炎の尾。
+// 正面からは、玉の上に炎が立つしずく形に、横からは、尾を引く玉に見える。
+// 色は、頭の水色、中の白い芯、尾の青から先の紫へ移す（一色だと形が読めないため）。点の間を空ける（詰めると、粒の山に見える）。
+// 動き（src/lib/bodies/draw.ts の 'wisp'）は、点ごとの fh（尾の先ほど 1）に合わせて揺れ、進む時は後ろへなびく。
 export function wispForm(ty: BodyType): Body {
-  const pts: Body = [],
-    S = 0.22,
-    C = ty.col;
-  cpt(pts, 0, 0, 0, '*', S * 1.5, 4.0, [1.0, 1.0, 0.9], 'wisp');
-  for (let k = 0; k < 5; k++)
-    cpt(pts, (mr() - 0.5) * 0.06, 0.04 + k * 0.05, (mr() - 0.5) * 0.06, '^', S * (1 - k * 0.12), 3.2 - k * 0.3, C, 'wisp');
-  for (let i = 0; i < 22; i++) {
-    const y = 1 - (2 * (i + 0.5)) / 22,
-      rr = Math.sqrt(1 - y * y),
-      a = i * 2.39996;
-    cpt(pts, Math.cos(a) * rr * 0.32, y * 0.34, Math.sin(a) * rr * 0.32, mpick(['.', "'", ',']), S * 0.85, 0.9, C, 'wisp');
+  const { S, pts, lit } = q2({ scale: ty.scale * 1.5 }),
+    C = ty.col,
+    BLUE: Color = [C[0] * 0.45, C[1] * 0.5, C[2]],
+    HEAD: Color = [C[0] * 0.55, C[1] * 0.95, C[2]],
+    HOT: Color = [0.8, 1.0, 1.0],
+    CORE: Color = [0.62, 1.0, 1.0],
+    TAIL: Color = [0.6, 0.4, 1.0],
+    mix = (a: Color, b: Color, f: number): Color => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f],
+    HR = 0.25,
+    HZ = 0.06,
+    // 尾の芯の線（f が 0 で頭の後ろの表面のそば、1 で先）と、その太さ（付け根の輪を頭の中に入れると、芯の前で文字が重なる）
+    spine = (f: number): Vec3 => [Math.sin(f * Math.PI * 1.4) * 0.05, 0.75 * f ** 1.3, HZ - 0.22 - 0.42 * f + 0.17 * f ** 3],
+    width = (f: number): number => 0.21 * (1 - f) ** 0.9,
+    wisp = (fh: number): Extra => ({ fh });
+  // 頭：丸い玉の殻（水色）。上と前ほど明るく。芯と同じ fh にして、進む時に一緒に動かす。
+  // 気づくと明るさが 1.7 倍まで上がるので、赤みを抜き、明るさを抑える（水色が飽和して白く見えないように）
+  const HN = Math.round((4 * Math.PI * HR * HR) / (S * 1.15) ** 2);
+  for (let i = 0; i < HN; i++) {
+    const ny = 1 - (2 * (i + 0.5)) / HN,
+      rr = Math.sqrt(1 - ny * ny),
+      a = i * 2.39996,
+      nx = Math.cos(a) * rr,
+      nz = Math.sin(a) * rr;
+    lit(nx * HR, ny * HR, HZ + nz * HR, '*', 1, 0.85 + 0.2 * ny + 0.1 * nz, mix(HEAD, HOT, 0.15 * Math.max(0, ny)), 'wisp', wisp(0.15));
+  }
+  // 芯：白く光る小さな玉と、そのまわり。集めて、光のにじみで玉のまわりがぼうっと光るようにする（1点ずつは 1.8 まで）
+  // （部位を core にすると、近づいた時に暗くなり、灰色の塊に見える。点ごとにまたたくので、集めて明るさをならす）
+  lit(0, 0, HZ, '*', 1.15, 1.8, CORE, 'wisp', wisp(0.15));
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2 + 0.4;
+    lit(Math.cos(a) * 0.075, Math.sin(a) * 0.075, HZ + 0.04 * (k % 2 ? 1 : -1), '*', 0.85, 1.7, CORE, 'wisp', wisp(0.15));
+  }
+  // 尾：頭の後ろから上へなびく炎。輪の数を決めて等しく割り（先まで届くように）、青から紫へ、細く暗くなる
+  const TR = 10;
+  for (let i = 0; i <= TR; i++) {
+    const f = i / TR,
+      [cx, cy, cz] = spine(f),
+      w = width(f),
+      n = Math.max(1, Math.round((2 * Math.PI * w) / (S * 1.2))),
+      col = mix(BLUE, TAIL, f);
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2 + i * 0.9;
+      lit(
+        cx + Math.cos(a) * w,
+        cy + Math.sin(a) * w * 0.6,
+        cz + Math.sin(a) * w * 0.8,
+        f > 0.8 ? '^' : f > 0.25 ? '~' : '*',
+        1 - 0.3 * f,
+        1.35 - 0.45 * f,
+        col,
+        'wisp',
+        wisp(0.3 + 0.7 * f),
+      );
+    }
   }
   return pts;
 }
