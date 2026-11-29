@@ -35,6 +35,8 @@
 //  23. 測る描画（__test.measure）：大洞窟の湖を岸から見ると、見る点のまわりの水は写り、ほとんど隠されていない。カメラと水の間（カメラから 2）にトロルを置くと、隠された割合が大きく増える
 //      （隠す物の一覧を持たずに、描画の奥行きで数える）。迷宮の動かない文字・水面・置いた文字のどれを見たい物にしても白が出て、測る描画に応えない部品は無い。
 //      __test.find は水のまとまりを大きい順に返し、知らない種類と部品は受け付けない
+//  24. 水の中を歩くと、水面に輪（歩く輪）が広がる（蛇の穴の水場に、コボルトを水の中と外に1体ずつ置き、__test.hold で足踏みさせる）。水の中で足踏みすると輪が出て、
+//      水の外で足踏みしても、水の中で止まっていても出ない。水の中のコボルトのマスが視界の外なら、足踏みしても出ない。歩く輪は雷の輪ではないので、雷が水を伝わるのを止めない
 // 生き物は __test.clearAll() で全部消してから、要る物だけを __test.summon で置く（近くの生き物が扉を開けたり、火を消したりしないように）。
 import { PNG } from 'pngjs';
 import { withBrowser, newPage, openTest, advance, frames, aimAt, strike, waterScene, pickView, setView } from './lib.mjs';
@@ -1153,6 +1155,54 @@ async function sceneToolChecks(pg, base) {
 }
 
 // 23：測る描画
+// 24：歩く輪（src/lib/fx.ts の wakeOf）
+async function wakeChecks(pg, base) {
+  await openTest(pg, base, 'seed=202&branch=snake&god=1');
+  await advance(pg, 2);
+  const s = await waterScene(pg, { key: 'k', count: 1, dry: true, weapon: 'bolt' });
+  if (s.err) return void errs.push(`24：${s.err}（テストの前提が崩れた）`);
+  // 足踏みさせる生き物（0 が水の中、1 が水の外。どちらでもなければ止める）にして、輪が消えきるまで待ってから、secs 秒の間の歩く輪の数の一番多い時
+  const wakes = (walker, secs) =>
+    pg.evaluate(
+      ([walker, secs]) => {
+        [0, 1].forEach((n) => __test.hold(n, { walk: n === walker }));
+        for (let k = 0; k < 90 && __test.traces().wakes; k++) __test.advance(1 / 30);
+        let most = 0;
+        for (let k = 0; k < secs * 30; k++) {
+          __test.advance(1 / 30);
+          most = Math.max(most, __test.traces().wakes);
+        }
+        return most;
+      },
+      [walker, secs],
+    );
+  const wet = await wakes(0, 3),
+    dry = await wakes(1, 3),
+    still = await wakes(-1, 3);
+  if (!wet) errs.push('24：水の中で足踏みしても、輪が出ない');
+  if (dry) errs.push(`24：水の外で足踏みしても、輪が出る（${dry}）`);
+  if (still) errs.push(`24：水の中で止まっていても、輪が出る（${still}）`);
+  // 水の中のコボルトのマスが見えない、24 より近い床に立つ
+  const hid = await pg.evaluate(([x, z]) => {
+    const { w, h } = __test.size();
+    for (let i = 0; i < w * h; i++) {
+      const c = __test.cell(i);
+      if (!c.floor || c.water || Math.hypot(c.x - x, c.z - z) > 20) continue;
+      dbg.step(c.x, c.z);
+      __test.fov();
+      const m = __test.mob(0);
+      if (!__test.cell(m.cz * w + m.cx).seen) return true;
+    }
+    return false;
+  }, s.cells[0]);
+  if (!hid) errs.push('24：水の中のコボルトが見えない所が無い（テストの前提が崩れた）');
+  else {
+    const unseen = await wakes(0, 3);
+    if (unseen) errs.push(`24：視界の外で足踏みしても、輪が出る（${unseen}）`);
+  }
+  console.log(`24：歩く輪の数（一番多い時） 水の中で足踏み ${wet}・水の外で足踏み ${dry}・水の中で止まる ${still}`);
+}
+
 async function measureChecks(pg, base) {
   await openTest(pg, base, 'seed=202&depth=3&god=1');
   await pg.evaluate(() => __test.skipPhase(['hands', 'castfx']));
@@ -1238,6 +1288,7 @@ await withBrowser(async ({ browser, base }) => {
   await hitGlowChecks(pg, base);
   await sceneToolChecks(pg, base);
   await waterZapChecks(pg, base);
+  await wakeChecks(pg, base);
   await measureChecks(pg, base);
 });
 console.log('page errors:', errs.length ? errs : 'none');

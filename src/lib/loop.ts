@@ -13,7 +13,7 @@ import { updateLife } from './combat.ts';
 import { updateDebris } from './debris.ts';
 import { updateEvents, updateTraps } from './events.ts';
 import { drawDoors, drawFixtures, drawRunesWorld, drawTraps, drawWebs } from './fixtures.ts';
-import { drawBoltFx, drawFire, drawFrozen } from './fx.ts';
+import { drawBoltFx, drawFire, drawFrozen, wakeOf } from './fx.ts';
 import { drawGallery, trackSeen, updateGallery } from './gallery.ts';
 import { brimRecover, regrow, stepFire, stepGas, updateFrozen } from './ground.ts';
 import { drawViewWeapons } from './held.ts';
@@ -213,7 +213,13 @@ export function tick(raw: number, draw: boolean): void {
     updateStealth(dt);
     updateStatuses(dt);
   });
-  for (const m of here.monsters) if (!m.galShow && !m.ty.dummy) inMobPhase('mob', m, () => updateMonster(m, dt * monTimeK(m), t));
+  for (const m of here.monsters)
+    if (!m.galShow && !m.ty.dummy)
+      inMobPhase('mob', m, () => {
+        const w0 = m.walk;
+        updateMonster(m, dt * monTimeK(m), t);
+        wakeOf(m, w0);
+      });
   if (here.monsters.some((m) => m.dead)) here.monsters = here.monsters.filter((m) => !m.dead);
   hudInfo.pfFrames++;
   hudInfo.pfT += raw;

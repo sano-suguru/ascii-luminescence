@@ -73,7 +73,7 @@ src/lib/*.ts         ゲーム本体（TypeScript）。厳しい型で確かめ�
                      fixtures：階に置いてある物を描く（灯りの備品 drawFixtures・扉 drawDoors・泉 drawSprings・墓 drawGraves・クモの巣 drawWebs・罠と鉄格子 drawTraps・床と台と祭壇のルーンと石碑と宝物庫の兆し drawRunesWorld（光線・飛ぶ物・詠唱している手の前と付け替えの間のルーンも））と巣に触れた時 webTouch、
                      arrows：方向の矢印（行き先 arrowTargets・見通せるか inPlainSight・画面に重ねた 2D のキャンバス #arrows に描く drawArrows。キャンバスと下の HUD は boot が ui に入れる）、
                      chantfx：詠唱の見た目（術が飛ぶ道 simPath・手の前の円と飛ぶ道と落ちる所 drawCastFx・照準の文字 #cross と詠唱の間の画面の色 updateCross）、
-                     fx：火と術の跡を描く（火 drawFire・凍らせた水 drawFrozen（解ける 10 秒前から縁の側からひびが入る。順番は iceCrackKey）・稲妻 addBolt・sparkCrown・drawBoltFx（水面を這う雷と、水面に広がる輪 addRipple・足元から上る火花 shockRise も）・床の目印と魔法の場 drawZones）、
+                     fx：火と術の跡を描く（火 drawFire・凍らせた水 drawFrozen（解ける 10 秒前から縁の側からひびが入る。順番は iceCrackKey）・稲妻 addBolt・sparkCrown・drawBoltFx（水面を這う雷と、水面に広がる輪 addRipple・水の中を歩いた輪 addWake と wakeOf・足元から上る火花 shockRise も）・床の目印と魔法の場 drawZones）、
                      omens：先にある物の手がかり（表 STRATUM_OMEN など・computeOmen・omenOf・drawOmens）と階段の封（stairsGuarded・drawStairSeal）、
                      look：見た時の説明 look（照準の先の生き物 ui.aimMon も入れる）、
                      aim：照準（目の位置と向き aimOrigin・viewDir・handUp、攻撃が当たる生き物か hittable、照準の先の点 aimPoint、手の前の点 centerPoint・handPoint、詠唱の円の位置 castPoint、武器を振った線 drawSwing、照準の先の生き物 aimTarget・狙いを助ける点 assistPoint・撃つ所と向き shotFrame・beamFrame、閉じた扉 doorBlock・見通し losClear・地面に落とす所 groundPoint・跳ね返る向き reflectDir）、

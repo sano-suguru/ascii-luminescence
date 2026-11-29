@@ -405,6 +405,7 @@ export function initTestApi(): void {
           marks: fight.marks.length,
           beam: !!fight.beamRun,
           bolts: fight.boltFx.length,
+          wakes: fight.boltFx.filter((f) => f.style === 'wake').length,
           zaps: fight.zapQueue.length,
           flash: !!vfx.zapFlash,
           trig: [fight.trigCd.L, fight.trigCd.R],
