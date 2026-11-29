@@ -624,7 +624,7 @@ export function updateGallery(dt: number): void {
 }
 // the lines under the name follow the creature: while it sleeps, its sleeping line (GALLERY_SLEEP: only the dragon has one), otherwise what it does awake.
 // Each line is padded to the same width and the count is fixed, so the frame around them never moves when the words change
-/** 背の低い画面の時の、枠の幅と説明の行の数（下に置く時は 64 と 2 行。左に置く時は 34 と 4 行。どちらも説明は 120 マスまで入る） */
+/** 枠の幅（下に置く時は 64 で、説明は2行。背の低い画面で左に置く時は 34 で、説明は4行。どちらも説明は 120 マスまで入る） */
 const GAL_W = 64,
   GAL_SIDE_W = 34;
 /**

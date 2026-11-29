@@ -13,7 +13,7 @@
 //   8. 指の操作（src/lib/touchpad.ts。CDP の Input.dispatchTouchEvent で、2本の指を同時に動かす）：左半分のスティックで進む（離すと止まる）・右半分のドラッグで見回す・
 //      両方を同時に・[右手] を押して溜め、指をずらすと見回し、離すと溜めが終わる・指を取り逃した時（touchCancel）も溜めが終わる・[回避]・
 //      ページが隠れると（アプリの切り替え）メニューが開いて止まり、触れている指は離したことになる・メニューを開いている間は、スティックで動かない・レベルアップと祭壇の画面は、1回目のタップで選んで説明を出し、2回目で決める
-//  10. 図鑑を指で動かす：案内が指の時の文言か（マウスで開いた後に指で触った時も）・離れた知らせを取り逃した指が残っても回せるか・背の低い画面では、枠が左に収まり、生き物が枠の右の空いた所の真ん中に切れずに写るか・縦にすると横にする案内が出て、戻すと左に置く枠に戻るか・1本指のドラッグで回り、触れている間はひとりでに回らない・2本指で広げると寄り、[向きを戻す] で戻る
+//  10. 図鑑を指で動かす：案内が指の時の文言か（マウスで開いた後に指で触った時も）・離れた知らせを取り逃した指が残っても回せるか・背の低い画面では、枠が左に収まり、生き物が枠の右の空いた所の真ん中に切れずに写るか（横向きの年老いた竜も）・とても背の低い画面でも枠が画面に収まり、送って一番下のボタンまで出せるか・縦にすると横にする案内が出て、戻すと左に置く枠に戻るか・1本指のドラッグで回り、触れている間はひとりでに回らない・2本指で広げると寄り、[向きを戻す] で戻る
 //  11. 縦向き：探索中だけ（図鑑は 10 で確かめる）、止めて横にする案内を出し、横に戻すと続く・縦のまま死んでも結果の画面から新しい探索へ進める（タイトルと、マウスで遊んでいる時は出さない）
 //  12. ホーム画面に置く案内：iPhone の Safari で、ホーム画面から開いていない時だけタイトルに出る（指で触れない端末では出ない）
 //  13. iPhone の横向きの切り欠きとホームの棒（safe-area-inset の真似）：端の表示とボタンが、その分を避けるか
@@ -747,6 +747,25 @@ await withBrowser(async ({ browser, base }) => {
         if (r.cut > 0) errs.push(`図鑑を指で：生き物の体が画面の外に出る（${(r.cut * 100).toFixed(1)}%）`);
       }
     }
+    // とても背の低い画面（横向きの Android の Chrome でアドレスバーが出ている時など）でも、枠は画面の中に収まり、中を送って一番下の行まで出せる
+    {
+      const land = await E(() => ({ width: innerWidth, height: innerHeight }));
+      await pg.setViewportSize({ width: 750, height: 230 });
+      for (let i = 0; i < 50 && (await E(() => innerHeight)) !== 230; i++) await new Promise((ok) => setTimeout(ok, 100));
+      await advance(pg, 0.1);
+      const r = await E(() => {
+        const g = document.getElementById('gal'),
+          b = g.getBoundingClientRect();
+        g.scrollTop = g.scrollHeight;
+        const last = [...g.querySelectorAll('button')].pop().getBoundingClientRect();
+        return { top: b.top, bottom: b.bottom, vh: innerHeight, last: [last.top, last.bottom] };
+      });
+      if (!(r.top >= 0 && r.bottom <= r.vh && r.last[0] >= r.top && r.last[1] <= r.bottom))
+        errs.push(`図鑑を指で：とても背の低い画面で、枠が画面からはみ出すか、送っても一番下のボタンが出ない（${JSON.stringify(r)}）`);
+      await pg.setViewportSize(land);
+      for (let i = 0; i < 50 && (await E(() => innerHeight)) !== land.height; i++) await new Promise((ok) => setTimeout(ok, 100));
+      await advance(pg, 0.1);
+    }
     // 縦にすると、枠が画面に入らないので横にする案内を出し、下に置く枠に描き直す。横に戻すと案内が消え、左に置く枠に戻る
     {
       const turnShown = () => E(() => getComputedStyle(document.getElementById('turn')).display !== 'none');
@@ -860,6 +879,25 @@ await withBrowser(async ({ browser, base }) => {
     const t2 = Math.abs(Math.atan2(Math.sin(b.turn - a.turn), Math.cos(b.turn - a.turn)));
     if (!(Math.abs(t2 - 0.6) < 0.05)) errs.push(`図鑑を指で：取り逃した指が残ると、次の指で回らない（${a.turn} → ${b.turn}）`);
     console.log(`図鑑を指で：回る ${turned.toFixed(2)}、距離 ${a.camera.dist} → ${b.camera.dist}`);
+    // （向きと姿を止めるので、10 の最後に）
+    // 一番横に長い年老いた竜を横向きで出しても、枠に掛からず、画面の外に出ない（カメラの距離は画面の全部の幅で決めるので、空いた所に入るかを確かめる）
+    {
+      const n = (await E(() => __test.gallery())).find((e) => e.key === 'lord:lair')?.n;
+      if (n === undefined) errs.push('図鑑を指で：年老いた竜が一覧に無い（テストの前提が崩れた）');
+      else {
+        await E((n) => __test.galleryShow(n, { yaw: 1.57, pose: 'stand' }), n);
+        await advance(pg, 0.5);
+        await frames(pg, 1);
+        const r = await E(() => {
+          const v = __test.monsterView(__test.state().monsters[0]?.[0]);
+          return { gr: document.getElementById('gal').getBoundingClientRect().right, x0: v && v.screen.x0, cut: v && v.cut };
+        });
+        if (!(r.x0 >= r.gr) || r.cut > 0)
+          errs.push(
+            `図鑑を指で：横向きの年老いた竜が枠に掛かるか、画面の外に出る（体の左の端 ${r.x0}、枠の右の端 ${Math.round(r.gr)}、外 ${r.cut}）`,
+          );
+      }
+    }
     await pg.context().close();
   }
 
