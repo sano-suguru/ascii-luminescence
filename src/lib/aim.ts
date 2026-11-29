@@ -6,6 +6,7 @@ import { must, nth } from './array.ts';
 import { G } from './glyphs.ts';
 import { dyn } from './particles.ts';
 import { clamp } from './rng.ts';
+import { VM_MODELS } from './hands.ts';
 import { foe } from './monsters.ts';
 import { type Mob, type Monster, clock, gfx, here, player, ui } from './state.ts';
 import { CELL, MH, MW, NCELL, TW, TX } from './world.ts';
@@ -247,15 +248,36 @@ export function assistPoint(o: readonly number[], kind: string | undefined): V3 
   const t = Math.hypot(c[0] - nth(o, 0), c[1] - nth(o, 1), c[2] - nth(o, 2)) / 20;
   return [c[0] + (m.vlx || 0) * t, c[1], c[2] + (m.vlz || 0) * t];
 }
-/** 撃つ所 o と向き d（長さ1）：詠唱した時は詠唱の円の少し下から、ほかは手の前から、狙いを助ける点か照準の先の点へ（近すぎる時は見ている向き） */
-export function shotFrame(h: string, chanted: boolean, kind: string | undefined): { o: V3; d: V3 } {
-  const o: V3 = chanted
-      ? (() => {
-          const c = castPoint(h, 1),
-            u = handUp()[2];
-          return [c[0] - u[0] * 0.14, c[1] - u[1] * 0.14, c[2] - u[2] * 0.14];
-        })()
-      : handPoint(h),
+/** 弓（手元の形が bow の武器 weapon）を引ききった時の矢じりの、世界の中の点。弓でなければ null（形と矢じりは src/lib/hands.ts） */
+export function bowShotPoint(weapon: string | undefined): V3 | null {
+  const M = weapon ? VM_MODELS[weapon] : undefined;
+  if (!M || M.kind !== 'bow') return null;
+  const [ex, ey, ez] = aimOrigin(),
+    [f, r, u] = handUp(),
+    // 手元の武器と同じく、横に狭い画面では横を縮める（src/lib/held.ts の drawViewWeapons）
+    x = M.shot[0] * Math.min(1, (gfx.camera.aspect || 16 / 9) / (16 / 9)),
+    y = M.shot[1],
+    z = M.shot[2];
+  return [
+    ex + nth(f, 0) * z + nth(r, 0) * x + nth(u, 0) * y,
+    ey + nth(f, 1) * z + nth(u, 1) * y,
+    ez + nth(f, 2) * z + nth(r, 2) * x + nth(u, 2) * y,
+  ];
+}
+/**
+ * 撃つ所 o と向き d（長さ1）：弓（weapon）は構えた矢じりから、ほかは、詠唱した時は詠唱の円の少し下から、詠唱しない時は手の前から。
+ * 狙いを助ける点か照準の先の点へ向ける（近すぎる時は見ている向き）
+ */
+export function shotFrame(h: string, chanted: boolean, kind: string | undefined, weapon?: string): { o: V3; d: V3 } {
+  const o: V3 =
+      bowShotPoint(weapon) ??
+      (chanted
+        ? (() => {
+            const c = castPoint(h, 1),
+              u = handUp()[2];
+            return [c[0] - u[0] * 0.14, c[1] - u[1] * 0.14, c[2] - u[2] * 0.14];
+          })()
+        : handPoint(h)),
     a = assistPoint(o, kind) || aimPoint(),
     dx = a[0] - o[0],
     dy = a[1] - o[1],

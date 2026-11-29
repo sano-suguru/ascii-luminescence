@@ -38,6 +38,8 @@ export interface VmBow extends VmBase {
   arrow: number;
   raise: V3;
   cant: number;
+  /** 引ききった時の矢じり（目から見た、右・上・前。傾けて持ち上げた後）。放った矢はここから飛ぶ */
+  shot: V3;
 }
 export interface VmOther extends VmBase {
   kind: 'sword' | 'xbow' | 'staff' | 'bare';
@@ -179,10 +181,10 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     curve(o, g, S(-0.3, -1.2, 0.79), bot, 'wood', 0.032);
     fist(o, [g[0] + 0.004, g[1], g[2] - 0.01], -0.05);
     const seat: V3 = [g[0] + 0.008, g[1] + 0.045, g[2]],
-      raise: V3 = [0.15, 0.11, 0],
-      cant = 0.16,
+      raise: V3 = [0.06, 0.1, 0],
+      cant = 0.1,
       arrow = 0.5,
-      aim = S(-0.3, 0, 4),
+      aim = S(0, 0, 40),
       // the seat at full draw, turned by the cant round the grip and moved by the raise
       c = Math.cos(-cant),
       n = Math.sin(-cant),
@@ -196,7 +198,9 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
       wl = Math.hypot(wx, wy, wz),
       d: V3 = [(wx * c + wy * n) / wl, (-wx * n + wy * c) / wl, wz / wl],
       back = (k: number): number => nth(seat, k) - nth(d, k) * arrow * 0.8,
-      draw: V3 = [back(0), back(1), back(2)];
+      draw: V3 = [back(0), back(1), back(2)],
+      // the arrowhead at full draw, as seen (the shot leaves from here: src/lib/aim.ts shotFrame)
+      shot: V3 = [seen[0] + (wx / wl) * arrow * 0.2, seen[1] + (wy / wl) * arrow * 0.2, seen[2] + (wz / wl) * arrow * 0.2];
     return {
       kind: 'bow',
       two: true,
@@ -211,6 +215,7 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
       arrow,
       raise,
       cant,
+      shot,
       pts: o,
     };
   };

@@ -506,7 +506,9 @@ export function castNow(h: Side, opt?: CastOpt): void {
   vmKick[h] = clock.time;
   if (isTwo()) vmKick.R = clock.time;
   if (sp.atk !== 'beam') turnElem(h);
-  const fr = shotFrame(h, !!opt.chanted, specOf(h).atk),
+  // 手に持つ武器の種類（両手持ちは右手の枠にある。弓なら、構えた矢じりから放つ）
+  const held = must(gear.hands)[isTwo() ? 'R' : h].atk?.type,
+    fr = shotFrame(h, !!opt.chanted, specOf(h).atk, held),
     dir = opt.dir || fr.d,
     HP = opt.dir ? handPoint(h) : fr.o;
   if (!opt.auto) player.recover = Math.max(player.recover || 0, (sp.atk === 'bare' ? 0.5 : lookup(RUNE_DEF, must(sp.atk)).rec) ?? NaN);
