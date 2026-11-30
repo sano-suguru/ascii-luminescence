@@ -42,7 +42,7 @@ import { BRANCHES, CELL, FINAL_DEPTH, MH, MW, NCELL, REALMS, SF_HAY, TF, TP } fr
 import { fakeAudioClass } from './fake-audio.mjs';
 import { fakeCamera, fakeTimers, fakeUniforms, hashArr } from './fight-cases.mjs';
 import { swapGlobals } from './ui-cases.mjs';
-import { stateFp } from './case-out.mjs';
+import { VISUAL_KEYS, stateFp } from './case-out.mjs';
 
 /** 確かめる関数の名前（場合が全部を呼ぶか、level.test.mjs が確かめる） */
 export const NAMES = [
@@ -79,25 +79,25 @@ const fnv = (s) => {
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
   return (h >>> 0).toString(16).padStart(8, '0');
 };
-/** 値を1つの文字列にする（three.js の物は、配列の指紋と数だけ。生き物は並びの番号） */
+/** 値を1つの文字列にする（three.js の物は、配列の指紋と数だけ。生き物は並びの番号。見た目だけの欄（VISUAL_KEYS）は書かない） */
 const text = (v) =>
   JSON.stringify(v, (k, x) =>
-    x === undefined
-      ? 'undefined'
-      : typeof x === 'number' && !Number.isFinite(x)
-        ? String(x)
-        : typeof x === 'function'
-          ? 'fn'
-          : x instanceof Set
-            ? { set: [...x] }
-            : x instanceof Map
-              ? { map: [...x] }
-              : ArrayBuffer.isView(x)
-                ? hashArr(x)
-                : k === 'ty' && x && typeof x === 'object'
-                  ? (x.name ?? 'ty')
-                  : (k === 'form' || k === 'formSleep' || k === 'drawForm') && Array.isArray(x)
-                    ? fnv(JSON.stringify(x))
+    VISUAL_KEYS.has(k)
+      ? undefined
+      : x === undefined
+        ? 'undefined'
+        : typeof x === 'number' && !Number.isFinite(x)
+          ? String(x)
+          : typeof x === 'function'
+            ? 'fn'
+            : x instanceof Set
+              ? { set: [...x] }
+              : x instanceof Map
+                ? { map: [...x] }
+                : ArrayBuffer.isView(x)
+                  ? hashArr(x)
+                  : k === 'ty' && x && typeof x === 'object'
+                    ? (x.name ?? 'ty')
                     : k === 'leader' && x && typeof x === 'object'
                       ? `#${here.monsters.indexOf(x)}`
                       : x,

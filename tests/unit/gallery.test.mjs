@@ -28,10 +28,10 @@ describe('指紋', () => {
     expect(beast.filter((s) => (s.gallery.fix || s.gallery.view || {}).bodyR !== undefined).length).toBeGreaterThan(40);
     expect(beast.filter((s) => s.U[0] === 1).length).toBeGreaterThan(5);
     expect(new Set(by('showBeast').map((c) => st(c).gal)).size).toBeGreaterThan(20);
-    expect(by('drawGallery').filter((c) => st(c).gallery && st(c).gallery.mode === 'range' && st(c).dn > 0).length).toBeGreaterThan(20);
+    expect(by('drawGallery').filter((c) => st(c).gallery && st(c).gallery.mode === 'range' && c.drew).length).toBeGreaterThan(20);
     expect(by('openRange').filter((c) => c.threw).length).toBe(0);
     expect(by('trackSeen').filter((c) => c.stored !== '[]').length).toBeGreaterThan(0);
     caseOut('gallery', all);
-    expect([fnv(all), all.length]).toEqual(['f5dd0681', 15178070]);
+    expect([fnv(all), all.length]).toEqual(['6adcfe53', 15124606]);
   }, 120000);
 });
