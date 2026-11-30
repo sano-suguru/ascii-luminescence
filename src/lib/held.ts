@@ -122,7 +122,7 @@ export function drawViewWeapons(t: number): void {
           (part === 'head' || part === 'glow' ? glow : 1) *
           (part === 'edge' && sw ? 1 + 0.8 * sw.flash : 1) *
           (part === 'head' || part === 'glow' || part === 'edge' ? calmHot : calm);
-      const p = place(x, y, z, part === 'arm');
+      const p = place(x, y, z, part === 'arm' && M.kind === 'sword');
       dyn(
         p[0],
         p[1],
