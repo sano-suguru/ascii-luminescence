@@ -25,7 +25,7 @@ describe('指紋', () => {
       body = levelText(all),
       calls = all.flatMap((c) => c.calls);
     caseOut('level', body);
-    expect([fnv(body), body.length]).toEqual(['dc70e9af', 197269]);
+    expect([fnv(body), body.length]).toEqual(['6f898beb', 197269]);
     expect(new Set(calls.map((c) => c.name).filter((n) => NAMES.includes(n)))).toEqual(new Set(NAMES));
     expect(calls.filter((c) => c.threw).length).toBe(0);
     expect(all.every((c) => c.timers.threw === 0)).toBe(true);

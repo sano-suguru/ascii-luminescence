@@ -18,6 +18,7 @@
 //   - 画面が消えないように、Wake Lock を頼む（断られたら、その理由を記録に書く）
 //   - 指の事件は合成した物（isTrusted が false）。順番や間は本物の指と違いうるので、手触りは確かめない。音は鳴らない（自動再生の決まり）ので確かめない
 //   - テスト用モード（?test=1）では動かない（時計が止まっているため）
+import { aimOrigin } from './aim.ts';
 import { must } from './array.ts';
 import { chooseLevel, closeAltar } from './panels.ts';
 import { type Mob, TEST, adv, clock, fight, gear, here, player, saved, ui } from './state.ts';
@@ -307,7 +308,11 @@ function cellsAhead(n: number): number[] {
   }
   return out;
 }
-/** 一番近い生き物（list の中から。撃つ段は、置いた生き物だけ。階に元からいる生き物が近いと、壁の向こうのそれを向いて、置いた物に当たらないため）のほうを向く（照準は合成した指では合わせにくいので、向きだけは直に変える） */
+/**
+ * 一番近い生き物（list の中から。撃つ段は、置いた生き物だけ。階に元からいる生き物が近いと、壁の向こうのそれを向いて、置いた物に当たらないため）のほうを向く
+ * （照準は合成した指では合わせにくいので、向きだけは直に変える）。見下ろす角度も、目から体の真ん中へ向ける。狙いの手助け（src/lib/aim.ts の aimTarget）は、
+ * 照準からの角度が体の大きさの分の内にある時だけ効くので、角度を決めたままにすると、近くの小さな生き物（3m ほどのネズミ）では外れて、矢がその上を飛び越える
+ */
 function faceNearest(list: readonly Mob[] = here.monsters): void {
   let best = Infinity;
   for (const m of list) {
@@ -315,7 +320,7 @@ function faceNearest(list: readonly Mob[] = here.monsters): void {
     if (!m.dead && !m.ty.critter && d < best) {
       best = d;
       player.yaw = Math.atan2(-(m.x - player.x), -(m.z - player.z));
-      player.pitch = -0.1;
+      player.pitch = Math.atan2(m.y + 0.6 * m.ty.scale - aimOrigin()[1], Math.max(d, 0.5));
     }
   }
 }

@@ -79,46 +79,164 @@ export function jellyForm(ty: BodyType): Body {
   return pts;
 }
 
+// ブロート：腐ったガスで膨らんだ袋。上は丸く張り、下はすぼまって、しわの寄ったガスの出口と、垂れ下がる短い触手になる。
+// 前のふくらみに、橙の2つの目と、両の端の垂れた口がある（顔の所は皮の点を抜いて、暗い穴に見せる。明るい皮の上に暗い文字を置いても見えないため）。
+// 色は、張った上の明るい黄緑から、腹の濁った黄土色へ移し、縦の6つのふくらみを1つおきに暗くする（一色だと、丸みも向きも読めないため）。
+// 皮の明るさは put より柔らかく当てる（put のままだと、下半分が細かい点ばかりになり、袋に見えない）。
+// 体の点・目・口・粒の位置は、どれも同じ式 surf から出す（表面からの距離を合わせるため）。
+// 動き（src/lib/bodies/draw.ts の 'bloat'）は、全体がゆっくり膨らみ縮み、触手は fh（先ほど 1）に合わせて、1本ずつ（ti が触手の番号）揃って揺れる。
 export function bloatForm(ty: BodyType): Body {
-  const pts: Body = [],
-    S = 0.22,
-    C = ty.col;
-  for (let i = 0; i < 38; i++) {
-    const y = 1 - (2 * (i + 0.5)) / 38,
-      rr = Math.sqrt(1 - y * y),
-      a = i * 2.39996;
-    cpt(
-      pts,
-      Math.cos(a) * rr * 0.42,
-      y * 0.4,
-      Math.sin(a) * rr * 0.42,
-      y > 0.3 ? 'o' : mpick(['O', '%', 'o']),
-      S,
-      0.9 + 0.5 * Math.max(0, y),
-      C,
-      'bloat',
-    );
-  }
-  for (let m2 = 0; m2 < 4; m2++) {
-    const a = (m2 / 4) * Math.PI * 2;
-    for (let k = 0; k < 6; k++) {
-      const v = -0.7 + k * 0.28;
-      cpt(
-        pts,
-        Math.cos(a) * Math.cos(v) * 0.43,
-        Math.sin(v) * 0.41,
-        Math.sin(a) * Math.cos(v) * 0.43,
-        '|',
-        S * 0.8,
-        1.5,
-        [0.75, 0.72, 0.5],
+  const { S, pts, lit } = q2(ty),
+    C = ty.col,
+    TOP: Color = [Math.min(1, C[0] * 1.3), C[1], Math.min(1, C[2] * 1.5)],
+    MID: Color = [C[0] * 0.9, C[1] * 0.9, C[2] * 0.7],
+    BELLY: Color = [C[0] * 0.95, C[1] * 0.55, C[2] * 0.5],
+    SEAM: Color = [C[0] * 0.35, C[1] * 0.45, C[2] * 0.3],
+    MOUTH: Color = [0.62, 0.3, 0.25],
+    PUS: Color = [1.0, 0.92, 0.35],
+    TEND: Color = [0.62, 0.42, 0.5],
+    SKIN: Ramp = ['.', 'o', 'o', 'O', '@'],
+    mix = (a: Color, b: Color, f: number): Color => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f],
+    // 袋の大きさ（大きさの揺れ 1.06 倍を掛けても、一番外が 0.55 ほどに収まる）
+    R = 0.52,
+    Y0 = -0.4,
+    H = 0.86,
+    LOBES = 6,
+    // 輪の数（下から上までの皮の長さ 1.35 を、文字の大きさから決めた間隔で等しく割る）
+    ROWS = Math.max(6, Math.round(1.35 / (S * 0.85))) + 1,
+    // t（下の口 0 から てっぺん 1）・角度 a の表面の位置。下ほど細くすぼまり、横は継ぎ目の間がふくらむ
+    surf = (a: number, t: number): Vec3 => {
+      const s = Math.sin(Math.PI * t),
+        r = (R * s * (0.55 + 0.45 * Math.sqrt(t)) + 0.07 * Math.pow(1 - t, 3)) * (1 + 0.1 * Math.cos(LOBES * (a - Math.PI / 2)) * s);
+      return [Math.cos(a) * r, Y0 + (H * (1 - Math.cos(Math.PI * t))) / 2, Math.sin(a) * r];
+    },
+    // 表面の外向きの向き（surf を少しずらした差から出す）
+    norm = (a: number, t: number): Vec3 => {
+      const p = surf(a, t),
+        pa = surf(a + 0.01, t),
+        pt = surf(a, Math.min(0.999, t + 0.01)),
+        ua = [pa[0] - p[0], pa[1] - p[1], pa[2] - p[2]],
+        ut = [pt[0] - p[0], pt[1] - p[1], pt[2] - p[2]],
+        n: Vec3 = [
+          nth(ut, 1) * nth(ua, 2) - nth(ut, 2) * nth(ua, 1),
+          nth(ut, 2) * nth(ua, 0) - nth(ut, 0) * nth(ua, 2),
+          nth(ut, 0) * nth(ua, 1) - nth(ut, 1) * nth(ua, 0),
+        ],
+        l = Math.hypot(...n) || 1,
+        sg = n[0] * p[0] + n[1] * (p[1] - Y0 - H / 2) + n[2] * p[2] < 0 ? -1 : 1;
+      return [(n[0] / l) * sg, (n[1] / l) * sg, (n[2] / l) * sg];
+    },
+    // 表面から外へ d 離れた位置
+    at = (a: number, t: number, d: number): Vec3 => {
+      const p = surf(a, t),
+        n = norm(a, t);
+      return [p[0] + n[0] * d, p[1] + n[1] * d, p[2] + n[2] * d];
+    },
+    colAt = (t: number): Color => (t > 0.6 ? mix(MID, TOP, (t - 0.6) / 0.4) : mix(BELLY, MID, Math.max(0, (t - 0.2) / 0.4))),
+    // 継ぎ目の角度との近さ（0 で継ぎ目の上）。前（a が 90 度）は、ふくらみの真ん中にする（顔を置くため）
+    seamOff = (a: number): number => {
+      const w = (Math.PI * 2) / LOBES,
+        q = (((a - Math.PI / 2 - w / 2) % w) + w) % w;
+      return Math.min(q, w - q);
+    },
+    // 顔の目と口の所（皮の点を抜いて、暗い穴に見せる）。目の高さ EYE_T・離れ EYE_A、口の高さ MOUTH_T・幅 MOUTH_A
+    EYE_T = 0.68,
+    EYE_A = 0.27,
+    MOUTH_T = 0.5,
+    MOUTH_A = 0.42,
+    mouthT = (f: number): number => MOUTH_T - 0.08 * f * f,
+    onFace = (a: number, t: number): boolean => {
+      const da = a - Math.PI / 2 - Math.round((a - Math.PI / 2) / (Math.PI * 2)) * Math.PI * 2;
+      if (Math.abs(t - EYE_T) < 0.07 && Math.abs(Math.abs(da) - EYE_A) < 0.13) return true;
+      return Math.abs(da) < MOUTH_A + 0.06 && Math.abs(t - mouthT(da / MOUTH_A)) < 0.05;
+    },
+    // ふくらみの番号が奇数か（前のふくらみは偶数）。奇数のふくらみは暗い色にして、1つおきの縞にする（丸みと向きが読めるように）
+    oddLobe = (a: number): boolean => {
+      const w = (Math.PI * 2) / LOBES;
+      return Math.floor(((((a - Math.PI / 2 + w / 2) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / w) % 2 === 1;
+    };
+  // 袋の皮。継ぎ目のすぐそばは点を置かず（溝のすき間）、ふくらみの真ん中ほど明るい色、継ぎ目に寄るほど暗い色にする
+  for (let i = 0; i < ROWS; i++) {
+    const t = 0.06 + (0.94 * i) / (ROWS - 1),
+      p0 = surf(Math.PI / 2, t),
+      n = Math.max(1, Math.round((2 * Math.PI * Math.hypot(p0[0], p0[2])) / (S * 1.05)));
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2 + i * 0.55,
+        so = seamOff(a) / (Math.PI / LOBES);
+      if (i > 0 && i < ROWS - 1 && so < 0.2) continue;
+      if (onFace(a, t)) continue;
+      const p = surf(a, t),
+        nn = norm(a, t),
+        // 光は前・上・右から。張った膜で光が回り込むように、裏や下も暗くしすぎない（put より柔らかい当て方）
+        d = 0.5 + 0.5 * (nn[0] * 0.42 + nn[1] * 0.72 + nn[2] * 0.55),
+        li = 0.1 + 0.9 * d * d;
+      lit(
+        p[0],
+        p[1],
+        p[2],
+        nth(SKIN, Math.min(SKIN.length - 1, Math.floor(li * SKIN.length))),
+        1.3,
+        0.35 + 0.85 * li,
+        mix(SEAM, colAt(t), (oddLobe(a) ? 0.15 : 0.55) + (oddLobe(a) ? 0.4 : 0.45) * Math.min(1, so * 1.3)),
         'bloat',
       );
     }
   }
-  for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * Math.PI * 2;
-    cpt(pts, Math.cos(a) * 0.09, -0.4, Math.sin(a) * 0.09, k % 2 ? '(' : ')', S * 0.8, 1.2, [0.55, 0.4, 0.3], 'bloat');
+  // ガスの出口：下のすぼまった所の、しわの寄った輪
+  for (let k = 0; k < 7; k++) {
+    const a = (k / 7) * Math.PI * 2,
+      p = at(a, 0.02, 0.01);
+    lit(p[0], p[1], p[2], k % 2 ? '(' : ')', 0.9, 1.0, MOUTH, 'bloat');
+  }
+  // 顔：前のふくらみに、2つの目と、両の端の垂れた、歯のまばらな口
+  for (const sd of [-1, 1]) {
+    const e = at(Math.PI / 2 + sd * EYE_A, EYE_T, 0.01);
+    lit(e[0], e[1], e[2], '@', 0.75, 1.3, [1, 0.6, 0.3], 'bloat');
+  }
+  for (let k = -3; k <= 3; k++) {
+    const f = k / 3,
+      p = at(Math.PI / 2 + f * MOUTH_A, mouthT(f), 0);
+    lit(p[0], p[1], p[2], k === -3 ? '/' : k === 3 ? '\\' : '-', 0.9, 0.8, MOUTH, 'bloat');
+    if (Math.abs(k) === 1) {
+      const q = at(Math.PI / 2 + f * MOUTH_A, mouthT(f) + 0.03, 0.01);
+      lit(q[0], q[1], q[2], 'v', 0.5, 1.1, [0.95, 0.9, 0.7], 'bloat');
+    }
+  }
+  // 光る膿の粒：まわりに散らす（背中の粒も見えるように、明るさを決めて置く）
+  for (const [a, t, sz] of [
+    [0.4, 0.45, 0.7],
+    [2.6, 0.5, 0.75],
+    [3.6, 0.35, 0.6],
+    [4.4, 0.62, 0.7],
+    [5.4, 0.4, 0.65],
+    [1.2, 0.3, 0.55],
+    [3.1, 0.75, 0.6],
+  ] as const) {
+    const p = at(a, t, 0.025);
+    lit(p[0], p[1], p[2], 'o', sz, 1.15, PUS, 'bloat');
+  }
+  // つや：上の前の右（光の来る向き）に、明るい点を小さく固める
+  for (const [a, t, ch, b, sz] of [
+    [0.9, 0.82, '*', 1.1, 0.7],
+    [1.15, 0.86, '.', 1.0, 0.6],
+    [0.7, 0.76, '.', 0.95, 0.55],
+  ] as const) {
+    const p = at(a, t, 0.02);
+    lit(p[0], p[1], p[2], ch, sz, b, [1, 1, 0.85], 'bloat');
+  }
+  // 触手：腹の下から垂れる、短く細い糸。外へ開いて先が垂れる（真下へまとめると、木の幹に見える）。先ほど暗く、揺れが大きい
+  for (let j = 0; j < 6; j++) {
+    const a = (j / 6) * Math.PI * 2 + 0.25,
+      base = at(a, 0.14, 0),
+      L = 0.2 + 0.06 * (j % 3),
+      NT = 4;
+    for (let k = 1; k <= NT; k++) {
+      const f = k / NT,
+        x = base[0] * (1 + f * 0.6),
+        z = base[2] * (1 + f * 0.6),
+        y = base[1] - L * f;
+      lit(x, y, z, k === NT ? ',' : ';', 0.75, 0.95 - 0.35 * f, TEND, 'bloat', { fh: f, ti: j });
+    }
   }
   return pts;
 }

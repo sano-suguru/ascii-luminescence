@@ -12,7 +12,7 @@ export const MARK_H = {
   snapjaw: 1.85,
   goblin: 1.8,
   kobold: 1.5,
-  skeleton: 1.75,
+  skeleton: 1.85,
   armor: 2.0,
   werewolf: 1.7,
   monkey: 1.6,
