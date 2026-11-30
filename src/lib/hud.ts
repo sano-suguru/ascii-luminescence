@@ -19,7 +19,7 @@ export const MARK_H = {
   angel: 1.85,
   quad: 1.1,
   salamander: 0.5,
-  orb: 0.55,
+  orb: 0.95,
   bat: 0.38,
   bloat: 0.68,
   wraith: 2.0,
