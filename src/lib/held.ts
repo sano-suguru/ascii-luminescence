@@ -2,7 +2,7 @@
 // src/lib/loop.ts の tick の 'hands' の段から、毎フレーム呼ばれる（性質の火花は、その段の見た目の乱数 mr を引く）。
 // 文字は世界の中に描くので、壁に沈みうる（壁が近い時は、目に向かって相似に縮める）。斜めの線の文字は、奥行きで割った「画面での傾き」で選ぶ（vmGlyphS）。
 // 画面の右上3分の1はミニマップが覆うので、武器の頭や刃先をそこに入れない。
-// 剣の振りは見た目だけの時刻 vmSwing（src/lib/combat.ts が振った時に入れる）から数え、姿は src/lib/hands.ts の vmSwingPose。腕は回さない。
+// 剣の振りは見た目だけの時刻 vmSwing（src/lib/combat.ts が振った時に入れる）から数え、姿（拳のまわりの3Dの回りと、拳の動き）は src/lib/hands.ts の vmSwingPose。腕は回さない。
 import { must, nth } from './array.ts';
 import { aimOrigin, handUp, vmScale } from './aim.ts';
 import type { Color } from './color.ts';
@@ -19,8 +19,10 @@ import {
   VM_REST_HOT,
   VM_ST,
   VM_TINT,
+  type Q,
   type V,
   type VmPose,
+  qRot,
   vmGlyphS,
   vmSwingPose,
   type Pt,
@@ -56,6 +58,7 @@ export function drawViewWeapons(t: number): void {
     const sw = M.swing ? vmSwingPose(M.swing, clock.time - vmSwing[h]) : null,
       kick = Math.max(0, 1 - (clock.time - (vmKick[h] || -9)) / 0.16);
     let th = 0,
+      rq: Q | null = null,
       dx = sway,
       dy = bob,
       dz = 0,
@@ -65,9 +68,10 @@ export function drawViewWeapons(t: number): void {
       calmHot = VM_REST_HOT + (1 - VM_REST_HOT) * act;
     if (M.kind === 'sword') {
       if (sw) {
-        th = sw.th;
-        dy += sw.dy;
-        dz += sw.dz;
+        rq = sw.q;
+        dx += sw.d[0];
+        dy += sw.d[1];
+        dz += sw.d[2];
       }
       if (two && gear.castSt && gear.castSt.h === 'R') {
         th = 0.55 * chant;
@@ -94,16 +98,20 @@ export function drawViewWeapons(t: number): void {
       dz += 0.05 * chant + kick * 0.04;
       glow = 1 + chant;
     }
-    const pv = M.pivot;
-    let cs = Math.cos(th),
+    const pv = M.pivot,
+      cs = Math.cos(th),
       sn = Math.sin(th);
-    // 形の点を、振る・突く時の回り（軸 pv のまわりに th）・揺れと動き（dx dy dz）・左右の入れ替えを通して、世界の中の点にする
+    // 形の点を、回り（剣を振る間は軸 pv のまわりに3Dで rq、ほかは画面の面の中で th）・揺れと動き（dx dy dz）・左右の入れ替えを通して、世界の中の点にする
     // 腕（arm）は拳の下から画面の外へ出ていくので、剣と一緒には回さない（回すと、拳を中心に画面の横へ振り出される）
     const local = (x: number, y: number, z: number, arm?: boolean): V3 => {
       const lx = x - nth(pv, 0),
-        ly = y - nth(pv, 1),
-        c = arm ? 1 : cs,
-        n = arm ? 0 : sn;
+        ly = y - nth(pv, 1);
+      if (rq && !arm) {
+        const v = qRot(rq, [lx, ly, z - nth(pv, 2)]);
+        return [v[0] + nth(pv, 0) + dx, v[1] + nth(pv, 1) + dy, v[2] + nth(pv, 2) + dz];
+      }
+      const c = arm && M.kind === 'sword' ? 1 : cs,
+        n = arm && M.kind === 'sword' ? 0 : sn;
       return [lx * c - ly * n + nth(pv, 0) + dx, lx * n + ly * c + nth(pv, 1) + dy, z + dz];
     };
     const place = (x: number, y: number, z: number, arm?: boolean): V3 => {
@@ -122,7 +130,7 @@ export function drawViewWeapons(t: number): void {
           (part === 'head' || part === 'glow' ? glow : 1) *
           (part === 'edge' && sw ? 1 + 0.8 * sw.flash : 1) *
           (part === 'head' || part === 'glow' || part === 'edge' ? calmHot : calm);
-      const p = place(x, y, z, part === 'arm' && M.kind === 'sword');
+      const p = place(x, y, z, part === 'arm');
       dyn(
         p[0],
         p[1],
@@ -137,23 +145,20 @@ export function drawViewWeapons(t: number): void {
     };
     // 振り抜く間は、少し前の姿の刃の縁を、薄く残す（残像）
     if (sw && M.swing) {
-      const now = { th, dy, dz };
+      const now = { rq, dx, dy, dz };
       for (const [ago, dim] of [
         [0.05, 0.22],
         [0.025, 0.45],
       ] as const) {
         const g: VmPose | null = vmSwingPose(M.swing, clock.time - vmSwing[h] - ago);
         if (!g || !g.cut) continue;
-        cs = Math.cos(g.th);
-        sn = Math.sin(g.th);
-        dy = now.dy - sw.dy + g.dy;
-        dz = now.dz - sw.dz + g.dz;
+        rq = g.q;
+        dx = now.dx - sw.d[0] + g.d[0];
+        dy = now.dy - sw.d[1] + g.d[1];
+        dz = now.dz - sw.d[2] + g.d[2];
         for (const p of M.pts) if (p[4] === 'edge') put(p[0], p[1], p[2], p[3], p[4], p[5], dim, p[6]);
       }
-      cs = Math.cos(now.th);
-      sn = Math.sin(now.th);
-      dy = now.dy;
-      dz = now.dz;
+      ({ rq, dx, dy, dz } = now);
     }
     for (const p of M.pts) put(p[0], p[1], p[2], p[3], p[4], p[5], undefined, p[6]);
     if (M.kind === 'bow') {
