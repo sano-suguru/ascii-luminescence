@@ -32,6 +32,7 @@ export function updateAtmosphere(dt: number): void {
     if (d < 3) B += (1 - d / 3) ** 2 * 0.8;
   }
   const target = clamp(1.25 / (1 + B * 0.6), 0.55, 1.25);
+  vfx.expoT = target;
   // a creature just shown in the bestiary (showBeast), once the camera is placed (updateGallery): the eye and the fog settle at once, so the picture
   // does not hang on the last creature's view
   if (ui.gallery && ui.gallery.settle === 2) {

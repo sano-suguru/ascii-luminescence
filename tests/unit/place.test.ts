@@ -58,7 +58,7 @@ describe('指紋', () => {
   it('階のシード・試練・墓のルーン（400の場合）と、生き物の強さ（全部の種類、試練のあり・なし）の指紋', () => {
     const all = smallCases(F, 400);
     caseOut('place-1', all);
-    expect([fnv(all), all.length]).toEqual(['e45d554b', 79502]);
+    expect([fnv(all), all.length]).toEqual(['14a76c7e', 80373]);
   });
   it('階ごとに祭壇とルーンを置く（10シード×全部の場所、300の場合）の指紋', async () => {
     const all = await placeCases(F, 10),
@@ -78,8 +78,8 @@ describe('指紋', () => {
       count(/"hub":\{/),
       count(/"stairGuard":\d/),
       count(/"taken":true/),
-    ]).toEqual([300, 232, 18, 27, 154, 45, 52, 6, 4, 135, 40, 60]);
+    ]).toEqual([300, 232, 17, 27, 153, 45, 52, 6, 4, 135, 37, 59]);
     caseOut('place-2', all);
-    expect([fnv(all), all.length]).toEqual(['6ab8037c', 790161]);
+    expect([fnv(all), all.length]).toEqual(['56b94e3c', 787266]);
   }, 60000);
 });

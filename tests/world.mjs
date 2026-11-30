@@ -38,6 +38,12 @@
 //  24. 水の中を歩くと、水面に輪（歩く輪）が広がる（蛇の穴の水場に、コボルトを水の中と外に1体ずつ置き、__test.hold で足踏みさせる）。水の中で足踏みすると輪が出て、
 //      水の外で足踏みしても、水の中で止まっていても出ない。水の中のコボルトのマスが視界の外なら、足踏みしても出ない。
 //      大洞窟の湖のクラーケンは、まだ浮かび上がっていない間は足踏みしても出さず（隠れている所が分からない）、近づいて浮かび上がると出す
+//  25. 骸骨兵は、倒しても骨の山になって、しばらくすると組み上がって立ち上がる（体力は半分。組み上がると崩れた体は消える）。立ち上がった後に倒すと、もう起き上がらない。
+//      骨の山を打つと、起き上がらずに倒れ、骨は塵になって消える。火で倒すと、初めから起き上がらない（燃えている時に倒しても同じ）。
+//      骨の山の間は攻撃せず、プレイヤーを押さない（上に立てる）
+//  27. 人狼は、体力が半分を切るまでは人の姿のまま。半分を切ると、狼の姿（Uw。体が大きく、足が速い）に変わり、体力はそのまま
+//  28. 天使は、離れた所から光を溜めて（頭の上に !）光の矢を撃つ。矢が当たると体力が減る。転がっている間に矢が来ると、すり抜けて体力は減らない
+//  26. 動く鎧は、正面から受けた小剣の傷を減らし（弾いた伝言が出る）、背中からは減らさない。上から落ちる樫の杖の弾は、正面からでも減らさない
 // 生き物は __test.clearAll() で全部消してから、要る物だけを __test.summon で置く（近くの生き物が扉を開けたり、火を消したりしないように）。
 import { PNG } from 'pngjs';
 import { withBrowser, newPage, openTest, advance, frames, aimAt, strike, waterScene, pickView, setView } from './lib.mjs';
@@ -195,7 +201,7 @@ const findCell = (pg, kind) =>
     const { w, h } = __test.size();
     const inner = (i) => i % w > 5 && i % w < w - 6; // 端から離れている
     const ok = {
-      brim: (c) => c.brim && c.floor,
+      brim: (c) => c.brim && c.floor && !c.burnt, // 灰の野の部屋の、始めから灰の印のある硫黄は除く
       water: (c, i) => c.water && inner(i),
       edgeWater: (c, i) => c.water && (i % w >= w - 4 || i % w <= 3),
       dryFloor: (c, i) => c.floor && !c.water && inner(i),
@@ -1338,6 +1344,252 @@ async function measureChecks(pg, base) {
   );
 }
 
+// 25：骸骨兵が骨の山から起き上がる（src/lib/combat.ts の damageMonster・collapse、src/lib/monsters.ts の downStep、src/lib/debris.ts の reassemble・scatter）
+async function skeletonChecks(pg, base) {
+  await openTest(pg, base, 'seed=202&depth=3');
+  await advance(pg, 2);
+  // 骸骨兵を1体、プレイヤーのすぐ隣に置く（前に倒した物の崩れた体が消えるまで待ってから）
+  const put = () =>
+    pg.evaluate(() => {
+      __test.clearAll();
+      __test.advance(15);
+      const W = __test.size().w,
+        p = __test.state().pos;
+      __test.summon('x', Math.floor(p[1] / 2) * W + Math.floor(p[0] / 2) + 1);
+      __test.advance(0.2);
+    });
+  // 倒す → 骨の山 → 組み上がる → もう一度倒す
+  await put();
+  const r = await pg.evaluate(() => {
+    const hp0 = __test.state().hp;
+    __test.hurt(0, 999);
+    const a = { mob: __test.mob(0), debris: __test.debris().length };
+    // 骨の山の間（すぐ隣でも）攻撃しない
+    __test.advance(3);
+    const b = { mob: __test.mob(0), hp: __test.state().hp, hp0 };
+    __test.advance(2.5);
+    const c = { mob: __test.mob(0), debris: __test.debris().length };
+    __test.hurt(0, 999);
+    __test.advance(0.1);
+    return { a, b, c, d: __test.mob(0) };
+  });
+  if (!r.a.mob || r.a.mob.down === null) errs.push(`25：骸骨兵を倒しても、骨の山にならない（${JSON.stringify(r.a.mob)}）`);
+  else {
+    if (r.a.debris !== 1) errs.push(`25：骸骨兵が崩れても、崩れる体ができない（${r.a.debris}）`);
+    if (r.b.hp < r.b.hp0) errs.push(`25：骨の山なのに、プレイヤーを攻撃した（体力 ${r.b.hp0} → ${r.b.hp}）`);
+    if (!r.b.mob || r.b.mob.down === null) errs.push(`25：骸骨兵が、3秒で立ち上がった（早すぎる。${JSON.stringify(r.b.mob)}）`);
+    if (!r.c.mob || r.c.mob.down !== null || !r.c.mob.risen)
+      errs.push(`25：骸骨兵が、5.5秒たっても立ち上がらない（${JSON.stringify(r.c.mob)}）`);
+    else {
+      if (r.c.mob.hp !== 8) errs.push(`25：立ち上がった骸骨兵の体力が、半分（8）でない（${r.c.mob.hp}）`);
+      if (r.c.debris !== 0) errs.push(`25：立ち上がった後も、崩れた体が残る（${r.c.debris}）`);
+    }
+    if (r.d) errs.push(`25：一度立ち上がった骸骨兵を倒しても、また骨の山になる（${JSON.stringify(r.d)}）`);
+  }
+  // 骨の山を打つと、起き上がらずに倒れ、骨は塵になる
+  await put();
+  const q = await pg.evaluate(() => {
+    __test.hurt(0, 999);
+    __test.advance(1);
+    __test.hurt(0, 1);
+    __test.advance(0.1);
+    const a = __test.mob(0);
+    __test.advance(1);
+    return { a, debris: __test.debris().length };
+  });
+  if (q.a) errs.push(`25：骨の山を打っても、骸骨兵が倒れない（${JSON.stringify(q.a)}）`);
+  if (q.debris) errs.push(`25：骨の山を打った後、1秒たっても骨が残る（${q.debris}）`);
+  // 火で倒すと、初めから起き上がらない
+  await put();
+  const f = await pg.evaluate(() => {
+    __test.hurt(0, 999, 'fire');
+    return __test.mob(0);
+  });
+  if (f && f.down !== null) errs.push(`25：火で倒した骸骨兵が、骨の山になる（${JSON.stringify(f)}）`);
+  // 燃えている時に倒すと、骨の山にならない（燃やしてから、ふつうの攻撃で倒す）
+  await put();
+  const b = await pg.evaluate(() => {
+    __test.ail(0, 'burn', 3);
+    __test.hurt(0, 999);
+    return { mob: __test.mob(0) };
+  });
+  if (b.mob && b.mob.down !== null) errs.push(`25：燃えている時に倒した骸骨兵が、骨の山になる（${JSON.stringify(b.mob)}）`);
+  // 骨の山の上に立てる（押し返されない）
+  await put();
+  const p = await pg.evaluate(() => {
+    __test.hurt(0, 999);
+    // 真ん中から少しずらして立つ（ちょうど真ん中は、押す向きが決まらないので押されない）
+    const m = __test.mob(0),
+      x = m.x + 0.3,
+      z = m.z;
+    dbg.step(x, z);
+    __test.advance(0.5);
+    const s = __test.state().pos;
+    return { d: Math.hypot(s[0] - x, s[1] - z), down: __test.mob(0).down };
+  });
+  if (p.down === null) errs.push('25：骨の山にならない（テストの前提が崩れた）');
+  else if (p.d > 0.1) errs.push(`25：骨の山の上に立つと、押し返される（${p.d.toFixed(2)} ずれた）`);
+}
+
+// 26：動く鎧の正面の守り（src/lib/combat.ts の guarded・clang）
+async function armorChecks(pg, base) {
+  await openTest(pg, base, 'seed=7&depth=3&god=1');
+  await advance(pg, 2);
+  const set = await pg.evaluate(() => {
+    __test.clearAll();
+    const got = [__test.equip('L', 'blade'), __test.equip('R', 'orb')].join();
+    if (got !== 'blade,orb') return `手の用意ができない（${got}）`;
+    __test.fov();
+    const s = __test.state(),
+      { w, h } = __test.size(),
+      fx = -Math.sin(s.yaw),
+      fz = -Math.cos(s.yaw);
+    let best = null;
+    for (let i = 0; i < w * h; i++) {
+      const c = __test.cell(i);
+      if (!c.floor || !c.seen || c.water || c.lava) continue;
+      const dx = c.x - s.pos[0],
+        dz = c.z - s.pos[1],
+        d = Math.hypot(dx, dz);
+      if (d < 2.5 || d > 4) continue;
+      const score = Math.abs(d - 3) - (dx * fx + dz * fz) / d;
+      if (!best || score < best[0]) best = [score, i];
+    }
+    if (!best) return '動く鎧を置く床が無い';
+    __test.summon('M', best[1]);
+    return null;
+  });
+  if (set) {
+    errs.push(`26：${set}（テストの前提が崩れた）`);
+    return;
+  }
+  // 動く鎧を、プレイヤーの方（front）か反対（back）へ向けて止め、向き直り終えるまで待つ
+  const face = (back) =>
+    pg.evaluate((back) => {
+      const s = __test.state(),
+        m = __test.mob(0),
+        yaw = Math.atan2(s.pos[0] - m.x, s.pos[1] - m.z) + (back ? Math.PI : 0);
+      __test.hold(0, { yaw });
+      __test.advance(6);
+    }, back);
+  // 手 hand で n 回撃ち、1回ごとの傷を返す
+  const hits = async (hand, n) => {
+    const out = [];
+    for (let k = 0; k < n; k++) {
+      await aimAt(pg, 'M');
+      const hp0 = await pg.evaluate(() => __test.mob(0).hp);
+      await strike(pg, hand, 'M');
+      await advance(pg, 0.1);
+      out.push(hp0 - (await pg.evaluate(() => __test.mob(0).hp)));
+      await advance(pg, 0.8);
+    }
+    return out;
+  };
+  try {
+    await face(false);
+    const front = await hits('L', 3);
+    const log = await pg.evaluate(() => document.getElementById('log').textContent);
+    const orb = await hits('R', 1);
+    await face(true);
+    const back = await hits('L', 3);
+    if (front.some((d) => d > 2)) errs.push(`26：正面から受けた小剣の傷が減らない（${front.join()}。小剣は 4〜6、正面は 0.3 倍）`);
+    if (back.some((d) => d <= 2)) errs.push(`26：背中から受けた小剣の傷が、正面で残る上限（2）まで減る（${back.join()}）`);
+    if (orb.some((d) => d < 5)) errs.push(`26：上から落ちる樫の杖の弾の傷が、正面で減る（${orb.join()}。樫の杖は 5〜8）`);
+    if (!log.includes('盾に弾かれた')) errs.push(`26：正面で弾いた時の伝言が出ない（${log.slice(-200)}）`);
+  } catch (e) {
+    errs.push(`26：${e.message}（テストの前提が崩れた）`);
+  }
+}
+
+// 27：人狼が狼の姿に変わる（src/lib/monsters.ts の shapeShift）
+async function wereChecks(pg, base) {
+  await openTest(pg, base, 'seed=202&depth=5&god=1');
+  await advance(pg, 2);
+  const r = await pg.evaluate(() => {
+    __test.clearAll();
+    const W = __test.size().w,
+      p = __test.state().pos;
+    __test.summon('U', Math.floor(p[1] / 2) * W + Math.floor(p[0] / 2) + 2);
+    __test.advance(0.2);
+    const kind = () => __test.state().monsters[0]?.[0];
+    __test.hurt(0, 10);
+    const a = { kind: kind(), hp: __test.mob(0).hp };
+    __test.hurt(0, 15);
+    const b = { kind: kind(), hp: __test.mob(0).hp, scale: __test.mob(0).scale };
+    __test.advance(1);
+    return { a, b, log: document.getElementById('log').textContent };
+  });
+  if (r.a.kind !== 'U') errs.push(`27：体力が半分より多いのに、人狼が人の姿でない（${JSON.stringify(r.a)}）`);
+  if (r.b.kind !== 'Uw') errs.push(`27：体力が半分を切っても、人狼が狼の姿に変わらない（${JSON.stringify(r.b)}）`);
+  else {
+    if (r.b.hp !== 20) errs.push(`27：狼の姿に変わった時に、体力が変わった（45 - 25 = 20 のはずが ${r.b.hp}）`);
+    if (!(r.b.scale > 1.2)) errs.push(`27：狼の姿の体が大きくならない（${r.b.scale}）`);
+    if (!r.log.includes('狼の姿に変わった')) errs.push(`27：変わった時の伝言が出ない（${r.log.slice(-200)}）`);
+  }
+}
+
+// 28：天使の光の矢（src/lib/foeshots.ts）
+async function angelChecks(pg, base) {
+  await openTest(pg, base, 'seed=7&depth=2');
+  await advance(pg, 2);
+  await pg.mouse.click(480, 270); // キーを届かせる（押すと撃つので、生き物を置く前に）
+  await advance(pg, 1);
+  // 6〜8 先の、見えている床に天使を置く
+  const set = await pg.evaluate(() => {
+    __test.clearAll();
+    __test.fov();
+    const s = __test.state(),
+      { w, h } = __test.size();
+    let best = null;
+    for (let i = 0; i < w * h; i++) {
+      const c = __test.cell(i);
+      if (!c.floor || !c.seen || c.water || c.lava) continue;
+      const d = Math.hypot(c.x - s.pos[0], c.z - s.pos[1]);
+      if (d < 6 || d > 8) continue;
+      if (!best || Math.abs(d - 7) < best[0]) best = [Math.abs(d - 7), i];
+    }
+    if (!best) return '天使を置く床が無い';
+    __test.summon('A', best[1]);
+    return null;
+  });
+  if (set) {
+    errs.push(`28：${set}（テストの前提が崩れた）`);
+    return;
+  }
+  // 矢が当たるまで進める（溜めている所を一度は見る）
+  const hit = await pg.evaluate(() => {
+    const hp0 = __test.state().hp;
+    let charged = false;
+    for (let k = 0; k < 30 * 8; k++) {
+      if (__test.mob(0).charge > 0) charged = true;
+      __test.advance(1 / 30);
+      if (__test.state().hp < hp0) return { charged, hp0, hp: __test.state().hp, log: document.getElementById('log').textContent };
+    }
+    return { charged, hp0, hp: __test.state().hp, log: '' };
+  });
+  if (!hit.charged) errs.push('28：天使が光を溜めない');
+  if (!(hit.hp < hit.hp0)) errs.push(`28：天使の光の矢が、8秒たっても当たらない（体力 ${hit.hp0} → ${hit.hp}）`);
+  else if (!hit.log.includes('光の矢')) errs.push(`28：光の矢が当たった時の伝言が出ない（${hit.log.slice(-200)}）`);
+  // 次の矢が 1 まで近づいたら転がる（転がり始めは、まだ矢の通り道にいる）
+  await advance(pg, 0.5);
+  const near = await pg.evaluate(() => {
+    for (let k = 0; k < 30 * 8; k++) {
+      __test.advance(1 / 30);
+      if (__test.foeShots().some((s) => s.d < 1)) return __test.state().hp;
+    }
+    return null;
+  });
+  if (near === null) {
+    errs.push('28：2本目の光の矢が来ない（テストの前提が崩れた）');
+    return;
+  }
+  await pg.keyboard.press('Space');
+  await advance(pg, 0.6);
+  const after = await pg.evaluate(() => ({ hp: __test.state().hp, log: document.getElementById('log').textContent }));
+  if (after.hp < near) errs.push(`28：転がっている間に来た光の矢が当たった（体力 ${near} → ${after.hp}）`);
+  if (!after.log.includes('光の矢をかわした')) errs.push(`28：光の矢をかわした伝言が出ない（${after.log.slice(-200)}）`);
+}
+
 await withBrowser(async ({ browser, base }) => {
   const pg = await newPage(browser, errs);
   await doorChecks(pg, base);
@@ -1359,6 +1611,10 @@ await withBrowser(async ({ browser, base }) => {
   await waterZapChecks(pg, base);
   await wakeChecks(pg, base);
   await measureChecks(pg, base);
+  await skeletonChecks(pg, base);
+  await armorChecks(pg, base);
+  await wereChecks(pg, base);
+  await angelChecks(pg, base);
 });
 console.log('page errors:', errs.length ? errs : 'none');
 process.exit(errs.length ? 1 : 0);

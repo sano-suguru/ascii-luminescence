@@ -202,7 +202,9 @@ await withBrowser(
             let ok = true;
             for (let k = -1; k <= 7 && ok; k++) for (let s = -2; s <= 2 && ok; s++) ok = fl(x + dx * k + dz * s, z + dz * k + dx * s);
             if (!ok) continue;
+            // 先に立って、着いた所の伝言（場所の様子・見つけた罠など）を出し終えてから竜を置く（伝言の欄は新しい3つだけなので、後から出た伝言に押し出されないように）
             dbg.step((x + 0.5) * 2, (z + 0.5) * 2);
+            __test.advance(2);
             const r = __test.summon('D', (z + dz * 5) * w + (x + dx * 5), { unseen: true });
             if (typeof r === 'string') return r;
             const m = __test.state().monsters[0];

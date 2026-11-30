@@ -23,7 +23,7 @@ describe('指紋', () => {
   it('霧と目の慣れ・岩の中か（40の場合）の指紋', { timeout: 60000 }, async () => {
     const body = await cameraCases(F, 40);
     caseOut('camera', body);
-    expect([fnv(body), body.length]).toEqual(['dc804780', 45018]);
+    expect([fnv(body), body.length]).toEqual(['1a45655e', 45002]);
     // 場合が中身を通っているか：熱のゆらぎ・水中の見え方・図鑑で目をすぐ合わせる・岩の中の点と外の点
     expect(body).toMatch(/ heat=0\.\d*[1-9]/);
     expect(body).toMatch(/ swim=0\.\d/);

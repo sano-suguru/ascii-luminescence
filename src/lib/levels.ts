@@ -562,6 +562,7 @@ export function newLevel(seedOverride?: number): void {
   fight.rains = [];
   fight.marks = [];
   fight.debris = [];
+  fight.foeShots = [];
   fight.beamRun = null;
   fight.boltFx = [];
   fight.zapQueue = [];

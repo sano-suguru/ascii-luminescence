@@ -204,7 +204,8 @@ export function updatePlayer(dt: number): void {
       if (edge.idle > 0.9) clearHint(edge.hint);
     }
     for (const m of here.monsters) {
-      if (m.ty.flier || m.ty.form === 'eel') continue;
+      // 骨の山（骸骨兵が崩れている間）は体が無いので、押されない
+      if (m.ty.flier || m.ty.form === 'eel' || m.down !== undefined) continue;
       const dx = player.x - m.x,
         dz = player.z - m.z,
         d = Math.hypot(dx, dz),

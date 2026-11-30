@@ -7,7 +7,7 @@ import type { Color } from './color.ts';
 import type { BeastBody } from './bodies/lords.ts';
 import { DUMMY_KINDS } from './names.ts';
 
-/** 生き物の種類。表に初めからある37種と、探索の途中で足される種類（主・王の影・忘れられた獣・試しの間の的）が持つ欄 */
+/** 生き物の種類。表に初めからある42種と、探索の途中で足される種類（主・王の影・忘れられた獣・試しの間の的）が持つ欄 */
 export interface MonsterType {
   /** 地図に出る文字 */
   ch: string;
@@ -46,6 +46,14 @@ export interface MonsterType {
   flier?: boolean;
   peaceful?: boolean;
   invisible?: boolean;
+  /** 倒れても、骨の山から一度だけ起き上がる（骸骨兵。火で倒れた時と、骨の山を打たれた時は起き上がらない。src/lib/combat.ts の damageMonster） */
+  rise?: boolean;
+  /** 正面からの攻撃が通りにくい（動く鎧。上から落ちる攻撃は通る。向き直るのが遅い。src/lib/combat.ts の applyHit） */
+  guard?: boolean;
+  /** 体力が半分を切ると、この鍵の種類に変わる（人狼が狼の姿に。src/lib/monsters.ts の shapeShift。呼ぶのは src/lib/combat.ts の damageMonster） */
+  shift?: string;
+  /** 近づいて殴る代わりに、離れて光の矢を撃つ（天使。src/lib/foeshots.ts の shooterStep。間を保って動く。src/lib/monsters.ts の chooseNext） */
+  shooter?: boolean;
   /** 見た目（形の上に足す特徴。人型・四つ足・死者・主。src/lib/bodies/build.ts の addLooks が足し、人型の主は元の生き物から引き継ぐ） */
   look?: string | null | undefined;
   /** ここから下は、探索の途中で足される種類（その階の主 lord・王の影 final・忘れられた獣 X と図鑑の見本・試しの間の的）だけが持つ欄 */
@@ -527,6 +535,73 @@ export const MTYPES: Record<string, MonsterType> = {
     peaceful: true,
     verb: '町の通りを、のんびりと歩いている',
   },
+  x: {
+    ch: 'x',
+    name: '骸骨兵',
+    col: [0.86, 0.84, 0.74],
+    lcol: [0.55, 0.8, 1.0],
+    form: 'humanoid',
+    scale: 0.95,
+    speed: 1.1,
+    fl: 0,
+    light: 3.5,
+    trail: 0,
+    rise: true,
+    verb: '骨を鳴らしながら、錆びた剣を手に歩き回っている',
+  },
+  M: {
+    ch: 'M',
+    name: '動く鎧',
+    col: [0.62, 0.66, 0.74],
+    lcol: [1.0, 0.35, 0.2],
+    form: 'humanoid',
+    scale: 1.15,
+    speed: 0.8,
+    fl: 0,
+    light: 2.5,
+    trail: 0,
+    heavy: true,
+    guard: true,
+    verb: '空っぽの兜の奥に赤い光を灯し、盾を構えて歩いている',
+  },
+  U: {
+    ch: 'U',
+    name: '人狼',
+    col: [0.6, 0.5, 0.4],
+    form: 'humanoid',
+    scale: 1.0,
+    speed: 0.95,
+    fl: 0,
+    light: 3,
+    trail: 0,
+    shift: 'Uw',
+    verb: '背を丸め、鼻を鳴らして何かの匂いを嗅いでいる',
+  },
+  Uw: {
+    ch: 'U',
+    name: '狼になった人狼',
+    col: [0.55, 0.5, 0.46],
+    form: 'quad',
+    scale: 1.35,
+    speed: 2.1,
+    fl: 0,
+    light: 3,
+    trail: 0,
+    verb: '牙をむき、低くうなりながら駆けてくる',
+  },
+  A: {
+    ch: 'A',
+    name: '天使',
+    col: [1.0, 0.92, 0.7],
+    form: 'humanoid',
+    scale: 1.1,
+    speed: 1.0,
+    fl: 0.45,
+    light: 6,
+    trail: 1.5,
+    shooter: true,
+    verb: '光の輪をいただき、翼をゆっくりと打って宙に浮かんでいる',
+  },
   P: {
     ch: 'P',
     name: 'ファントム',
@@ -561,6 +636,11 @@ export const MSTAT: Partial<Record<string, readonly [number, number, number, num
   w: [10, 4, 8, 1.6],
   W: [50, 6, 13, 1.5],
   P: [20, 4, 9, 1.4],
+  x: [16, 2, 6, 1.2],
+  M: [80, 7, 13, 1.8],
+  U: [45, 4, 9, 1.0],
+  Uw: [45, 5, 10, 0.7],
+  A: [60, 6, 11, 2.0],
   S: [20, 3, 7, 1.1],
   Zf: [25, 4, 8, 1.0],
   Zi: [25, 4, 8, 1.0],

@@ -7,7 +7,7 @@ import { G } from './glyphs.ts';
 import { dyn } from './particles.ts';
 import { clamp } from './rng.ts';
 import { VM_MODELS } from './hands.ts';
-import { foe } from './monsters.ts';
+import { seekable } from './monsters.ts';
 import { type Mob, type Monster, clock, gfx, here, player, ui } from './state.ts';
 import { CELL, MH, MW, NCELL, TW, TX } from './world.ts';
 
@@ -170,7 +170,7 @@ export function groundPoint(o: readonly number[], d: readonly number[], maxD?: n
     y += nth(d, 1) * 0.3;
     z += nth(d, 2) * 0.3;
     for (const m of here.monsters) {
-      if (!foe(m)) continue;
+      if (!seekable(m)) continue;
       const cy = m.y + 0.6 * m.ty.scale;
       if (Math.hypot(m.x - x, cy - y, m.z - z) < 0.6 + 0.35 * m.ty.scale) return [m.x, m.z];
     }
@@ -219,7 +219,7 @@ export function aimTarget(): Mob | null {
     [vx, vy, vz] = viewDir();
   let ba = 1e9;
   for (const m of here.monsters) {
-    if (!foe(m) || !m.visible) continue;
+    if (!seekable(m) || !m.visible) continue;
     if (m.ty.habitat === 'deep' && (m.rise || 0) < 0.3) continue;
     const cy = m.y + 0.6 * m.ty.scale,
       ax = m.x - ox,

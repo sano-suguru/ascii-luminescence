@@ -9,7 +9,7 @@ import { aimOrigin, aimTarget, beamFrame, castPoint, handUp, reflectDir, shotFra
 import { cssOf } from './color.ts';
 import { type Spec, heldWeapon, specOf } from './gear.ts';
 import { G } from './glyphs.ts';
-import { foe } from './monsters.ts';
+import { seekable } from './monsters.ts';
 import { dyn, spawn } from './particles.ts';
 import { mpick, mr } from './random.ts';
 import { RUNE_DEF, elemCol } from './runes.ts';
@@ -59,7 +59,7 @@ export function simPath(sp: Spec): CastPath {
       if (ci < 0 || ci >= NCELL) break;
       if (s % 3 === 0) pts.push([x, y, z]);
       for (const m of here.monsters) {
-        if (!foe(m) || !m.visible) continue;
+        if (!seekable(m) || !m.visible) continue;
         if (Math.hypot(m.x - nx, m.y + 0.6 * m.ty.scale - ny, m.z - nz) < 0.42 + 0.35 * m.ty.scale) {
           hitM = m;
           break;
@@ -107,7 +107,7 @@ export function simPath(sp: Spec): CastPath {
     left -= 0.3;
     if (ci < 0 || ci >= NCELL) break;
     for (const m of here.monsters) {
-      if (!foe(m) || !m.visible) continue;
+      if (!seekable(m) || !m.visible) continue;
       if (Math.hypot(m.x - nx, m.y + 0.6 * m.ty.scale - ny, m.z - nz) < 0.42 + 0.35 * m.ty.scale) {
         hitM = m;
         break;
