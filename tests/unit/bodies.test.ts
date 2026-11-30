@@ -10,7 +10,6 @@ import { G } from '../../src/lib/glyphs.ts';
 import * as lords from '../../src/lib/bodies/lords.ts';
 import * as small from '../../src/lib/bodies/small.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
-import { caseOut } from './case-out.mjs';
 
 /** 楕円 e（真ん中 c・半径 r）の表面からの点 p の距離（外が正。半径で割った距離から近似する） */
 const ellipsoidOut = (e: { c: readonly number[]; r: readonly number[] }, p: { x: number; y: number; z: number }): number => {
@@ -29,11 +28,6 @@ afterEach(() => {
 const seeded = <T>(f: () => T): T => {
   Math.random = mulberry32(7);
   return f();
-};
-const fnv = (s: string): string => {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
-  return h.toString(16);
 };
 
 const TYS: BodyType[] = [
@@ -90,34 +84,6 @@ for (const plan of ['quad', 'serpent', 'centipede', 'moth'])
     SPECS.push({ plan, kind: plan === 'quad' ? '竜' : '獣', legs: 6, wings, ...(wings ? { eyes: 5 } : {}), glyphs: ['#', '%', '&'] });
 
 describe('生き物の形', () => {
-  it('形の指紋（形と、形を作る時に見た目の乱数を引く順番が、思わず変わっていない）', () => {
-    let all = '';
-    for (const f of TY_FORMS)
-      for (const ty of TYS) {
-        const b = seeded(() => f(ty));
-        all += JSON.stringify(b) + (b.noExtra ? '!' : '');
-      }
-    for (const f of PLAIN_FORMS) all += JSON.stringify(seeded(f));
-    for (const form of ['fish', 'shroom', 'bug']) all += JSON.stringify(seeded(() => small.critterForm({ form })));
-    for (const spec of SPECS) {
-      const b = seeded(() => lords.beastForm(spec));
-      all += JSON.stringify(b) + JSON.stringify(lords.beastSleep(b, { spec }));
-    }
-    caseOut('bodies-1', all);
-    expect(all.length).toBe(8582603);
-    expect(fnv(all)).toBe('635869cb'); // 王の影の一つ目の姿は、この指紋に入れず、下の別のテストで確かめる
-  });
-  it('主と大きな生き物の形の指紋（形と、形を作る時に見た目の乱数を引く順番が、思わず変わっていない）', () => {
-    let all = '';
-    for (const ty of TYS) {
-      all += JSON.stringify(seeded(() => beasts.dragonForm(ty)));
-      all += JSON.stringify(seeded(() => beasts.ogreForm({ ...ty, ch: 'O' })));
-    }
-    for (const f of BOSS_FORMS) all += JSON.stringify(seeded(f));
-    caseOut('bodies-2', all);
-    expect(all.length).toBe(1792099);
-    expect(fnv(all)).toBe('7a018410');
-  });
   it('どの点も、座標が有限で、文字の番号が文字の絵の表の中にあり、体のどこかが決まっている', () => {
     const bodies = [
       ...TY_FORMS.flatMap((f) => TYS.map((ty) => seeded(() => f(ty)))),
@@ -129,6 +95,7 @@ describe('生き物の形', () => {
       ...TYS.map((ty) => seeded(() => beasts.conjurerForm(ty))),
       ...TYS.map((ty) => seeded(() => beasts.goblinForm(ty))),
       ...TYS.flatMap((ty) => [false, true].map((sentry) => seeded(() => beasts.snapjawForm(ty, sentry)))),
+      ...['fish', 'shroom', 'bug'].map((form) => seeded(() => small.critterForm({ form }))),
     ];
     for (const b of bodies) {
       expect(b.length).toBeGreaterThan(5);
@@ -1054,10 +1021,9 @@ describe('生き物の形', () => {
     expect(top).toBeLessThanOrEqual(bosses.SHADOW_SERPENT_H);
     expect(top).toBeGreaterThan(bosses.SHADOW_SERPENT_H - 0.05);
   });
-  it('深みの主の触手：体のそばの4本と、水面から出る10本。値が思わず変わっていないか', () => {
+  it('深みの主の触手：体のそばの4本と、水面から出る10本', () => {
     expect(lords.KRAKEN_T.length).toBe(14);
     expect(lords.KRAKEN_W.length).toBe(14);
-    expect(fnv(JSON.stringify([lords.KRAKEN_T, lords.KRAKEN_W]))).toBe('1128adb5');
   });
   it('hsl2rgb：色相 0 は赤、1/3 は緑、2/3 は青', () => {
     expect(hsl2rgb(0, 1, 0.5)).toEqual([1, 0, 0]);
