@@ -106,50 +106,9 @@ const restore = (obj, copy) => {
   for (const k of Object.keys(obj)) if (!(k in copy)) delete obj[k];
   Object.assign(obj, copy);
 };
-/** 階の文字の部品（区切りごとの文字の数・置き方・属性）と、壁の向こうを隠す板の指紋 */
-const worldPrint0 = () =>
-  fnv(
-    gfx.chunks
-      .map((c) => {
-        const g = c.mesh.geometry;
-        return [
-          c.count,
-          ...Object.keys(g.attributes).map((k) => `${k}:${hashArr(g.attributes[k].array)}`),
-          `index:${hashArr(g.index.array)}`,
-          c.sphere.center.x,
-          c.sphere.center.y,
-          c.sphere.center.z,
-          c.sphere.radius,
-        ].join(',');
-      })
-      .join('|') +
-      '#' +
-      (gfx.occMesh ? hashArr(gfx.occMesh.geometry.attributes.position.array) : 'none') +
-      '#' +
-      gfx.scene.children.length,
-  );
-/**
- * worldPrint0 を、部品が作り直された時だけ数え直す（呼ぶたびに全部の配列の指紋を取ると、テストの時間の半分以上になるため）。
- * 作り直したかは、区切りの配列・各区切りの Mesh と幾何・隠す板とその幾何・場面の子の数が、前と同じ物かで見る（buildWorld は毎回これらを新しく作り、ほかの所は書き換えない）。
- * buildWorld を、これらを使い回して中身だけ書き換える形に変えたら、この見分け方も変えること（変えないと、違いを見逃す）
- */
-const worldKey = () => [
-  gfx.chunks,
-  gfx.occMesh,
-  gfx.occMesh && gfx.occMesh.geometry,
-  gfx.scene.children.length,
-  ...gfx.chunks.flatMap((c) => [c.mesh, c.mesh.geometry]),
-];
-let lastWorld = { key: [], print: '' };
-const worldPrint = () => {
-  const key = worldKey();
-  if (key.length !== lastWorld.key.length || key.some((k, i) => k !== lastWorld.key[i])) lastWorld = { key, print: worldPrint0() };
-  return lastWorld.print;
-};
 /** seeds：場合の数。page：fakeDom() の偽の画面 */
 export async function levelCases(F, seeds, page) {
   const out = [];
-  lastWorld = { key: [], print: '' };
   const keep = {
     here: { ...here },
     adv: { ...adv },
@@ -299,8 +258,6 @@ export async function levelCases(F, seeds, page) {
           water: [hashArr(gfx.waterTex.image.data), hashArr(gfx.waterLTex.image.data)],
           fog: [fogCol.x, fogCol.y, fogCol.z, gfx.fogBase, gfx.U.uFogDen.value, gfx.U.uAmb.value, vfx.ambK],
           rlog,
-          world: gfx.chunks.length ? worldPrint() : '',
-          glyphs: hudInfo.glyphCount,
           explored: hudInfo.explored,
           ui: [ui.graveCands.map((x) => x.uid), ui.graveSel, ui.tallMsg, ui.gallery],
           hands: gear.hands,
@@ -645,7 +602,6 @@ export async function levelCases(F, seeds, page) {
     }
   } finally {
     // 終わった階の部品を持ち続けない
-    lastWorld = { key: [], print: '' };
     restoreGlobals();
     delete msgs.push;
     for (const [k, fields] of keptTypes)

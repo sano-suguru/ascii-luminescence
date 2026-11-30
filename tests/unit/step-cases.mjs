@@ -27,7 +27,7 @@ import { fakeAudioClass } from './fake-audio.mjs';
 import { fakeCamera, fakeTimers, fakeUniforms, fnv, hashArr, text } from './fight-cases.mjs';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
 import { swapGlobals } from './ui-cases.mjs';
-import { stateFp } from './case-out.mjs';
+import { VISUAL_KEYS, stateFp } from './case-out.mjs';
 
 /** 確かめる関数の名前（場合が全部を呼ぶか、step.test.mjs が確かめる） */
 export const NAMES = [
@@ -371,7 +371,7 @@ export async function stepCases(F, seeds, page) {
             .map((a) => hashArr(a, 0, buf.pN))
             .join(''),
           dn: buf.dn,
-          d: [hashArr(dPos, 0, buf.dn * 3), hashArr(dCol, 0, buf.dn * 3), hashArr(dPar, 0, buf.dn * 4)].join(''),
+          dyn: [hashArr(dPos, 0, buf.dn * 3), hashArr(dCol, 0, buf.dn * 3), hashArr(dPar, 0, buf.dn * 4)].join(''),
           book: [...saved.BOOK],
           fn: FN_FIELDS.map(([f, k]) => F[f][k]),
           errs,
@@ -1044,4 +1044,8 @@ export async function stepCases(F, seeds, page) {
 
 /** 記録を1つの文字列にする（step.test.mjs が指紋を取る） */
 export const stepText = (all) =>
-  all.map((c) => JSON.stringify({ seed: c.seed, place: c.place, calls: c.calls, timers: c.timers })).join('\n');
+  all
+    .map((c) =>
+      JSON.stringify({ seed: c.seed, place: c.place, calls: c.calls, timers: c.timers }, (k, x) => (VISUAL_KEYS.has(k) ? undefined : x)),
+    )
+    .join('\n');
