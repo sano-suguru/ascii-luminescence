@@ -104,8 +104,8 @@ describe('生き物の形', () => {
       all += JSON.stringify(b) + JSON.stringify(lords.beastSleep(b, { spec }));
     }
     caseOut('bodies-1', all);
-    expect(all.length).toBe(8479100);
-    expect(fnv(all)).toBe('8e2f3fa1'); // 王の影の一つ目の姿は、この指紋に入れず、下の別のテストで確かめる
+    expect(all.length).toBe(8582603);
+    expect(fnv(all)).toBe('635869cb'); // 王の影の一つ目の姿は、この指紋に入れず、下の別のテストで確かめる
   });
   it('主と大きな生き物の形の指紋（形と、形を作る時に見た目の乱数を引く順番が、思わず変わっていない）', () => {
     let all = '';
@@ -841,6 +841,35 @@ describe('生き物の形', () => {
       expect(top.z).toBeLessThan(-0.2);
       expect(top.fh).toBe(Math.max(...b.map((p) => p.fh ?? 0)));
       expect(new Set(b.map((p) => JSON.stringify(p.col))).size).toBeGreaterThan(3);
+    }
+  });
+  it('ブロート：点はどれも袋（bloat）で、明るさ b は 1.8 まで。揺れの大きさ fh と触手の番号 ti は触手だけが持ち、fh は 0 から 1。離れて浮く点が無い。袋は壁に沈まない太さ。目は前で、色は4つより多い', () => {
+    for (const ty of TYS) {
+      const b = seeded(() => small.bloatForm(ty));
+      for (const p of b) {
+        expect(p.part).toBe('bloat');
+        expect(p.b).toBeLessThanOrEqual(1.8);
+        // 大きさの揺れ（1.06 倍）と触手の揺れ（先で 0.05。src/lib/bodies/draw.ts の 'bloat'）を足しても、真ん中から壁まで（1）の 0.65 に収まる
+        expect(Math.hypot(p.x, p.z) * 1.06 + 0.05 * (p.fh ?? 0)).toBeLessThan(0.65);
+        expect(p.ti === undefined).toBe(p.fh === undefined);
+        if (p.fh !== undefined) {
+          expect(p.fh).toBeGreaterThan(0);
+          expect(p.fh).toBeLessThanOrEqual(1);
+          expect(p.y).toBeLessThan(-0.25);
+        }
+      }
+      // どの点も、ほかの点の、文字の大きさ S の 1.6 倍以内にある（離れると、宙に浮いた粒に見える）
+      const S = Math.min(0.36, 0.2 / ty.scale);
+      for (const p of b) {
+        const near = Math.min(...b.filter((q) => q !== p).map((q) => Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z)));
+        expect(near).toBeLessThan(S * 1.6);
+      }
+      // 目（橙の @）は2つで、前（z が正）の左右に1つずつ
+      const eyes = b.filter((p) => p.g === G('@') && JSON.stringify(p.col) === JSON.stringify([1, 0.6, 0.3]));
+      expect(eyes).toHaveLength(2);
+      for (const e of eyes) expect(e.z).toBeGreaterThan(0.3);
+      expect(Math.sign(nth(eyes, 0).x)).toBe(-Math.sign(nth(eyes, 1).x));
+      expect(new Set(b.map((p) => JSON.stringify(p.col))).size).toBeGreaterThan(4);
     }
   });
   it('眠った獣は、脚を体に畳み、低くなる', () => {

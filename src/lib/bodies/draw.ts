@@ -364,11 +364,14 @@ export function drawMonster0(m: Mon, t: number): void {
         ly *= 1 - 0.05 * Math.sin(t * 3.2 + m.ph);
         break;
       }
+      // ブロート：全体がゆっくり膨らみ縮み、下に垂れた触手（fh が先ほど 1）は揺れる。1本の点は同じ位相（触手の番号 ti）で揺れる（点ごとにずらすと、糸がちぎれて見える）
       case 'bloat': {
-        const k = 1 + 0.06 * Math.sin(t * 1.6 + m.ph);
-        lx *= k;
+        const k = 1 + 0.06 * Math.sin(t * 1.6 + m.ph),
+          f = p.fh || 0,
+          q = (p.ti || 0) * 1.7 + m.ph;
+        lx = lx * k + Math.sin(t * 2.3 + q) * 0.05 * f;
         ly *= k;
-        lz *= k;
+        lz = lz * k + Math.cos(t * 1.9 + q) * 0.05 * f;
         break;
       }
       // 鬼火の炎：下は動かず、先（fh が 1）ほど大きく揺れて上へ伸び縮みし、進む時は後ろへなびく
