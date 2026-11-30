@@ -152,6 +152,64 @@ describe('生き物の形', () => {
       expect([axis('legL'), axis('legR')]).toEqual([new Set(['0.62,0']), new Set(['0.62,0'])]);
     }
   });
+  it('人狼（人の姿）：腕の点（肩・手・爪も）はどれも肩を、脚の点（裾・足・爪も）は腰を軸に回る。目は頭の表面のすぐ外。明るさ b は 1.8 まで', () => {
+    const A = beasts.WERE_ARM,
+      H = beasts.WERE_HEAD;
+    for (const ty of TYS) {
+      const b = seeded(() => beasts.werewolfForm(ty)),
+        axis = (part: string) => new Set(b.filter((p) => p.part === part).map((p) => `${p.piv},${p.pz}`));
+      expect([axis('armL'), axis('armR')]).toEqual([new Set([`${A.sh[1]},${A.sh[2]}`]), new Set([`${A.sh[1]},${A.sh[2]}`])]);
+      expect([axis('legL'), axis('legR')]).toEqual([new Set(['0.86,0']), new Set(['0.86,0'])]);
+      for (const p of b) {
+        expect(p.b).toBeLessThanOrEqual(1.8);
+        expect(['body', 'head', 'armL', 'armR', 'legL', 'legR']).toContain(p.part);
+      }
+      const eyes = b.filter((p) => p.col === beasts.WERE_COL.eye);
+      expect(eyes.length).toBe(2);
+      for (const p of eyes) {
+        expect(ellipsoidOut(H, p)).toBeGreaterThan(0.003);
+        expect(ellipsoidOut(H, p)).toBeLessThan(0.03);
+      }
+    }
+  });
+  it('狼になった人狼：前脚の点は肩を、後脚の点は腰を軸に回る。尾の点は付け根からの距離を piv に持つ。目は頭の表面のすぐ外。明るさ b は 1.8 まで', () => {
+    const B = beasts.wolfBody,
+      bodyK = (p: { x: number; y: number; z: number }): number => {
+        const r = B.at(p.z);
+        return Math.hypot(p.x / r.rx, (p.y - r.cy) / r.ry);
+      };
+    for (const ty of TYS) {
+      const b = seeded(() => beasts.wolfForm(ty));
+      for (const p of b) {
+        expect(p.b).toBeLessThanOrEqual(1.8);
+        expect(['body', 'head', 'tailw', 'legL', 'legR']).toContain(p.part);
+      }
+      // 脚：前（z > 0）の点は肩の軸、後ろの点は腰の軸。前の左と後ろの右が同じ part（同じ向きに振れる）
+      const legs = b.filter((q) => q.part === 'legL' || q.part === 'legR');
+      expect(legs.length).toBeGreaterThan(0);
+      for (const p of legs) {
+        const ax = p.z > 0 ? beasts.WOLF_SHOULDER : beasts.WOLF_HIP;
+        expect([p.piv, p.pz]).toEqual([ax.piv, ax.pz]);
+        expect(p.part).toBe(p.z > 0 === p.x < 0 ? 'legL' : 'legR');
+      }
+      // 尾：付け根から後ろへ伸び、piv は付け根から輪の真ん中までの距離（付け根で 0。点と付け根の距離から、輪の半径と飾り毛の長さより離れない）
+      const tail = b.filter((q) => q.part === 'tailw'),
+        [, ry0, rz0] = B.tailRoot;
+      expect(tail.length).toBeGreaterThan(20);
+      expect(Math.min(...tail.map((p) => p.piv))).toBe(0);
+      for (const p of tail) {
+        expect(p.z).toBeLessThan(rz0 + 0.06);
+        expect(Math.abs(Math.hypot(p.x, p.y - ry0, p.z - rz0) - p.piv)).toBeLessThan(0.15);
+      }
+      // 目：頭の表面のすぐ外（埋もれず、浮かない）
+      const eyes = b.filter((p) => p.col === beasts.WOLF.eye);
+      expect(eyes.length).toBe(2);
+      for (const p of eyes) {
+        expect(bodyK(p)).toBeGreaterThan(1.03);
+        expect(bodyK(p)).toBeLessThan(1.2);
+      }
+    }
+  });
   it('サラマンダー：前脚の点は肩を、後脚の点は腰を軸に回る。尾の点と尾の先の炎は、尾の付け根からの距離を piv に持つ。目と背の斑点は体の表面のすぐ外。明るさ b は 1.8 まで', () => {
     const B = beasts.salaBody,
       C = beasts.SALA;
