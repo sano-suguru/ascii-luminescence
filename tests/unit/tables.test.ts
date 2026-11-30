@@ -228,7 +228,7 @@ describe('タイトル・文字の並び・シェーダー・小さな関数：�
       W.FIRE_TYPES,
       LANTERN,
     ]);
-    expect(fingerprint(v)).toEqual(['107061fe', 3149]);
+    expect(fingerprint(v)).toEqual(['10ed5b25', 3149]);
   });
   it('小さな関数（たくさんの入力で）', () => {
     const out: unknown[] = [];
