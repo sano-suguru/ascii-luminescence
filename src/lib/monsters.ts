@@ -91,7 +91,7 @@ function newMonster(s: Spawn, rnd: () => number, seq: number): Mob {
     walk: mr() * 10,
     moving: 0,
     ph: mr() * 100,
-    form: buildForm(ty),
+    form: [],
     acc: 0,
     glow: 1,
     y: 0,
@@ -119,6 +119,8 @@ function newMonster(s: Spawn, rnd: () => number, seq: number): Mob {
   }
   if (ty.critter === 'shrieker') m.anchor = s.cz * MW + s.cx;
   initMonsterLife(m);
+  // 形は、遊びに効く初めの値（待つ秒・水面に出る間・攻撃の間など）を全部引いた後に作る。形を作り直して引く回数が変わっても、遊びがずれないように
+  m.form = buildForm(ty);
   if (s.elite) {
     m.maxHp = Math.round((m.maxHp ?? NaN) * 2.5);
     m.hp = m.maxHp;
