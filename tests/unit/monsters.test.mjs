@@ -21,7 +21,7 @@ describe('指紋（思わず変わっていないか）', () => {
       body = monsterText(all),
       calls = all.flatMap((c) => c.calls);
     caseOut('monsters', body);
-    expect([fnv(body), body.length]).toEqual(['eaea9fd3', 22784155]);
+    expect([fnv(body), body.length]).toEqual(['9046df6c', 22784273]);
     // 場合が中身を通っているか：23の関数が全部呼ばれ、どれも止まらない。伝言・見た目の乱数・音の乱数を引く呼び出しもある
     expect(new Set(calls.map((c) => c.name))).toEqual(new Set(NAMES));
     expect(calls.filter((c) => c.threw).length).toBe(0);

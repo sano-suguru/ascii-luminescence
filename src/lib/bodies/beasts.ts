@@ -12,7 +12,6 @@ import {
   type Ramp,
   type Vec3,
   FUR,
-  HRAMP,
   MUD,
   SCALE,
   SKINR,
@@ -224,6 +223,54 @@ export function ratForm(ty: BodyType): Body {
   return pts;
 }
 
+/** 輪を並べた体（loft）の皮を張る。輪を、鼻先 z1 から尻 z0 まで、背筋に沿った長さで等しい間隔に並べる（首は急に下りるので、奥行きで等しく割ると輪の間が空く）。
+ *  輪の点は前後に少しずつずらす（揃うと縦の縞に見える）。paint は、点の奥行き z・輪の上下 sn（1 が背の真上）・ずらした割合 f から、文字の並び・色・体のどこかを返す */
+function loftSkin(
+  S: number,
+  put: Kit3['put'],
+  B: { z1: number; z0: number } & ReturnType<typeof loft>,
+  paint: (z: number, sn: number, f: number) => readonly [Ramp, Color, string],
+): void {
+  const SN = 400,
+    arc = [0];
+  for (let j = 1; j <= SN; j++) {
+    const za = B.z1 - ((B.z1 - B.z0) * (j - 1)) / SN,
+      zb = B.z1 - ((B.z1 - B.z0) * j) / SN;
+    arc.push(nth(arc, j - 1) + Math.hypot(za - zb, B.at(za).cy - B.at(zb).cy));
+  }
+  const len = nth(arc, SN),
+    nz = Math.round(len / (S * 0.65)),
+    // 背筋に沿った長さ d の所の奥行き
+    zAt = (d: number): number => {
+      let j = 1;
+      while (j < SN && nth(arc, j) < d) j++;
+      const a0 = nth(arc, j - 1),
+        f = clamp((d - a0) / (nth(arc, j) - a0 || 1), 0, 1);
+      return B.z1 - ((B.z1 - B.z0) * (j - 1 + f)) / SN;
+    };
+  for (let i = 0; i <= nz; i++) {
+    const d0 = (len * i) / nz,
+      z0 = zAt(d0),
+      n = Math.max(5, Math.round((2 * Math.PI * Math.max(B.at(z0).rx, B.at(z0).ry)) / (S * 0.7)));
+    for (let k = 0; k < n; k++) {
+      const f = (k * 0.618) % 1,
+        z = zAt(clamp(d0 + (f - 0.5) * (len / nz), 0, len)),
+        { rx, ry } = B.at(z),
+        a = (k / n) * Math.PI * 2 + i * 0.5,
+        cs = Math.cos(a),
+        sn = Math.sin(a),
+        [x, y] = B.surf(z, a),
+        l = Math.hypot(cs / rx, sn / ry),
+        // 面の向きの奥行きの分：輪の式（横の半径・縦の半径・真ん中の高さ）の、奥行きでの変わり方から出す（首は真ん中の高さが急に下りるので、高さの変わり方も入れる）
+        zA = B.at(z + 0.02),
+        zB = B.at(z - 0.02),
+        nzr = -((cs * cs * (zA.rx - zB.rx)) / rx + (sn * (zA.cy - zB.cy)) / ry + (sn * sn * (zA.ry - zB.ry)) / ry) / 0.04,
+        [ramp, col, part] = paint(z, sn, f);
+      put(x, y, z, cs / rx / l, sn / ry / l, nzr / l, ramp, col, part);
+    }
+  }
+}
+
 /** ジャッカルの体の輪：[z, cy, rx, ry]。前から順に：鼻先・細い鼻づら・額・頭の後ろ・首・深い胸・締まった腰・尻 */
 const JACKAL_KEYS: LoftKeys = [
   [0.88, 0.85, 0.014, 0.014],
@@ -273,73 +320,26 @@ export const JACKAL = {
   /** 目：琥珀 */
   eye: [1.0, 0.72, 0.22],
 } as const satisfies Record<string, Color>;
-/** ジャッカルの体の色の組（狼の姿の人狼も、同じ体に色の組を変えて使う） */
-type JackalPalette = Readonly<Record<keyof typeof JACKAL, Color>>;
-/** 狼の姿の人狼の色：灰色がかった焦げ茶の毛、黒い背、黄色い目 */
-export const WOLF: JackalPalette = {
-  tawny: [0.36, 0.31, 0.28],
-  saddle: [0.12, 0.11, 0.11],
-  silver: [0.52, 0.52, 0.55],
-  cream: [0.6, 0.57, 0.52],
-  black: [0.06, 0.06, 0.06],
-  eye: [1.0, 0.88, 0.25],
-};
-
 // jackal: a lean, leggy wild dog. A narrow pointed muzzle, very large upright ears, a deep chest and a tucked waist,
 // a tawny coat with a dark grizzled saddle along the back, a cream throat and belly, and a bushy tail hanging low with a black tip
-export function jackalForm(ty: BodyType, C: JackalPalette = JACKAL): Body {
+export function jackalForm(ty: BodyType): Body {
   const { S, pts, put, lit, tube } = q3({ scale: ty.scale * 1.5 }),
+    C = JACKAL,
     B = jackalBody,
     // 段の初め（0番目）は使われない（光の当たらない面でも 1番目）。光の当たらない脇と腹がすかすかにならないように、1番目は詰まった文字にする
     PELT: Ramp = [':', '%', '"', '%', '#'],
     DARK: Ramp = [':', '%', '%', '#', '#'],
     CREAM: Ramp = [':', '%', 'o', '%', '#'];
-  // 頭と胴：輪を、鼻先から尻まで、背筋に沿った長さで等しい間隔に並べる（首は急に下りるので、奥行きで等しく割ると輪の間が空く）。
-  // 輪の点は前後に少しずつずらす（揃うと縦の縞に見える）
-  const SN = 400,
-    arc = [0];
-  for (let j = 1; j <= SN; j++) {
-    const za = B.z1 - ((B.z1 - B.z0) * (j - 1)) / SN,
-      zb = B.z1 - ((B.z1 - B.z0) * j) / SN;
-    arc.push(nth(arc, j - 1) + Math.hypot(za - zb, B.at(za).cy - B.at(zb).cy));
-  }
-  const len = nth(arc, SN),
-    nz = Math.round(len / (S * 0.65)),
-    // 背筋に沿った長さ d の所の奥行き
-    zAt = (d: number): number => {
-      let j = 1;
-      while (j < SN && nth(arc, j) < d) j++;
-      const a0 = nth(arc, j - 1),
-        f = clamp((d - a0) / (nth(arc, j) - a0 || 1), 0, 1);
-      return B.z1 - ((B.z1 - B.z0) * (j - 1 + f)) / SN;
-    };
-  for (let i = 0; i <= nz; i++) {
-    const d0 = (len * i) / nz,
-      z0 = zAt(d0),
-      n = Math.max(5, Math.round((2 * Math.PI * Math.max(B.at(z0).rx, B.at(z0).ry)) / (S * 0.7)));
-    for (let k = 0; k < n; k++) {
-      const f = (k * 0.618) % 1,
-        z = zAt(clamp(d0 + (f - 0.5) * (len / nz), 0, len)),
-        { rx, ry } = B.at(z),
-        a = (k / n) * Math.PI * 2 + i * 0.5,
-        cs = Math.cos(a),
-        sn = Math.sin(a),
-        [x, y] = B.surf(z, a),
-        l = Math.hypot(cs / rx, sn / ry),
-        // 面の向きの奥行きの分：輪の式（横の半径・縦の半径・真ん中の高さ）の、奥行きでの変わり方から出す（首は真ん中の高さが急に下りるので、高さの変わり方も入れる）
-        zA = B.at(z + 0.02),
-        zB = B.at(z - 0.02),
-        nzr = -((cs * cs * (zA.rx - zB.rx)) / rx + (sn * (zA.cy - zB.cy)) / ry + (sn * sn * (zA.ry - zB.ry)) / ry) / 0.04,
-        part = z > B.headZ ? 'head' : 'body',
-        // 鞍：肩から尻までの背。真ん中ほど脇へ広い
-        sw = z < B.saddle[0] && z > B.saddle[1] ? Math.sin((Math.PI * (B.saddle[0] - z)) / (B.saddle[0] - B.saddle[1])) : 0,
-        saddle = sn > 0.75 - 0.6 * sw && sw > 0.15,
-        // 喉と胸と腹（頭では、鼻づらの下と頬）
-        under = z > B.headZ ? sn < -0.2 : z > 0.22 ? sn < -0.1 : sn < -0.55;
-      if (saddle) put(x, y, z, cs / rx / l, sn / ry / l, nzr / l, DARK, f < 0.15 ? C.silver : C.saddle, part);
-      else put(x, y, z, cs / rx / l, sn / ry / l, nzr / l, under ? CREAM : PELT, under ? C.cream : C.tawny, part);
-    }
-  }
+  // 頭と胴：鼻先から尻まで、輪を並べる。背の鞍は暗く、喉と胸と腹（頭では、鼻づらの下と頬）はクリーム
+  loftSkin(S, put, B, (z, sn, f) => {
+    const part = z > B.headZ ? 'head' : 'body',
+      // 鞍：肩から尻までの背。真ん中ほど脇へ広い
+      sw = z < B.saddle[0] && z > B.saddle[1] ? Math.sin((Math.PI * (B.saddle[0] - z)) / (B.saddle[0] - B.saddle[1])) : 0,
+      saddle = sn > 0.75 - 0.6 * sw && sw > 0.15,
+      under = z > B.headZ ? sn < -0.2 : z > 0.22 ? sn < -0.1 : sn < -0.55;
+    if (saddle) return [DARK, f < 0.15 ? C.silver : C.saddle, part];
+    return [under ? CREAM : PELT, under ? C.cream : C.tawny, part];
+  });
   // 鼻：鼻先の黒
   lit(0, B.at(B.z1).cy + 0.005, B.z1 + 0.01, 'o', 0.8, 1.0, C.black, 'head');
   // 目：額の脇、表面のすぐ外
@@ -455,6 +455,268 @@ export function jackalForm(ty: BodyType, C: JackalPalette = JACKAL): Body {
         top = sa < -0.3;
       put(x, y, zz, ca, 0.25, sa, tip || top ? DARK : PELT, tip ? C.black : top ? C.saddle : C.tawny, 'tailw', ex);
     }
+  }
+  return pts;
+}
+
+/** 狼の姿の人狼の体の輪：[z, cy, rx, ry]。前から順に：鼻先・細く長い鼻づら・細い頭・長い首・深く細い胸・きゅっと締まった腰・弓なりに盛り上がる腰の上・下がる尻。
+ *  ボルゾイのように、頭は細長く、胸は深く、腹は高く巻き上がる */
+const WOLF_KEYS: LoftKeys = [
+  [1.12, 0.66, 0.022, 0.022],
+  [1.04, 0.675, 0.04, 0.035],
+  [0.94, 0.695, 0.05, 0.045],
+  [0.86, 0.72, 0.064, 0.058],
+  [0.78, 0.745, 0.085, 0.076],
+  [0.7, 0.765, 0.08, 0.08],
+  [0.6, 0.795, 0.09, 0.095],
+  [0.5, 0.82, 0.12, 0.13],
+  [0.38, 0.8, 0.14, 0.22],
+  [0.24, 0.79, 0.14, 0.21],
+  [0.1, 0.82, 0.12, 0.15],
+  [-0.04, 0.88, 0.095, 0.09],
+  [-0.18, 0.9, 0.1, 0.1],
+  [-0.32, 0.86, 0.12, 0.115],
+  [-0.42, 0.83, 0.09, 0.085],
+  [-0.48, 0.81, 0.02, 0.02],
+];
+/** 狼の姿の人狼の体（鼻先から尻まで、ひと続きに）。体の点と、目・耳・たてがみ・口・腹の飾り毛の位置を、同じ式から出す
+ *  （下あご jaw、尾の付け根 tailRoot と、脚の付け根 WOLF_SHOULDER・WOLF_HIP は決まった値。体の式を変えたら合わせる） */
+export const wolfBody = {
+  z1: 1.12,
+  z0: -0.48,
+  ...loft(WOLF_KEYS),
+  /** 頭（これより前は part 'head'） */
+  headZ: 0.68,
+  /** 開いた下あごの付け根と先 */
+  jaw: [
+    [0, 0.665, 0.78],
+    [0, 0.56, 1.06],
+  ] as const satisfies readonly [Vec3, Vec3],
+  /** たてがみの前と後ろの端の奥行き */
+  mane: [0.62, 0.32] as const,
+  /** 胸の飾り毛の前と後ろの端の奥行き */
+  fringe: [0.42, 0.16] as const,
+  /** 尾の付け根の所 */
+  tailRoot: [0, 0.83, -0.46] satisfies Vec3,
+};
+/** 狼の姿の人狼の脚の付け根（肩と腰）。脚の点は、これを軸に回る */
+export const WOLF_SHOULDER = { piv: 0.86, pz: 0.32 },
+  WOLF_HIP = { piv: 0.88, pz: -0.3 };
+/** 狼の姿の人狼の色。黒い背とたてがみ、焦げ茶の脇、灰色がかった銀の飾り毛、くすんだクリームの喉と腹、赤い口、黄色い目 */
+export const WOLF = {
+  /** 脇・脚・頭 */
+  fur: [0.3, 0.2, 0.14],
+  /** 背・たてがみ・尾の上・耳の外・足 */
+  back: [0.08, 0.075, 0.08],
+  /** たてがみに混じる毛先・背の毛・腹と尾と脚の飾り毛・眉：灰色がかった銀 */
+  silver: [0.56, 0.56, 0.6],
+  /** 喉・胸・腹・下あご・耳の内 */
+  cream: [0.5, 0.46, 0.4],
+  /** 鼻・鼻づらのしわ */
+  black: [0.06, 0.05, 0.05],
+  /** 口の中 */
+  mouth: [0.62, 0.08, 0.07],
+  /** 牙と爪 */
+  fang: [0.95, 0.92, 0.82],
+  /** 目：黄色 */
+  eye: [1.0, 0.85, 0.22],
+} as const satisfies Record<string, Color>;
+
+// wolf (werewolf turned): a huge, gaunt hunting hound like a savage borzoi. A long, narrow head held low on a long neck,
+// jaws open in a snarl with long fangs and a red mouth, yellow eyes under a heavy brow, pointed ears raised; a deep, narrow
+// chest under a ruff of black fur tipped with silver, a waist tucked high, an arched back with raised hackles, long
+// legs on long clawed feet, and long silver feathering hanging from the belly, the backs of the legs and a long low tail
+export function wolfForm(ty: BodyType): Body {
+  const { S, pts, put, lit, stroke, ell, tube } = q3({ scale: ty.scale * 1.5 }),
+    C = WOLF,
+    B = wolfBody,
+    PELT: Ramp = [':', '%', '"', '%', '#'],
+    DARK: Ramp = [':', '%', '%', '#', '#'],
+    CREAM: Ramp = [':', '%', 'o', '%', '#'];
+  // 頭と胴：背は黒く、喉と胸と腹と鼻づらの下はクリーム
+  loftSkin(S, put, B, (z, sn) => {
+    const part = z > B.headZ ? 'head' : 'body',
+      back = z < 0.55 ? sn > 0.6 : z < 0.9 && sn > 0.75,
+      under = z > B.headZ ? sn < -0.3 : z > 0.2 ? sn < -0.2 : sn < -0.55;
+    if (back) return [DARK, C.back, part];
+    return [under ? CREAM : PELT, under ? C.cream : C.fur, part];
+  });
+  const onBody = (z: number, a: number, out: number): Vec3 => B.surf(z, a, out);
+  // 開いた口：鼻づらの下に、下へ開いた長い下あご
+  const [jaw0, jaw1] = B.jaw;
+  tube(jaw0, jaw1, 0.05, 0.024, CREAM, C.cream, 'head');
+  // 上あごの下の端と、下あごの上の端の高さ（奥行き z で）
+  const upper = (z: number): number => B.at(z).cy - B.at(z).ry,
+    lower = (z: number): number => {
+      const f = clamp((z - jaw0[2]) / (jaw1[2] - jaw0[2]), 0, 1);
+      return jaw0[1] + (jaw1[1] - jaw0[1]) * f + 0.05 - 0.026 * f;
+    };
+  // 口の中：上あごと下あごの間を、赤い点で埋める（正面からも見えるように、前の端まで）
+  for (let k = 0; k <= 5; k++) {
+    const z = 0.84 + 0.04 * k,
+      y0 = lower(z) + 0.01,
+      y1 = upper(z) - 0.01,
+      m = Math.max(1, Math.round((y1 - y0) / (S * 0.5)));
+    for (let q = 0; q <= m; q++) for (const x of [-0.022, 0.022]) lit(x, y0 + ((y1 - y0) * q) / m, z, '=', 0.65, 0.8, C.mouth, 'head');
+  }
+  // 歯：上あごの縁に下向き、下あごの縁に上向き。前の大きな牙
+  for (const sd of [-1, 1]) {
+    for (const z of [0.88, 0.95]) {
+      lit(sd * 0.04, upper(z) - 0.008, z, 'v', 0.55, 1.0, C.fang, 'head');
+      lit(sd * 0.03, lower(z) + 0.008, z, '^', 0.5, 0.95, C.fang, 'head');
+    }
+    lit(sd * 0.03, upper(1.03) - 0.02, 1.03, 'V', 0.9, 1.25, C.fang, 'head');
+    lit(sd * 0.024, lower(1.0) + 0.015, 1.0, '^', 0.75, 1.15, C.fang, 'head');
+  }
+  // 鼻と、しわを寄せた鼻づらの上
+  lit(0, B.at(B.z1).cy + 0.01, B.z1 + 0.012, 'o', 0.9, 1.0, C.black, 'head');
+  for (const z of [0.94, 1.0]) lit(...onBody(z, Math.PI / 2, 1.15), '~', 0.75, 0.9, C.black, 'head');
+  // 目：額の脇、表面のすぐ外。上に張り出した銀の眉
+  for (const sd of [-1, 1]) {
+    lit(...onBody(0.82, Math.PI / 2 - sd * 0.72, 1.1), 'o', 0.95, 1.6, C.eye, 'head');
+    lit(...onBody(0.8, Math.PI / 2 - sd * 0.5, 1.12), sd < 0 ? '/' : '\\', 0.8, 0.9, C.silver, 'head');
+  }
+  // 耳：頭の後ろの上に、尖った三角を立てて少し後ろへ反らせる（たてがみの上に出る）。前の面の内はクリーム、縁と後ろの面は黒
+  for (const sd of [-1, 1]) {
+    const [bx, by, bz] = onBody(0.73, Math.PI / 2 - sd * 0.62, 0.95),
+      rows = 5;
+    for (let r = 0; r <= rows; r++) {
+      const v = r / rows,
+        hw = 0.05 * (1 - v),
+        cols = Math.max(1, Math.round((2 * hw) / (S * 0.45)));
+      for (let c = 0; c <= cols; c++) {
+        const u = cols ? -1 + (2 * c) / cols : 0,
+          edge = Math.abs(u) > 0.6 || v > 0.7;
+        for (const face of [1, -1])
+          put(
+            bx + sd * 0.03 * v + u * hw,
+            by + 0.17 * v,
+            bz - 0.08 * v * v + face * 0.012,
+            sd * 0.3 * face,
+            0.2 * face,
+            0.9 * face,
+            face > 0 && !edge ? CREAM : DARK,
+            face > 0 && !edge ? C.cream : C.back,
+            'head',
+          );
+      }
+    }
+  }
+  // たてがみ：首から肩を覆う毛の層（体の表面より外に、2枚重ねる。内は黒、外は先の銀が混じる）。首の付け根の上ほど厚く盛り上がり、上の縁は逆立つ。
+  // 光の当たらない背でも見えるように、明るさを決めて置く
+  {
+    const [m0, m1] = B.mane,
+      nr = 7;
+    for (let j = 0; j <= nr; j++) {
+      const f = j / nr,
+        z = m0 + (m1 - m0) * f,
+        { rx, ry } = B.at(z),
+        n = Math.round((2 * Math.PI * Math.max(rx, ry) * 1.2) / (S * 0.6));
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2 + j * 0.45,
+          sn = Math.sin(a);
+        // 腹の側は、首の前（喉の房）だけ
+        if (sn < -0.4 && z < 0.5) continue;
+        const up = Math.max(0, sn),
+          thick = 0.05 + 0.05 * up * Math.sin(Math.PI * (0.2 + 0.8 * f));
+        for (const layer of [0, 1]) {
+          const out = 1 + (thick * (0.45 + 0.55 * layer)) / Math.max(rx, ry),
+            p = onBody(z - 0.03 * layer, a, out),
+            ch = layer && sn > 0.55 && k % 3 === 0 ? '^' : layer ? (k % 2 ? '%' : '"') : '%';
+          lit(...p, ch, 0.95, layer ? 0.8 : 0.7, layer && (k + j) % 4 === 0 ? C.silver : C.back);
+        }
+      }
+    }
+  }
+  // 背の逆立った毛：たてがみの後ろから腰の上まで、背筋に沿った房（黒と銀を交互に）
+  for (let k = 0; k <= 10; k++) {
+    const z = B.mane[1] - 0.04 - k * 0.055,
+      [, y] = onBody(z, Math.PI / 2, 1);
+    lit(0, y + 0.03, z, '^', 0.9 - k * 0.035, 0.8, k % 2 ? C.silver : C.back);
+  }
+  // 胸の飾り毛：深い胸の下に垂れる銀の毛（根もとは胸の表面。巻き上がった腹は見せる）
+  {
+    const [f0, f1] = B.fringe,
+      n = 5;
+    for (let k = 0; k <= n; k++) {
+      const z = f0 + ((f1 - f0) * k) / n;
+      for (const a of [-Math.PI / 2 - 0.4, -Math.PI / 2 + 0.4]) {
+        const p = onBody(z, a + (k % 2) * 0.15, 0.98),
+          len = 0.04 + 0.05 * Math.sin((Math.PI * k) / n);
+        stroke(p, [p[0] * 1.15, p[1] - len, p[2] - 0.04], C.silver, 0.9, 0.85, 'body', {}, S * 0.5);
+      }
+    }
+  }
+  // 脚：長く、ももと二の腕は筋肉で盛り上がる。長く細い足と白い爪。後ろに銀の飾り毛。点はどれも肩か腰を軸に回る。前の左と後ろの右が同じ向きに振れる
+  const ellAt = (ex: Extra, ...a: Parameters<typeof ell>): void => {
+    const n0 = pts.length;
+    ell(...a);
+    for (let i = n0; i < pts.length; i++) Object.assign(nth(pts, i), ex);
+  };
+  const legCol = (sd: number) => (ox: number) => (ox * sd < -0.3 ? C.cream : C.fur);
+  for (const front of [true, false])
+    for (const sd of [-1, 1]) {
+      const part = front === sd < 0 ? 'legL' : 'legR',
+        ex = front ? WOLF_SHOULDER : WOLF_HIP,
+        z0 = ex.pz,
+        root: Vec3 = [sd * (front ? 0.1 : 0.11), ex.piv, z0];
+      let mid: Vec3, low: Vec3, paw: Vec3;
+      if (front) {
+        mid = [sd * 0.11, 0.5, z0 - 0.05];
+        low = [sd * 0.1, 0.13, z0 + 0.01];
+        paw = [sd * 0.1, 0.045, z0 + 0.06];
+        tube(root, mid, 0.085, 0.05, PELT, legCol(sd), part, ex, 0.22);
+        tube(mid, low, 0.045, 0.034, PELT, C.fur, part, ex, 0.1);
+      } else {
+        mid = [sd * 0.13, 0.5, z0 + 0.14];
+        low = [sd * 0.12, 0.2, z0 - 0.12];
+        paw = [sd * 0.11, 0.045, z0 - 0.06];
+        tube(root, mid, 0.1, 0.055, PELT, legCol(sd), part, ex, 0.25);
+        tube(mid, low, 0.045, 0.035, PELT, C.fur, part, ex);
+      }
+      tube(low, paw, 0.035, 0.035, DARK, C.back, part, ex);
+      ellAt(
+        ex,
+        [paw[0], 0.035, paw[2] + 0.035],
+        0.045,
+        0.03,
+        0.075,
+        DARK,
+        () => C.back,
+        part,
+        null,
+        (_nx, ny) => ny < -0.5,
+      );
+      for (const o of [-1, 0, 1]) lit(paw[0] + o * 0.028, 0.02, paw[2] + 0.11, 'v', 0.65, 1.3, C.fang, part, ex);
+      // 飾り毛：前脚はひじの下の後ろ、後脚はももの後ろに垂れる
+      for (let k = 0; k < 4; k++) {
+        const f = 0.15 + k * 0.2,
+          a = front ? mid : root,
+          b = front ? low : mid,
+          p: Vec3 = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f - (front ? 0.04 : 0.08)];
+        stroke(p, [p[0], p[1] - 0.07, p[2] - 0.05], C.silver, 0.9, 0.8, part, ex, S * 0.5);
+      }
+    }
+  // 尾：尻から低く垂れ、先は少し上へ反る長い尾（ボルゾイの鎌の形）。上は黒く、下に銀の飾り毛。付け根から先へ、だんだん大きく振れる
+  // （part 'tailw'。piv は付け根から、その輪の真ん中までの距離）
+  const [, ry0, rz0] = B.tailRoot,
+    TN = Math.round(0.75 / (S * 0.48));
+  for (let j = 0; j <= TN; j++) {
+    const f = j / TN,
+      y = ry0 - 0.62 * f + 0.28 * f * f,
+      z = rz0 - 0.42 * f,
+      r = 0.035 + 0.015 * Math.sin(Math.PI * f),
+      n = Math.max(5, Math.round((2 * Math.PI * r) / (S * 0.7))),
+      ex = { piv: Math.hypot(ry0 - y, rz0 - z) };
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2 + j * 0.7,
+        ca = Math.cos(a),
+        sa = Math.sin(a),
+        top = sa > 0.2;
+      put(ca * r, y + sa * r, z, ca, sa, -0.2, top ? DARK : PELT, top ? C.back : C.fur, 'tailw', ex);
+    }
+    if (j % 2 && f > 0.1)
+      stroke([0, y - r, z], [0, y - r - 0.07 * Math.sin(Math.PI * f + 0.4), z - 0.04], C.silver, 0.9, 0.8, 'tailw', ex, S * 0.5);
   }
   return pts;
 }
@@ -4106,86 +4368,275 @@ export function armorForm(ty: BodyType): Body {
   return pts;
 }
 
-/** 人の姿の人狼の色 */
-const WERE_COL = {
-  /** 毛：灰色がかった焦げ茶 */
-  fur: [0.44, 0.37, 0.31],
-  /** 毛の影と、鼻 */
-  dark: [0.17, 0.14, 0.13],
-  /** ぼろの服：くすんだ紺 */
-  cloth: [0.3, 0.3, 0.4],
+/** 人の姿の人狼の胴（腰から肩まで）の形。f は腰 0 から肩 1。胴の点と、たてがみ・背の毛は、この同じ式から置く */
+export const WERE_TORSO = {
+  y0: 0.86,
+  y1: 1.36,
+  /** 横の半径：腰は細く締まり、胸と肩は広い（逆三角） */
+  rx: (f: number): number => 0.12 + 0.19 * Math.sin(Math.min(1, f / 0.8) * Math.PI * 0.5) - (f > 0.82 ? (f - 0.82) * 1.0 : 0),
+  /** 奥行きの半径：胸は厚く張り、背は肩の下が盛り上がる */
+  rz: (f: number, back: boolean): number => (back ? 0.12 + 0.07 * Math.sin(f * Math.PI * 0.9) : 0.12 + 0.08 * Math.sin(f * Math.PI * 0.85)),
+  /** 前へ出る量：上ほど少し前に屈む */
+  z: (f: number): number => -0.02 + 0.14 * f * f,
+};
+/** 胴の表面の点（f と、まわりの角 a。a が PI/2 で真正面）。法線も返す */
+export function wereTorsoAt(f: number, a: number): { x: number; y: number; z: number; nx: number; ny: number; nz: number } {
+  const T = WERE_TORSO,
+    c = Math.cos(a),
+    s = Math.sin(a),
+    rx = T.rx(f),
+    rz = T.rz(f, s < 0);
+  return {
+    x: c * rx,
+    y: T.y0 + (T.y1 - T.y0) * f,
+    z: s * rz + T.z(f),
+    nx: c / rx,
+    ny: 0.1 + 0.5 * f * f,
+    nz: s / rz,
+  };
+}
+/** 人の姿の人狼の頭（楕円）の真ん中 c と半径 r。頭の点と、目・眉・耳の位置を、同じ式から出す */
+export const WERE_HEAD = {
+  c: [0, 1.5, 0.3],
+  r: [0.1, 0.095, 0.115],
+} as const satisfies { c: Vec3; r: Vec3 };
+/** 人の姿の人狼の右腕の肩 sh・ひじ el・手首 wr（左腕は x を逆に） */
+export const WERE_ARM = {
+  sh: [0.33, 1.28, 0.08],
+  el: [0.46, 1.0, -0.04],
+  wr: [0.37, 0.8, 0.26],
+} as const;
+/** 人の姿の人狼の色。部分ごとに、色みか明るさがはっきり違う色にする */
+export const WERE_COL = {
+  /** 毛：暗い灰色がかった焦げ茶 */
+  fur: [0.3, 0.26, 0.25],
+  /** 背と、毛の影：黒に近い灰 */
+  dark: [0.12, 0.11, 0.12],
+  /** たてがみ・胸・鼻づらの下・ひじの房：銀 */
+  silver: [0.72, 0.72, 0.75],
+  /** 裂けたズボン：暗い赤 */
+  cloth: [0.42, 0.09, 0.09],
   /** 爪と牙 */
-  bone: [0.74, 0.7, 0.6],
+  bone: [0.92, 0.9, 0.8],
+  /** 鼻・口のまわり */
+  black: [0.06, 0.05, 0.05],
+  /** 口の中 */
+  mouth: [0.62, 0.08, 0.07],
+  /** 腰の帯：革の茶 */
+  belt: [0.5, 0.34, 0.18],
   /** 目：黄色 */
-  eye: [1.0, 0.88, 0.25],
+  eye: [1.0, 0.85, 0.22],
 } as const satisfies Record<string, Color>;
 
-// werewolf (man shape): a hunched, hairy man halfway to a wolf. A wolfish head thrust forward with a short muzzle, pointed ears
-// and yellow eyes; shaggy fur over the shoulders and back; long arms hanging low with claws; torn dark trousers and bare feet
+// werewolf (man shape): a tall, lean wolf-man standing on wolf legs. A narrow waist under a broad V of chest and shoulders;
+// a long wolf head with tall ears swept back, slanted yellow eyes and a jaw a little open on its fangs; a silver mane bristling
+// over the neck and shoulders and a silver chest against dark fur; long arms ending in long white claws; torn dark red trousers
+// to the knee, and wolf feet
 export function werewolfForm(ty: BodyType): Body {
-  const { pts, lit, ell, tube } = q3({ scale: ty.scale * 1.5 }),
-    C = WERE_COL;
-  const SHOULDER = { piv: 1.3, pz: 0.12 },
+  // 細かく作る（文字の大きさを決める scale を、種類の 1.8 倍にする）
+  const { S, pts, put, lit, stroke, ell, tube } = q3({ scale: ty.scale * 1.8 }),
+    C = WERE_COL,
+    T = WERE_TORSO,
+    H = WERE_HEAD,
+    A = WERE_ARM,
+    PELT: Ramp = [':', '%', '&', '%', '#'],
+    DARK: Ramp = [':', '%', '%', '#', '#'],
+    SILV: Ramp = [':', '%', '#', '%', '#'],
+    CLOTH: Ramp = [':', '#', '%', '#', '#'];
+  // 腕は肩を、脚は腰を軸に回る
+  const SHOULDER = { piv: A.sh[1], pz: A.sh[2] },
     HIP = { piv: 0.86, pz: 0 };
-  // 脚：ぼろの服のすね（裾は裂けて V）と、はだしの足
+  const ellAt = (ex: Extra, ...a: Parameters<typeof ell>): void => {
+    const n0 = pts.length;
+    ell(...a);
+    for (let i = n0; i < pts.length; i++) Object.assign(nth(pts, i), ex);
+  };
+  // 脚：狼の脚（ひざは前へ、かかとは高く後ろへ）。ももは裂けた赤いズボン、すねから下は毛、長い足の先に爪
   for (const sd of [-1, 1]) {
     const part = sd < 0 ? 'legL' : 'legR',
-      knee: Vec3 = [sd * 0.13, 0.48, 0.06],
-      ankle: Vec3 = [sd * 0.13, 0.12, -0.02];
-    tube([sd * 0.12, 0.86, 0], knee, 0.09, 0.075, HRAMP.cloth, C.cloth, part, HIP);
-    tube(knee, ankle, 0.075, 0.055, HRAMP.cloth, C.cloth, part, HIP);
-    for (const o of [-0.04, 0, 0.04]) lit(sd * 0.13 + o, 0.2, 0.05, 'V', 0.7, 0.9, C.cloth, part, HIP);
-    tube(ankle, [sd * 0.13, 0.04, 0.16], 0.045, 0.035, FUR, C.fur, part, HIP);
-    for (const o of [-0.03, 0, 0.03]) lit(sd * 0.13 + o, 0.03, 0.2, 'v', 0.6, 1.0, C.bone, part, HIP);
+      hip: Vec3 = [sd * 0.11, 0.86, 0],
+      knee: Vec3 = [sd * 0.15, 0.53, 0.12],
+      hock: Vec3 = [sd * 0.16, 0.2, -0.1],
+      toe: Vec3 = [sd * 0.17, 0.035, 0.1];
+    tube(hip, knee, 0.1, 0.075, CLOTH, C.cloth, part, HIP, 0.12);
+    // 裾：ひざのまわりの裂けた縁（V が下へ垂れる）
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      lit(
+        knee[0] + Math.cos(a) * 0.085,
+        knee[1] - 0.02 - 0.03 * (k % 2),
+        knee[2] + Math.sin(a) * 0.085,
+        'V',
+        0.8,
+        0.95,
+        C.cloth,
+        part,
+        HIP,
+      );
+    }
+    tube(knee, hock, 0.06, 0.045, PELT, C.fur, part, HIP, 0.15);
+    tube(hock, toe, 0.042, 0.035, DARK, C.dark, part, HIP);
+    for (const o of [-0.03, 0, 0.03]) lit(toe[0] + o, 0.025, toe[2] + 0.05, 'v', 0.65, 1.3, C.bone, part, HIP);
   }
-  // 胴：前にかがんだ太い胴（腰から肩へ、前へ傾く）。背と肩は毛深く盛り上がる
-  tube([0, 0.86, 0], [0, 1.3, 0.12], 0.2, 0.25, FUR, C.fur, 'body', {}, 0.1);
+  // 腰：ズボンの上の部分と、腰の帯
   ell(
-    [0, 1.32, 0.06],
-    0.3,
-    0.14,
-    0.2,
-    FUR,
+    [0, 0.86, -0.01],
+    0.15,
+    0.09,
+    0.12,
+    CLOTH,
+    () => C.cloth,
+    'body',
+    null,
+    (_nx, ny) => ny > 0.5,
+  );
+  // 帯：ズボンの上の端に、胴の表面のすぐ外を巻く革の帯（胴の毛と赤いズボンを分ける）
+  {
+    const f = 0.1,
+      n = Math.round((2 * Math.PI * T.rx(f)) / (S * 0.6));
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2,
+        p = wereTorsoAt(f, a),
+        out = 0.02 / Math.hypot(p.x, p.z - T.z(f));
+      lit(p.x * (1 + out), p.y, (p.z - T.z(f)) * (1 + out) + T.z(f), '=', 0.9, 1.0, C.belt);
+    }
+  }
+  // 胴：行の数を決めて、腰から肩まで等しい間隔で置く（すかすかに見えないように、点を詰める）。胸の前は銀、背は黒に近い灰、脇は毛
+  {
+    const nr = Math.max(2, Math.round((T.y1 - T.y0) / (S * 0.7)));
+    for (let j = 0; j <= nr; j++) {
+      const f = j / nr,
+        n = Math.max(8, Math.round((2 * Math.PI * Math.max(T.rx(f), T.rz(f, true))) / (S * 0.7)));
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2 + j * 0.4,
+          p = wereTorsoAt(f, a),
+          s = Math.sin(a),
+          chest = s > 0.3 && f > 0.35 && Math.abs(Math.cos(a)) < 0.85 - 0.3 * (1 - f),
+          back = s < -0.45;
+        put(p.x, p.y, p.z, p.nx, p.ny, p.nz, chest ? SILV : back ? DARK : PELT, chest ? C.silver : back ? C.dark : C.fur);
+      }
+    }
+  }
+  // 肩の上：丸く盛り上がる（上から見て、胴の中が透けないように）
+  ell(
+    [0, T.y1, T.z(1)],
+    T.rx(1) * 0.95,
+    0.06,
+    T.rz(1, true) * 0.95,
+    PELT,
     () => C.fur,
     'body',
     null,
-    (_nx, ny) => ny < -0.4,
+    (_x, ny) => ny < 0,
   );
-  // 背の逆立った毛
-  for (let k = 0; k < 6; k++) lit(0, 1.0 + k * 0.08, -0.17 + k * 0.035, '^', 0.85, 0.95, C.dark);
-  // 首と頭：前へ突き出た狼の頭。短い鼻づら、尖った耳、黄色い目
-  const HC: Vec3 = [0, 1.48, 0.3];
-  tube([0, 1.34, 0.14], HC, 0.1, 0.09, FUR, C.fur, 'head');
-  ell(HC, 0.13, 0.12, 0.13, FUR, () => C.fur, 'head');
-  tube([0, HC[1] - 0.03, HC[2] + 0.08], [0, HC[1] - 0.06, HC[2] + 0.28], 0.07, 0.045, FUR, C.fur, 'head');
-  lit(0, HC[1] - 0.04, HC[2] + 0.31, 'o', 0.7, 0.9, C.dark, 'head');
-  for (const sd of [-1, 1]) {
-    lit(sd * 0.06, HC[1] + 0.04, HC[2] + 0.12, 'o', 0.65, 1.6, C.eye, 'head');
-    for (let k = 0; k < 3; k++)
-      lit(
-        sd * (0.08 + k * 0.012),
-        HC[1] + 0.12 + k * 0.05,
-        HC[2] - 0.02 - k * 0.015,
-        k === 2 ? '^' : 'A',
-        0.8 - k * 0.1,
-        1.0,
-        C.fur,
-        'head',
+  // たてがみ：首のまわりと肩の上から、外と後ろと上へ逆立つ銀の房（根もとは胴の上の端の表面より少し内。光の当たらない背でも見えるように、明るさを決めて置く）。
+  // 首の後ろほど長く、前（胸の上）は短い
+  {
+    const na = 13;
+    for (let k = 0; k < na; k++) {
+      const a = (k / na) * Math.PI * 2 + 0.2,
+        s = Math.sin(a);
+      // 胸の上（前）には置かない（襟に見える）
+      if (s > 0.45) continue;
+      const c = Math.cos(a),
+        p = wereTorsoAt(1, a),
+        q: Vec3 = [p.x * 0.7, p.y, (p.z - T.z(1)) * 0.7 + T.z(1)],
+        len = 0.15 * (0.4 + 0.6 * Math.max(0, -s) + 0.25 * Math.abs(c)),
+        dir: Vec3 = [c * 0.7, 0.65, s * 0.3 - 0.6],
+        dl = Math.hypot(...dir);
+      stroke(
+        q,
+        [q[0] + (dir[0] / dl) * len, q[1] + (dir[1] / dl) * len, q[2] + (dir[2] / dl) * len],
+        C.silver,
+        0.85,
+        0.9,
+        'body',
+        {},
+        S * 0.5,
       );
-    lit(sd * 0.03, HC[1] - 0.1, HC[2] + 0.24, 'v', 0.55, 1.1, C.bone, 'head');
+    }
   }
-  // 腕：長く、低く垂れる。先に爪
+  // 背の逆立った毛：たてがみの下から腰の上まで、背筋に沿って（銀と黒を交互に）
+  for (let k = 0; k < 6; k++) {
+    const f = 0.8 - k * 0.13,
+      p = wereTorsoAt(f, -Math.PI / 2);
+    stroke([0, p.y, p.z - 0.01], [0, p.y + 0.05, p.z - 0.07], k % 2 ? C.dark : C.silver, 1.0, 0.85, 'body', {}, S * 0.5);
+  }
+  // 首と頭：首は肩の上から前へ。長い狼の頭
+  tube([0, 1.3, 0.1], [0, H.c[1] - 0.02, H.c[2] - 0.06], 0.085, 0.08, PELT, C.fur, 'head');
+  ell(H.c, H.r[0], H.r[1], H.r[2], PELT, (_nx, ny, nz) => (ny < -0.2 && nz > 0 ? C.silver : C.fur), 'head');
+  // 頭の表面の点（向き nx, ny から、表面のすぐ外 out。前の面）
+  const onHead = (nx: number, ny: number, out: number): Vec3 => {
+    const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny)),
+      k = 1 + out;
+    return [H.c[0] + nx * H.r[0] * k, H.c[1] + ny * H.r[1] * k, H.c[2] + nz * H.r[2] * k];
+  };
+  // 鼻づら（上は毛、下は銀）と、少し開いた下あご。間に赤い口と牙
+  const sn0: Vec3 = [0, H.c[1] - 0.015, H.c[2] + 0.07],
+    sn1: Vec3 = [0, H.c[1] - 0.05, H.c[2] + 0.36];
+  tube(sn0, sn1, 0.066, 0.034, PELT, (_ox, oy) => (oy < -0.3 ? C.silver : C.fur), 'head');
+  tube([0, H.c[1] - 0.07, H.c[2] + 0.05], [0, H.c[1] - 0.12, H.c[2] + 0.3], 0.035, 0.02, SILV, C.silver, 'head');
+  for (let k = 0; k <= 3; k++) lit(0, H.c[1] - 0.08 - 0.012 * k, H.c[2] + 0.13 + 0.04 * k, '=', 0.6, 1.0, C.mouth, 'head');
+  for (const sd of [-1, 1]) lit(sd * 0.022, H.c[1] - 0.09, H.c[2] + 0.31, 'v', 0.55, 1.4, C.bone, 'head');
+  lit(0, sn1[1] + 0.01, sn1[2] + 0.03, 'o', 0.7, 1.0, C.black, 'head');
+  // 目：つり上がった黄色い目と、その上の暗い眉（目に向かって下がる）
+  for (const sd of [-1, 1]) {
+    lit(...onHead(sd * 0.45, 0.2, 0.08), 'o', 0.6, 1.6, C.eye, 'head');
+    lit(...onHead(sd * 0.4, 0.5, 0.1), sd < 0 ? '\\' : '/', 0.7, 1.0, C.dark, 'head');
+  }
+  // 耳：頭の上から、高く尖って後ろへ反る三角（外は暗い毛、前の面は銀の内毛）
+  for (const sd of [-1, 1]) {
+    const [bx, by, bz] = onHead(sd * 0.45, 0.75, -0.05),
+      rows = 5;
+    for (let r = 0; r <= rows; r++) {
+      const v = r / rows,
+        hw = 0.045 * (1 - v),
+        cols = Math.max(1, Math.round((2 * hw) / (S * 0.45)));
+      for (let c = 0; c <= cols; c++) {
+        const u = cols ? -1 + (2 * c) / cols : 0,
+          edge = Math.abs(u) > 0.7 || v > 0.75;
+        for (const face of [1, -1])
+          put(
+            bx + sd * 0.04 * v + u * hw,
+            by + 0.17 * v,
+            bz - 0.09 * v * v + face * 0.01,
+            sd * 0.3 * face,
+            0.2 * face,
+            0.9 * face,
+            face > 0 && !edge ? SILV : DARK,
+            face > 0 && !edge ? C.silver : C.dark,
+            'head',
+          );
+      }
+    }
+  }
+  // 腕：肩の盛り上がり、長い腕（ひじに銀の房）、手から長い白い爪が伸びる
   for (const sd of [-1, 1]) {
     const part = sd < 0 ? 'armL' : 'armR',
-      sh: Vec3 = [sd * 0.28, 1.3, 0.12],
-      el: Vec3 = [sd * 0.34, 1.0, 0.22],
-      hd: Vec3 = [sd * 0.32, 0.72, 0.3];
-    tube(sh, el, 0.08, 0.065, FUR, C.fur, part, SHOULDER);
-    tube(el, hd, 0.065, 0.05, FUR, C.fur, part, SHOULDER);
-    for (const o of [-0.035, 0, 0.035]) lit(hd[0] + o, hd[1] - 0.07, hd[2] + 0.03, sd < 0 ? '/' : '\\', 0.7, 1.05, C.bone, part, SHOULDER);
+      sh: Vec3 = [sd * A.sh[0], A.sh[1], A.sh[2]],
+      el: Vec3 = [sd * A.el[0], A.el[1], A.el[2]],
+      wr: Vec3 = [sd * A.wr[0], A.wr[1], A.wr[2]];
+    ellAt(SHOULDER, [sh[0] - sd * 0.02, sh[1] - 0.01, sh[2]], 0.1, 0.08, 0.1, PELT, () => C.fur, part);
+    tube(sh, el, 0.07, 0.055, PELT, C.fur, part, SHOULDER, 0.15);
+    tube(el, wr, 0.06, 0.04, PELT, C.fur, part, SHOULDER, 0.25);
+    for (let k = 0; k < 3; k++)
+      stroke(
+        [el[0] + sd * 0.03, el[1] + 0.02 - k * 0.04, el[2] - 0.04],
+        [el[0] + sd * 0.07, el[1] - k * 0.04, el[2] - 0.13],
+        C.silver,
+        1.05,
+        0.85,
+        part,
+        SHOULDER,
+        S * 0.5,
+      );
+    ellAt(SHOULDER, [wr[0], wr[1] - 0.04, wr[2] + 0.02], 0.05, 0.055, 0.045, DARK, () => C.dark, part);
+    for (const o of [-1, -0.33, 0.33, 1]) {
+      const r0: Vec3 = [wr[0] + o * 0.035, wr[1] - 0.09, wr[2] + 0.04],
+        r1: Vec3 = [wr[0] + o * 0.06, wr[1] - 0.22, wr[2] + 0.1];
+      stroke(r0, r1, C.bone, 1.0, 0.75, part, SHOULDER, S * 0.45);
+    }
   }
-  // 毛の面は、文字が詰まって明るくなりすぎないように少し暗めにする
-  for (const p of pts) if (p.col === C.fur) p.b *= 0.85;
   return pts;
 }
 
