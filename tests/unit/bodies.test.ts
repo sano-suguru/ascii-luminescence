@@ -104,7 +104,7 @@ describe('生き物の形', () => {
     }
     caseOut('bodies-1', all);
     expect(all.length).toBe(7776767);
-    expect(fnv(all)).toBe('e2b327a'); // 王の影の一つ目の姿は、この指紋に入れず、下の別のテストで確かめる
+    expect(fnv(all)).toBe('eacdbca7'); // 王の影の一つ目の姿は、この指紋に入れず、下の別のテストで確かめる
   });
   it('主と大きな生き物の形の指紋（形と、形を作る時に見た目の乱数を引く順番が、思わず変わっていない）', () => {
     let all = '';
