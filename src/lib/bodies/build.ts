@@ -35,7 +35,7 @@ import {
   werewolfForm,
   angelForm,
   shojoForm,
-  WOLF,
+  wolfForm,
   snapjawForm,
   trollForm2,
   wraithForm2,
@@ -525,7 +525,7 @@ const BY_FORM: Readonly<Record<string, FormOf>> = {
     houndF: fireHoundForm,
     houndI: iceHoundForm,
     houndL: lightHoundForm,
-    wolf: (ty) => jackalForm(ty, WOLF),
+    wolf: wolfForm,
   },
   BY_SMALL: Readonly<Record<string, FormOf>> = {
     jelly: jellyForm,
