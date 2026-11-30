@@ -9,8 +9,20 @@ import type { Color } from './color.ts';
 export type V3 = readonly [number, number, number];
 /** 目から見た点（3つの数。途中で計算した点は配列のまま） */
 export type V = readonly number[];
-/** 形の1つの文字：位置 x y z・文字・部位（VM_PART の名前）・大きさ */
-export type Pt = readonly [number, number, number, string, string, number];
+/** 形の1つの文字：位置 x y z・文字・部位（VM_PART の名前）・大きさ・線の向き（線の文字の時だけ。振って回した時に、回した後の向きで文字を選び直す） */
+export type Pt = readonly [number, number, number, string, string, number, (V | undefined)?];
+/** 剣を振る動き（見た目だけ。手元の剣を振り始めてからの秒で決まる。回す角は、軸 pivot のまわりの画面での回り。左回りが正）：
+ *  振りかぶる（秒 tUp で、角 up・手前へ back）→ 振り抜く（秒 tHit で、角 end・前へ push）→ 戻る（秒 tBack で構えへ）。lift は振る間に持ち上げる量 */
+export interface VmSwing {
+  up: number;
+  end: number;
+  back: number;
+  push: number;
+  lift: number;
+  tUp: number;
+  tHit: number;
+  tBack: number;
+}
 interface VmBase {
   /** 振る・回す時の軸の点 */
   pivot: V;
@@ -24,6 +36,8 @@ interface VmBase {
   /** 性質の火花が出る所（武器の先） */
   tip: V;
   orbit?: boolean;
+  /** 剣を振る動き */
+  swing?: VmSwing;
 }
 /** 弓：弦の両端 top・bot、握り grip、弦を引かない時の真ん中 rest と引ききった時 draw、矢を乗せる所 seat、矢の長さ arrow、
  *  引ききった時に弓ごと動かす量 raise と、握りのまわりに傾ける角 cant（右回りが正。どちらも引き具合に比べて動かす） */
@@ -49,6 +63,41 @@ export type VmModel = VmBow | VmOther;
 
 /** 手元の武器の文字の大きさ */
 export const VM_ST = 0.022;
+/** 剣の構え（振る動きの1つの時の姿）：軸のまわりの角 th・ずらす量 dy dz・振り抜く瞬間の光り flash（0 から 1）・振り抜いている途中か cut・
+ *  動いている強さ on（振りかぶりと振り抜きは 1、戻る間に 0 へ。構えの暗さへ戻すのに使う） */
+export interface VmPose {
+  th: number;
+  on: number;
+  dy: number;
+  dz: number;
+  flash: number;
+  cut: boolean;
+}
+/** 振り始めてから s 秒の姿（振る動き w の間だけ。前と後は null）。振りかぶりと振り抜きと戻りは、どれも初めが速く終わりで遅い */
+export function vmSwingPose(w: VmSwing, s: number): VmPose | null {
+  if (!(s >= 0) || s >= w.tUp + w.tHit + w.tBack) return null;
+  const all = w.tUp + w.tHit + w.tBack,
+    lift = w.lift * Math.sin((Math.PI * s) / all);
+  if (s < w.tUp) {
+    const u = 1 - (1 - s / w.tUp) ** 2;
+    return { th: w.up * u, on: 1, dy: lift, dz: -w.back * u, flash: 0, cut: false };
+  }
+  if (s < w.tUp + w.tHit) {
+    const k = (s - w.tUp) / w.tHit,
+      u = 1 - (1 - k) ** 3;
+    return {
+      th: w.up + (w.end - w.up) * u,
+      on: 1,
+      dy: lift,
+      dz: -w.back + (w.push + w.back) * u,
+      flash: Math.sin(Math.PI * Math.min(1, k * 1.6)),
+      cut: true,
+    };
+  }
+  const k = (s - w.tUp - w.tHit) / w.tBack,
+    u = 1 - (1 - k) ** 2;
+  return { th: w.end * (1 - u), on: 1 - u, dy: lift, dz: w.push * (1 - u), flash: 0, cut: false };
+}
 /** 線の向き (dx, dy) に合う文字 */
 export const vmGlyph = (dx: number, dy: number): string => {
   const a = Math.atan2(dy, dx);
@@ -78,10 +127,11 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
       dz = nth(B, 2) - nth(A, 2),
       L = Math.hypot(dx, dy, dz),
       n = Math.max(1, Math.round(L / (sz * (gap || 0.5)))),
-      gg = g || vmGlyphS(A, B);
+      gg = g || vmGlyphS(A, B),
+      dir: V | undefined = g ? undefined : [dx, dy, dz];
     for (let i = 0; i <= n; i++) {
       const t = i / n;
-      o.push([nth(A, 0) + dx * t, nth(A, 1) + dy * t, nth(A, 2) + dz * t, gg, part, sz]);
+      o.push([nth(A, 0) + dx * t, nth(A, 1) + dy * t, nth(A, 2) + dz * t, gg, part, sz, dir]);
     }
   };
   const curve = (o: Pt[], A: V, C: V, B: V, part: string, sz?: number, g?: string): void => {
@@ -122,27 +172,34 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
         1.1,
       );
   };
-  // a sword along one axis: pommel, grip in the fist, a guard square to the axis, the blade to the tip
-  const sword = (o: Pt[], P0: V3, T: V3, fistT: number, guardT: number, w0: number, guardW: number, inner: boolean): V => {
+  // a sword along one axis: a pommel below the fist, the grip in the fist, a guard square to the axis with knobs at its ends,
+  // and the blade to the tip: two bright edges, the flat between them filled, a fuller (a darker groove) down the middle
+  const sword = (o: Pt[], P0: V3, T: V3, fistT: number, guardT: number, w0: number, guardW: number): V => {
     const ax: V3 = [T[0] - P0[0], T[1] - P0[1], T[2] - P0[2]],
       al = Math.hypot(ax[0], ax[1]) || 1,
       px = -ax[1] / al,
-      py = ax[0] / al;
+      py = ax[0] / al,
+      side = (P: V, w: number): V => [nth(P, 0) + px * w, nth(P, 1) + py * w, nth(P, 2)];
     const F = L3(P0, T, fistT),
       Gd = L3(P0, T, guardT);
+    const dot = (P: V, g: string, part: string, sz: number): void => {
+      o.push([nth(P, 0), nth(P, 1), nth(P, 2), g, part, sz]);
+    };
+    dot(L3(P0, T, Math.max(0, fistT - 0.07)), 'o', 'metal', 0.03 * K);
     fist(o, F);
-    stroke(o, L3(P0, T, fistT + 0.03), Gd, 'metal', 0.03);
-    stroke(
-      o,
-      [nth(Gd, 0) - px * guardW, nth(Gd, 1) - py * guardW, nth(Gd, 2)],
-      [nth(Gd, 0) + px * guardW, nth(Gd, 1) + py * guardW, nth(Gd, 2)],
-      'metal',
-      0.032,
-    );
+    stroke(o, L3(P0, T, fistT + 0.03), Gd, 'wood', 0.03);
+    stroke(o, side(Gd, -guardW), side(Gd, guardW), 'metal', 0.034);
+    for (const k of [-1, 1]) dot(side(Gd, k * guardW * 1.12), 'o', 'metal', 0.026 * K);
     const B0 = L3(P0, T, guardT + 0.02);
-    stroke(o, [nth(B0, 0) - px * w0, nth(B0, 1) - py * w0, nth(B0, 2)], T, 'edge', 0.03);
-    stroke(o, [nth(B0, 0) + px * w0, nth(B0, 1) + py * w0, nth(B0, 2)], T, 'edge', 0.03);
-    if (inner) stroke(o, B0, L3(B0, T, 0.85), 'fill', 0.026, null, 0.9);
+    // the flat: rows between the edges, each running to the tip (narrow blades have one row)
+    const rows = Math.max(1, Math.round(w0 / 0.016));
+    for (let i = 0; i < rows; i++) {
+      const k = rows === 1 ? 0 : -0.55 + (1.1 * i) / (rows - 1);
+      stroke(o, side(B0, w0 * k), L3(side(B0, w0 * k), T, 0.9), 'fill', 0.026, null, 0.8);
+    }
+    stroke(o, B0, L3(B0, T, 0.7), 'fuller', 0.02, null, 0.8);
+    stroke(o, side(B0, -w0), T, 'edge', 0.03);
+    stroke(o, side(B0, w0), T, 'edge', 0.03);
     o.push([...T, '^', 'edge', 0.034]);
     return F;
   };
@@ -150,22 +207,42 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
   {
     const o: Pt[] = [],
       T = S(0.42, -0.42, 0.82),
-      F = sword(o, S(0.66, -1.12, 0.47), T, 0.13, 0.27, 0.026, 0.075, false);
-    M['blade'] = { kind: 'sword', pivot: F, tip: T, pts: o };
+      F = sword(o, S(0.66, -1.12, 0.47), T, 0.13, 0.27, 0.042, 0.09);
+    M['blade'] = {
+      kind: 'sword',
+      pivot: F,
+      tip: T,
+      pts: o,
+      swing: { up: -0.45, end: 1.35, back: 0.03, push: 0.08, lift: 0.04, tUp: 0.035, tHit: 0.12, tBack: 0.18 },
+    };
   }
   {
     const o: Pt[] = [],
       T = S(0.38, -0.34, 0.9),
-      F = sword(o, S(0.66, -1.12, 0.47), T, 0.12, 0.24, 0.011, 0.04, false);
-    M['dash'] = { kind: 'sword', thrust: true, pivot: F, tip: T, pts: o };
+      F = sword(o, S(0.66, -1.12, 0.47), T, 0.12, 0.24, 0.02, 0.06);
+    M['dash'] = {
+      kind: 'sword',
+      thrust: true,
+      pivot: F,
+      tip: T,
+      pts: o,
+      swing: { up: 0.12, end: -0.06, back: 0.1, push: 0.24, lift: 0.02, tUp: 0.05, tHit: 0.08, tBack: 0.2 },
+    };
   }
   {
     const o: Pt[] = [],
       P0 = S(0.48, -1.22, 0.45),
       T = S(0.32, -0.28, 0.95);
     fist(o, L3(P0, T, 0.06), 0.06);
-    const F = sword(o, P0, T, 0.15, 0.25, 0.05, 0.12, true);
-    M['gsword'] = { kind: 'sword', two: true, pivot: F, tip: T, pts: o };
+    const F = sword(o, P0, T, 0.15, 0.25, 0.062, 0.14);
+    M['gsword'] = {
+      kind: 'sword',
+      two: true,
+      pivot: F,
+      tip: T,
+      pts: o,
+      swing: { up: -0.5, end: 1.6, back: 0.05, push: 0.1, lift: 0.05, tUp: 0.045, tHit: 0.15, tBack: 0.26 },
+    };
   }
   // bows: upright, a little left of the middle; the limbs bend away from you, the string toward you; the left fist on the grip.
   // drawing brings the whole bow up toward the middle (raise) and tilts its top to the right (cant), and pulls the string back toward you,
@@ -304,6 +381,7 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
 /** 部位ごとの色 */
 export const VM_PART: Record<string, Color> = {
   fill: [0.46, 0.48, 0.56],
+  fuller: [0.3, 0.32, 0.4],
   edge: [0.86, 0.89, 0.96],
   metal: [0.7, 0.72, 0.8],
   wood: [0.42, 0.3, 0.19],
@@ -318,6 +396,7 @@ export const VM_PART: Record<string, Color> = {
 /** 部位ごとの明るさ */
 export const VM_BRIGHT: Record<string, number> = {
   fill: 0.8,
+  fuller: 0.7,
   edge: 1.1,
   metal: 0.95,
   wood: 0.78,

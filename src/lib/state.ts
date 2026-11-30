@@ -1706,6 +1706,8 @@ export const SL = new Float32Array(NSL * 3),
 export const keys: { KeyW?: boolean; KeyA?: boolean; KeyS?: boolean; KeyD?: boolean; [code: string]: boolean | undefined } = {};
 /** 手元の武器が跳ねたゲームの時刻（術を放った時。src/lib/held.ts の drawViewWeapons が読む）。丸ごと入れ替えない */
 export const vmKick = { L: -9, R: -9 };
+/** 手元の剣を振り始めたゲームの時刻（見た目だけ。振りかぶり・振り抜き・戻りを src/lib/held.ts の drawViewWeapons が数える。当たりと三日月は player.swing）。丸ごと入れ替えない */
+export const vmSwing = { L: -9, R: -9 };
 /** 光線を撃ち続けている間の、手ごとの記録（続けた秒 hold・最後に撃った時刻 last）。丸ごと入れ替えない */
 export const beamHold = { L: { hold: 0, last: -9 }, R: { hold: 0, last: -9 } };
 /** 漂う塵の粒（位置 x・y・z、揺れの位相 ph、文字 g、大きさ s。src/lib/particles.ts の initDust・respawnDust が置き、src/lib/motes.ts の updateParticles が動かす）。丸ごと入れ替えない */
