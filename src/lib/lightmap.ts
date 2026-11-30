@@ -179,7 +179,8 @@ export function updateLights(t: number): void {
     for (let q = 0; q < 3; q++) DLC[q] = nth(DLC, q) * (1 - 0.55 * kk) + nth(must(cc, '性質の色'), q) * 2.6 * kk;
   }
   const list = here.monsters
-    .filter((m) => m.ty.light > 0 && !m.ty.invisible && (m.ty.form !== 'eel' || (m.surf ?? NaN) > 0))
+    // 骨の山（骸骨兵が崩れている間）は、体を描かないので光らない
+    .filter((m) => m.ty.light > 0 && !m.ty.invisible && m.down === undefined && (m.ty.form !== 'eel' || (m.surf ?? NaN) > 0))
     .map((m): [number, Monster] => [(m.x - player.x) ** 2 + (m.z - player.z) ** 2, m])
     .sort((a, b) => a[0] - b[0]);
   const flOn = vfx.zapFlash && vfx.zapFlash.t > 0;

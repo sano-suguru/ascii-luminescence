@@ -24,7 +24,7 @@ import { G } from './glyphs.ts';
 import { chillArea, chillMob, ignite } from './ground.ts';
 import { getLegend, legendOfBranch } from './legend.ts';
 import { msg } from './log.ts';
-import { foe, BL, hostile, shapeShift, statOf } from './monsters.ts';
+import { foe, BL, hostile, seekable, shapeShift, statOf } from './monsters.ts';
 import { mCenter, turnDir } from './math.ts';
 import { LEGEND_KINDS, mname } from './names.ts';
 import { dyn, spawn } from './particles.ts';
@@ -222,8 +222,9 @@ export function hitReact(m: Mob, n: number): void {
       m.st = m.st || {};
     }
   }
-  if ((m.wind ?? NaN) > 0 && !boss && (n >= 6 || n >= (m.maxHp || 99) * 0.2)) {
+  if (((m.wind ?? NaN) > 0 || (m.charge ?? 0) > 0) && !boss && (n >= 6 || n >= (m.maxHp || 99) * 0.2)) {
     m.wind = 0;
+    m.charge = 0;
     m.atkCd = Math.max(m.atkCd || 0, 0.8);
     const cy = m.y + 1.2 * (ty.scale || 1);
     for (let q = 0; q < 8; q++) {
@@ -248,7 +249,7 @@ export function nearestFoe(x: number, z: number, r: number, skip: Set<Mob>, fy?:
   let b = null,
     bd = r;
   for (const o of here.monsters) {
-    if (!foe(o) || skip.has(o)) continue;
+    if (!seekable(o) || skip.has(o)) continue;
     const d = Math.hypot(o.x - x, o.z - z);
     if (d < bd && (fy === undefined || losClear(x, fy, z, ...mCenter(o)))) {
       bd = d;
@@ -1154,8 +1155,9 @@ export function applyHit(m: Mob, dmg: number, sp: Spec, quiet?: boolean): void {
   m.lastKnock = tv(sp, 'knock');
   {
     const sg = TL(sp, 'stagger');
-    if (sg && (m.wind ?? NaN) > 0 && !m.ty.boss && mr() < nth(TRAIT_V.stagger, sg)) {
+    if (sg && ((m.wind ?? NaN) > 0 || (m.charge ?? 0) > 0) && !m.ty.boss && mr() < nth(TRAIT_V.stagger, sg)) {
       m.wind = 0;
+      m.charge = 0;
       m.atkCd = Math.max(m.atkCd || 0, 0.8);
     }
   }
@@ -1190,7 +1192,8 @@ export function applyHit(m: Mob, dmg: number, sp: Spec, quiet?: boolean): void {
     m.aware = 1.25;
     onNoticed(m);
   }
-  if (el && mult > 0.25 && !m.dead) applyElem(m, el, sp, dmg);
+  // 崩れたばかりの骨の山には、倒した一撃の性質を移さない
+  if (el && mult > 0.25 && !m.dead && m.down === undefined) applyElem(m, el, sp, dmg);
   else if (el === 'thunder' && mult > 0.25 && m.dead && clock.time - (m.chainT || -9) >= 0.5) {
     // 倒した一撃でも、水には伝わる
     m.chainT = clock.time;
@@ -1525,7 +1528,7 @@ export function onKilledBy(m: Mob): void {
     let t = null,
       bd = 15;
     for (const o of here.monsters) {
-      if (o === m || !foe(o)) continue;
+      if (o === m || !seekable(o)) continue;
       const dd = Math.hypot(o.x - player.x, o.z - player.z);
       if (dd >= bd) continue;
       if (!losClear(ox, oy, oz, ...mCenter(o))) continue;
@@ -1653,6 +1656,9 @@ function collapse(m: Mob): void {
   m.down = DOWN_T + RISE_T;
   m.hp = 0;
   m.wind = 0;
+  // 倒した一撃の吹き飛びで、見えない骨の山が骨から離れて滑らないように
+  m.kx = 0;
+  m.kz = 0;
   m.pile = crumble(m);
   if (m.pile) m.pile.held = true;
   if (sndReady()) {

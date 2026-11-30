@@ -50,7 +50,7 @@ export interface MonsterType {
   rise?: boolean;
   /** 正面からの攻撃が通りにくい（動く鎧。上から落ちる攻撃は通る。向き直るのが遅い。src/lib/combat.ts の applyHit） */
   guard?: boolean;
-  /** 体力が半分を切ると、この鍵の種類に変わる（人狼が狼の姿に。src/lib/combat.ts の shapeShift） */
+  /** 体力が半分を切ると、この鍵の種類に変わる（人狼が狼の姿に。src/lib/monsters.ts の shapeShift。呼ぶのは src/lib/combat.ts の damageMonster） */
   shift?: string;
   /** 近づいて殴る代わりに、離れて光の矢を撃つ（天使。src/lib/foeshots.ts の shooterStep。間を保って動く。src/lib/monsters.ts の chooseNext） */
   shooter?: boolean;

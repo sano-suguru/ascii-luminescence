@@ -278,8 +278,16 @@ export function release(d: Debris): void {
   d.alive = 0;
 }
 
-/** 崩れた体を、その場で塵にする（骨の山を打たれた時。組み上がる途中でも） */
+/** 崩れた体を、その場で塵にする（骨の山を打たれた時。組み上がる途中なら、描いている途中の所で） */
 export function scatter(d: Debris): void {
+  if (d.up)
+    for (let i = 0; i < d.n; i++) {
+      if (d.st[i] === GONE || d.st[i] === PUFF) continue;
+      const [x, y, z] = upPos(d, i);
+      d.x[i] = x;
+      d.y[i] = y;
+      d.z[i] = z;
+    }
   d.held = false;
   d.up = null;
   for (let i = 0; i < d.n; i++)
@@ -289,16 +297,25 @@ export function scatter(d: Debris): void {
     }
 }
 
-/** 組み上がる途中の文字 i を描く */
-function stepUp(d: Debris, i: number, lit: readonly number[]): void {
+/** 組み上がる途中の文字 i の位置と、進み具合（p は 0 から 1、e はそれを滑らかにした物） */
+function upPos(d: Debris, i: number): [number, number, number, number, number] {
   const up = must(d.up, '組み上がり d.up'),
     // 下の文字から先に動き出す（体の高さ 2 までを、かかる秒の半分に散らす）
     delay = clamp(nth(d.hy, i) / 2, 0, 1) * up.dur * 0.5,
     p = clamp((d.t - up.t0 - delay) / (up.dur * 0.5), 0, 1),
     e = p * p * (3 - 2 * p);
-  const x = nth(up.sx, i) + (nth(d.hx, i) - nth(up.sx, i)) * e,
-    y = nth(up.sy, i) + (nth(d.hy, i) - nth(up.sy, i)) * e + Math.sin(Math.PI * p) * 0.15,
-    z = nth(up.sz, i) + (nth(d.hz, i) - nth(up.sz, i)) * e,
+  return [
+    nth(up.sx, i) + (nth(d.hx, i) - nth(up.sx, i)) * e,
+    nth(up.sy, i) + (nth(d.hy, i) - nth(up.sy, i)) * e + Math.sin(Math.PI * p) * 0.15,
+    nth(up.sz, i) + (nth(d.hz, i) - nth(up.sz, i)) * e,
+    p,
+    e,
+  ];
+}
+
+/** 組み上がる途中の文字 i を描く */
+function stepUp(d: Debris, i: number, lit: readonly number[]): void {
+  const [x, y, z, p, e] = upPos(d, i),
     s = nth(d.s, i) * (REST_K + (1 - REST_K) * e),
     // 動いている間は少し明るく（呼び戻される光）
     k = 1 + 0.6 * Math.sin(Math.PI * p);

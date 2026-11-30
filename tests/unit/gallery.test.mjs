@@ -22,8 +22,9 @@ describe('指紋', () => {
     const beast = by('updateGallery')
       .map(st)
       .filter((s) => s.gallery && s.gallery.mode === 'beast');
-    expect(beast.filter((s) => s.gallery.fix).length).toBeGreaterThan(40);
-    expect(beast.filter((s) => s.gallery.view && s.gallery.view.midOff !== undefined).length).toBeGreaterThan(40);
+    // 数は、場合を作る乱数の並び（図鑑の種類の数で、出す生き物の選び方がずれる）で動く。今は 270 のうち 51・117・49
+    expect(beast.filter((s) => s.gallery.fix).length).toBeGreaterThan(45);
+    expect(beast.filter((s) => s.gallery.view && s.gallery.view.midOff !== undefined).length).toBeGreaterThan(50);
     expect(beast.filter((s) => (s.gallery.fix || s.gallery.view || {}).bodyR !== undefined).length).toBeGreaterThan(40);
     expect(beast.filter((s) => s.U[0] === 1).length).toBeGreaterThan(5);
     expect(new Set(by('showBeast').map((c) => st(c).gal)).size).toBeGreaterThan(20);
