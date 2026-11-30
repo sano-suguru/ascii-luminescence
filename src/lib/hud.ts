@@ -13,7 +13,7 @@ export const MARK_H = {
   goblin: 1.8,
   kobold: 1.5,
   skeleton: 1.85,
-  armor: 1.85,
+  armor: 2.0,
   werewolf: 1.7,
   monkey: 1.6,
   wolf: 1.1,

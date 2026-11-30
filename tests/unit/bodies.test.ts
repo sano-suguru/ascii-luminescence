@@ -152,6 +152,39 @@ describe('生き物の形', () => {
       expect([axis('legL'), axis('legR')]).toEqual([new Set(['0.62,0']), new Set(['0.62,0'])]);
     }
   });
+  it('動く鎧：腕の点（肩当て・籠手・盾・剣も）はどれも肩を、脚の点（ひざ当て・鉄靴も）は腰を軸に回る。明るさ b は 1.8 まで。胸の稜線とひびは、胸当ての表面のすぐ外', () => {
+    const T = beasts.ARMOR_TORSO,
+      C = beasts.ARMOR_COL;
+    // 胸当ての表面からの距離（外が正。体を作ったのと同じ式 armorTorsoAt で、点の高さと向きの所の表面と比べる）
+    const out = (p: { x: number; y: number; z: number }): number => {
+      const f = (p.y - T.y0) / (T.y1 - T.y0),
+        zc = T.z(f),
+        a = Math.atan2((p.z - zc) / T.rz(f, p.z < zc), p.x / T.rx(f)),
+        s = beasts.armorTorsoAt(f, a);
+      return Math.hypot(p.x, p.z - zc) - Math.hypot(s.x, s.z - zc);
+    };
+    for (const ty of TYS) {
+      const b = seeded(() => beasts.armorForm(ty)),
+        axis = (part: string) => new Set(b.filter((p) => p.part === part).map((p) => `${p.piv},${p.pz}`));
+      expect([axis('armL'), axis('armR')]).toEqual([new Set(['1.42,0']), new Set(['1.42,0'])]);
+      expect([axis('legL'), axis('legR')]).toEqual([new Set(['0.9,0']), new Set(['0.9,0'])]);
+      for (const p of b) expect(p.b).toBeLessThanOrEqual(1.8);
+      expect(new Set(b.map((p) => p.part))).toEqual(new Set(['body', 'head', 'armL', 'armR', 'legL', 'legR', 'flame', 'robe']));
+      const deco = b.filter(
+        (p) =>
+          p.part === 'body' &&
+          (p.col === C.glow || p.col === C.edge) &&
+          p.s < 0.85 * nth(b, 0).s &&
+          p.y > T.y0 + 0.05 &&
+          p.y < T.y1 - 0.015,
+      );
+      expect(deco.length).toBeGreaterThan(15);
+      for (const p of deco) {
+        expect(out(p)).toBeGreaterThan(0.005);
+        expect(out(p)).toBeLessThan(0.03);
+      }
+    }
+  });
   it('人狼（人の姿）：腕の点（肩・手・爪も）はどれも肩を、脚の点（裾・足・爪も）は腰を軸に回る。目は頭の表面のすぐ外。明るさ b は 1.8 まで', () => {
     const A = beasts.WERE_ARM,
       H = beasts.WERE_HEAD;
