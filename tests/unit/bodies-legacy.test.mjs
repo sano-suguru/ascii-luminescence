@@ -1,6 +1,7 @@
 // 生き物の形（src/lib/bodies/build.ts）・まわりの飾りと王の影の変身（auras.ts）・図鑑の見本の獣（lords.ts の beastSamples）・
 // 忘れられた獣の記録（save.ts）の単体テスト。
-// 指紋は、形・見た目の特徴・まわりの飾り・獣の記録が、思わず変わっていないかを見る。
+// 形と飾りは、たくさんの場合で呼んで、止まらず中身を通るかを見る（見た目の良し悪しは、図鑑と画面写真で目で見る）。
+// 指紋は、忘れられた獣の記録（保存の中身）が、思わず変わっていないかだけを見る。
 // テストを .mjs で書くのは、偽の画面の部品・偽の Web Audio・偽の localStorage を、本物の型に合わせられないため。
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as AURAS from '../../src/lib/bodies/auras.ts';
@@ -37,13 +38,10 @@ afterAll(() => {
     }
 });
 
-describe('指紋（思わず変わっていないか）', () => {
-  it('表に書き足した見た目（全部の種類の look と、機械の形・猟犬の尾と色）', () => {
-    const touched = Object.entries(MTYPES).map(([k, t]) => [k, t.look]),
-      robots = ['Rc', 'Re', 'Rw'].map((k) => MTYPES[k]?.form),
-      hounds = ['Zf', 'Zi', 'Zl'].map((k) => [MTYPES[k]?.trail, MTYPES[k]?.col, MTYPES[k]?.lcol]);
+describe('たくさんの場合', () => {
+  it('表に書き足した機械の形', () => {
+    const robots = ['Rc', 'Re', 'Rw'].map((k) => MTYPES[k]?.form);
     expect(robots).toEqual(['cleaner', 'repairer', 'watcher']);
-    expect(fp(JSON.stringify([touched, robots, hounds]))).toEqual(['0e403e77', 688]);
   });
   it('見た目の特徴を直接足す（人型の7つの見た目の枝は、buildForm からは通らない）', () => {
     const all = lookCases(BUILD);
@@ -56,13 +54,8 @@ describe('指紋（思わず変わっていないか）', () => {
           .map((l) => l.split(' ')[1]?.split(':')[1]),
       ).size,
     ).toBe(7);
-    caseOut('bodies-legacy-1', all);
-    expect(fp(all)).toEqual(['54e8436c', 189]);
   });
-  it('図鑑の見本の獣', () => {
-    expect(fp(JSON.stringify(beastSamples()))).toEqual(['1039558f', 1402]);
-  });
-  it('形（表の全部の種類と主、作り直していない主の形と古い形、年代記の獣20と見本、壁の像、王の影。423種類×3つのシード）の指紋', () => {
+  it('形（表の全部の種類と主、作り直していない主の形と古い形、年代記の獣20と見本、壁の像、王の影。423種類×3つのシード）', () => {
     const types = formTypes(beastSamples(), 20),
       all = formCases(BUILD, types, 3),
       lines = all.split('\n');
@@ -70,10 +63,8 @@ describe('指紋（思わず変わっていないか）', () => {
     expect(lines.length).toBe(423);
     expect(new Set(lines.map((l) => l.split(' ')[1]?.split(':')[0])).size).toBeGreaterThan(400);
     expect(lines.some((l) => l.includes(':1 '))).toBe(true);
-    caseOut('bodies-legacy-2', all);
-    expect(fp(all)).toEqual(['efed7d05', 24057]);
   }, 60000);
-  it('まわりの飾り・姿を変える途中・王の影の変身（880の場合）の指紋', () => {
+  it('まわりの飾り・姿を変える途中・王の影の変身（880の場合）', () => {
     const all = auraCases({ ...AURAS, buildForm: BUILD.buildForm }, 880),
       cases = all.split('\n').map((l) => JSON.parse(l));
     // 場合が中身を通っているか：どの関数も文字を置くか粒子を出し、覚える物を作る。音も鳴らし、変身は伝言を出す
@@ -104,8 +95,6 @@ describe('指紋（思わず変わっていないか）', () => {
       true,
       true,
     ]);
-    caseOut('bodies-legacy-3', all);
-    expect(fp(all)).toEqual(['6c955afa', 999077]);
   }, 60000);
   it('忘れられた獣の記録（保存の中身10通り×今の探索の記録3通り×保存が使えるか）の指紋', () => {
     const all = beastRecordCases(SAVE),

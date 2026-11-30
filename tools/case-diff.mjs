@@ -2,7 +2,7 @@
 // 指紋を取る単体テストの「場合の書き出し」を、前の版と今の版で比べる。
 // 見た目などを意図して変え、指紋を作り直す前に、違いがねらった所（その生き物と、それに続く物）だけかを確かめるのに使う。
 //   node tools/case-diff.mjs                 指紋のテスト全部を、origin/main の src/ と今の src/ で比べる
-//   node tools/case-diff.mjs view fight      tests/unit/view.test.mjs と fight.test.mjs だけ
+//   node tools/case-diff.mjs level fight     tests/unit/level.test.mjs と fight.test.mjs だけ
 //   --rev <版>                               比べる前の版（既定 origin/main）
 //   --update [テストの名前…]                 比べ合わせはせず、今の版で指紋のテストを走らせ、落ちた指紋の値だけを今の値に書き換える
 //                                            （比べ合わせで、違いがねらった所とそれに続く物だけと確かめた後に使う。main を取り込んで指紋の行がぶつかった時は、
