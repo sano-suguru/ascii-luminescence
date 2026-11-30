@@ -24,7 +24,7 @@ import { G } from './glyphs.ts';
 import { chillArea, chillMob, ignite } from './ground.ts';
 import { getLegend, legendOfBranch } from './legend.ts';
 import { msg } from './log.ts';
-import { foe, BL, hostile, statOf } from './monsters.ts';
+import { foe, BL, hostile, seekable, shapeShift, statOf } from './monsters.ts';
 import { mCenter, turnDir } from './math.ts';
 import { LEGEND_KINDS, mname } from './names.ts';
 import { dyn, spawn } from './particles.ts';
@@ -37,7 +37,7 @@ import { renderStatus, makeNoise, onNoticed } from './status.ts';
 import { LQ_DEEP, LQ_WATER, MW, TF, CELL, MH, NCELL, TC, TW, TX } from './world.ts';
 import { clamp } from './rng.ts';
 import { die } from './levels.ts';
-import { crumble } from './debris.ts';
+import { crumble, scatter } from './debris.ts';
 import { victory } from './results.ts';
 
 /** 今の階 */
@@ -205,7 +205,7 @@ export function hitReact(m: Mob, n: number): void {
     now = performance.now();
   m.flinchUntil = clock.time + Math.min(0.26, 0.08 + n * 0.015);
   if (!boss && !ty.habitat && !['shroom', 'kraken', 'deepkraken'].includes(ty.form)) {
-    const heavy = ['O', 'T', 'Y', 'B', 'D', 'X'].includes(m.key) || ty.beast ? 2.5 : 1,
+    const heavy = ['O', 'T', 'Y', 'B', 'D', 'X'].includes(m.key) || ty.beast || ty.heavy ? 2.5 : 1,
       w = Math.max(0.3, (ty.scale || 1) * (ty.scale || 1) * heavy),
       v = Math.min(6, (n * 0.9) / w);
     const ak =
@@ -222,8 +222,9 @@ export function hitReact(m: Mob, n: number): void {
       m.st = m.st || {};
     }
   }
-  if ((m.wind ?? NaN) > 0 && !boss && (n >= 6 || n >= (m.maxHp || 99) * 0.2)) {
+  if (((m.wind ?? NaN) > 0 || (m.charge ?? 0) > 0) && !boss && (n >= 6 || n >= (m.maxHp || 99) * 0.2)) {
     m.wind = 0;
+    m.charge = 0;
     m.atkCd = Math.max(m.atkCd || 0, 0.8);
     const cy = m.y + 1.2 * (ty.scale || 1);
     for (let q = 0; q < 8; q++) {
@@ -248,7 +249,7 @@ export function nearestFoe(x: number, z: number, r: number, skip: Set<Mob>, fy?:
   let b = null,
     bd = r;
   for (const o of here.monsters) {
-    if (!foe(o) || skip.has(o)) continue;
+    if (!seekable(o) || skip.has(o)) continue;
     const d = Math.hypot(o.x - x, o.z - z);
     if (d < bd && (fy === undefined || losClear(x, fy, z, ...mCenter(o)))) {
       bd = d;
@@ -1154,8 +1155,9 @@ export function applyHit(m: Mob, dmg: number, sp: Spec, quiet?: boolean): void {
   m.lastKnock = tv(sp, 'knock');
   {
     const sg = TL(sp, 'stagger');
-    if (sg && (m.wind ?? NaN) > 0 && !m.ty.boss && mr() < nth(TRAIT_V.stagger, sg)) {
+    if (sg && ((m.wind ?? NaN) > 0 || (m.charge ?? 0) > 0) && !m.ty.boss && mr() < nth(TRAIT_V.stagger, sg)) {
       m.wind = 0;
+      m.charge = 0;
       m.atkCd = Math.max(m.atkCd || 0, 0.8);
     }
   }
@@ -1165,6 +1167,10 @@ export function applyHit(m: Mob, dmg: number, sp: Spec, quiet?: boolean): void {
     const r = (RES[m.key] || {})[el];
     if (r !== undefined) mult = r;
     if (el === 'thunder' && inWater(m)) mult *= 1.5;
+  }
+  if (guarded(m, sp)) {
+    mult *= GUARD_K;
+    clang(m);
   }
   hitFeedback(m, mult, el, quiet);
   if (clock.time < (player.ctrUntil || 0)) mult *= BL('counter') >= 2 ? 1.8 : 1.5;
@@ -1186,11 +1192,57 @@ export function applyHit(m: Mob, dmg: number, sp: Spec, quiet?: boolean): void {
     m.aware = 1.25;
     onNoticed(m);
   }
-  if (el && mult > 0.25 && !m.dead) applyElem(m, el, sp, dmg);
+  // 崩れたばかりの骨の山には、倒した一撃の性質を移さない
+  if (el && mult > 0.25 && !m.dead && m.down === undefined) applyElem(m, el, sp, dmg);
   else if (el === 'thunder' && mult > 0.25 && m.dead && clock.time - (m.chainT || -9) >= 0.5) {
     // 倒した一撃でも、水には伝わる
     m.chainT = clock.time;
     conductWater(m, dmg);
+  }
+}
+/** 正面の守りが残す傷の倍率と、正面とみなす角度の広さ（向いている向きから左右に 60 度） */
+export const GUARD_K = 0.3,
+  GUARD_COS = 0.5;
+/** 上から落ちる攻撃（弧を描く光の弾・矢の雨・光の柱）。正面の守りを越える */
+const OVER_GUARD = new Set(['orb', 'rain', 'star']);
+/** 生き物 m が、プレイヤーからの攻撃 sp を正面で受けるか（正面の守りを持つ物だけ。攻撃はプレイヤーの方から来るとみなす） */
+export function guarded(m: Mob, sp: Spec): boolean {
+  if (!m.ty.guard || (sp.atk !== undefined && OVER_GUARD.has(sp.atk))) return false;
+  const dx = player.x - m.x,
+    dz = player.z - m.z,
+    d = Math.hypot(dx, dz) || 1;
+  return (Math.sin(m.yaw) * dx + Math.cos(m.yaw) * dz) / d > GUARD_COS;
+}
+/** 正面の守りで攻撃を弾いた：盾の前に火花と、金物の音。伝言は4秒あける */
+function clang(m: Mob): void {
+  const s = m.ty.scale,
+    fx = Math.sin(m.yaw),
+    fz = Math.cos(m.yaw);
+  for (let q = 0; q < 8; q++) {
+    const a = mr() * 6.28;
+    spawn(
+      m.x + fx * 0.4 * s,
+      m.y + 0.9 * s,
+      m.z + fz * 0.4 * s,
+      Math.cos(a) * 1.8 + fx,
+      0.6 + mr(),
+      Math.sin(a) * 1.8 + fz,
+      0.3,
+      G(mpick(['+', '*', "'"])),
+      0.1,
+      2.6,
+      2.4,
+      1.8,
+      0,
+    );
+  }
+  if (sndReady()) {
+    const t = must(SND.ctx).currentTime;
+    sEnv(sTone(t, 'square', 1500, 1100, 0.12, sOut(m.x, m.z, 0.22)), t, 0.002, 0.18);
+  }
+  if (clock.time - ui.clangMsgT > 4) {
+    ui.clangMsgT = clock.time;
+    msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}の盾に弾かれた。横か背中を狙うか、上から落とすとよい。`);
   }
 }
 /**
@@ -1476,7 +1528,7 @@ export function onKilledBy(m: Mob): void {
     let t = null,
       bd = 15;
     for (const o of here.monsters) {
-      if (o === m || !foe(o)) continue;
+      if (o === m || !seekable(o)) continue;
       const dd = Math.hypot(o.x - player.x, o.z - player.z);
       if (dd >= bd) continue;
       if (!losClear(ox, oy, oz, ...mCenter(o))) continue;
@@ -1565,6 +1617,12 @@ export function damageMonster(m: Mob, n: number, how: string): void {
       0,
     );
   }
+  if (m.hp > 0 && m.ty.shift && m.hp <= (m.maxHp ?? NaN) / 2) shapeShift(m);
+  // 燃えている時に倒れたら、火で倒れたのと同じ（骨の山にならない。なれば、すぐ次の燃える傷で倒れてしまう）
+  if (m.hp <= 0 && m.ty.rise && !m.risen && m.down === undefined && how !== 'fire' && !((m.st?.burn ?? 0) > 0)) {
+    collapse(m);
+    return;
+  }
   if (m.hp <= 0) {
     m.dead = true;
     adv.runStats.kills++;
@@ -1578,13 +1636,36 @@ export function damageMonster(m: Mob, n: number, how: string): void {
     if (BL('momentum') && clock.time - (m.playerT || -99) < 1) player.momUntil = clock.time + 3;
     if (BL('shatter') && m.st && (m.st.chill ?? NaN) > 0 && clock.time - (m.playerT || -99) < 0.1)
       coldSnap(m.x, m.z, BL('shatter') >= 2 ? 3.5 : 2.5);
-    crumble(m, how);
+    if (m.pile) {
+      // 骨の山を打たれた：塵になって、二度と起き上がらない
+      scatter(m.pile);
+      m.pile = null;
+    } else crumble(m, how);
     if (sndReady()) {
       const t = must(SND.ctx).currentTime;
       sEnv(sTone(t, 'triangle', 300, 90, 0.4, sOut(m.x, m.z, 0.3)), t, 0.01, 0.35);
     }
     msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}を倒した。${how === 'fire' ? '炎に巻かれて崩れ落ちた。' : ''}`);
   }
+}
+/** 骨の山が組み上がるまでの秒と、組み上がるのにかかる秒（骸骨兵） */
+export const DOWN_T = 4,
+  RISE_T = 0.9;
+/** 骨の山から起き上がる生き物が、崩れて骨の山になる（倒れた数・経験・ルーンは、本当に倒れた時に数える） */
+function collapse(m: Mob): void {
+  m.down = DOWN_T + RISE_T;
+  m.hp = 0;
+  m.wind = 0;
+  // 倒した一撃の吹き飛びで、見えない骨の山が骨から離れて滑らないように
+  m.kx = 0;
+  m.kz = 0;
+  m.pile = crumble(m);
+  if (m.pile) m.pile.held = true;
+  if (sndReady()) {
+    const t = must(SND.ctx).currentTime;
+    sEnv(sTone(t, 'square', 520, 140, 0.25, sOut(m.x, m.z, 0.25)), t, 0.004, 0.22);
+  }
+  msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}が崩れ落ちた。骨はまだ、かすかに震えている。`);
 }
 /**
  * プレイヤーが傷を受ける（加護と護符で増減。受けた分の一部は取り戻せる。体が赤く光って揺れ、音と伝言（同じ原因は 0.8 秒あける）。

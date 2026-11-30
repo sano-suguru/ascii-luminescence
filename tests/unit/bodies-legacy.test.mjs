@@ -43,7 +43,7 @@ describe('指紋（思わず変わっていないか）', () => {
       robots = ['Rc', 'Re', 'Rw'].map((k) => MTYPES[k]?.form),
       hounds = ['Zf', 'Zi', 'Zl'].map((k) => [MTYPES[k]?.trail, MTYPES[k]?.col, MTYPES[k]?.lcol]);
     expect(robots).toEqual(['cleaner', 'repairer', 'watcher']);
-    expect(fp(JSON.stringify([touched, robots, hounds]))).toEqual(['1df0d2b2', 612]);
+    expect(fp(JSON.stringify([touched, robots, hounds]))).toEqual(['0e403e77', 688]);
   });
   it('見た目の特徴を直接足す（人型の7つの見た目の枝は、buildForm からは通らない）', () => {
     const all = lookCases(BUILD);
@@ -62,16 +62,16 @@ describe('指紋（思わず変わっていないか）', () => {
   it('図鑑の見本の獣', () => {
     expect(fp(JSON.stringify(beastSamples()))).toEqual(['1039558f', 1402]);
   });
-  it('形（表の全部の種類と主、作り直していない主の形と古い形、年代記の獣20と見本、壁の像、王の影。413種類×3つのシード）の指紋', () => {
+  it('形（表の全部の種類と主、作り直していない主の形と古い形、年代記の獣20と見本、壁の像、王の影。423種類×3つのシード）の指紋', () => {
     const types = formTypes(beastSamples(), 20),
       all = formCases(BUILD, types, 3),
       lines = all.split('\n');
     // 場合が中身を通っているか：ほとんどの種類が違う形になり、飾りを断る形（noExtra）もある
-    expect(lines.length).toBe(413);
+    expect(lines.length).toBe(423);
     expect(new Set(lines.map((l) => l.split(' ')[1]?.split(':')[0])).size).toBeGreaterThan(400);
     expect(lines.some((l) => l.includes(':1 '))).toBe(true);
     caseOut('bodies-legacy-2', all);
-    expect(fp(all)).toEqual(['d5f39f6c', 23545]);
+    expect(fp(all)).toEqual(['4be006c2', 24039]);
   }, 60000);
   it('まわりの飾り・姿を変える途中・王の影の変身（880の場合）の指紋', () => {
     const all = auraCases({ ...AURAS, buildForm: BUILD.buildForm }, 880),

@@ -8,7 +8,7 @@ import { sBoom } from './audio.ts';
 import { applyElem, applyHit, burstFire, damageMonster, hurtPlayer, landElem, later, orbBurst } from './combat.ts';
 import { G } from './glyphs.ts';
 import { mCenter } from './math.ts';
-import { foe, BL } from './monsters.ts';
+import { foe, BL, seekable } from './monsters.ts';
 import { spawn } from './particles.ts';
 import { keyedRand, mpick, mr, roll, withVisualRand } from './random.ts';
 import { clamp } from './rng.ts';
@@ -27,7 +27,7 @@ export function updateRains(dt: number): void {
       let best: Mob | null = null,
         bd = 4;
       for (const m of here.monsters) {
-        if (!foe(m)) continue;
+        if (!seekable(m)) continue;
         const dd = Math.hypot(m.x - rn.x, m.z - rn.z);
         if (dd < bd) {
           bd = dd;
@@ -388,7 +388,7 @@ export function updateProjs(dt: number): void {
         bs = 0.5;
       const v = Math.hypot(p.vx, p.vy, p.vz) || 1;
       for (const m of here.monsters) {
-        if (!foe(m)) continue;
+        if (!seekable(m)) continue;
         const cy = m.y + 0.6 * m.ty.scale,
           ax = m.x - p.x,
           ay = cy - p.y,

@@ -371,7 +371,7 @@ await withBrowser(
       await p2.close();
       return out;
     };
-    // 目の慣れ（露出）は、生き物を出したらすぐ新しい画面に合う（暗く出てから明るくなったりしない）：出して2フレーム後と3秒後で、ほぼ同じか。
+    // 目の慣れ（露出）は、生き物を出したらすぐ新しい画面に合う（暗く出てから明るくなったりしない）：出した次のフレームの露出が、その時の目標（__test.galleryDraw の target）とほぼ同じか。
     //    前に年老いた竜を一番引いて見下ろした所から出しておく（前の画面の明るさが違う）
     const eye = await pg.evaluate(() => {
       const list = __test.gallery(),
@@ -385,17 +385,17 @@ await withBrowser(
         __test.advance(1);
         __test.galleryShow(e.n);
         __test.advance(1 / 30);
-        const now = __test.galleryDraw().exposure;
-        __test.advance(3);
-        out.push({ name, now, later: __test.galleryDraw().exposure });
+        const g = __test.galleryDraw();
+        out.push({ name, now: g.exposure, target: g.target });
       }
       return out;
     });
     if (typeof eye === 'string') errs.push(`図鑑の目の慣れ：${eye}`);
     else
       for (const o of eye)
-        if (!(Math.abs(o.now - o.later) <= 0.03 * o.later))
-          errs.push(`図鑑の目の慣れ：${o.name}を出した直後の露出 ${o.now} が、3秒後の ${o.later} と違う（すぐ合っていない）`);
+        // 出した直後の露出が、その時の目標と同じか。後の露出とは比べない（目標は、眠る竜の息や灯りの揺らぎで、数秒のうちに 20% ほど動くことがある）
+        if (!(Math.abs(o.now - o.target) <= 0.01 * o.target))
+          errs.push(`図鑑の目の慣れ：${o.name}を出した直後の露出 ${o.now} が、その時の目標 ${o.target} と違う（すぐ合っていない）`);
     // __test.galleryDraw() は、生き物を出してから最初の一歩より前に呼んでも、跡を残さない：初めて描く時に作って覚える物（不死の王の剣、竜の眠った姿）を
     //    覗いた時に作っても、終わると外すので、次の一歩で、呼ばなかった時と同じに作る。← で生き物を出し（一歩も進めない）、すぐ覗くページと覗かないページで、
     //    2秒進めた後の描いた物の指紋が同じか

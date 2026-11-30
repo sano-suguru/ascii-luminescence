@@ -67,7 +67,7 @@ export function updateStealth(dt: number): void {
   const l = cellLight(player.x, player.z);
   let L = 0.3 * nth(l, 0) + 0.55 * nth(l, 1) + 0.15 * nth(l, 2);
   for (const m of here.monsters) {
-    if (m.ty.light > 0 && !m.ty.invisible && (m.ty.form !== 'eel' || (m.surf ?? NaN) > 0)) {
+    if (m.ty.light > 0 && !m.ty.invisible && m.down === undefined && (m.ty.form !== 'eel' || (m.surf ?? NaN) > 0)) {
       const d = Math.hypot(m.x - player.x, m.z - player.z);
       if (d < m.ty.light) L += (1 - d / m.ty.light) ** 2 * 0.6;
     }

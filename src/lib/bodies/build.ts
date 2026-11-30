@@ -30,6 +30,11 @@ import {
   phantomForm,
   ratForm,
   salamanderForm,
+  skeletonForm,
+  armorForm,
+  werewolfForm,
+  angelForm,
+  WOLF,
   snapjawForm,
   trollForm2,
   wraithForm2,
@@ -198,6 +203,11 @@ export function addLooks(): void {
     l: 'salamander',
     L: 'lich',
     W: 'wraith',
+    x: 'skeleton',
+    M: 'armor',
+    U: 'werewolf',
+    Uw: 'wolf',
+    A: 'angel',
   })) {
     const ty = MTYPES[k];
     if (ty) ty.look = v;
@@ -526,6 +536,7 @@ const BY_FORM: Readonly<Record<string, FormOf>> = {
     houndF: fireHoundForm,
     houndI: iceHoundForm,
     houndL: lightHoundForm,
+    wolf: (ty) => jackalForm(ty, WOLF),
   },
   BY_SMALL: Readonly<Record<string, FormOf>> = {
     jelly: jellyForm,
@@ -557,6 +568,10 @@ export function buildForm0(ty: FormType): Body {
   if (ty.form === 'humanoid' && ty.look === 'conjurer') return conjurerForm(ty);
   if (ty.form === 'humanoid' && ty.look === 'goblin') return goblinForm(ty);
   if (ty.form === 'humanoid' && ty.look === 'kobold') return koboldForm(ty);
+  if (ty.form === 'humanoid' && ty.look === 'skeleton') return skeletonForm(ty);
+  if (ty.form === 'humanoid' && ty.look === 'armor') return armorForm(ty);
+  if (ty.form === 'humanoid' && ty.look === 'werewolf') return werewolfForm(ty);
+  if (ty.form === 'humanoid' && ty.look === 'angel') return angelForm(ty);
   if (ty.form === 'humanoid' && ty.look === 'snapjaw') return snapjawForm(ty, ty.sk === 'sw' || !!ty.name?.includes('見張り'));
   if (ty.form === 'humanoid' && ty.look && LOOK_PROP[ty.look] !== undefined) return humanoid2(ty);
   {

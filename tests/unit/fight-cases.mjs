@@ -913,7 +913,8 @@ export async function fightCases(F, seeds, page) {
         else call('onDodged', m);
         tick(0.3);
       }
-      call('gainExp', pick([0, 3, 50, 500]));
+      // 経験：半分の場合は、レベルが上がる量（500）にする（上がる道を、乱数の並びによらずほぼ必ず通すため）
+      call('gainExp', chance(0.5) ? 500 : pick([0, 3, 50]));
       call('coldSnap', player.x, player.z, 2 + r());
       call('later', r(), () => (player.hp += 0));
       call('addZone', player.x, player.z, 1, sp0('orb', pick(ELEMS)), 2, chance(0.5));
