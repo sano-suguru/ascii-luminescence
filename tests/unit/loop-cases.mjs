@@ -44,6 +44,7 @@ import { advance, newLevel, showStratum } from '../../src/lib/levels.ts';
 import { boom, hurtPlayer, monsterStrike } from '../../src/lib/combat.ts';
 import { houndScent } from '../../src/lib/monsters.ts';
 import { updatePlayer } from '../../src/lib/player.ts';
+import { VISUAL_KEYS } from './case-out.mjs';
 
 /** 確かめる関数の名前（場合が全部を呼ぶか、loop.test.mjs が確かめる。keyedPhase・tickRandOn・inPhase・inMobPhase・placeTestCam は tick の中から呼ばれる） */
 export const NAMES = [
@@ -70,20 +71,22 @@ const FN_FIELDS = [
   [advance, 'bounced'],
   [showStratum, 't'],
 ];
-/** 値を1つの文字列にする（生き物は種類と位置、配列の型は指紋、関数は fn） */
+/** 値を1つの文字列にする（生き物は種類と位置、配列の型は指紋、関数は fn。見た目だけの欄（VISUAL_KEYS）は書かない） */
 const text = (v) =>
   JSON.stringify(v, (k, x) =>
-    x === undefined
-      ? 'undefined'
-      : typeof x === 'number' && !Number.isFinite(x)
-        ? String(x)
-        : typeof x === 'function'
-          ? 'fn'
-          : x instanceof Set
-            ? { set: [...x] }
-            : ArrayBuffer.isView(x)
-              ? hashArr(x)
-              : x,
+    VISUAL_KEYS.has(k)
+      ? undefined
+      : x === undefined
+        ? 'undefined'
+        : typeof x === 'number' && !Number.isFinite(x)
+          ? String(x)
+          : typeof x === 'function'
+            ? 'fn'
+            : x instanceof Set
+              ? { set: [...x] }
+              : ArrayBuffer.isView(x)
+                ? hashArr(x)
+                : x,
   );
 const restore = (obj, copy) => {
   for (const k of Object.keys(obj)) if (!(k in copy)) delete obj[k];

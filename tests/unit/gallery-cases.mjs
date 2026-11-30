@@ -18,8 +18,9 @@ import { SND, adv, buf, clock, fight, gear, gfx, here, msgs, player, saved, ui, 
 import { T } from '../../src/lib/three.ts';
 import { MH, MW, NCELL } from '../../src/lib/world.ts';
 import { fakeAudioClass } from './fake-audio.mjs';
-import { fakeCamera, fakeTimers, fakeUniforms, fnv, hashArr } from './fight-cases.mjs';
+import { fakeCamera, fakeTimers, fakeUniforms, hashArr } from './fight-cases.mjs';
 import { swapGlobals } from './ui-cases.mjs';
+import { VISUAL_KEYS } from './case-out.mjs';
 
 /** 確かめる関数の名前（場合が全部を呼ぶか、gallery.test.mjs が確かめる） */
 export const NAMES = [
@@ -45,23 +46,23 @@ export const NAMES = [
   'drawGallery',
 ];
 
-/** 値を1つの文字列にする（生き物は並びの番号、種類は名前、形は点の指紋、配列の型は指紋、関数は fn） */
+/** 値を1つの文字列にする（生き物は並びの番号、種類は名前、見た目だけの欄（VISUAL_KEYS）は書かない、配列の型は指紋、関数は fn） */
 const text = (v) =>
   JSON.stringify(v, (k, x) =>
-    x === undefined
-      ? 'undefined'
-      : typeof x === 'number' && !Number.isFinite(x)
-        ? String(x)
-        : typeof x === 'function'
-          ? 'fn'
-          : x instanceof Set
-            ? { set: [...x] }
-            : ArrayBuffer.isView(x)
-              ? hashArr(x)
-              : k === 'ty' && x && typeof x === 'object'
-                ? (x.name ?? 'ty')
-                : (k === 'form' || k === 'formSleep' || k === 'drawForm' || k === 'bodyFor' || k === 'midFor') && Array.isArray(x)
-                  ? fnv(JSON.stringify(x))
+    VISUAL_KEYS.has(k)
+      ? undefined
+      : x === undefined
+        ? 'undefined'
+        : typeof x === 'number' && !Number.isFinite(x)
+          ? String(x)
+          : typeof x === 'function'
+            ? 'fn'
+            : x instanceof Set
+              ? { set: [...x] }
+              : ArrayBuffer.isView(x)
+                ? hashArr(x)
+                : k === 'ty' && x && typeof x === 'object'
+                  ? (x.name ?? 'ty')
                   : (k === 'm' || k === 'leader') && x && typeof x === 'object' && 'ty' in x
                     ? `#${here.monsters.indexOf(x)}`
                     : x,
@@ -255,6 +256,8 @@ export async function galleryCases(F, seeds, page) {
           timers: timers.st.n - t0,
           dom: text(page.log.splice(0)),
           stored: text(stored.splice(0)),
+          // 文字を描いたか（描いた数 dn は見た目だけの欄なので state に書かない。場合が中身を通っているかを数えるため）
+          drew: buf.dn > 0,
           state: state(),
         });
         return ret;

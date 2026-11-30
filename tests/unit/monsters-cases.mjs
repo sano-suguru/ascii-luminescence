@@ -34,6 +34,7 @@ import {
 import { fakeAudioClass } from './fake-audio.mjs';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
 import { swapGlobals } from './ui-cases.mjs';
+import { VISUAL_KEYS } from './case-out.mjs';
 
 /** 確かめる関数の名前（場合が全部を呼ぶか、monsters.test.mjs が確かめる） */
 export const NAMES = [
@@ -79,27 +80,27 @@ const fnv = (s) => {
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
   return (h >>> 0).toString(16).padStart(8, '0');
 };
-/** 値を1つの文字列にする（NaN・Infinity・undefined も見分ける。生き物の種類は名前、形は点の指紋、群れの頭は並びの番号、配列の型は指紋） */
+/** 値を1つの文字列にする（NaN・Infinity・undefined も見分ける。生き物の種類は名前、見た目だけの欄（VISUAL_KEYS）は書かない、群れの頭は並びの番号、配列の型は指紋） */
 const text = (v) =>
   JSON.stringify(v, (k, x) =>
-    x === undefined
-      ? 'undefined'
-      : typeof x === 'number' && !Number.isFinite(x)
-        ? String(x)
-        : typeof x === 'function'
-          ? 'fn'
-          : x instanceof Set
-            ? { set: [...x] }
-            : x instanceof Map
-              ? { map: [...x] }
-              : ArrayBuffer.isView(x)
-                ? hashArr(x)
-                : k === 'ty' && x && typeof x === 'object'
-                  ? (x.name ?? 'ty')
-                  : k === 'leader' && x && typeof x === 'object'
-                    ? `#${here.monsters.indexOf(x)}`
-                    : k === 'form' && Array.isArray(x)
-                      ? fnv(JSON.stringify(x))
+    VISUAL_KEYS.has(k)
+      ? undefined
+      : x === undefined
+        ? 'undefined'
+        : typeof x === 'number' && !Number.isFinite(x)
+          ? String(x)
+          : typeof x === 'function'
+            ? 'fn'
+            : x instanceof Set
+              ? { set: [...x] }
+              : x instanceof Map
+                ? { map: [...x] }
+                : ArrayBuffer.isView(x)
+                  ? hashArr(x)
+                  : k === 'ty' && x && typeof x === 'object'
+                    ? (x.name ?? 'ty')
+                    : k === 'leader' && x && typeof x === 'object'
+                      ? `#${here.monsters.indexOf(x)}`
                       : x,
   );
 /** 写しから元に戻す（写しに無い欄は消す） */

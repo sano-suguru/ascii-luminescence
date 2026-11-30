@@ -28,7 +28,7 @@ import { fakeAudioClass } from './fake-audio.mjs';
 import { fakeCamera, fakeTimers, fakeUniforms, fnv, hashArr, text } from './fight-cases.mjs';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
 import { swapGlobals } from './ui-cases.mjs';
-import { stateFp } from './case-out.mjs';
+import { VISUAL_KEYS, stateFp } from './case-out.mjs';
 
 /** 確かめる関数の名前（場合が全部を呼ぶか、pickup.test.mjs が確かめる） */
 export const NAMES = [
@@ -242,14 +242,14 @@ export async function pickupCases(makeF, seeds, page) {
           finalSt: here.finalSt && { ...here.finalSt, boss: here.finalSt.boss ? here.monsters.indexOf(here.finalSt.boss) : null },
           final: MTYPES['final'] ? [MTYPES['final'].name, MTYPES['final'].scale, MTYPES['final'].form] : null,
           final2: MTYPES['final2'] ? [MTYPES['final2'].scale, MTYPES['final2'].form] : null,
-          motes: fight.rallyMotes,
+          rallyMotes: fight.rallyMotes,
           vfx: [vfx.hpFlash, vfx.shake, vfx.flash, vfx.hurtFlash],
           pN: buf.pN,
           p: Object.values(P)
             .map((a) => hashArr(a, 0, buf.pN))
             .join(''),
           dn: buf.dn,
-          d: [hashArr(dPos, 0, buf.dn * 3), hashArr(dCol, 0, buf.dn * 3), hashArr(dPar, 0, buf.dn * 4)].join(''),
+          dyn: [hashArr(dPos, 0, buf.dn * 3), hashArr(dCol, 0, buf.dn * 3), hashArr(dPar, 0, buf.dn * 4)].join(''),
           dom: fnv(JSON.stringify(page.log)),
           errs,
         });
@@ -527,4 +527,8 @@ export async function pickupCases(makeF, seeds, page) {
 
 /** 記録を1つの文字列にする（pickup.test.mjs が指紋を取る） */
 export const pickupText = (all) =>
-  all.map((c) => JSON.stringify({ seed: c.seed, place: c.place, calls: c.calls, timers: c.timers })).join('\n');
+  all
+    .map((c) =>
+      JSON.stringify({ seed: c.seed, place: c.place, calls: c.calls, timers: c.timers }, (k, x) => (VISUAL_KEYS.has(k) ? undefined : x)),
+    )
+    .join('\n');

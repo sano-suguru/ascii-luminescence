@@ -31,3 +31,28 @@ export function stateFp(text, hash) {
   }
   return out;
 }
+
+/**
+ * 遊びの指紋の元の文に入れない、見た目だけの欄（各 *-cases.mjs の text が、この名前の欄を書き出さない）。
+ * 見た目を作り直すたびに遊びの指紋が落ちないように。見た目の良し悪しは、図鑑と画面写真と目視で見る（docs/TESTING.md）。
+ * 生き物の形（form・formSleep・drawForm）・図鑑で写す形（bodyFor・midFor）・崩れた体の文字（debris）・立ち直りの粒（rallyMotes）・
+ * 粒子の配列（p・pN）・描く文字の配列と数（dyn・inst・dn）・描いた文字と区切りの数（glyphCount・chunksDrawn）・見た目の乱数を引いた数（mr）。
+ * 名前だけで、どの深さの欄でも外すので、遊びの欄に同じ名前を付けない
+ */
+export const VISUAL_KEYS = new Set([
+  'form',
+  'formSleep',
+  'drawForm',
+  'bodyFor',
+  'midFor',
+  'debris',
+  'rallyMotes',
+  'p',
+  'pN',
+  'dyn',
+  'inst',
+  'dn',
+  'glyphCount',
+  'chunksDrawn',
+  'mr',
+]);
