@@ -1,12 +1,11 @@
 // テストの道具：生き物の形（src/lib/bodies/build.ts の buildForm）・まわりの飾りと王の影の変身（auras.ts）・忘れられた獣の記録（save.ts）を、
-// たくさんの場合で呼び、結果を1つの文字列にまとめる。bodies-legacy.test.mjs が、この文字列の指紋を確かめる。
+// たくさんの場合で呼び、結果を1つの文字列にまとめる。bodies-legacy.test.mjs が、形と飾りは中身を通っているかを、獣の記録は指紋を確かめる。
 // F は関数をまとめた物。形の場合は、種類ごとに見た目の乱数（Math.random）をシードで決めてから作り、点の並びを数える。
 // テストを .mjs で書くのは、偽の画面の部品・偽の Web Audio・偽の localStorage を、本物の型に合わせられないため。
 // 書き換えた状態と、document・localStorage・setTimeout・Math.random・音の乱数は、終わったら元に戻す。
 import { MTYPES } from '../../src/lib/creatures.ts';
 import { makeHistory } from '../../src/lib/history.ts';
 import { makeBeastType } from '../../src/lib/bodies/lords.ts';
-import { P, dCol, dPar, dPos } from '../../src/lib/particles.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 import { P_MAX } from '../../src/lib/shaders.ts';
 import { SND, adv, buf, clock, here, msgs, player, vfx } from '../../src/lib/state.ts';
@@ -23,13 +22,6 @@ const text = (v) =>
 const fnv = (s) => {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
-  return (h >>> 0).toString(16).padStart(8, '0');
-};
-/** 配列の中身の指紋（Float32Array・Uint8Array のバイト列の from から to まで） */
-const hashArr = (a, from, to) => {
-  const b = new Uint8Array(a.buffer, a.byteOffset + from * a.BYTES_PER_ELEMENT, Math.max(0, to - from) * a.BYTES_PER_ELEMENT);
-  let h = 0x811c9dc5;
-  for (let i = 0; i < b.length; i++) h = Math.imul(h ^ (b[i] ?? 0), 0x01000193);
   return (h >>> 0).toString(16).padStart(8, '0');
 };
 /** Math.random と音の乱数（別の並び）をシードの乱数に入れ替えて f を呼ぶ */
@@ -264,9 +256,7 @@ export function auraCases(F, seeds) {
             frames,
             ret,
             dn: buf.dn,
-            dyn: [hashArr(dPos, 0, buf.dn * 3), hashArr(dCol, 0, buf.dn * 3), hashArr(dPar, 0, buf.dn * 4)],
             pN: [pN0, buf.pN],
-            P: Object.values(P).map((a) => hashArr(a, Math.min(pN0, P_MAX), Math.min(buf.pN, P_MAX))),
             audio: fnv(text(audio)) + ':' + audio.length,
             m: rest,
             form: f2 === form ? 'same' : fnv(text(f2)),

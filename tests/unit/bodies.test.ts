@@ -95,6 +95,7 @@ describe('生き物の形', () => {
       ...TYS.map((ty) => seeded(() => beasts.conjurerForm(ty))),
       ...TYS.map((ty) => seeded(() => beasts.goblinForm(ty))),
       ...TYS.flatMap((ty) => [false, true].map((sentry) => seeded(() => beasts.snapjawForm(ty, sentry)))),
+      ...['fish', 'shroom', 'bug'].map((form) => seeded(() => small.critterForm({ form }))),
     ];
     for (const b of bodies) {
       expect(b.length).toBeGreaterThan(5);

@@ -96,6 +96,9 @@ describe('たくさんの場合', () => {
       true,
     ]);
   }, 60000);
+});
+
+describe('指紋（思わず変わっていないか）', () => {
   it('忘れられた獣の記録（保存の中身10通り×今の探索の記録3通り×保存が使えるか）の指紋', () => {
     const all = beastRecordCases(SAVE),
       cases = all.split('\n').map((l) => JSON.parse(l));
