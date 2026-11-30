@@ -413,8 +413,8 @@ export const MTYPES: Record<string, MonsterType> = {
   },
   m: {
     ch: 'm',
-    name: 'サル',
-    col: [0.9, 0.62, 0.42],
+    name: 'ショウジョウ',
+    col: [0.92, 0.2, 0.07],
     form: 'humanoid',
     scale: 0.6,
     speed: 1.7,
@@ -422,7 +422,7 @@ export const MTYPES: Record<string, MonsterType> = {
     light: 2.5,
     trail: 0.5,
     hop: true,
-    verb: '落ち着きなく跳ね回っている',
+    verb: '赤く長い毛を振り乱し、こぶしをついて跳ね回っている',
   },
   b: {
     ch: 'b',

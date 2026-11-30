@@ -72,6 +72,7 @@ const TY_FORMS: ((ty: BodyType) => Body)[] = [
   lords.watcherForm,
   beasts.goblinForm,
   beasts.koboldForm,
+  beasts.shojoForm,
 ];
 const PLAIN_FORMS: (() => Body)[] = [lords.golemForm, small.spiderForm, small.robotForm, small.bogForm, small.krakenForm];
 // 引数の無い形（古いトロルと、主）
@@ -103,8 +104,8 @@ describe('生き物の形', () => {
       all += JSON.stringify(b) + JSON.stringify(lords.beastSleep(b, { spec }));
     }
     caseOut('bodies-1', all);
-    expect(all.length).toBe(7776767);
-    expect(fnv(all)).toBe('eacdbca7'); // 王の影の一つ目の姿は、この指紋に入れず、下の別のテストで確かめる
+    expect(all.length).toBe(8479100);
+    expect(fnv(all)).toBe('8e2f3fa1'); // 王の影の一つ目の姿は、この指紋に入れず、下の別のテストで確かめる
   });
   it('主と大きな生き物の形の指紋（形と、形を作る時に見た目の乱数を引く順番が、思わず変わっていない）', () => {
     let all = '';
@@ -610,6 +611,80 @@ describe('生き物の形', () => {
       expect(tail.every((p) => p.z < -0.2)).toBe(true);
       expect(Math.min(...tail.map((p) => p.y))).toBeLessThan(0.05);
       expect(Math.min(...tail.map((p) => p.piv))).toBe(0);
+    }
+  });
+  it('ショウジョウ：腕の点（手も）はどれも肩を、脚の点（足も）は腰を軸に回る。明るさ b は 1.4 まで（小さな生き物）。目と頭の毛は頭の表面のすぐ外。背の長い毛は胴の表面のすぐ外。口は口もとの表面のすぐ外。頭から背へ・腕から垂れる毛は体に埋もれない。手と足は床の近く', () => {
+    const H = beasts.APE_HEAD,
+      T = beasts.APE_TORSO,
+      C = beasts.APE_COL;
+    const onHead = (p: { x: number; y: number; z: number }): number =>
+      Math.hypot((p.x - H.c[0]) / H.r[0], (p.y - H.c[1]) / H.r[1], (p.z - H.c[2]) / H.r[2]);
+    // 胴の表面からの距離（外が正。体を作ったのと同じ式 apeTorsoAt で、点の高さと向きの所の表面と比べる）
+    const out = (p: { x: number; y: number; z: number }): number => {
+      const f = Math.min(1, Math.max(0, (p.y - T.y0) / (T.y1 - T.y0))),
+        zc = T.z(f),
+        a = Math.atan2((p.z - zc) / T.rz(f, p.z < zc), p.x / T.rx(f)),
+        s = beasts.apeTorsoAt(f, a);
+      return Math.hypot(p.x, p.z - zc) - Math.hypot(s.x, s.z - zc);
+    };
+    for (const ty of TYS) {
+      const b = seeded(() => beasts.shojoForm(ty)),
+        axis = (part: string) => new Set(b.filter((p) => p.part === part).map((p) => `${p.piv},${p.pz}`));
+      expect([axis('armL'), axis('armR')]).toEqual([new Set(['1,0.2']), new Set(['1,0.2'])]);
+      expect([axis('legL'), axis('legR')]).toEqual([new Set(['0.6,0']), new Set(['0.6,0'])]);
+      for (const p of b) expect(p.b).toBeLessThanOrEqual(1.4);
+      expect(new Set(b.map((p) => p.part))).toEqual(new Set(['body', 'head', 'armL', 'armR', 'legL', 'legR']));
+      const eyes = b.filter((p) => p.col === C.eye);
+      expect(eyes.length).toBe(2);
+      for (const p of eyes) expect(onHead(p)).toBeCloseTo(1.12, 9);
+      // 目のくぼみ（目のまわりの暗い点）は、目よりはっきり後ろ（くぼみの文字が目にかぶらない）
+      const sockets = b.filter((p) => p.col === C.dark && p.y > H.c[1]);
+      expect(sockets.length).toBe(10);
+      for (const p of sockets) expect(Math.min(...eyes.map((e) => e.z))).toBeGreaterThan(p.z + 0.008);
+      // 頭の毛（垂れる毛のほか）：頭の表面のすぐ外。顔の前（目のある所）は空ける
+      const crown = b.filter((p) => p.part === 'head' && p.col === C.mane && (p.g === G('%') || p.g === G('#')));
+      expect(crown.length).toBeGreaterThan(20);
+      for (const p of crown) expect(onHead(p)).toBeCloseTo(1.08, 9);
+      // 背の長い毛：胴の表面のすぐ外（埋もれず、浮かない）
+      const back = b.filter((p) => p.part === 'body' && p.col === C.mane);
+      expect(back.length).toBeGreaterThan(25);
+      for (const p of back) {
+        expect(out(p)).toBeGreaterThan(0.005);
+        expect(out(p)).toBeLessThan(0.05);
+      }
+      // 頭の後ろから背へ垂れる毛（頭より後ろの、頭の毛の |）：肩の高さより下の点は、胴の表面の外
+      const locks = b.filter((p) => p.part === 'head' && p.col === C.mane && p.z < H.c[2] - H.r[2] && p.y <= T.y1 + 1e-9);
+      expect(locks.length).toBeGreaterThan(2);
+      for (const p of locks) expect(out(p)).toBeGreaterThan(0.005);
+      // 鼻の穴・口・牙（口もとの高さの、暗い点と牙）：口もとの表面のすぐ外（埋もれず、浮かない）
+      const mouth = b.filter(
+        (p) =>
+          (p.col === C.dark || p.col === C.bone) && p.z > beasts.APE_MUZZLE.c[2] && p.y < beasts.APE_MUZZLE.c[1] + beasts.APE_MUZZLE.r[1],
+      );
+      expect(mouth.length).toBe(9);
+      for (const p of mouth) {
+        expect(ellipsoidOut(beasts.APE_MUZZLE, p)).toBeGreaterThan(0.005);
+        expect(ellipsoidOut(beasts.APE_MUZZLE, p)).toBeLessThan(0.04);
+      }
+      // 腕から垂れる毛：上の腕の管（同じ半径の式）の表面の外
+      const A = beasts.APE_ARM;
+      for (const p of b.filter((q) => q.part.startsWith('arm') && q.col === C.mane)) {
+        const sd = Math.sign(p.x),
+          vx = sd * (A.el[0] - A.sh[0]),
+          vy = A.el[1] - A.sh[1],
+          vz = A.el[2] - A.sh[2],
+          L = Math.hypot(vx, vy, vz),
+          wx = p.x - sd * A.sh[0],
+          wy = p.y - A.sh[1],
+          wz = p.z - A.sh[2],
+          t = (wx * vx + wy * vy + wz * vz) / L,
+          f = Math.min(1, t / L),
+          r = (A.r0 + (A.r1 - A.r0) * f) * (1 + A.bulge * Math.sin(Math.PI * f));
+        expect(Math.sqrt(Math.max(0, wx * wx + wy * wy + wz * wz - t * t)) - r).toBeGreaterThan(0.01);
+      }
+      // 手（こぶし）と足は床の近く
+      for (const part of ['armL', 'armR', 'legL', 'legR'])
+        expect(Math.min(...b.filter((p) => p.part === part).map((p) => p.y))).toBeLessThan(0.06);
     }
   });
   it('スナップジョー：腕の点（爪・棍棒・槍も）はどれも肩を、脚の点は腰を軸に回る。明るさ b は 1.8 まで。目は頭の表面のすぐ外、たてがみの根もとは背の表面のすぐ外。槍は見張りだけ', () => {

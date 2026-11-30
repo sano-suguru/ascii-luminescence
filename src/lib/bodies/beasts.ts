@@ -3988,6 +3988,283 @@ export function werewolfForm(ty: BodyType): Body {
   return pts;
 }
 
+/** ショウジョウの胴（腰から肩まで）の形。f は腰 0 から肩 1。胴の点と、背の毛・たてがみは、この同じ式から置く */
+export const APE_TORSO = {
+  y0: 0.58,
+  y1: 1.06,
+  /** 横の半径：腰は細く、肩は広く盛り上がる */
+  rx: (f: number): number => 0.16 + 0.13 * Math.sin(Math.min(1, f / 0.8) * Math.PI * 0.5) - (f > 0.8 ? (f - 0.8) * 0.6 : 0),
+  /** 奥行きの半径：背は肩の下が丸く盛り上がる。腹は少し出る */
+  rz: (f: number, back: boolean): number => (back ? 0.15 + 0.05 * Math.sin(f * Math.PI * 0.9) : 0.14 + 0.04 * Math.sin(f * Math.PI)),
+  /** 前へ出る量：上ほど前に屈む */
+  z: (f: number): number => -0.08 + 0.3 * f * f,
+};
+/** 胴の表面の点（f と、まわりの角 a。a が PI/2 で真正面）。法線も返す */
+export function apeTorsoAt(f: number, a: number): { x: number; y: number; z: number; nx: number; ny: number; nz: number } {
+  const T = APE_TORSO,
+    c = Math.cos(a),
+    s = Math.sin(a),
+    rx = T.rx(f),
+    rz = T.rz(f, s < 0);
+  return { x: c * rx, y: T.y0 + (T.y1 - T.y0) * f, z: s * rz + T.z(f), nx: c / rx, ny: 0.15 + (s < 0 ? 0.6 * f : 0), nz: s / rz };
+}
+/** ショウジョウの頭（楕円）の真ん中 c と半径 r。頭の点と、顔・目・口の位置を、同じ式から出す */
+export const APE_HEAD = { c: [0, 1.16, 0.42], r: [0.16, 0.16, 0.15] } as const satisfies { c: Vec3; r: Vec3 };
+/** ショウジョウの突き出た口もと（楕円）の真ん中 c と半径 r。口もとの点と、鼻の穴・口・牙の位置を、同じ式から出す */
+export const APE_MUZZLE = { c: [0, 1.1, 0.54], r: [0.09, 0.065, 0.08] } as const satisfies { c: Vec3; r: Vec3 };
+/** ショウジョウの右腕の肩 sh・ひじ el・手首 wr（左腕は x を逆に）と、上の腕の管の半径（肩 r0・ひじ r1）とふくらみ bulge。腕の点と、腕から垂れる毛の位置を、同じ値から出す */
+export const APE_ARM = { sh: [0.3, 1.0, 0.2], el: [0.44, 0.58, 0.24], wr: [0.4, 0.14, 0.4], r0: 0.1, r1: 0.075, bulge: 0.2 } as const;
+/** ショウジョウの色。部分ごとに、色みか明るさがはっきり違う色にする */
+export const APE_COL = {
+  /** 体の毛：暗い赤茶 */
+  hair: [0.4, 0.12, 0.09],
+  /** 背と頭から垂れる長い毛：赤い朱（種類の色に合わせる。灯りの下では黄色に寄って見えるので、緑と青を少なめにする） */
+  mane: [0.92, 0.2, 0.07],
+  /** 毛の陰（腹・内もも）：暗い赤 */
+  shade: [0.32, 0.1, 0.08],
+  /** 顔：白っぽい肌 */
+  face: [0.95, 0.7, 0.56],
+  /** 手と足：黒ずんだ肌（灯りの下で灰色の塊に見えないように、暗くする） */
+  hand: [0.18, 0.11, 0.1],
+  /** 目のくぼみと口：ほぼ黒 */
+  dark: [0.1, 0.06, 0.05],
+  /** 目：黄色 */
+  eye: [1, 0.85, 0.25],
+  /** 牙 */
+  bone: [0.9, 0.86, 0.72],
+} as const satisfies Record<string, Color>;
+
+// shojo (m): a red-haired ape of the old tales. Short bowed legs, a big round hunched back and shoulders, long arms that lean on
+// the knuckles of dark hands; long bright red hair falls from the crown of the head over the shoulders and down the back,
+// and hangs from the arms. A pale face with a broad muzzle, yellow eyes deep under a dark brow, and a mouth with two fangs
+export function shojoForm(ty: BodyType): Body {
+  // 小さな体なので、点を細かくする（文字の大きさを決める scale を、種類の 1.8 倍にする）
+  const { S, pts, put, lit, ell, tube } = q3({ scale: ty.scale * 1.8 }),
+    C = APE_COL,
+    T = APE_TORSO,
+    H = APE_HEAD,
+    HAIR: Ramp = [':', '"', '%', '%', '#'],
+    SKIN: Ramp = [':', ';', 'o', '%', '#'],
+    st = S * 0.85;
+  // 腕は肩（高さ 1.0・奥行き 0.2）を、脚は腰（高さ 0.6）を軸に回る
+  const SHOULDER = { piv: 1.0, pz: 0.2 },
+    HIP = { piv: 0.6, pz: 0 };
+  const ellAt = (ex: Extra, ...a: Parameters<typeof ell>): void => {
+    const n0 = pts.length;
+    ell(...a);
+    for (let i = n0; i < pts.length; i++) Object.assign(nth(pts, i), ex);
+  };
+  // 脚：短く、外へ曲がる（がに股）。足は黒ずんだ肌で、指を前に
+  for (const sd of [-1, 1]) {
+    const part = sd < 0 ? 'legL' : 'legR',
+      knee: Vec3 = [sd * 0.22, 0.34, 0.04],
+      ankle: Vec3 = [sd * 0.18, 0.08, -0.02];
+    tube([sd * 0.12, 0.6, -0.06], knee, 0.09, 0.07, HAIR, C.hair, part, HIP, 0.15);
+    tube(knee, ankle, 0.07, 0.055, HAIR, C.hair, part, HIP);
+    ellAt(
+      HIP,
+      [sd * 0.18, 0.035, 0.06],
+      0.06,
+      0.03,
+      0.1,
+      SKIN,
+      () => C.hand,
+      part,
+      st * 0.5,
+      (_nx, ny) => ny < -0.5,
+    );
+    for (const o of [-1, 0, 1]) lit(sd * 0.18 + o * 0.035, 0.025, 0.17, 'm', 0.7, 1.0, C.hand, part, HIP);
+  }
+  // 胴：行の数を決めて、腰から肩まで等しい間隔で置く。腹の前は暗い毛
+  {
+    const nr = Math.max(2, Math.round((T.y1 - T.y0) / st));
+    for (let j = 0; j <= nr; j++) {
+      const f = j / nr,
+        n = Math.max(8, Math.round((2 * Math.PI * Math.max(T.rx(f), T.rz(f, true))) / st));
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2 + j * 0.4,
+          p = apeTorsoAt(f, a),
+          belly = Math.sin(a) > 0.55 && f < 0.8;
+        put(p.x, p.y, p.z, p.nx, p.ny, p.nz, HAIR, belly ? C.shade : C.hair);
+      }
+    }
+  }
+  // 肩の上：丸く盛り上がる（上から見て、胴の中が透けないように）
+  ell(
+    [0, T.y1, T.z(1)],
+    T.rx(1) * 0.95,
+    0.07,
+    T.rz(1, true) * 0.95,
+    HAIR,
+    () => C.hair,
+    'body',
+    null,
+    (_x, ny) => ny < 0,
+  );
+  // 背の長い毛：肩から背の下へ、背の表面のすぐ外に垂れる筋（光の当たらない背中でも見えるように、明るさを決めて置く）。
+  // 筋ごとに長さを変え、真ん中は | 、横ほど外へ流れる / \ にする
+  {
+    const n = 7;
+    for (let k = 0; k < n; k++) {
+      const u = (k / (n - 1)) * 2 - 1,
+        a = -Math.PI / 2 + u * 1.15,
+        rows = 4 + ((k * 2) % 3);
+      for (let q = 0; q < rows; q++) {
+        const f = 1 - (q / 6) * 0.8,
+          p = apeTorsoAt(f, a),
+          l = Math.hypot(p.nx, p.nz) || 1;
+        lit(p.x + (p.nx / l) * 0.03, p.y, p.z + (p.nz / l) * 0.03, Math.abs(u) < 0.3 ? '|' : u < 0 ? '/' : '\\', 1, 1.0, C.mane);
+      }
+    }
+  }
+  // 首：肩の前から頭へ
+  tube([0, 0.98, 0.2], [0, H.c[1] - 0.04, H.c[2] - 0.08], 0.09, 0.09, HAIR, C.hair, 'head');
+  // 頭：前は白っぽい顔、まわりは毛
+  ell(H.c, H.r[0], H.r[1], H.r[2], HAIR, (nx, ny, nz) => (nz > 0.45 && ny < 0.55 && Math.abs(nx) < 0.75 ? C.face : C.hair), 'head');
+  // 頭の表面の点（向き nx, ny から、表面のすぐ外 out。前の面）
+  const onHead = (nx: number, ny: number, out: number): Vec3 => {
+    const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny)),
+      k = 1 + out;
+    return [H.c[0] + nx * H.r[0] * k, H.c[1] + ny * H.r[1] * k, H.c[2] + nz * H.r[2] * k];
+  };
+  // 突き出た口もと（顔の色）
+  const M = APE_MUZZLE;
+  ell(M.c, M.r[0], M.r[1], M.r[2], SKIN, () => C.face, 'head');
+  // 張り出した眉（暗い毛）と、その下の暗いくぼみの中の黄色い目
+  for (const sd of [-1, 1]) {
+    for (const o of [0.12, 0.3, 0.48]) lit(...onHead(sd * o, 0.4, 0.06), '=', 0.85, 1.0, C.shade, 'head');
+    for (let k = 0; k < 5; k++) {
+      const t = (k / 5) * Math.PI * 2;
+      lit(...onHead(sd * 0.32 + Math.cos(t) * 0.09, 0.18 + Math.sin(t) * 0.08, 0.02), '#', 0.75, 0.7, C.dark, 'head');
+    }
+    // 目は、くぼみの点より、はっきり前に置く（顔の真ん中寄りのくぼみの点は前へ出るので、差が小さいと、角度によってくぼみの文字が目にかぶる）
+    lit(...onHead(sd * 0.32, 0.18, 0.12), 'o', 0.65, 1.3, C.eye, 'head');
+  }
+  // 鼻の穴と口と牙：口もとの前の面のすぐ外（横の位置 x と、真ん中からの高さ dy から、表面の奥行きを出す）
+  const onMuzzle = (x: number, dy: number, out: number): Vec3 => [
+    M.c[0] + x,
+    M.c[1] + dy,
+    M.c[2] + M.r[2] * Math.sqrt(Math.max(0, 1 - (x / M.r[0]) ** 2 - (dy / M.r[1]) ** 2)) + out,
+  ];
+  for (const sd of [-1, 1]) lit(...onMuzzle(sd * 0.025, 0.025, 0.015), '.', 0.6, 0.9, C.dark, 'head');
+  for (let k = 0; k <= 4; k++) {
+    const x = (k / 4 - 0.5) * 0.12;
+    lit(...onMuzzle(x, -0.025 + 8 * x * x, 0.015), '-', 0.7, 0.9, C.dark, 'head');
+  }
+  for (const sd of [-1, 1]) lit(...onMuzzle(sd * 0.04, -0.045, 0.02), 'v', 0.6, 1.2, C.bone, 'head');
+  // 頭の毛：顔のほかの、頭の上と後ろと横を覆う（表面のすぐ外。光の当たらない後ろでも見えるように、明るさを決めて置く）
+  {
+    const n = 48;
+    for (let i = 0; i < n; i++) {
+      const ny = 1 - (2 * (i + 0.5)) / n,
+        rr = Math.sqrt(1 - ny * ny),
+        a = i * 2.39996,
+        nx = Math.cos(a) * rr,
+        nz = Math.sin(a) * rr;
+      if (ny < -0.35 || (nz > 0.2 && ny < 0.5 && Math.abs(nx) < 0.8)) continue;
+      lit(
+        H.c[0] + nx * H.r[0] * 1.08,
+        H.c[1] + ny * H.r[1] * 1.08,
+        H.c[2] + nz * H.r[2] * 1.08,
+        ny > 0.4 ? '%' : '#',
+        0.95,
+        1.0,
+        C.mane,
+        'head',
+      );
+    }
+  }
+  // 頭から垂れる長い毛：顔の両横から肩へ（顔を囲む）と、頭の後ろから背の盛り上がりへ（横から見て、頭と背をつなぐ）
+  {
+    // a から b への毛の筋。lift だけ、真ん中を上へ反らせる（肩の盛り上がりに埋もれないように）
+    const lock = (a: Vec3, b: Vec3, ch: string, lift = 0): void => {
+      const n = Math.max(2, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / (S * 0.45)));
+      for (let k = 0; k <= n; k++) {
+        const f = k / n;
+        lit(
+          a[0] + (b[0] - a[0]) * f,
+          a[1] + (b[1] - a[1]) * f + lift * Math.sin(Math.PI * f),
+          a[2] + (b[2] - a[2]) * f,
+          k === n ? 'V' : ch,
+          0.95,
+          1.0,
+          C.mane,
+          'head',
+        );
+      }
+    };
+    for (const sd of [-1, 1])
+      for (const o of [0, 1, 2]) {
+        const z = H.c[2] - 0.02 - o * 0.06;
+        lock(
+          [sd * H.r[0] * (1.08 + o * 0.04), H.c[1] + 0.02, z],
+          [sd * (H.r[0] * 1.2 + 0.04 + o * 0.03), H.c[1] - 0.24 + o * 0.04, z - 0.04],
+          sd < 0 ? '(' : ')',
+        );
+      }
+    // 頭の後ろから、背の一番上（肩の高さの、背の表面のすぐ外）へ。その下は、背の長い毛が続く
+    const back = apeTorsoAt(1, -Math.PI / 2);
+    for (const x of [-0.08, 0, 0.08]) lock([x, H.c[1] + 0.06, H.c[2] - H.r[2] * 1.06], [x * 1.4, back.y, back.z - 0.03], '|', 0.05);
+  }
+  // 腕：長い。こぶしを床につけて体を支える。腕の外と後ろには長い毛が垂れる
+  for (const sd of [-1, 1]) {
+    const A = APE_ARM,
+      part = sd < 0 ? 'armL' : 'armR',
+      sh: Vec3 = [sd * A.sh[0], A.sh[1], A.sh[2]],
+      el: Vec3 = [sd * A.el[0], A.el[1], A.el[2]],
+      wr: Vec3 = [sd * A.wr[0], A.wr[1], A.wr[2]];
+    tube(sh, el, A.r0, A.r1, HAIR, C.hair, part, SHOULDER, A.bulge);
+    tube(el, wr, 0.075, 0.06, HAIR, C.hair, part, SHOULDER, 0.15);
+    ellAt(
+      SHOULDER,
+      [wr[0], 0.05, wr[2] + 0.03],
+      0.06,
+      0.04,
+      0.07,
+      SKIN,
+      () => C.hand,
+      part,
+      st * 0.5,
+      (_nx, ny) => ny < -0.5,
+    );
+    for (const o of [-1, 0, 1]) lit(wr[0] + o * 0.03, 0.035, wr[2] + 0.1, 'm', 0.65, 1.0, C.hand, part, SHOULDER);
+    // 垂れる毛：上の腕の外と後ろの表面のすぐ外から、腕に沿って下へ（表面の位置は、管と同じ半径の式から出す）
+    {
+      const L = Math.hypot(el[0] - sh[0], el[1] - sh[1], el[2] - sh[2]),
+        d: Vec3 = [(el[0] - sh[0]) / L, (el[1] - sh[1]) / L, (el[2] - sh[2]) / L],
+        // 外と後ろの向き（腕の向きに直交させて、長さ 1 に）
+        w0: Vec3 = [sd, 0, -0.6],
+        dot = w0[0] * d[0] + w0[1] * d[1] + w0[2] * d[2],
+        w1: Vec3 = [w0[0] - dot * d[0], w0[1] - dot * d[1], w0[2] - dot * d[2]],
+        wl = Math.hypot(...w1),
+        o: Vec3 = [w1[0] / wl, w1[1] / wl, w1[2] / wl];
+      for (let k = 0; k < 4; k++) {
+        const f = 0.2 + k * 0.2,
+          r = (A.r0 + (A.r1 - A.r0) * f) * (1 + A.bulge * Math.sin(Math.PI * f)) + 0.025;
+        for (let q = 0; q < 3; q++) {
+          const t = f * L + q * 0.07,
+            rr = r + q * 0.01;
+          lit(
+            sh[0] + d[0] * t + o[0] * rr,
+            sh[1] + d[1] * t + o[1] * rr,
+            sh[2] + d[2] * t + o[2] * rr,
+            q === 2 ? 'V' : sd < 0 ? '(' : ')',
+            0.9,
+            1.15,
+            C.mane,
+            part,
+            SHOULDER,
+          );
+        }
+      }
+    }
+  }
+  // 小さな体は明るく描かれ（1.4 倍）、照準の先ではさらに明るくなる。白い塊にならないように、目のほかは暗めにする。
+  // 長い毛は体の毛より明るく残す（毛の筋が背と顔のまわりで読めるように）。手と足は、床に落ちる影のように暗くする
+  for (const p of pts) if (p.col !== C.eye) p.b *= p.col === C.face ? 0.6 : p.col === C.mane ? 0.85 : p.col === C.hand ? 0.5 : 0.75;
+  return pts;
+}
+
 /** 天使の色 */
 const ANGEL_COL = {
   /** 衣：白に近いクリーム */
