@@ -3656,109 +3656,310 @@ export function koboldForm(ty: BodyType): Body {
 }
 
 /** 骸骨兵の色 */
-const SKEL_COL = {
+export const SKEL_COL = {
   /** 骨：黄ばんだ白（光のにじみで白い塊にならないように、くすませる） */
   bone: [0.82, 0.78, 0.64],
-  /** 骨の影の筋と、目の穴 */
-  dark: [0.3, 0.27, 0.22],
+  /** 奥の骨（あばらの後ろ・背骨）：灰がかった茶。前の骨と分けて、胸の奥行きを見せる */
+  deep: [0.55, 0.5, 0.42],
+  /** 目の穴・口の奥 */
+  dark: [0.26, 0.2, 0.18],
   /** 目の奥の青白い光 */
   eye: [0.55, 0.85, 1.0],
-  /** 錆びた剣の刃と、柄 */
-  rust: [0.74, 0.5, 0.34],
-  hilt: [0.42, 0.32, 0.22],
+  /** 黒ずんだ鉄：兜・肩当て・盾の縁 */
+  iron: [0.36, 0.37, 0.42],
+  /** 錆：鉄の上の斑と、剣の刃 */
+  rust: [0.68, 0.36, 0.2],
+  /** 剣の刃の縁（欠けずに残った所が、鈍く光る） */
+  edge: [0.8, 0.76, 0.72],
+  /** 盾の木と、剣の柄：赤みの濃い茶（迷宮の砂色の壁に溶けないように） */
+  wood: [0.55, 0.3, 0.18],
+  /** 腰のぼろ布：くすんだ赤 */
+  cloth: [0.5, 0.15, 0.14],
+  /** 兜の角：古い象牙の色（暗い兜の上で、形が浮く） */
+  horn: [0.78, 0.72, 0.58],
 } as const satisfies Record<string, Color>;
 
-// skeleton soldier: a bare skeleton standing upright. A round skull with dark eye holes and a faint blue light deep inside them,
-// a row of teeth; a thin spine with ribs curving around the chest; a small pelvis; thin bones for arms and legs with knobs at the joints.
-// A rusty short sword held forward in the right hand
+/** 骸骨兵の頭の骨の楕円（兜も、目と歯の位置も、この式から出す） */
+export const SKEL_HEAD = { c: [0, 1.54, 0.2], r: [0.14, 0.15, 0.15] } as const;
+/** 骸骨兵の腕と脚の軸（肩・腰） */
+export const SKEL_SHOULDER = { piv: 1.36, pz: 0.08 },
+  SKEL_HIP = { piv: 0.88, pz: -0.02 };
+
+// skeleton soldier: a hunched skeleton warrior. A skull thrust forward under a dark iron horned helm, angry brows over deep eye holes with a cold blue light,
+// an open jaw full of teeth; a ribcage around a curved spine; a spiked iron pauldron on the left shoulder; a tattered red loincloth on a belt;
+// a round wooden shield with an iron rim and a broken edge held in front on the left arm, and a notched rusty sword raised in the right hand
 export function skeletonForm(ty: BodyType): Body {
-  const { S, pts, lit, stroke, ell } = q3({ scale: ty.scale * 1.6 }),
+  const { S, pts, lit, stroke, ell, tube } = q3({ scale: ty.scale * 1.6 }),
     C = SKEL_COL,
-    BONE_R: Ramp = ['.', ':', 'o', 'O', '@'];
-  const SHOULDER = { piv: 1.36, pz: 0 },
-    HIP = { piv: 0.86, pz: 0 };
-  const bone = (a: Vec3, b: Vec3, part: string, ex: Extra, bri = 1.0): void => stroke(a, b, C.bone, bri, 0.85, part, ex, S * 0.75);
-  const knob = (p: Vec3, part: string, ex: Extra): void => lit(p[0], p[1], p[2], 'o', 0.8, 1.05, C.bone, part, ex);
-  // 脚：腰から、ひざ（少し前）、足首へ。足は前へ
+    METAL: Ramp = ['.', ':', '=', '#', '#'],
+    BONE_R: Ramp = ['.', ':', 'o', 'O', '@'],
+    HORN_R: Ramp = ['.', ':', '%', '#', '#'],
+    SH = SKEL_SHOULDER,
+    HIP = SKEL_HIP,
+    HC = SKEL_HEAD.c,
+    HR = SKEL_HEAD.r;
+  // 楕円の点に回す軸を入れる（ell は軸を受け取らないので、作った点に入れる）
+  const ellAt = (ex: Extra | null, ...a: Parameters<typeof ell>): void => {
+    const n0 = pts.length;
+    ell(...a);
+    if (ex) for (let i = n0; i < pts.length; i++) Object.assign(nth(pts, i), ex);
+  };
+  const bone = (a: Vec3, b: Vec3, part: string, ex: Extra, col: Color = C.bone, bri = 1.0): void =>
+    stroke(a, b, col, bri, 0.85, part, ex, S * 0.7);
+  const knob = (p: Vec3, part: string, ex: Extra): void => lit(p[0], p[1], p[2], 'o', 0.85, 1.1, C.bone, part, ex);
+  // 頭の楕円の表面の点（向き nx・ny・nz は長さ 1。out は表面から外への距離）
+  const onHead = (nx: number, ny: number, nz: number, out = 0): Vec3 => [
+    HC[0] + nx * (HR[0] + out),
+    HC[1] + ny * (HR[1] + out),
+    HC[2] + nz * (HR[2] + out),
+  ];
+  const front = (nx: number, ny: number): number => Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
+  // 脚：腰から、少し前へ曲げたひざ、外へ開いた足首へ。足の指は前へ
   for (const sd of [-1, 1]) {
     const part = sd < 0 ? 'legL' : 'legR',
-      hip: Vec3 = [sd * 0.11, 0.86, 0],
-      knee: Vec3 = [sd * 0.12, 0.47, 0.04],
-      ankle: Vec3 = [sd * 0.12, 0.08, -0.01];
+      hip: Vec3 = [sd * 0.1, HIP.piv, HIP.pz],
+      knee: Vec3 = [sd * 0.13, 0.5, 0.07],
+      ankle: Vec3 = [sd * 0.15, 0.09, -0.01];
     bone(hip, knee, part, HIP);
     knob(knee, part, HIP);
-    bone(knee, ankle, part, HIP);
-    for (const z of [0.02, 0.08, 0.14]) lit(sd * 0.12, 0.03, z, '=', 0.75, 0.95, C.bone, part, HIP);
+    bone(knee, ankle, part, HIP, C.bone, 0.95);
+    for (const [dx, z] of [
+      [-0.03, 0.06],
+      [0, 0.12],
+      [0.03, 0.06],
+    ] as const)
+      lit(sd * 0.15 + dx, 0.03, z, z > 0.1 ? 'v' : '=', 0.75, 0.95, C.bone, part, HIP);
   }
-  // 骨盤：腰の小さな輪
-  for (let k = 0; k < 8; k++) {
-    const a = (k / 8) * Math.PI * 2;
-    lit(Math.cos(a) * 0.13, 0.86 + Math.sin(a * 2) * 0.02, Math.sin(a) * 0.07, k % 2 ? 'v' : 'o', 0.8, 1.0, C.bone);
+  // 骨盤：腰の輪。帯を締めて、ぼろ布を前と後ろと横に垂らす（長さを不ぞろいにして、裂けた裾に見せる）
+  for (let k = 0; k < 10; k++) {
+    const a = (k / 10) * Math.PI * 2;
+    lit(Math.cos(a) * 0.14, 0.9 + Math.sin(a * 2) * 0.015, Math.sin(a) * 0.09 - 0.01, k % 2 ? 'v' : 'o', 0.8, 1.0, C.bone);
   }
-  // 背骨：骨盤から首まで（節ごとに、少し後ろへ反る）
-  for (let y = 0.9; y <= 1.48; y += S * 0.7) {
-    const f = (y - 0.9) / 0.58;
-    lit(0, y, -0.04 - 0.03 * Math.sin(Math.PI * f), f > 0.85 ? '|' : '+', 0.8, 1.0, C.bone);
+  for (let k = 0; k < 14; k++) {
+    const a = (k / 14) * Math.PI * 2;
+    lit(Math.cos(a) * 0.16, 0.97, Math.sin(a) * 0.11 - 0.01, '=', 0.85, 0.9, C.wood);
   }
-  // あばら：胸の4本の骨。背骨から横へ回り、前の真ん中は空ける（すき間から向こうが見える）
-  for (let j = 0; j < 4; j++) {
-    const y = 1.3 - j * 0.085,
-      rx = 0.17 - j * 0.01,
-      rz = 0.12 - j * 0.008,
-      n = 12;
-    for (let k = 0; k < n; k++) {
-      const a = -Math.PI / 2 + ((k + 0.5) / n) * Math.PI * 2;
-      // 前の真ん中（a が 90 度の近く）は空ける
-      if (Math.abs(a - Math.PI / 2) < 0.45) continue;
-      lit(Math.cos(a) * rx, y - 0.03 * Math.cos(a) * Math.cos(a), Math.sin(a) * rz, '-', 0.8, j % 2 ? 0.95 : 1.05, C.bone);
+  // [角度, 長さ]：前に3本、後ろに3本
+  const RAG = [
+    [Math.PI / 2 - 0.45, 0.17],
+    [Math.PI / 2, 0.26],
+    [Math.PI / 2 + 0.45, 0.13],
+    [-Math.PI / 2 - 0.5, 0.2],
+    [-Math.PI / 2, 0.14],
+    [-Math.PI / 2 + 0.5, 0.24],
+  ] as const;
+  RAG.forEach(([a, len]) => {
+    const rows = Math.max(2, Math.round(len / (S * 0.7)));
+    for (let j = 0; j <= rows; j++) {
+      const f = j / rows,
+        y = 0.94 - len * f,
+        r = 1 + 0.15 * f;
+      lit(Math.cos(a) * 0.16 * r, y, Math.sin(a) * 0.11 * r - 0.01, j === rows ? 'v' : f < 0.2 ? '#' : '%', 0.85, 0.95, C.cloth);
+    }
+  });
+  // 背骨：骨盤から首まで。腰で後ろへ反り、胸から前へ屈む（猫背で頭が前へ出る）
+  const spineZ = (f: number): number => -0.04 - 0.04 * Math.sin(Math.PI * f) + 0.17 * f * f;
+  {
+    const n = Math.round(0.5 / (S * 0.7));
+    for (let j = 0; j <= n; j++) {
+      const f = j / n;
+      lit(0, 0.92 + 0.5 * f, spineZ(f), f > 0.85 ? '|' : '+', 0.8, 0.95, C.deep);
     }
   }
-  // 胸の骨：前の真ん中の細い板
-  stroke([0, 1.32, 0.12], [0, 1.08, 0.11], C.bone, 0.95, 0.7, 'body', {}, S * 0.8);
-  // 鎖骨：肩から肩へ
-  bone([-0.2, 1.37, 0.02], [0.2, 1.37, 0.02], 'body', {});
-  // 首と頭：丸い頭の骨。目の穴は暗く、奥に青白い光。下に歯の列
-  for (let y = 1.42; y <= 1.5; y += S * 0.7) lit(0, y, -0.02, '|', 0.7, 0.95, C.bone, 'head');
-  const HC: Vec3 = [0, 1.62, 0.02];
+  // あばら：背骨から前へ回る5本。前ほど下がる。前の骨は明るく、背中側の骨は奥の色で暗く（胸の奥行き）。前の真ん中は空ける
+  for (let j = 0; j < 5; j++) {
+    const f = 0.88 - j * 0.11,
+      y0 = 0.92 + 0.5 * f,
+      cz = spineZ(f) + 0.11,
+      rx = 0.18 - Math.abs(j - 1.2) * 0.015,
+      rz = 0.12,
+      n = 14;
+    for (let k = 0; k < n; k++) {
+      const a = -Math.PI / 2 + ((k + 0.5) / n) * Math.PI * 2,
+        sn = Math.sin(a);
+      if (sn > 0.93) continue;
+      const fr = sn > -0.2;
+      lit(Math.cos(a) * rx, y0 - 0.05 * (sn + 1) * 0.5, cz + sn * rz, '-', 0.8, fr ? 1.05 : 0.85, fr ? C.bone : C.deep);
+    }
+  }
+  // 胸の骨
+  stroke([0, 1.36, 0.3], [0, 1.12, 0.18], C.bone, 1.0, 0.7, 'body', {}, S * 0.7);
+  // 鎖骨：肩から首の下へ
+  for (const sd of [-1, 1]) bone([sd * 0.21, 1.37, SH.pz + 0.01], [0, 1.38, 0.24], 'body', {});
+  // 首：背骨の先から頭の後ろへ、前へ傾く
+  stroke([0, 1.41, 0.12], [0, 1.45, 0.16], C.deep, 0.95, 0.7, 'head', {}, S * 0.6);
+  // 頭の骨：兜の下（横と後ろの下半分）と顔。あごの所は空けて、開いた口にする
   ell(
     HC,
-    0.135,
-    0.145,
-    0.14,
+    HR[0],
+    HR[1],
+    HR[2],
     BONE_R,
     () => C.bone,
     'head',
     null,
-    (_nx, ny, nz) => ny < -0.55 && nz > 0,
+    (_nx, ny, nz) => ny > 0.5 || (ny < -0.45 && nz > -0.2),
   );
-  for (const sd of [-1, 1]) {
-    lit(HC[0] + sd * 0.05, HC[1] + 0.01, HC[2] + 0.125, 'O', 0.75, 0.9, C.dark, 'head');
-    lit(HC[0] + sd * 0.05, HC[1] + 0.01, HC[2] + 0.13, '.', 0.6, 1.6, C.eye, 'head');
+  // 兜：頭の上半分を覆う黒ずんだ鉄の椀（ところどころ錆の斑）。縁の帯と、鼻を守る板
+  ell(
+    HC,
+    HR[0] + 0.025,
+    HR[1] + 0.02,
+    HR[2] + 0.025,
+    METAL,
+    (nx, ny, nz) => (Math.sin(nx * 9 + nz * 7) * Math.sin(ny * 11) > 0.6 ? C.rust : C.iron),
+    'head',
+    null,
+    (_nx, ny) => ny < 0.45,
+  );
+  {
+    const n = Math.round((2 * Math.PI * (HR[0] + 0.03)) / (S * 0.6));
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2,
+        ny = 0.47,
+        s = Math.sqrt(1 - ny * ny),
+        p = onHead(Math.cos(a) * s, ny, Math.sin(a) * s, 0.035);
+      lit(p[0], p[1], p[2], '=', 0.8, Math.sin(a) > 0 ? 1.0 : 0.8, C.iron, 'head');
+    }
+    for (const ny of [0.38, 0.28]) {
+      const p = onHead(0, ny, front(0, ny), 0.03);
+      lit(p[0], p[1], p[2], '|', 0.8, 1.1, C.iron, 'head');
+    }
   }
-  lit(HC[0], HC[1] - 0.045, HC[2] + 0.13, 'v', 0.55, 0.9, C.dark, 'head');
-  for (let k = -2; k <= 2; k++) lit(HC[0] + k * 0.025, HC[1] - 0.1, HC[2] + 0.1 - Math.abs(k) * 0.01, '"', 0.55, 1.0, C.bone, 'head');
-  // 腕：肩から、ひじ、手へ（骨の線とひじの節）
-  const LH: Vec3 = [-0.26, 0.92, 0.12],
-    RH: Vec3 = [0.24, 0.98, 0.3];
+  // 角：兜の横から外へ太く出て、上へ反り、先は細く前へ向く
+  for (const sd of [-1, 1]) {
+    const base = onHead(sd * 0.82, 0.5, 0.25, 0.0),
+      P: Vec3[] = [
+        base,
+        [base[0] + sd * 0.08, base[1] + 0.02, base[2]],
+        [base[0] + sd * 0.12, base[1] + 0.09, base[2] + 0.02],
+        [base[0] + sd * 0.11, base[1] + 0.15, base[2] + 0.07],
+      ],
+      R = [0.035, 0.026, 0.016, 0.006];
+    for (let q = 0; q < 3; q++) tube(nth(P, q), nth(P, q + 1), nth(R, q), nth(R, q + 1), HORN_R, C.horn, 'head');
+  }
+  // 顔：怒った眉の張り出し、深い目の穴の奥に青白い光、鼻の穴
+  for (const sd of [-1, 1]) {
+    for (const [nx, ny] of [
+      [0.03, 0.17],
+      [0.07, 0.2],
+    ] as const) {
+      const p = onHead(sd * (nx / HR[0]), ny, front(nx / HR[0], ny), 0.01);
+      lit(p[0], p[1], p[2], sd < 0 ? '\\' : '/', 0.75, 1.05, C.bone, 'head');
+    }
+    const ex = 0.05 / HR[0],
+      ey = 0.04,
+      eo = onHead(sd * ex, ey, front(ex, ey), 0.005),
+      eg = onHead(sd * ex, ey, front(ex, ey), 0.012);
+    lit(eo[0], eo[1], eo[2], 'O', 0.9, 0.8, C.dark, 'head');
+    lit(eg[0], eg[1], eg[2], 'o', 0.7, 1.75, C.eye, 'head');
+  }
+  {
+    const p = onHead(0, -0.28, front(0, -0.28), 0.005);
+    lit(p[0], p[1], p[2], 'v', 0.55, 0.85, C.dark, 'head');
+  }
+  // 口：上の歯の列（頭の表面）と、下へ開いた下あご（下の歯を上へ向ける）。あごの骨は耳の下へ回る
+  for (let k = -2; k <= 2; k++) {
+    const nx = (k * 0.022) / HR[0],
+      ny = -0.5,
+      p = onHead(nx, ny, front(nx, ny), 0.0);
+    lit(p[0], p[1], p[2], 'v', 0.7, 1.1, C.bone, 'head');
+    lit(p[0], p[1] - 0.035, p[2] - 0.01, '.', 0.6, 0.7, C.dark, 'head');
+  }
+  {
+    const jy = HC[1] - 0.16,
+      jz = HC[2] + 0.14;
+    for (let k = -2; k <= 2; k++) lit(k * 0.022, jy + 0.03, jz - Math.abs(k) * 0.012, '^', 0.7, 1.1, C.bone, 'head');
+    for (let k = 0; k <= 8; k++) {
+      const a = (k / 8) * Math.PI,
+        x = Math.cos(a) * 0.1,
+        z = jz - (1 - Math.sin(a)) * 0.12;
+      lit(x, jy - 0.005 + (1 - Math.sin(a)) * 0.08, z, '-', 0.75, Math.sin(a) > 0.5 ? 1.05 : 0.9, C.bone, 'head');
+    }
+  }
+  // 肩当て：左の肩に、黒ずんだ鉄の丸い板（錆の斑）と、上へ立つ2本の棘
+  {
+    const part = 'armL',
+      sd = -1,
+      c: Vec3 = [sd * 0.23, 1.4, SH.pz];
+    ellAt(
+      SH,
+      c,
+      0.12,
+      0.08,
+      0.12,
+      METAL,
+      (nx, _ny, nz) => (Math.sin(nx * 8 - nz * 6) > 0.6 ? C.rust : C.iron),
+      part,
+      null,
+      (_nx, ny) => ny < -0.25,
+    );
+    for (const dx of [-0.05, 0.03]) {
+      lit(c[0] + sd * dx, c[1] + 0.1, c[2], '|', 0.7, 1.05, C.iron, part, SH);
+      lit(c[0] + sd * dx, c[1] + 0.15, c[2], '^', 0.7, 1.15, C.iron, part, SH);
+    }
+  }
+  // 腕：肩から、ひじ、手へ（骨の線と節）。左手は盾を前に構え、右手は剣を振りかぶる
+  const LH: Vec3 = [-0.2, 1.12, 0.28],
+    RH: Vec3 = [0.3, 1.26, 0.24];
   for (const sd of [-1, 1]) {
     const part = sd < 0 ? 'armL' : 'armR',
-      sh: Vec3 = [sd * 0.2, 1.36, 0.01],
-      el: Vec3 = sd < 0 ? [-0.25, 1.12, 0.0] : [0.25, 1.13, 0.1],
+      sh: Vec3 = [sd * 0.21, SH.piv, SH.pz],
+      el: Vec3 = sd < 0 ? [-0.28, 1.12, 0.1] : [0.34, 1.1, 0.06],
       hd = sd < 0 ? LH : RH;
-    knob(sh, part, SHOULDER);
-    bone(sh, el, part, SHOULDER);
-    knob(el, part, SHOULDER);
-    bone(el, hd, part, SHOULDER);
-    lit(hd[0], hd[1] - 0.03, hd[2], sd < 0 ? 'w' : 'o', 0.7, 1.0, C.bone, part, SHOULDER);
+    if (sd > 0) knob(sh, part, SH);
+    bone(sh, el, part, SH);
+    knob(el, part, SH);
+    bone(el, hd, part, SH);
+    lit(hd[0], hd[1], hd[2] + 0.02, 'w', 0.7, 1.05, C.bone, part, SH);
   }
-  // 右手：錆びた短い剣。柄を握り、前へ少し上向きに構える（刃は - を並べて、どの向きから見ても線に見せる）
+  // 左腕：丸い木の盾。鉄の縁と、真ん中の鉄の飾り（棘）。右下の縁は割れて欠けている。面は前へ少し膨らみ、外へ少し向く
   {
-    const dl = Math.hypot(0.25, 1),
-      D: Vec3 = [0, 0.25 / dl, 1 / dl],
-      at = (t: number): Vec3 => [RH[0], RH[1] + D[1] * t, RH[2] + D[2] * t];
-    for (const o of [-0.06, 0.06]) lit(RH[0] + o, RH[1], RH[2] + 0.03, '-', 0.7, 1.0, C.hilt, 'armR', SHOULDER);
-    for (let t = 0.07; t <= 0.55; t += S * 0.55) lit(...at(t), '-', 0.8, 1.05, C.rust, 'armR', SHOULDER);
-    lit(...at(0.6), '>', 0.7, 1.05, C.rust, 'armR', SHOULDER);
+    const R = 0.21,
+      c: Vec3 = [-0.19, 1.15, 0.36],
+      yaw = -0.2,
+      cy = Math.cos(yaw),
+      sy = Math.sin(yaw),
+      at = (u: number, v: number, w: number): Vec3 => [c[0] + u * cy + w * sy, c[1] + v, c[2] - u * sy + w * cy],
+      st = S * 0.5,
+      rings = Math.round(R / st);
+    for (let j = 0; j <= rings; j++) {
+      const r = (R * j) / rings,
+        n = Math.max(1, Math.round((2 * Math.PI * r) / st));
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2 + j * 0.4,
+          u = Math.cos(a) * r,
+          v = Math.sin(a) * r,
+          rim = j === rings;
+        // 割れた所：右下（外から見て）の縁の近く
+        if (r > R * 0.55 && a > 4.9 && a < 5.75) continue;
+        const p = at(u, v, 0.05 * (1 - (r / R) ** 2));
+        if (rim) lit(p[0], p[1], p[2], '#', 0.85, 1.1, C.iron, 'armL', SH);
+        else lit(p[0], p[1], p[2], '=', 0.95, 1.05 - 0.2 * (v < 0 ? 1 : 0), C.wood, 'armL', SH);
+      }
+    }
+    const b0 = at(0, 0, 0.07),
+      b1 = at(0, 0, 0.11);
+    lit(b0[0], b0[1], b0[2], 'O', 0.8, 1.2, C.iron, 'armL', SH);
+    lit(b1[0], b1[1], b1[2], '*', 0.6, 1.25, C.edge, 'armL', SH);
+  }
+  // 右手：欠けた錆びた剣。柄を握って、刃を上へ振りかぶる（刃は2列：錆びた面と、研いだ縁。縁はところどころ欠ける）
+  {
+    const dl = Math.hypot(0.08, 1, -0.35),
+      D: Vec3 = [0.08 / dl, 1 / dl, -0.35 / dl],
+      at = (t: number, o = 0): Vec3 => [RH[0] + D[0] * t + o, RH[1] + D[1] * t, RH[2] + D[2] * t + o * 0.3];
+    for (const t of [-0.05, -0.02]) lit(...at(t), '|', 0.7, 0.95, C.wood, 'armR', SH);
+    lit(...at(-0.08), 'o', 0.7, 1.0, C.rust, 'armR', SH);
+    for (const o of [-0.08, -0.04, 0.04, 0.08]) lit(...at(0.05, o), '=', 0.75, 1.1, C.rust, 'armR', SH);
+    const L = 0.66,
+      n = Math.round(L / (S * 0.5));
+    for (let q = 1; q <= n; q++) {
+      const t = 0.05 + ((L - 0.05) * q) / n;
+      lit(...at(t, -0.012), '|', 0.8, 1.05, C.rust, 'armR', SH);
+      // 欠けた所
+      if (q % 4 !== 2) lit(...at(t, 0.025), '|', 0.7, 1.2, C.edge, 'armR', SH);
+    }
+    lit(...at(L + 0.04, 0.005), '^', 0.7, 1.15, C.edge, 'armR', SH);
   }
   return pts;
 }

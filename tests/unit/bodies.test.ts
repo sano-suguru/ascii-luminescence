@@ -354,6 +354,29 @@ describe('生き物の形', () => {
       }
     }
   });
+  it('骸骨兵：腕の点（肩当て・盾・剣も）はどれも肩を、脚の点は腰を軸に回る。目の光は頭の骨の表面のすぐ外（埋もれず、浮かない）。明るさ b は 1.8 まで', () => {
+    const H = beasts.SKEL_HEAD,
+      sh = `${beasts.SKEL_SHOULDER.piv},${beasts.SKEL_SHOULDER.pz}`,
+      hip = `${beasts.SKEL_HIP.piv},${beasts.SKEL_HIP.pz}`;
+    for (const ty of TYS) {
+      const b = seeded(() => beasts.skeletonForm(ty)),
+        axis = (part: string) => new Set(b.filter((p) => p.part === part).map((p) => `${p.piv},${p.pz}`));
+      expect([axis('armL'), axis('armR')]).toEqual([new Set([sh]), new Set([sh])]);
+      expect([axis('legL'), axis('legR')]).toEqual([new Set([hip]), new Set([hip])]);
+      for (const p of b) {
+        expect(p.b).toBeLessThanOrEqual(1.8);
+        expect(['body', 'head', 'armL', 'armR', 'legL', 'legR']).toContain(p.part);
+      }
+      const eyes = b.filter((p) => p.col === beasts.SKEL_COL.eye);
+      expect(eyes.length).toBe(2);
+      for (const p of eyes) {
+        const d = ellipsoidOut(H, p);
+        expect(d).toBeGreaterThan(0.005);
+        expect(d).toBeLessThan(0.03);
+        expect(p.z).toBeGreaterThan(nth(H.c, 2));
+      }
+    }
+  });
   it('ゴーレム：腕の点（肩の大岩と拳も）はどれも肩を、脚の点（足も）は腰を軸に回る（軸がずれると、歩く時に体から離れる）', () => {
     for (const ty of TYS) {
       const b = seeded(() => beasts.golemForm2(ty)),
