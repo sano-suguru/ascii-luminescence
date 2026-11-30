@@ -4016,16 +4016,16 @@ export const APE_MUZZLE = { c: [0, 1.1, 0.54], r: [0.09, 0.065, 0.08] } as const
 export const APE_ARM = { sh: [0.3, 1.0, 0.2], el: [0.44, 0.58, 0.24], wr: [0.4, 0.14, 0.4], r0: 0.1, r1: 0.075, bulge: 0.2 } as const;
 /** ショウジョウの色。部分ごとに、色みか明るさがはっきり違う色にする */
 export const APE_COL = {
-  /** 体の毛：暗い赤茶（種類の色に合わせる） */
-  hair: [0.46, 0.15, 0.1],
-  /** 背と頭から垂れる長い毛：明るい朱 */
-  mane: [0.95, 0.36, 0.12],
+  /** 体の毛：暗い赤茶 */
+  hair: [0.4, 0.12, 0.09],
+  /** 背と頭から垂れる長い毛：赤い朱（種類の色に合わせる。灯りの下では黄色に寄って見えるので、緑と青を少なめにする） */
+  mane: [0.92, 0.2, 0.07],
   /** 毛の陰（腹・内もも）：暗い赤 */
   shade: [0.32, 0.1, 0.08],
   /** 顔：白っぽい肌 */
   face: [0.95, 0.7, 0.56],
-  /** 手と足：黒ずんだ肌 */
-  hand: [0.26, 0.18, 0.16],
+  /** 手と足：黒ずんだ肌（灯りの下で灰色の塊に見えないように、暗くする） */
+  hand: [0.18, 0.11, 0.1],
   /** 目のくぼみと口：ほぼ黒 */
   dark: [0.1, 0.06, 0.05],
   /** 目：黄色 */
@@ -4063,17 +4063,17 @@ export function shojoForm(ty: BodyType): Body {
     tube(knee, ankle, 0.07, 0.055, HAIR, C.hair, part, HIP);
     ellAt(
       HIP,
-      [sd * 0.18, 0.045, 0.06],
-      0.07,
-      0.04,
-      0.12,
+      [sd * 0.18, 0.035, 0.06],
+      0.06,
+      0.03,
+      0.1,
       SKIN,
       () => C.hand,
       part,
       st * 0.5,
       (_nx, ny) => ny < -0.5,
     );
-    for (const o of [-1, 0, 1]) lit(sd * 0.18 + o * 0.04, 0.03, 0.19, 'm', 0.75, 1.0, C.hand, part, HIP);
+    for (const o of [-1, 0, 1]) lit(sd * 0.18 + o * 0.035, 0.025, 0.17, 'm', 0.7, 1.0, C.hand, part, HIP);
   }
   // 胴：行の数を決めて、腰から肩まで等しい間隔で置く。腹の前は暗い毛
   {
@@ -4135,9 +4135,10 @@ export function shojoForm(ty: BodyType): Body {
     for (const o of [0.12, 0.3, 0.48]) lit(...onHead(sd * o, 0.4, 0.06), '=', 0.85, 1.0, C.shade, 'head');
     for (let k = 0; k < 5; k++) {
       const t = (k / 5) * Math.PI * 2;
-      lit(...onHead(sd * 0.32 + Math.cos(t) * 0.09, 0.18 + Math.sin(t) * 0.08, 0.04), '#', 0.75, 0.7, C.dark, 'head');
+      lit(...onHead(sd * 0.32 + Math.cos(t) * 0.09, 0.18 + Math.sin(t) * 0.08, 0.02), '#', 0.75, 0.7, C.dark, 'head');
     }
-    lit(...onHead(sd * 0.32, 0.18, 0.08), 'o', 0.65, 1.3, C.eye, 'head');
+    // 目は、くぼみの点より、はっきり前に置く（顔の真ん中寄りのくぼみの点は前へ出るので、差が小さいと、角度によってくぼみの文字が目にかぶる）
+    lit(...onHead(sd * 0.32, 0.18, 0.12), 'o', 0.65, 1.3, C.eye, 'head');
   }
   // 鼻の穴と口と牙：口もとの前の面のすぐ外（横の位置 x と、真ん中からの高さ dy から、表面の奥行きを出す）
   const onMuzzle = (x: number, dy: number, out: number): Vec3 => [
@@ -4214,8 +4215,19 @@ export function shojoForm(ty: BodyType): Body {
       wr: Vec3 = [sd * A.wr[0], A.wr[1], A.wr[2]];
     tube(sh, el, A.r0, A.r1, HAIR, C.hair, part, SHOULDER, A.bulge);
     tube(el, wr, 0.075, 0.06, HAIR, C.hair, part, SHOULDER, 0.15);
-    ellAt(SHOULDER, [wr[0], 0.07, wr[2] + 0.03], 0.07, 0.06, 0.08, SKIN, () => C.hand, part, st * 0.5);
-    for (const o of [-1, 0, 1]) lit(wr[0] + o * 0.035, 0.05, wr[2] + 0.11, 'm', 0.7, 1.0, C.hand, part, SHOULDER);
+    ellAt(
+      SHOULDER,
+      [wr[0], 0.05, wr[2] + 0.03],
+      0.06,
+      0.04,
+      0.07,
+      SKIN,
+      () => C.hand,
+      part,
+      st * 0.5,
+      (_nx, ny) => ny < -0.5,
+    );
+    for (const o of [-1, 0, 1]) lit(wr[0] + o * 0.03, 0.035, wr[2] + 0.1, 'm', 0.65, 1.0, C.hand, part, SHOULDER);
     // 垂れる毛：上の腕の外と後ろの表面のすぐ外から、腕に沿って下へ（表面の位置は、管と同じ半径の式から出す）
     {
       const L = Math.hypot(el[0] - sh[0], el[1] - sh[1], el[2] - sh[2]),
@@ -4247,8 +4259,9 @@ export function shojoForm(ty: BodyType): Body {
       }
     }
   }
-  // 小さな体は明るく描かれ（1.4 倍）、照準の先ではさらに明るくなる。白い塊にならないように、目のほかは暗めにする
-  for (const p of pts) if (p.col !== C.eye) p.b *= p.col === C.face ? 0.6 : 0.75;
+  // 小さな体は明るく描かれ（1.4 倍）、照準の先ではさらに明るくなる。白い塊にならないように、目のほかは暗めにする。
+  // 長い毛は体の毛より明るく残す（毛の筋が背と顔のまわりで読めるように）。手と足は、床に落ちる影のように暗くする
+  for (const p of pts) if (p.col !== C.eye) p.b *= p.col === C.face ? 0.6 : p.col === C.mane ? 0.85 : p.col === C.hand ? 0.5 : 0.75;
   return pts;
 }
 

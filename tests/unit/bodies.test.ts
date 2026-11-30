@@ -104,8 +104,8 @@ describe('生き物の形', () => {
       all += JSON.stringify(b) + JSON.stringify(lords.beastSleep(b, { spec }));
     }
     caseOut('bodies-1', all);
-    expect(all.length).toBe(8543089);
-    expect(fnv(all)).toBe('5200032a'); // 王の影の一つ目の姿は、この指紋に入れず、下の別のテストで確かめる
+    expect(all.length).toBe(8479100);
+    expect(fnv(all)).toBe('8e2f3fa1'); // 王の影の一つ目の姿は、この指紋に入れず、下の別のテストで確かめる
   });
   it('主と大きな生き物の形の指紋（形と、形を作る時に見た目の乱数を引く順番が、思わず変わっていない）', () => {
     let all = '';
@@ -636,7 +636,11 @@ describe('生き物の形', () => {
       expect(new Set(b.map((p) => p.part))).toEqual(new Set(['body', 'head', 'armL', 'armR', 'legL', 'legR']));
       const eyes = b.filter((p) => p.col === C.eye);
       expect(eyes.length).toBe(2);
-      for (const p of eyes) expect(onHead(p)).toBeCloseTo(1.08, 9);
+      for (const p of eyes) expect(onHead(p)).toBeCloseTo(1.12, 9);
+      // 目のくぼみ（目のまわりの暗い点）は、目よりはっきり後ろ（くぼみの文字が目にかぶらない）
+      const sockets = b.filter((p) => p.col === C.dark && p.y > H.c[1]);
+      expect(sockets.length).toBe(10);
+      for (const p of sockets) expect(Math.min(...eyes.map((e) => e.z))).toBeGreaterThan(p.z + 0.008);
       // 頭の毛（垂れる毛のほか）：頭の表面のすぐ外。顔の前（目のある所）は空ける
       const crown = b.filter((p) => p.part === 'head' && p.col === C.mane && (p.g === G('%') || p.g === G('#')));
       expect(crown.length).toBeGreaterThan(20);
