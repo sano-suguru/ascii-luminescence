@@ -413,8 +413,8 @@ export const MTYPES: Record<string, MonsterType> = {
   },
   m: {
     ch: 'm',
-    name: 'サル',
-    col: [0.9, 0.62, 0.42],
+    name: 'ショウジョウ',
+    col: [0.95, 0.36, 0.12],
     form: 'humanoid',
     scale: 0.6,
     speed: 1.7,

@@ -26,7 +26,7 @@ describe('指紋', () => {
       body = fightText(all),
       calls = all.flatMap((c) => c.calls);
     caseOut('fight', body);
-    expect([fnv(body), body.length]).toEqual(['6b2ae4b1', 4646482]);
+    expect([fnv(body), body.length]).toEqual(['9ccb6994', 4647618]);
     // 場合が中身を通っているか：62の関数が全部呼ばれ、どれも止まらない。見た目の乱数・音の乱数・伝言・setTimeout を使う呼び出しもある
     expect(new Set(calls.map((c) => c.name))).toEqual(new Set(NAMES));
     expect(calls.filter((c) => c.threw).length).toBe(0);

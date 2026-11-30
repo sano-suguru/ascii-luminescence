@@ -25,7 +25,7 @@ describe('指紋', () => {
     const fake = fakeCanvas();
     Object.assign(ui, { mapC: fake.canvas, mctx: fake.ctx });
     const body = await minimapCases(MM, fake, 120);
-    expect([fnv(body), body.length]).toEqual(['5ed83f38', 21650067]);
+    expect([fnv(body), body.length]).toEqual(['32ae8f80', 21650047]);
     // 場合が中身を通っているか：マスの分かれ道と、上に重ねる物の文字が全部出る
     const drawn = new Set([...body.matchAll(/^fillText\((.),/gm)].map((m) => m[1]));
     expect('#0:=~,"*^\'+.$%?@/'.split('').filter((ch) => !drawn.has(ch))).toEqual([]);

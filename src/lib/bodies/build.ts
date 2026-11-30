@@ -34,6 +34,7 @@ import {
   armorForm,
   werewolfForm,
   angelForm,
+  shojoForm,
   WOLF,
   snapjawForm,
   trollForm2,
@@ -325,7 +326,7 @@ export function extraLook(ty: { look?: string | null | undefined }, pts: Body): 
 }
 
 // ---- 人型（作り直した物）：材料ごとに陰を付けた、読める文字の体。割合は種類ごと、種類ごとの特徴も
-/** 人型の形（猿・ノーム。コボルトは beasts.ts の koboldForm、ゴブリンは goblinForm、呪術師は beasts.ts の conjurerForm、スナップジョーは snapjawForm） */
+/** 人型の形（ノーム。ショウジョウは beasts.ts の shojoForm、コボルトは beasts.ts の koboldForm、ゴブリンは goblinForm、呪術師は beasts.ts の conjurerForm、スナップジョーは snapjawForm） */
 export function humanoid2(ty: FormType): Body {
   const look = ty.look,
     P = propOf(look),
@@ -333,7 +334,6 @@ export function humanoid2(ty: FormType): Body {
     GAP = S * 0.8,
     pts: Body = [];
   const CLT: Readonly<Record<string, Color>> = {
-    monkey: [0.55, 0.42, 0.3],
     ogre: [0.55, 0.42, 0.3],
     gnome: [0.35, 0.45, 0.75],
   };
@@ -392,16 +392,13 @@ export function humanoid2(ty: FormType): Body {
       lit(a[0] + dx * f, a[1] + dy * f, a[2] + dz * f, ch, s || S, bri, col, part, extra);
     }
   };
-  const lean = look === 'monkey' ? 0.22 : 0,
-    lz = (y: number): number => lean * Math.max(0, (y - P.hip) / (P.hc - P.hip));
   const bw = look === 'ogre' ? 1.45 : look === 'gnome' ? 0.9 : 1,
     legW = P.legW || 1;
   // 脚（布か毛）。腰から振る
-  const furry = look === 'monkey';
   for (const sd of [-1, 1]) {
     const part = sd < 0 ? 'legL' : 'legR';
     for (let y = 0.04; y < P.hip; y += GAP) {
-      put(sd * 0.1 * bw * legW, y, 0, sd, 0, 0.6, furry ? 'fur' : 'cloth', furry ? SK : CL, part, { piv: P.hip, pz: 0 });
+      put(sd * 0.1 * bw * legW, y, 0, sd, 0, 0.6, 'cloth', CL, part, { piv: P.hip, pz: 0 });
       if (legW > 1.1) put(sd * 0.16 * bw, y, 0, sd, 0, 0.4, 'skin', SK, part, { piv: P.hip, pz: 0 });
     }
   }
@@ -417,21 +414,20 @@ export function humanoid2(ty: FormType): Body {
         nx = Math.cos(a),
         nz = Math.sin(a),
         mat = f < 0.25 && look !== 'ogre' ? 'cloth' : look === 'gnome' ? 'cloth' : 'skin';
-      put(nx * rx, y, nz * rz + lz(y), nx, 0.2, nz, mat, mat === 'cloth' ? CL : SK);
+      put(nx * rx, y, nz * rz, nx, 0.2, nz, mat, mat === 'cloth' ? CL : SK);
     }
   }
-  // 腕。肩から振る。猿の腕は地面に届く
-  const armLen = (P.sh - P.hip) * (look === 'monkey' ? 1.9 : look === 'ogre' ? 1.25 : 1.1);
+  // 腕。肩から振る
+  const armLen = (P.sh - P.hip) * (look === 'ogre' ? 1.25 : 1.1);
   for (const sd of [-1, 1]) {
     const part = sd < 0 ? 'armL' : 'armR',
       ax = sd * (0.22 * bw + 0.06);
-    for (let t = 0; t <= armLen; t += GAP)
-      put(ax + sd * 0.02 * t, P.sh - t, lz(P.sh) + 0.04 * t, sd, 0, 0.5, 'skin', SK, part, { piv: P.sh, pz: 0 });
-    lit(ax + sd * 0.02 * armLen, P.sh - armLen - 0.02, lz(P.sh) + 0.04 * armLen, 'o', S, 1.4, SK, part, { piv: P.sh, pz: 0 });
+    for (let t = 0; t <= armLen; t += GAP) put(ax + sd * 0.02 * t, P.sh - t, 0.04 * t, sd, 0, 0.5, 'skin', SK, part, { piv: P.sh, pz: 0 });
+    lit(ax + sd * 0.02 * armLen, P.sh - armLen - 0.02, 0.04 * armLen, 'o', S, 1.4, SK, part, { piv: P.sh, pz: 0 });
   }
   // 頭：陰を付けた球、光る目、真ん中に小さく種類の文字
   const hr = 0.15 * P.hk * (look === 'ogre' ? 1.0 : 1),
-    H = [0, P.hc, lz(P.hc)] as const;
+    H = [0, P.hc, 0] as const;
   for (let i = 0; i < 14; i++) {
     const y = 1 - (2 * (i + 0.5)) / 14,
       rr = Math.sqrt(1 - y * y),
@@ -451,15 +447,8 @@ export function humanoid2(ty: FormType): Body {
   const EYE: Color = look === 'gnome' ? [0.6, 0.8, 1] : [1, 0.75, 0.4];
   for (const sd of [-1, 1]) lit(H[0] + sd * hr * 0.38, H[1] + hr * 0.15, H[2] + hr * 0.92, '.', S * 0.8, 3.2, EYE, 'head');
   lit(0, P.hc, H[2] + hr * 0.2, ty.ch, S * 1.3, 1.5, SK, 'core');
-  const hand = [0.22 * bw + 0.06 + 0.02 * armLen, P.sh - armLen, lz(P.sh) + 0.04 * armLen] as const,
+  const hand = [0.22 * bw + 0.06 + 0.02 * armLen, P.sh - armLen, 0.04 * armLen] as const,
     arm = { piv: P.sh, pz: 0 };
-  if (look === 'monkey') {
-    for (let k = 0; k < 9; k++) {
-      const a = (k / 8) * Math.PI * 1.4;
-      lit(0, P.hip - 0.05 + Math.sin(a) * 0.35, -0.15 - k * 0.07, mpick(['~', '(', ')']), S * 0.9, 1.1, SK, 'tail', { piv: k * 0.6 });
-    }
-    for (const sd of [-1, 1]) lit(sd * hr * 0.95, H[1], H[2], sd < 0 ? '(' : ')', S, 1.2, SK, 'head');
-  }
   if (look === 'ogre') {
     for (let k = 0; k < 6; k++) lit((k - 2.5) * 0.1, P.hip + 0.02, 0.25, '"', S * 0.9, 1.1, [0.55, 0.45, 0.3]);
     stroke([hand[0], hand[1], hand[2]], [hand[0] - 0.05, P.sh + 0.3, -0.25], [0.55, 0.42, 0.3], 1.1, S, 'armR', arm);
@@ -572,6 +561,7 @@ export function buildForm0(ty: FormType): Body {
   if (ty.form === 'humanoid' && ty.look === 'armor') return armorForm(ty);
   if (ty.form === 'humanoid' && ty.look === 'werewolf') return werewolfForm(ty);
   if (ty.form === 'humanoid' && ty.look === 'angel') return angelForm(ty);
+  if (ty.form === 'humanoid' && ty.look === 'monkey') return shojoForm(ty);
   if (ty.form === 'humanoid' && ty.look === 'snapjaw') return snapjawForm(ty, ty.sk === 'sw' || !!ty.name?.includes('見張り'));
   if (ty.form === 'humanoid' && ty.look && LOOK_PROP[ty.look] !== undefined) return humanoid2(ty);
   {
