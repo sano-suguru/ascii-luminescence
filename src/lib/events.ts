@@ -15,7 +15,7 @@ import { msg } from './log.ts';
 import { canStep, summon } from './monsters.ts';
 import { TRAP_INFO, mname } from './names.ts';
 import { spawn } from './particles.ts';
-import { mpick, mr, sndRand } from './random.ts';
+import { look, mpick, mr, sndRand } from './random.ts';
 import { type Mob, adv, blaze, clock, gfx, here, keys, player, stealth, vfx } from './state.ts';
 import { clamp } from './rng.ts';
 import { makeNoise } from './status.ts';
@@ -90,25 +90,27 @@ export function updateEvents(dt: number, t: number): void {
         level().solid.delete(ev.cell);
         level().decoCell.delete(ev.cell);
         uploadCells();
-        for (let q = 0; q < 70; q++) {
-          const a = mr() * 6.28,
-            h = mr() * 2.4;
-          spawn(
-            sx + Math.cos(a) * 0.3,
-            0.4 + h,
-            sz + Math.sin(a) * 0.3,
-            Math.cos(a) * 1.6,
-            0.4 + mr(),
-            Math.sin(a) * 1.6,
-            1.1 + mr() * 0.4,
-            G(mpick(['&', '#', '%', '&'])),
-            0.2,
-            0.8,
-            0.78,
-            1.0,
-            1,
-          );
-        }
+        look(() => {
+          for (let q = 0; q < 70; q++) {
+            const a = mr() * 6.28,
+              h = mr() * 2.4;
+            spawn(
+              sx + Math.cos(a) * 0.3,
+              0.4 + h,
+              sz + Math.sin(a) * 0.3,
+              Math.cos(a) * 1.6,
+              0.4 + mr(),
+              Math.sin(a) * 1.6,
+              1.1 + mr() * 0.4,
+              G(mpick(['&', '#', '%', '&'])),
+              0.2,
+              0.8,
+              0.78,
+              1.0,
+              1,
+            );
+          }
+        });
         vfx.shake = Math.max(vfx.shake, 0.25);
       }
       if (ev.active) {
@@ -190,22 +192,24 @@ export function updateEvents(dt: number, t: number): void {
             level().tile[c] = TC;
             must(level().pit)[c] = 1;
             const [x, z] = cpos(c);
-            for (let q = 0; q < 10; q++)
-              spawn(
-                x + (mr() - 0.5) * 1.8,
-                0.1,
-                z + (mr() - 0.5) * 1.8,
-                (mr() - 0.5) * 0.6,
-                -0.5 - mr() * 2,
-                (mr() - 0.5) * 0.6,
-                1.6,
-                G(mpick(['.', '#', ':', '%'])),
-                0.2,
-                0.6,
-                0.55,
-                0.6,
-                1,
-              );
+            look(() => {
+              for (let q = 0; q < 10; q++)
+                spawn(
+                  x + (mr() - 0.5) * 1.8,
+                  0.1,
+                  z + (mr() - 0.5) * 1.8,
+                  (mr() - 0.5) * 0.6,
+                  -0.5 - mr() * 2,
+                  (mr() - 0.5) * 0.6,
+                  1.6,
+                  G(mpick(['.', '#', ':', '%'])),
+                  0.2,
+                  0.6,
+                  0.55,
+                  0.6,
+                  1,
+                );
+            });
           }
           for (const m of here.monsters) {
             if (must(level().pit)[m.cz * MW + m.cx] && !m.ty.flier) {
@@ -235,24 +239,26 @@ export function updateEvents(dt: number, t: number): void {
         msg(`<b style="color:#bfe4ff">「</b>${nth(a, 0)}」`);
         msg(`<b style="color:#bfe4ff">「</b>${nth(a, 1)}」`);
         oracleLegendHints();
-        for (let q = 0; q < 50; q++) {
-          const an = mr() * 6.28;
-          spawn(
-            ox2 + Math.cos(an) * 0.3,
-            1.2 + mr(),
-            oz2 + Math.sin(an) * 0.3,
-            Math.cos(an) * 0.7,
-            0.4 + mr() * 0.8,
-            Math.sin(an) * 0.7,
-            2.5 + mr() * 2,
-            G(mpick(['?', '*', '.', '+'])),
-            0.14,
-            1.0,
-            1.6,
-            2.2,
-            2,
-          );
-        }
+        look(() => {
+          for (let q = 0; q < 50; q++) {
+            const an = mr() * 6.28;
+            spawn(
+              ox2 + Math.cos(an) * 0.3,
+              1.2 + mr(),
+              oz2 + Math.sin(an) * 0.3,
+              Math.cos(an) * 0.7,
+              0.4 + mr() * 0.8,
+              Math.sin(an) * 0.7,
+              2.5 + mr() * 2,
+              G(mpick(['?', '*', '.', '+'])),
+              0.14,
+              1.0,
+              1.6,
+              2.2,
+              2,
+            );
+          }
+        });
       }
     } else if (ev.type === 'flood' || ev.type === 'lavaflow') {
       const lava = ev.type === 'lavaflow';
@@ -332,24 +338,26 @@ export function updateEvents(dt: number, t: number): void {
           [fx2, fz2],
           [tx2, tz2],
         ] as const)
-          for (let q = 0; q < 40; q++) {
-            const an = mr() * 6.28;
-            spawn(
-              px3 + Math.cos(an) * 0.5,
-              0.2 + mr() * 2,
-              pz3 + Math.sin(an) * 0.5,
-              Math.cos(an) * 0.8,
-              mr() * 1.2,
-              Math.sin(an) * 0.8,
-              1.2 + mr(),
-              G(mpick(['*', '+', '.', 'o'])),
-              0.16,
-              1.0,
-              0.6,
-              1.6,
-              2,
-            );
-          }
+          look(() => {
+            for (let q = 0; q < 40; q++) {
+              const an = mr() * 6.28;
+              spawn(
+                px3 + Math.cos(an) * 0.5,
+                0.2 + mr() * 2,
+                pz3 + Math.sin(an) * 0.5,
+                Math.cos(an) * 0.8,
+                mr() * 1.2,
+                Math.sin(an) * 0.8,
+                1.2 + mr(),
+                G(mpick(['*', '+', '.', 'o'])),
+                0.16,
+                1.0,
+                0.6,
+                1.6,
+                2,
+              );
+            }
+          });
         player.x = tx2;
         player.z = tz2;
         player.vx = player.vz = 0;
@@ -405,25 +413,27 @@ export function updateEvents(dt: number, t: number): void {
         }
         if (dd < 24 && here.fovVis[ev.src] === here.fovStamp)
           msg('<b style="color:#ff7a3a">^</b>火口が轟音とともに噴き上がり、溶岩があふれ出した！');
-        for (let q = 0; q < 70; q++) {
-          const an = mr() * 6.28,
-            sp2 = 1 + mr() * 2.4;
-          spawn(
-            sx,
-            0.4,
-            sz,
-            Math.cos(an) * sp2 * 0.5,
-            3 + mr() * 4,
-            Math.sin(an) * sp2 * 0.5,
-            1.4 + mr(),
-            G(mpick(['*', 'o', "'", '.'])),
-            0.18,
-            2.4,
-            1.1,
-            0.3,
-            0,
-          );
-        }
+        look(() => {
+          for (let q = 0; q < 70; q++) {
+            const an = mr() * 6.28,
+              sp2 = 1 + mr() * 2.4;
+            spawn(
+              sx,
+              0.4,
+              sz,
+              Math.cos(an) * sp2 * 0.5,
+              3 + mr() * 4,
+              Math.sin(an) * sp2 * 0.5,
+              1.4 + mr(),
+              G(mpick(['*', 'o', "'", '.'])),
+              0.18,
+              2.4,
+              1.1,
+              0.3,
+              0,
+            );
+          }
+        });
       } else if (ev.state === 1) {
         ev.t += dt;
         let ch = false;
