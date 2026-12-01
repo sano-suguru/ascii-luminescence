@@ -19,6 +19,7 @@ import { placeAltar } from './altars.ts';
 import { sChime, sNoise, sOut, sTone, sWhoosh, sndReady, castSound, sBoom, sCrackleBurst } from './audio.ts';
 import { css } from './color.ts';
 import { RIPPLE_SPEED, WATER_ZAP_Y, addBolt, addRipple, shockRise, sparkCrown } from './fx.ts';
+import { parryShots } from './foeshots.ts';
 import { type Spec, bodyN, type Side, atkType, heldWeapon, isTwo, specOf, turnElem } from './gear.ts';
 import { G } from './glyphs.ts';
 import { chillArea, chillMob, ignite } from './ground.ts';
@@ -934,6 +935,7 @@ export function meleeCast(sp: Spec, dir: V3): void {
   cands.sort((a, b) => a[0] - b[0]);
   const dm = sp.atk === 'bare' ? [1, 2] : MD.dmg;
   for (const [, m] of cands.slice(0, maxT)) applyHit(m, Math.round(roll(nth(must(dm), 0), nth(must(dm), 1))), sp);
+  parryShots(sp, dir, reach, MD.arc || 0.42);
   fireWave(sp, dir, new Set(cands.slice(0, maxT).map((c) => c[1])));
   if (sp.elem) {
     const fx = player.x + vx * 1.5,
