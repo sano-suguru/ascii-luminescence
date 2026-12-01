@@ -732,9 +732,12 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
         to.push([...P, g, part, sz * K]);
       };
     dot(o, at(-0.05), 'o', 'iron', 0.03);
-    fist(o, F, 0.09, 0.55);
+    // the forearm is dense: raising the wand takes the fist far from the shoulder, and a sparse forearm would fall apart
+    fist(o, F, 0.09, 0.3);
     for (const t of [0.04, 0.062]) stroke(o, at(t, -0.022), at(t, 0.022), 'leather', 0.026, '=');
-    for (const k of [-1, 1]) stroke(o, at(0.08, k * 0.012), at(0.2, k * 0.012), 'iron', 0.028, '#', 0.8);
+    // the rod: a dark core between dark rims (thin lines, so it does not melt into the walls' # glyphs, nor shine like a blade's edges)
+    stroke(o, at(0.08), at(0.2), 'iron', 0.026, '#', 0.8);
+    for (const k of [-1, 1]) stroke(o, at(0.075, k * 0.018), at(0.205, k * 0.016), 'iron', 0.022);
     // the lump: an uneven ring of corners round c (t along the rod, w across), one glyph on each edge chosen by its slant on screen
     const c = 0.255,
       P: [number, number][] = [
@@ -761,6 +764,14 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
         [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
       ]);
     }
+    // the face of the lump: dark rough iron (h: toward the eye is negative), the cracks in front of it
+    for (const [t, w] of [
+      [0.012, -0.018],
+      [0.012, 0.022],
+      [-0.018, 0.0],
+      [0.035, 0.0],
+    ] as const)
+      dot(o, at(c + t, w, -0.002), '#', 'iron', 0.028);
     // the cracks, from the middle outward (the first glows even at rest)
     for (const [t, w, g] of [
       [0.0, 0.0, "'"],
@@ -770,12 +781,13 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
       [0.026, 0.026, "'"],
       [0.004, -0.04, ','],
     ] as const)
-      dot(cracks, at(c + t, w, 0.004), g, 'crack', 0.03);
-    const tip = at(c),
+      dot(cracks, at(c + t, w, -0.008), g, 'crack', 0.03);
+    // the middle of the lump's face, on the first crack (the chant circle is round it)
+    const tip = at(c, 0, -0.008),
       up: V3 = [-0.25, 0.14, 0.04],
       A1 = unit([-0.04, 1, 0.12]),
-      hit: V3 = [-0.14, 0.12, 0.16],
-      A3 = unit([-0.15, -0.8, 0.7]);
+      hit: V3 = [-0.1, 0.16, 0.12],
+      A3 = unit([-0.05, -1, 0.3]);
     M['star'] = {
       kind: 'wand',
       pivot: F,

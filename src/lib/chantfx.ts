@@ -5,14 +5,14 @@
 // 呼ぶのは src/lib/loop.ts の tick（段 'castfx' で drawCastFx、段 'cross' で updateCross）。照準の文字は #cross（src/lib/boot.ts の boot が ui.crossEl に入れる）に書く。
 // 見た目の乱数 mr() を引く順番を変えると、同じシードでも違う見た目になるので、順番を変えないこと。
 import { lookup, must, nth } from './array.ts';
-import { aimOrigin, aimTarget, beamFrame, castPoint, handUp, reflectDir, shotFrame } from './aim.ts';
+import { aimOrigin, aimTarget, beamFrame, castPoint, handUp, reflectDir, shotFrame, starPoint } from './aim.ts';
 import { cssOf } from './color.ts';
 import { type Spec, heldWeapon, specOf } from './gear.ts';
 import { G } from './glyphs.ts';
 import { seekable } from './monsters.ts';
 import { dyn, spawn } from './particles.ts';
 import { mpick, mr } from './random.ts';
-import { RUNE_DEF, elemCol } from './runes.ts';
+import { RUNE_DEF, elemCol, tv } from './runes.ts';
 import { type Mob, adv, clock, gear, gfx, here, player, ui, vfx, vmWandK } from './state.ts';
 import { isPaused } from './status.ts';
 import { CELL, MW, NCELL, TC, TW, TX } from './world.ts';
@@ -142,7 +142,7 @@ export function simPath(sp: Spec): CastPath {
   return { pts, end: [x, y, z], hitM };
 }
 
-/** 詠唱の見た目（毎フレーム）：手の前の円・手へ集まる光と、玉・光線・矢なら、飛ぶ道・落ちる所の輪・行き着く所の印・道の先の生き物を挟む括弧 */
+/** 詠唱の見た目（毎フレーム）：手の前の円・手へ集まる光と、玉・光線・矢なら、飛ぶ道・落ちる所の輪・行き着く所の印・道の先の生き物を挟む括弧（星降りは、柱が降る所の輪と印だけ） */
 export function drawCastFx(t: number): void {
   if (!gear.hands) return;
   if (!gear.castSt) {
@@ -207,8 +207,28 @@ export function drawCastFx(t: number): void {
   }
   // the path, the landing, the target
   if (sp.atk === 'blade' || sp.atk === 'bare') return;
-  const path = simPath(sp),
-    dim = 0.35 + 0.65 * k;
+  const dim = 0.35 + 0.65 * k;
+  if (sp.atk === 'star') {
+    // 星降りは、道を描かず、柱が降る所（照準の線が地面に着く所 starPoint）に、柱の大きさの輪と真ん中の印
+    const [gx, gz] = starPoint(),
+      R = tv(sp, 'size') ?? 1;
+    for (let j = 0; j < 18; j++) {
+      const a = (j / 18) * Math.PI * 2 - t * 0.6;
+      dyn(
+        gx + Math.cos(a) * R,
+        0.12,
+        gz + Math.sin(a) * R,
+        G(j % 3 ? '.' : '*'),
+        0.24,
+        nth(c, 0) * 2.6 * dim,
+        nth(c, 1) * 2.6 * dim,
+        nth(c, 2) * 2.6 * dim,
+      );
+    }
+    dyn(gx, 0.12, gz, G('x'), 0.26, nth(c, 0) * 3 * dim, nth(c, 1) * 3 * dim, nth(c, 2) * 3 * dim);
+    return;
+  }
+  const path = simPath(sp);
   const [aox, aoy, aoz] = aimOrigin();
   path.pts.forEach((p, j) => {
     if (j % 2 || Math.hypot(p[0] - aox, p[1] - aoy, p[2] - aoz) < 1.6) return;

@@ -1,4 +1,4 @@
-// 照準と線（aimOrigin・viewDir・groundPoint・reflectDir・hittable・handUp・aimPoint・centerPoint・castPoint・handPoint・aimTarget・assistPoint・vmScale・bowShotPoint・wandPoint・gauntPoint・shotFrame・
+// 照準と線（aimOrigin・viewDir・groundPoint・starPoint・reflectDir・hittable・handUp・aimPoint・centerPoint・castPoint・handPoint・aimTarget・assistPoint・vmScale・bowShotPoint・wandPoint・gauntPoint・shotFrame・
 // drawSwing・doorBlock・losClear・beamFrame）：目の位置と見ている向き、攻撃や投げた物が出る所、照準の先の点と生き物、狙いを助ける点、撃つ所と向き（弓は構えた矢じりから）、手元の武器を壁の手前に縮める倍率、
 // 手の前の点、詠唱の円の位置、武器を振った線、閉じた扉・見通し・地面に落とす所・跳ね返る向き。
 // 状態の入れ物 player・ui（照準の先を探した時刻 aimT と生き物 crossMon は読み書きする）・gfx（カメラの位置。読むだけ）・here（今の階）・clock・fight（撃ち続けている光線。読むだけ）に頼る。
@@ -186,6 +186,8 @@ export function groundPoint(o: readonly number[], d: readonly number[], maxD?: n
   }
   return [x, z];
 }
+/** 照準の線が地面に着く所（星降りの柱が降る所。src/lib/combat.ts の castNow と、詠唱の道の見え方 src/lib/chantfx.ts の drawCastFx が使う） */
+export const starPoint = (): [number, number] => groundPoint(aimOrigin(), viewDir(), 22);
 /** 跳ね返る向き：少し先が床か天井なら上下を、壁なら当たった向きを反す（角なら両方） */
 export function reflectDir(x: number, y: number, z: number, d: readonly number[]): V3 {
   const s = 0.25,
