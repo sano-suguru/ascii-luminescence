@@ -179,14 +179,14 @@ describe('音の土台', () => {
 });
 
 describe('指紋', () => {
-  it('音の部品・効果音・まわりの音の記録と状態の変わり方（60シード、1440の場合）の指紋', () => {
+  it('音の部品・効果音・まわりの音の記録と状態の変わり方（60シード、2520の場合）の指紋', () => {
     const before = JSON.stringify([player, SND.lv, SND.on, SND.ctx]);
     const all = audioCases(A, 60),
       lines = all.split('\n');
-    // 偽の Web Audio が作れずに、どの音も鳴らないまま比べていないか（1440 の場合のうち 1421 で音が鳴る）
-    expect([lines.length, lines.filter((l) => l.includes('"start"')).length]).toEqual([1440, 1421]);
+    // 偽の Web Audio が作れずに、どの音も鳴らないまま比べていないか（2520 の場合のうち 2501 で音が鳴る）
+    expect([lines.length, lines.filter((l) => l.includes('"start"')).length]).toEqual([2520, 2501]);
     caseOut('audio-1', all);
-    expect([fnv(all), all.length]).toEqual(['76708a85', 4251814]);
+    expect([fnv(all), all.length]).toEqual(['08e30cec', 8314434]);
     expect(all.includes('"Math.random"')).toBe(false); // 音は見た目の乱数を引かない（引くと、音を変えただけで粒子などの並びがずれる）
     expect(JSON.stringify([player, SND.lv, SND.on, SND.ctx])).toBe(before); // 書き換えた状態は元に戻る
   }, 30000);

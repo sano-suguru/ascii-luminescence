@@ -549,6 +549,9 @@ export interface Player {
   rollCd?: number;
   /** 水を歩いた時の水しぶきの溜め */
   splash?: number;
+  /** 足音の溜め（地面を歩いた道のり。歩幅を越えると足音を鳴らす）と、次が右足か */
+  step?: number;
+  stepR?: boolean;
   /** 落ちて次の階へ行く途中（着いた時に落下のダメージ） */
   fall?: boolean;
   /** 炎の上にいた秒（0.5 秒ごとにダメージ） */
@@ -1380,6 +1383,8 @@ export interface SoundState {
   noise: AudioBuffer | null;
   /** 鳴り続ける音（地鳴り・水・火・風・低い音）。src/lib/audio.ts の sndPrep か sndInit が作る */
   L: SoundLoops;
+  /** 最後に当たりの音（src/lib/audio.ts の sHit）を鳴らした、音の時計の時刻（続けて当たった時に詰めて鳴らさない） */
+  hitT: number;
   /** まわりの音の様子を数え直すまでの秒 */
   envT: number;
   /** まわりの音の様子（水・溶岩・崖・沼・水晶・燃えている所・火の強さと位置・洞窟か・滝の近さ）。sndUpdate が数え直す。
@@ -1407,6 +1412,7 @@ export const SND: SoundState = {
   wet: null,
   noise: null,
   L: {},
+  hitT: -1,
   envT: 0,
   env: { water: 0, lava: 0, chasm: 0, bog: 0, xtal: 0, burn: 0, fire: 0, fx: 0, fz: 0, cave: false },
 };

@@ -43,7 +43,7 @@ function makeMap(r) {
   return { tile, liquid, roomOf, rooms };
 }
 
-/** seeds：場合のシードの数（1つのシードで、24の場合） */
+/** seeds：場合のシードの数（1つのシードで、42の場合） */
 export function audioCases(F, seeds) {
   const out = [];
   let log = [];
@@ -119,7 +119,7 @@ export function audioCases(F, seeds) {
     ['sndReady', () => []],
     ['sDist', xz],
     ['sPan', xz],
-    ['sOut', (r) => [...xz(r), r()]],
+    ['sOut', (r) => [...xz(r), r(), r() < 0.5 ? undefined : r()]],
     ['sNoise', (r) => [r() * 9, r() * 2, 'lowpass', 100 + r() * 3000, r() * 2, { id: 'out' }, r() < 0.5 ? 50 + r() * 900 : undefined]],
     ['sTone', (r) => [r() * 9, 'sine', 100 + r() * 900, r() < 0.5 ? 0 : 50 + r() * 900, r() * 2, { id: 'out' }]],
     ['sDrip', (r) => [...xz(r), r()]],
@@ -130,7 +130,7 @@ export function audioCases(F, seeds) {
     ['sBoom', (r) => [r()]],
     ['sWhoosh', () => []],
     ['sRumble', (r) => [r(), r() * 3]],
-    ['sCreak', xz],
+    ['sCreak', (r) => [...xz(r), r() < 0.5 ? undefined : r()]],
     ['sSplash', (r) => [r()]],
     ['sHiss', (r) => [...xz(r), r() * 2]],
     ['sAlert', xz],
@@ -138,6 +138,24 @@ export function audioCases(F, seeds) {
     ['sSqueak', xz],
     ['sHowl', xz],
     ['sAlarm', xz],
+    ['sHit', xz],
+    ['sDull', xz],
+    ['sHurt', () => []],
+    ['sFell', xz],
+    ['sWindup', xz],
+    ['sStep', (r) => [['stone', 'ice', 'grass', 'mud'][Math.floor(r() * 4)], r() < 0.5, r() * 0.2]],
+    ['sStairs', (r) => [r() < 0.5]],
+    ['sPortal', () => []],
+    ['sFall', () => []],
+    ['sDenied', () => []],
+    ['sLever', xz],
+    ['sGate', (r) => [...xz(r), r()]],
+    ['sPickup', xz],
+    ['sHeal', (r) => [...xz(r), r() < 0.5]],
+    ['sLevelUp', () => []],
+    ['sSwap', () => []],
+    ['sChoose', () => []],
+    ['sTick', () => []],
   ];
   try {
     for (let s = 1; s <= seeds; s++) {

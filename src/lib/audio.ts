@@ -176,11 +176,11 @@ export const sPan = (x?: number, z?: number): number => {
     l = Math.hypot(dx, dz) || 1;
   return clamp((dx * Math.cos(player.yaw) - dz * Math.sin(player.yaw)) / l, -1, 1) * 0.85;
 };
-/** 位置 x・z の音の出口（大きさと左右を付けて、響きへつなぐ） */
-export function sOut(x: number | undefined, z: number | undefined, vol: number): GainNode {
+/** 位置 x・z の音の出口（大きさと左右を付けて、響きへつなぐ）。floor があれば、遠くても大きさをその割合より下げない（遠くの仕掛けが動いた音など） */
+export function sOut(x: number | undefined, z: number | undefined, vol: number, floor = 0): GainNode {
   const ctx = actx(),
     g = ctx.createGain();
-  g.gain.value = vol * sDist(x, z);
+  g.gain.value = vol * Math.max(floor, sDist(x, z));
   if (ctx.createStereoPanner) {
     const p = ctx.createStereoPanner();
     p.pan.value = sPan(x, z);
@@ -268,20 +268,22 @@ export function sBoom(vol: number): void {
 export function sWhoosh(): void {
   if (!sndReady()) return;
   const t = actx().currentTime;
-  sEnv(sNoise(t, 0.35, 'bandpass', 400, 1.2, sOut(undefined, undefined, 0.3), 2600), t, 0.05, 0.3);
+  sEnv(sNoise(t, 0.35, 'bandpass', 400, 1.2, sOut(undefined, undefined, 0.55), 2600), t, 0.05, 0.3);
 }
-/** 地鳴り（dur 秒） */
+/** 地鳴り（dur 秒）。140Hz より下の芯に、小さなスピーカーでも聞こえる 400Hz あたりのざらつきを重ねる */
 export function sRumble(vol: number, dur: number): void {
   if (!sndReady()) return;
-  const t = actx().currentTime;
-  sEnv(sNoise(t, dur, 'lowpass', 140, 0.8, sOut(undefined, undefined, vol)), t, 0.3, dur);
+  const t = actx().currentTime,
+    o = sOut(undefined, undefined, vol);
+  sEnv(sNoise(t, dur, 'lowpass', 140, 0.8, o), t, 0.3, dur);
+  sEnv(sNoise(t, dur, 'bandpass', 420, 1.1, o, 300), t, 0.3, dur, 0.5);
 }
-/** きしむ音（扉など） */
-export function sCreak(x: number | undefined, z: number | undefined): void {
+/** きしむ音（扉など。vol は大きさ） */
+export function sCreak(x: number | undefined, z: number | undefined, vol = 0.25): void {
   if (!sndReady()) return;
   const ctx = actx(),
     t = ctx.currentTime,
-    o = sOut(x, z, 0.18),
+    o = sOut(x, z, vol),
     f = ctx.createBiquadFilter();
   f.type = 'bandpass';
   f.frequency.value = 700;
@@ -330,6 +332,200 @@ export function sSqueak(x: number | undefined, z: number | undefined): void {
     o = sOut(x, z, 0.07);
   sEnv(sTone(t, 'sine', 5200, 3600, 0.06, o), t, 0.003, 0.06);
   sEnv(sTone(t + 0.09, 'sine', 5000, 3500, 0.05, o), t + 0.09, 0.003, 0.05);
+}
+
+// ---------------------------------------------------------------- 手応えの音（当たる・傷を受ける・倒す・歩く・仕掛け・画面）
+// 小さなスピーカー（スマホ・ノートPC）は 200Hz から 400Hz より下をほとんど鳴らさないので、どの音も芯を 400Hz より上に置き、低い音は重ねるだけにする。
+/** 武器や術が当たった音（ふつうの効き）：叩く雑音と、短い胴鳴り。続けて当たっても、30ミリ秒より詰めて鳴らさない */
+export function sHit(x: number | undefined, z: number | undefined): void {
+  if (!sndReady()) return;
+  const t = actx().currentTime;
+  if (t - SND.hitT < 0.03) return;
+  SND.hitT = t;
+  const o = sOut(x, z, 0.5),
+    k = 0.9 + sndRand() * 0.2;
+  sEnv(sNoise(t, 0.08, 'bandpass', 1500 * k, 1.1, o), t, 0.002, 0.07);
+  sEnv(sTone(t, 'triangle', 330 * k, 140 * k, 0.1, o), t, 0.003, 0.09, 0.8);
+}
+/** 効かなかった当たりの鈍い音（こつん） */
+export function sDull(x: number | undefined, z: number | undefined): void {
+  if (!sndReady()) return;
+  const t = actx().currentTime,
+    o = sOut(x, z, 0.35);
+  sEnv(sTone(t, 'triangle', 420, 260, 0.08, o), t, 0.003, 0.08);
+  sEnv(sNoise(t, 0.06, 'bandpass', 650, 2, o), t, 0.002, 0.05, 0.6);
+}
+/** プレイヤーが傷を受けた音：低い衝撃に、鈍い打撃（中ほどの雑音と、倍音の多い短い音）を重ねる */
+export function sHurt(): void {
+  if (!sndReady()) return;
+  const ctx = actx(),
+    t = ctx.currentTime,
+    o = sOut(undefined, undefined, 0.4),
+    f = ctx.createBiquadFilter();
+  f.type = 'lowpass';
+  f.frequency.value = 1400;
+  f.connect(o);
+  sEnv(sTone(t, 'sine', 140, 60, 0.25, o), t, 0.01, 0.22);
+  sEnv(sTone(t, 'square', 260, 110, 0.14, f), t, 0.003, 0.13, 0.5);
+  sEnv(sNoise(t, 0.12, 'bandpass', 800, 0.9, o), t, 0.002, 0.11, 0.8);
+}
+/** 生き物が倒れた音：沈む音に、崩れる雑音を重ねる */
+export function sFell(x: number | undefined, z: number | undefined): void {
+  if (!sndReady()) return;
+  const t = actx().currentTime,
+    o = sOut(x, z, 0.35);
+  sEnv(sTone(t, 'triangle', 300, 90, 0.4, o), t, 0.01, 0.35);
+  sEnv(sNoise(t, 0.35, 'bandpass', 1100, 0.8, o, 400), t, 0.005, 0.32, 0.7);
+}
+/** 生き物が攻撃を溜める音（溜めの 0.55 秒で、こすれる音が上がっていく）。向きが分かるので、見えない所からの攻撃にも備えられる */
+export function sWindup(x: number | undefined, z: number | undefined): void {
+  if (!sndReady()) return;
+  const t = actx().currentTime,
+    o = sOut(x, z, 0.32);
+  sEnv(sNoise(t, 0.5, 'bandpass', 500, 2.5, o, 1800), t, 0.38, 0.12);
+  sEnv(sTone(t, 'triangle', 220, 340, 0.5, o), t, 0.35, 0.12, 0.35);
+}
+/** 時刻 t の足音1つ（kind は足元：stone・ice・grass・mud。k は高さの倍率、vol は大きさ） */
+function stepAt(t: number, kind: string, k: number, vol: number): void {
+  const o = sOut(player.x, player.z, vol);
+  if (kind === 'ice') {
+    sEnv(sNoise(t, 0.03, 'highpass', 3200 * k, 0.8, o), t, 0.001, 0.03);
+    sEnv(sTone(t, 'sine', 2300 * k, 2100 * k, 0.05, o), t, 0.002, 0.05, 0.25);
+  } else if (kind === 'grass') {
+    sEnv(sNoise(t, 0.09, 'highpass', 2500 * k, 0.6, o), t, 0.01, 0.08, 0.8);
+  } else if (kind === 'mud') {
+    sEnv(sNoise(t, 0.09, 'bandpass', 520 * k, 1.2, o), t, 0.01, 0.08);
+    sEnv(sTone(t, 'sine', 160 * k, 90 * k, 0.07, o), t, 0.004, 0.06, 0.6);
+  } else {
+    sEnv(sNoise(t, 0.06, 'bandpass', 1000 * k, 0.9, o), t, 0.002, 0.055, 1.6);
+    sEnv(sTone(t, 'sine', 150 * k, 90 * k, 0.05, o), t, 0.003, 0.05, 0.6);
+  }
+}
+/** 足音（right は右足か。左右で高さを少し変える。vol は大きさ） */
+export function sStep(kind: string, right: boolean, vol: number): void {
+  if (!sndReady()) return;
+  stepAt(actx().currentTime, kind, (right ? 1.06 : 0.94) * (0.97 + sndRand() * 0.06), vol);
+}
+/** 階段を上り下りする音（3歩と、吹き抜ける風。下りは歩くたびに低く、上りは高くなる） */
+export function sStairs(up: boolean): void {
+  if (!sndReady()) return;
+  const t = actx().currentTime;
+  for (let i = 0; i < 3; i++) stepAt(t + i * 0.2, 'stone', up ? 0.9 + i * 0.08 : 1.1 - i * 0.1, 0.22);
+  sEnv(sNoise(t, 1.0, 'bandpass', up ? 500 : 1400, 0.8, sOut(undefined, undefined, 0.22), up ? 1400 : 450), t, 0.3, 0.7);
+}
+/** 門をくぐる音（上がっていく澄んだ音と、ふくらむ高い雑音） */
+export function sPortal(): void {
+  if (!sndReady()) return;
+  const t = actx().currentTime,
+    o = sOut(undefined, undefined, 0.3);
+  for (let i = 0; i < 5; i++)
+    sEnv(sTone(t + i * 0.09, 'sine', 600 * (1 + i * 0.25), 1800 * (1 + i * 0.25), 0.8, o), t + i * 0.09, 0.05, 0.75, 0.4);
+  sEnv(sNoise(t, 1.0, 'highpass', 4000, 0.6, o), t, 0.5, 0.5, 0.4);
+}
+/** 落ちていく音（風を切る音が、高い所から低い所へ） */
+export function sFall(): void {
+  if (!sndReady()) return;
+  const t = actx().currentTime;
+  sEnv(sNoise(t, 1.0, 'bandpass', 1800, 1.0, sOut(undefined, undefined, 0.4), 300), t, 0.1, 0.9);
+}
+/** 通れない・まだ早い時の音（低くうなる2つの音） */
+export function sDenied(): void {
+  if (!sndReady()) return;
+  const ctx = actx(),
+    t = ctx.currentTime,
+    o = sOut(undefined, undefined, 0.22),
+    f = ctx.createBiquadFilter();
+  f.type = 'lowpass';
+  f.frequency.value = 1200;
+  f.connect(o);
+  sEnv(sTone(t, 'square', 165, 160, 0.12, f), t, 0.005, 0.12);
+  sEnv(sTone(t + 0.15, 'square', 123, 120, 0.2, f), t + 0.15, 0.005, 0.2);
+}
+/** レバーを引く音（金具が外れる音と、重い手応え） */
+export function sLever(x: number | undefined, z: number | undefined): void {
+  if (!sndReady()) return;
+  const ctx = actx(),
+    t = ctx.currentTime,
+    o = sOut(x, z, 0.5),
+    f = ctx.createBiquadFilter();
+  f.type = 'bandpass';
+  f.frequency.value = 900;
+  f.Q.value = 1.5;
+  f.connect(o);
+  sEnv(sNoise(t, 0.05, 'bandpass', 2200, 3, o), t, 0.001, 0.05);
+  sEnv(sTone(t + 0.04, 'square', 190, 95, 0.16, f), t + 0.04, 0.003, 0.16);
+}
+/** 鉄格子が上がる音（delay 秒後から、鎖が鳴り、こすれながら上がり、上がりきって止まる）。遠くても半分より小さくしない */
+export function sGate(x: number | undefined, z: number | undefined, delay: number): void {
+  if (!sndReady()) return;
+  const ctx = actx(),
+    t = ctx.currentTime + delay,
+    o = sOut(x, z, 0.4, 0.5),
+    f = ctx.createBiquadFilter();
+  f.type = 'lowpass';
+  f.frequency.value = 900;
+  f.connect(o);
+  for (let i = 0; i < 18; i++) {
+    const ti = t + i * 0.09 + sndRand() * 0.03;
+    sEnv(sNoise(ti, 0.04, 'bandpass', 2600 + sndRand() * 1200, 4, o), ti, 0.001, 0.04, 0.9 - i * 0.03);
+  }
+  sEnv(sNoise(t, 1.8, 'bandpass', 520, 1.5, o, 380), t, 0.2, 1.6, 0.8);
+  sEnv(sTone(t + 1.7, 'square', 150, 70, 0.2, f), t + 1.7, 0.004, 0.2);
+}
+/** ルーンや物を拾った音（短い2つの音が上がる） */
+export function sPickup(x: number | undefined, z: number | undefined): void {
+  if (!sndReady()) return;
+  const t = actx().currentTime,
+    o = sOut(x, z, 0.4),
+    f = nth([880, 988, 1047], Math.floor(sndRand() * 3));
+  sEnv(sTone(t, 'triangle', f, f, 0.3, o), t, 0.003, 0.25);
+  sEnv(sTone(t + 0.07, 'sine', f * 1.5, f * 1.5, 0.45, o), t + 0.07, 0.003, 0.4);
+}
+/** 傷が癒える音（ゆっくり上がる4つの音と、ふくらむ高い雑音。small なら小さく短く） */
+export function sHeal(x: number | undefined, z: number | undefined, small?: boolean): void {
+  if (!sndReady()) return;
+  const t = actx().currentTime,
+    o = sOut(x, z, small ? 0.12 : 0.35),
+    notes = small ? [784, 1047] : [523, 659, 784, 1047];
+  notes.forEach((f, i) => sEnv(sTone(t + i * 0.12, 'sine', f, f, 0.7, o), t + i * 0.12, 0.02, 0.65, 0.6));
+  if (!small) sEnv(sNoise(t, 0.8, 'highpass', 5000, 0.6, o), t, 0.4, 0.4, 0.25);
+}
+/** レベルが上がった音（速く上がる4つの音。最後を長く） */
+export function sLevelUp(): void {
+  if (!sndReady()) return;
+  const t = actx().currentTime,
+    o = sOut(undefined, undefined, 0.45);
+  [523, 659, 784, 1047].forEach((f, i) => {
+    const d = i === 3 ? 0.9 : 0.15;
+    sEnv(sTone(t + i * 0.08, 'triangle', f, f, d, o), t + i * 0.08, 0.003, d);
+    sEnv(sTone(t + i * 0.08, 'sine', f * 2, f * 2, d, o), t + i * 0.08, 0.003, d, 0.3);
+  });
+}
+/** 持ち替えが済んだ音（金具がはまる、かちっという2つの音） */
+export function sSwap(): void {
+  if (!sndReady()) return;
+  const t = actx().currentTime,
+    o = sOut(undefined, undefined, 0.35);
+  for (const dt of [0, 0.06]) {
+    sEnv(sNoise(t + dt, 0.02, 'bandpass', 3200, 2, o), t + dt, 0.001, 0.02);
+    sEnv(sTone(t + dt, 'sine', 1600, 1500, 0.05, o), t + dt, 0.002, 0.05, 0.4);
+  }
+}
+/** 選んで決めた音（2つの音が上がる） */
+export function sChoose(): void {
+  if (!sndReady()) return;
+  const t = actx().currentTime,
+    o = sOut(undefined, undefined, 0.35);
+  sEnv(sTone(t, 'triangle', 660, 660, 0.15, o), t, 0.003, 0.15);
+  sEnv(sTone(t + 0.07, 'triangle', 990, 990, 0.25, o), t + 0.07, 0.003, 0.25);
+}
+/** 画面を開く・閉じる・切り替える時の、小さな音 */
+export function sTick(): void {
+  if (!sndReady()) return;
+  const t = actx().currentTime,
+    o = sOut(undefined, undefined, 0.15);
+  sEnv(sTone(t, 'sine', 1800, 1700, 0.03, o), t, 0.001, 0.03);
+  sEnv(sNoise(t, 0.015, 'bandpass', 3000, 2, o), t, 0.001, 0.015, 0.5);
 }
 
 /**

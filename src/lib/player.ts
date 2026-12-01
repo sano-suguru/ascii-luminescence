@@ -1,7 +1,7 @@
 // プレイヤーの動き：通れない所の当たり判定、歩く・泳ぐ・滑る・転がる・
 // 突進、通れない所の一言、生き物に押されること、カメラ。状態の入れ物 player・here・ui・gfx・edge・keys に頼る。
 import { must } from './array.ts';
-import { sRumble, sSplash } from './audio.ts';
+import { sFall, sRumble, sSplash, sStep } from './audio.ts';
 import { dashCuts } from './combat.ts';
 import { webTouch } from './fixtures.ts';
 import { addWake } from './fx.ts';
@@ -14,7 +14,26 @@ import { mr } from './random.ts';
 import { clamp } from './rng.ts';
 import { adv, blaze, clock, edge, gfx, here, keys, thumb, player, stealth, ui, vfx } from './state.ts';
 import { clearHint, showHint } from './status.ts';
-import { CELL, EYE, LQ_BOG, LQ_DEEP, LQ_LAVA, LQ_WATER, MH, MW, PR, SF_ICE, SF_MUD, TC, TP, TW, TX } from './world.ts';
+import {
+  CELL,
+  EYE,
+  LQ_BOG,
+  LQ_DEEP,
+  LQ_LAVA,
+  LQ_WATER,
+  MH,
+  MW,
+  PR,
+  SF_FOLIAGE,
+  SF_FUNGFOR,
+  SF_GRASS,
+  SF_ICE,
+  SF_MUD,
+  TC,
+  TP,
+  TW,
+  TX,
+} from './world.ts';
 
 /** 今の階 */
 const level = () => must(here.D, '今の階 here.D');
@@ -62,6 +81,31 @@ export function solidAt(x: number, z: number, r: number): boolean {
       }
     }
   return false;
+}
+/**
+ * 足音：地面（水の中でない所）を歩いた道のり moved を貯め、歩幅を越えるたびに、足元に合った足音を左右交互に鳴らす。
+ * 歩こうとしていない時（walking が偽：氷で滑っているだけ・水の中）と、転がる・突進の間は鳴らさない。忍び足は小さく、走ると大きく歩幅も広い
+ */
+function footsteps(pci: number, walking: boolean, moved: number, run: boolean): void {
+  if (!walking || player.roll || player.lunge) {
+    player.step = 0;
+    return;
+  }
+  const stride = stealth.sneak ? 0.9 : run ? 1.5 : 1.15;
+  player.step = (player.step || 0) + moved;
+  if (player.step < stride) return;
+  player.step -= stride;
+  player.stepR = !player.stepR;
+  const sf = level().surface[pci],
+    kind =
+      sf === SF_ICE
+        ? 'ice'
+        : sf === SF_MUD
+          ? 'mud'
+          : sf === SF_GRASS || sf === SF_FOLIAGE || sf === SF_FUNGFOR || tallAt(pci)
+            ? 'grass'
+            : 'stone';
+  sStep(kind, player.stepR, stealth.sneak ? 0.06 : run ? 0.16 : 0.12);
 }
 /**
  * プレイヤーの動き（毎フレーム）：歩く・泳ぐ（深い水・沼・浅い水・泥で遅く、網で止まる）・氷で滑る・突進・転がる、通れない所の一言と裂け目の縁、
@@ -164,6 +208,8 @@ export function updatePlayer(dt: number): void {
       if (player.roll.t >= 0.32 * (1 + 0.35 * bodyN('roll'))) player.roll = null;
     }
     player.rollCd = Math.max(0, (player.rollCd || 0) - dt);
+    const ox = player.x,
+      oz = player.z;
     let blocked = '';
     const nx = player.x + player.vx * dt;
     if (!solidAt(nx, player.z, PR)) player.x = nx;
@@ -177,6 +223,12 @@ export function updatePlayer(dt: number): void {
       player.vz = 0;
       blocked = blocked || player.blockType;
     }
+    footsteps(
+      pci,
+      len > 0 && (!lq || !!level().bridge[pci]),
+      Math.hypot(player.x - ox, player.z - oz),
+      !!(k['ShiftLeft'] || k['ShiftRight']) && !stealth.sneak,
+    );
     // make impassable terrain legible: say what is in the way; at a chasm's edge, keep pushing to jump (as in Brogue)
     if (len && blocked && blocked !== 'wall') {
       edge.t += dt;
@@ -190,6 +242,7 @@ export function updatePlayer(dt: number): void {
           here.trans = { phase: 'out', t: 0, regen: false };
           player.fall = true;
           sRumble(0.5, 1.4);
+          sFall();
           msg('<b style="color:#9a7cff">:</b>裂け目へ身を投じ、闇の中を下の階層へと落ちていく……');
         }
       } else if (blocked === 'lava') {

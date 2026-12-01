@@ -16,7 +16,24 @@ import {
   viewDir,
 } from './aim.ts';
 import { placeAltar } from './altars.ts';
-import { sChime, sNoise, sOut, sTone, sWhoosh, sndReady, castSound, sBoom, sCrackleBurst } from './audio.ts';
+import {
+  sChime,
+  sDull,
+  sFell,
+  sHeal,
+  sHit,
+  sHurt,
+  sLevelUp,
+  sNoise,
+  sOut,
+  sTone,
+  sWhoosh,
+  sWindup,
+  sndReady,
+  castSound,
+  sBoom,
+  sCrackleBurst,
+} from './audio.ts';
 import { css } from './color.ts';
 import { RIPPLE_SPEED, WATER_ZAP_Y, addBolt, addRipple, shockRise, sparkCrown } from './fx.ts';
 import { parryShots } from './foeshots.ts';
@@ -162,7 +179,7 @@ export function fireWave(sp: Spec, dir: V3, cut?: Iterable<Mob> | null): void {
     });
   }
 }
-/** 当たった時の見た目と音（効きが弱い 0.25 以下は灰色の火花と鈍い音、強い 1.5 以上は性質の色の火花と鋭い音、間は性質があれば小さな火花。quiet なら音を出さず火花を減らす） */
+/** 当たった時の見た目と音（効きが弱い 0.25 以下は灰色の火花と鈍い音、強い 1.5 以上は性質の色の火花と鋭い音、間は叩く音と、性質があれば小さな火花。quiet なら音を出さず火花を減らす） */
 export function hitFeedback(m: Mob, mult: number, el: string | null | undefined, quiet?: boolean): void {
   const cy = m.y + 0.6 * m.ty.scale,
     c = elemCol(el);
@@ -173,10 +190,7 @@ export function hitFeedback(m: Mob, mult: number, el: string | null | undefined,
         spawn(m.x, cy, m.z, Math.cos(a) * 2.2, 0.6 + mr(), Math.sin(a) * 2.2, 0.45, G(mpick(['x', '.', "'"])), 0.12, 0.45, 0.45, 0.5, 0);
       }
     });
-    if (sndReady() && !quiet) {
-      const t = must(SND.ctx).currentTime;
-      sEnv(sTone(t, 'sine', 120, 80, 0.12, sOut(m.x, m.z, 0.25)), t, 0.005, 0.12);
-    }
+    if (!quiet) sDull(m.x, m.z);
     return;
   }
   if (mult >= 1.5) {
@@ -227,6 +241,7 @@ export function hitFeedback(m: Mob, mult: number, el: string | null | undefined,
       }
     });
   }
+  if (mult < 1.5 && !quiet) sHit(m.x, m.z);
 }
 /** 当たった生き物のひるみと吹き飛び（主・住む所のある物・きのこ・深みの主は吹き飛ばない）。溜めを崩し、強い当たりならヒットストップ */
 export function hitReact(m: Mob, n: number): void {
@@ -426,7 +441,7 @@ export function updateRally(dt: number): void {
       vfx.hpFlash = 0.35;
       if (sndReady() && clock.time - fight.rallyChime > 0.12) {
         fight.rallyChime = clock.time;
-        sChime(player.x, player.z, 0.12);
+        sHeal(player.x, player.z, true);
       }
     }
   }
@@ -514,8 +529,7 @@ export function gainExp(e: number): void {
   }
   renderStatus();
   if (up) {
-    sChime(player.x, player.z, 0.6);
-    setTimeout(() => sChime(player.x, player.z, 0.45), 180);
+    sLevelUp();
     look(() => {
       for (let q = 0; q < 40; q++) {
         const a = mr() * 6.28,
@@ -1704,10 +1718,7 @@ export function damageMonster(m: Mob, n: number, how: string): void {
       scatter(m.pile);
       m.pile = null;
     } else crumble(m, how);
-    if (sndReady()) {
-      const t = must(SND.ctx).currentTime;
-      sEnv(sTone(t, 'triangle', 300, 90, 0.4, sOut(m.x, m.z, 0.3)), t, 0.01, 0.35);
-    }
+    sFell(m.x, m.z);
     msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}を倒した。${how === 'fire' ? '炎に巻かれて崩れ落ちた。' : ''}`);
   }
 }
@@ -1748,10 +1759,7 @@ export function hurtPlayer(n: number, cause: string): void {
   }
   vfx.hurtFlash = Math.min(1.2, vfx.hurtFlash + 0.35 + n * 0.05);
   vfx.shake = Math.max(vfx.shake, Math.min(0.5, 0.12 + n * 0.03));
-  if (sndReady()) {
-    const t = must(SND.ctx).currentTime;
-    sEnv(sTone(t, 'sine', 140, 60, 0.25, sOut(undefined, undefined, 0.35)), t, 0.01, 0.22);
-  }
+  sHurt();
   if (clock.time - (hurtPlayer.mt || -9) > 0.8 || hurtPlayer.mc !== cause) {
     hurtPlayer.mt = clock.time;
     hurtPlayer.mc = cause;
@@ -1840,6 +1848,7 @@ export function monsterStrike(m: Mob, dt: number, dp: number): void {
     }
   } else if (dp < reach && m.atkCd <= 0 && nth(st, 2) > 0) {
     m.wind = 0.55;
+    sWindup(m.x, m.z);
   }
 }
 // 型だけの declare namespace で、関数の欄の型を付ける（組み立てで消える）

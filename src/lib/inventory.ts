@@ -3,7 +3,7 @@
 // 画面を開け閉めする setInv と、閉じた時に両手が変わっていればする付け替えの詠唱 startSwap も、ここにある。
 import { lookup, must, nth } from './array.ts';
 import { nearStele } from './altars.ts';
-import { sChime } from './audio.ts';
+import { sChime, sSwap, sTick } from './audio.ts';
 import { cssOf } from './color.ts';
 import {
   type HandsSnap,
@@ -354,7 +354,7 @@ function onPackClick(e: MouseEvent): void {
       label: `${handResult('L')} / ${handResult('R')}`,
     };
     gear.buildIdx = k;
-    sChime(player.x, player.z, 0.2);
+    sSwap();
     renderInv();
     return;
   }
@@ -527,6 +527,7 @@ export function startSwap(prev: HandsSnap): void {
  */
 export function setInv(on: boolean): void {
   if (on === ui.invOpen) return;
+  sTick();
   ui.invOpen = on;
   document.body.classList.toggle('paused', isPaused());
   // 開いている間の印（指の時は、まわりの表示を隠す。src/index.html）

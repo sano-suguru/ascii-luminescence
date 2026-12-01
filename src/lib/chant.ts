@@ -2,7 +2,7 @@
 // 状態の入れ物 gear（両手・溜め・持ち替え・詠唱の声）・fight・player・adv・here・ui・clock に頼る。
 import { lookup, must, nth } from './array.ts';
 import { aimOrigin, castPoint, handPoint, viewDir } from './aim.ts';
-import { chantStart, sChime, sWhoosh } from './audio.ts';
+import { chantStart, sSwap, sWhoosh } from './audio.ts';
 import { castNow, fireBeam } from './combat.ts';
 import { type Side, atkType, bodyN, restoreHands, turnElem, wTL } from './gear.ts';
 import { G } from './glyphs.ts';
@@ -123,7 +123,7 @@ export function updateCast(dt: number): void {
     if (gear.swapSt.t >= gear.swapSt.dur) {
       gear.swapSt = null;
       if (BL('swapedge')) player.swapEdgeUntil = clock.time + 3;
-      sChime(player.x, player.z, 0.25);
+      sSwap();
       renderHotbar();
     } else if (((gear.swapSt.t * 10) | 0) !== gear.swapSt.last) {
       gear.swapSt.last = (gear.swapSt.t * 10) | 0;

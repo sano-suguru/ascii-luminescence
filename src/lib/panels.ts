@@ -4,6 +4,7 @@
 // 祭壇の画面：灯った祭壇の近くで、3つの選択肢を並べる。クリックで選ぶ。
 import { lookup, must, nth } from './array.ts';
 import { altarDetail, altarLine, altarOpts, guardedNow, takeRune } from './altars.ts';
+import { sChoose } from './audio.ts';
 import { cssOf } from './color.ts';
 import { makeRune, makeStrong, randomRuneType } from './gear.ts';
 import type { Item } from './generate.ts';
@@ -144,6 +145,7 @@ export function openLevelUp(): void {
 export function chooseLevel(i: number): void {
   const o = ui.lvlOpts[i];
   if (!o) return;
+  sChoose();
   if (o.kind === 'bless') {
     adv.lvl.bless[o.k] = BL(o.k) + 1;
     if (o.k === 'tough') {

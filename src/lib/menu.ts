@@ -2,6 +2,7 @@
 // 指で遊ぶ時は、操作の案内・年代記・魔導書をメニューの中に開き、[戻る] で一覧に戻る（ui.menuPage）。マウスの時は案内の欄 #help に出す
 // （狭い画面では #help を出さず、出してもゲームの画面に重なるため）。
 import { must, nth } from './array.ts';
+import { sTick } from './audio.ts';
 import { resetRunes } from './gear.ts';
 import { renderHotbar } from './hotbar.ts';
 import { setInv } from './inventory.ts';
@@ -61,8 +62,9 @@ export function renderMenu(): void {
   ]);
   for (const b of el.querySelectorAll<HTMLElement>('button.row')) b.onclick = () => menuAct(b.dataset['k']);
 }
-/** メニューを開く・閉じる（開いている物は一覧に戻し、送った所を一番上に戻す） */
+/** メニューを開く・閉じる（開いている物は一覧に戻し、送った所を一番上に戻す。開け閉めが変わった時は小さな音） */
 export function setMenu(on: boolean): void {
+  if (ui.menuOpen !== on) sTick();
   ui.menuOpen = on;
   ui.menuPage = '';
   {
@@ -75,8 +77,9 @@ export function setMenu(on: boolean): void {
   el.classList.toggle('show', on);
   if (on) renderMenu();
 }
-/** メニューの項目 k を押した */
+/** メニューの項目 k を押した（小さな音。閉じる項目は setMenu が鳴らす） */
 export function menuAct(k: string | undefined): void {
+  if (k !== 'resume' && k !== 'pack') sTick();
   if (k === 'resume') {
     setMenu(false);
     if (!ui.plFailed) tryLock();
