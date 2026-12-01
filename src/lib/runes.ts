@@ -33,6 +33,7 @@ export const TRAIT_V = {
   area: [1, 1.15, 1.3, 1.45, 1.6, 1.8],
   span: [1, 1.25, 1.5, 1.75, 2, 2.3],
   accuracy: [0, 1, 2, 3, 4, 5],
+  parry: [0, 1, 1.25, 1.5, 1.75, 2],
 } satisfies Record<string, Six>;
 export type TraitKey = keyof typeof TRAIT_V;
 /** 1 を基準にした割合を、増える % にする（1.2 → 20） */
@@ -60,6 +61,7 @@ export const TD: Record<TraitKey, (lv: TraitLv, what?: string) => string> = {
   area: (lv) => `雨の範囲が ${pct(TRAIT_V.area[lv])}% 広い`,
   span: (lv) => `雨が ${pct(TRAIT_V.span[lv])}% 長く降る`,
   accuracy: (_lv) => `ばらつきが小さく、少し敵へ曲がる`,
+  parry: (lv) => `振った刃で、敵の光の矢を撃った者へ斬り返す（傷 ${TRAIT_V.parry[lv]}倍）`,
 };
 /** 武器の特性（名前と、段ごとの説明） */
 export interface Trait {
@@ -69,7 +71,13 @@ export interface Trait {
 export const TR = (k: TraitKey, name: string, what?: string): Trait => ({ name, d: (lv) => TD[k](lv, what) });
 /** 武器ごとに付きうる特性 */
 export const TRAITS: Record<string, Partial<Record<TraitKey, Trait>>> = {
-  blade: { count: TR('count', '数', '風の刃'), range: TR('range', '飛距離'), width: TR('width', '刃の幅'), knock: TR('knock', '押し返し') },
+  blade: {
+    count: TR('count', '数', '風の刃'),
+    range: TR('range', '飛距離'),
+    width: TR('width', '刃の幅'),
+    knock: TR('knock', '押し返し'),
+    parry: TR('parry', '返し刃'),
+  },
   dash: {
     stride: TR('stride', '駆ける距離'),
     link: TR('link', '駆ける間'),

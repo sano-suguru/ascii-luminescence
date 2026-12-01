@@ -21,7 +21,7 @@ import { makeMonster, summon } from './monsters.ts';
 import { dCol, dPar, dPos, P } from './particles.ts';
 import { BLESS, expNeed, expOf } from './progress.ts';
 import { keyedRand, withVisualRand } from './random.ts';
-import { RUNE_DEF } from './runes.ts';
+import { RUNE_DEF, TRAITS } from './runes.ts';
 import type { Spec } from './gear.ts';
 import type { Rune } from './runes.ts';
 import type { Level } from './generate.ts';
@@ -218,10 +218,17 @@ export function initTestApi(): void {
         applyOpen(t);
         return t;
       },
-      // 手 h（'L'・'R'）に武器を持たせる（type は RUNE_DEF の武器の鍵。例：equip('L', 'bolt')）。無い鍵なら、わけの文を返す
-      equip(h: 'L' | 'R', type: string) {
+      // 手 h（'L'・'R'）に武器を持たせる（type は RUNE_DEF の武器の鍵。例：equip('L', 'bolt')）。traits で特性の段を付ける（例：{ parry: 3 }。
+      // その武器の TRAITS にある名前だけ）。無い鍵・付かない特性なら、わけの文を返す
+      equip(h: 'L' | 'R', type: string, traits?: Record<string, number>) {
         if (!RUNE_DEF[type] || RUNE_DEF[type].cat !== 'atk') return 'no such weapon: ' + type;
-        equipWeapon(h, makeRune(type));
+        const ru = makeRune(type);
+        if (traits) {
+          const bad = Object.keys(traits).filter((k) => !Object.hasOwn(TRAITS[type] ?? {}, k));
+          if (bad.length) return 'no such trait for ' + type + ': ' + bad.join(',');
+          ru.traits = Object.entries(traits).map(([k, lv]) => ({ k, lv }));
+        }
+        equipWeapon(h, ru);
         renderHotbar();
         return type;
       },
@@ -723,13 +730,14 @@ export function initTestApi(): void {
         here.monsters = [];
         return n;
       },
-      // the enemy shots in flight (src/lib/foeshots.ts)：位置と、プレイヤーの胸までの距離 d
+      // the enemy shots in flight (src/lib/foeshots.ts)：位置と、プレイヤーの胸までの距離 d、返し刃で斬り返した矢か back
       foeShots() {
         return fight.foeShots.map((s) => ({
           x: s.x,
           y: s.y,
           z: s.z,
           d: Math.hypot(s.x - player.x, s.y - (player.eye - 0.45), s.z - player.z),
+          back: !!s.back,
         }));
       },
       // put creature n (counted from 0) under ailment kind（'burn'・'chill'・'poison'）for sec seconds
