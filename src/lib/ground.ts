@@ -239,22 +239,24 @@ export function machineWork(m: Mob, dt: number): boolean {
     if (Math.hypot(jx - m.x, jz - m.z) < (ty.critter === 'engineer' ? 1.6 : 0.4)) {
       m.work = (m.work || 0) + dt;
       m.moving = 0;
-      if (mr() < dt * 10)
-        spawn(
-          jx + (mr() - 0.5) * 0.4,
-          0.3 + mr() * 0.6,
-          jz + (mr() - 0.5) * 0.4,
-          (mr() - 0.5) * 0.8,
-          0.6 + mr(),
-          (mr() - 0.5) * 0.8,
-          0.5,
-          G(mpick(['*', '.', '+'])),
-          0.1,
-          ty.col[0] * 2,
-          ty.col[1] * 2,
-          ty.col[2] * 2,
-          0,
-        );
+      look(() => {
+        if (mr() < dt * 10)
+          spawn(
+            jx + (mr() - 0.5) * 0.4,
+            0.3 + mr() * 0.6,
+            jz + (mr() - 0.5) * 0.4,
+            (mr() - 0.5) * 0.8,
+            0.6 + mr(),
+            (mr() - 0.5) * 0.8,
+            0.5,
+            G(mpick(['*', '.', '+'])),
+            0.1,
+            ty.col[0] * 2,
+            ty.col[1] * 2,
+            ty.col[2] * 2,
+            0,
+          );
+      });
       if (m.work > (ty.critter === 'engineer' ? 3 : 1.8)) {
         if (ty.critter === 'engineer') {
           const d = nth(level().doors, m.job);

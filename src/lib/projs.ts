@@ -302,25 +302,27 @@ export function updateStatuses(dt: number): void {
         }
       }
     }
-    if (mr() < dt * 16) {
-      const a = mr() * 6.28,
-        rr = Math.sqrt(mr()) * c.r;
-      spawn(
-        c.x + Math.cos(a) * rr,
-        0.15 + mr() * 0.5,
-        c.z + Math.sin(a) * rr,
-        0,
-        0.15,
-        0,
-        1.2,
-        G(mpick(['%', '~', '.'])),
-        0.2,
-        0.5,
-        1.4,
-        0.45,
-        0,
-      );
-    }
+    look(() => {
+      if (mr() < dt * 16) {
+        const a = mr() * 6.28,
+          rr = Math.sqrt(mr()) * c.r;
+        spawn(
+          c.x + Math.cos(a) * rr,
+          0.15 + mr() * 0.5,
+          c.z + Math.sin(a) * rr,
+          0,
+          0.15,
+          0,
+          1.2,
+          G(mpick(['%', '~', '.'])),
+          0.2,
+          0.5,
+          1.4,
+          0.45,
+          0,
+        );
+      }
+    });
   }
   fight.clouds = fight.clouds.filter((c) => c.t > 0);
   updateZones(dt);

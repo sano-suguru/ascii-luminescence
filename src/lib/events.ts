@@ -115,25 +115,27 @@ export function updateEvents(dt: number, t: number): void {
       }
       if (ev.active) {
         ev.t += dt;
-        if (mr() < dt * 40) {
-          const a = mr() * 6.28,
-            r = 1.6 * (1 - ev.t / 1.3);
-          spawn(
-            sx + Math.cos(a) * r,
-            0.3 + mr() * 2,
-            sz + Math.sin(a) * r,
-            -Math.cos(a) * 1.4,
-            0,
-            -Math.sin(a) * 1.4,
-            0.4,
-            G(mpick(['&', '#', '%'])),
-            0.18,
-            1,
-            0.95,
-            1.2,
-            1,
-          );
-        }
+        look(() => {
+          if (mr() < dt * 40) {
+            const a = mr() * 6.28,
+              r = 1.6 * (1 - ev.t / 1.3);
+            spawn(
+              sx + Math.cos(a) * r,
+              0.3 + mr() * 2,
+              sz + Math.sin(a) * r,
+              -Math.cos(a) * 1.4,
+              0,
+              -Math.sin(a) * 1.4,
+              0.4,
+              G(mpick(['&', '#', '%'])),
+              0.18,
+              1,
+              0.95,
+              1.2,
+              1,
+            );
+          }
+        });
         if (ev.t > 1.3 && !ev.chimed) {
           ev.chimed = true;
           sChime(sx, sz, 0.3);
@@ -162,25 +164,27 @@ export function updateEvents(dt: number, t: number): void {
       } else if (ev.state === 1) {
         ev.t += dt;
         vfx.shake = Math.max(vfx.shake, 0.18 + ev.t * 0.15);
-        if (mr() < dt * 30) {
-          const c = nth(must(ev.cells), Math.floor(mr() * must(ev.cells).length)),
-            [x, z] = cpos(c);
-          spawn(
-            x + (mr() - 0.5) * 1.8,
-            nth(level().ceil, c) - 0.1,
-            z + (mr() - 0.5) * 1.8,
-            0,
-            -1.5,
-            0,
-            1.5,
-            G(mpick(['.', ',', "'"])),
-            0.12,
-            0.4,
-            0.38,
-            0.45,
-            1,
-          );
-        }
+        look(() => {
+          if (mr() < dt * 30) {
+            const c = nth(must(ev.cells), Math.floor(mr() * must(ev.cells).length)),
+              [x, z] = cpos(c);
+            spawn(
+              x + (mr() - 0.5) * 1.8,
+              nth(level().ceil, c) - 0.1,
+              z + (mr() - 0.5) * 1.8,
+              0,
+              -1.5,
+              0,
+              1.5,
+              G(mpick(['.', ',', "'"])),
+              0.12,
+              0.4,
+              0.38,
+              0.45,
+              1,
+            );
+          }
+        });
         if (ev.t > 1.4) {
           ev.state = 2;
           level().collapsed = true;
@@ -479,7 +483,9 @@ export function updateEvents(dt: number, t: number): void {
             if (was[1] === 20) blaze.trampled.push([i, clock.time]);
             ch = true;
             const [x, z] = cpos(i);
-            if (mr() < 0.4) spawn(x, 0.2, z, 0, 0.5, 0, 2, G('.'), 0.4, 0.15, 0.13, 0.13, 1);
+            look(() => {
+              if (mr() < 0.4) spawn(x, 0.2, z, 0, 0.5, 0, 2, G('.'), 0.4, 0.15, 0.13, 0.13, 1);
+            });
           }
         }
         if (ch) uploadCells();
@@ -495,25 +501,27 @@ export function updateEvents(dt: number, t: number): void {
         ev.t += dt;
         for (const c of ev.tombs.slice(0, 2)) {
           const [x, z] = cpos(c);
-          if (mr() < dt * 25) {
-            const a = mr() * 6.28,
-              r = 1.4 * (1 - Math.min(1, ev.t / 2));
-            spawn(
-              x + Math.cos(a) * r,
-              0.2 + mr() * 1.8,
-              z + Math.sin(a) * r,
-              -Math.cos(a) * 0.6,
-              0.1,
-              -Math.sin(a) * 0.6,
-              0.6,
-              G(mpick(['~', 'W', "'"])),
-              0.2,
-              0.5,
-              0.4,
-              0.9,
-              1,
-            );
-          }
+          look(() => {
+            if (mr() < dt * 25) {
+              const a = mr() * 6.28,
+                r = 1.4 * (1 - Math.min(1, ev.t / 2));
+              spawn(
+                x + Math.cos(a) * r,
+                0.2 + mr() * 1.8,
+                z + Math.sin(a) * r,
+                -Math.cos(a) * 0.6,
+                0.1,
+                -Math.sin(a) * 0.6,
+                0.6,
+                G(mpick(['~', 'W', "'"])),
+                0.2,
+                0.5,
+                0.4,
+                0.9,
+                1,
+              );
+            }
+          });
         }
         if (ev.t > 2 && !ev.chimed) {
           ev.chimed = true;

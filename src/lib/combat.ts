@@ -298,24 +298,26 @@ export function coldSnap(x: number, z: number, r: number): void {
       chillMob(m.st || (m.st = {}), 4);
     }
   }
-  for (let q = 0; q < 28; q++) {
-    const a = (q / 28) * Math.PI * 2;
-    spawn(
-      x + Math.cos(a) * r * 0.9,
-      0.15,
-      z + Math.sin(a) * r * 0.9,
-      Math.cos(a) * 0.6,
-      0.4,
-      Math.sin(a) * 0.6,
-      0.6,
-      G(mpick(['*', '.', '+'])),
-      0.14,
-      1.2,
-      1.7,
-      2.2,
-      0,
-    );
-  }
+  look(() => {
+    for (let q = 0; q < 28; q++) {
+      const a = (q / 28) * Math.PI * 2;
+      spawn(
+        x + Math.cos(a) * r * 0.9,
+        0.15,
+        z + Math.sin(a) * r * 0.9,
+        Math.cos(a) * 0.6,
+        0.4,
+        Math.sin(a) * 0.6,
+        0.6,
+        G(mpick(['*', '.', '+'])),
+        0.14,
+        1.2,
+        1.7,
+        2.2,
+        0,
+      );
+    }
+  });
 }
 /**
  * 立ち直り：受けた傷の取り戻せる分（player.rally）を、当てた傷の半分だけ取り戻す（倒せば多く）。少し前に自分が当てた生き物だけ。
