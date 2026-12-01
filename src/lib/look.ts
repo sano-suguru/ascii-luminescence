@@ -165,8 +165,11 @@ export function look(): void {
   if (level().gate) {
     const [gx, gz] = cpos(must(level().gate, '鉄格子 gate').cell);
     if (must(level().gate, '鉄格子 gate').o < 0.7) sph(gx, 1.4, gz, 0.95, { k: 'gate' });
-    const [lx, lz] = cpos(must(level().gate, '鉄格子 gate').lever);
-    sph(lx + must(level().gate, '鉄格子 gate').ld[0] * 0.9, 1.35, lz + must(level().gate, '鉄格子 gate').ld[1] * 0.9, 0.35, { k: 'lever' });
+    // レバーは、台座から右へ柄が伸び、先の玉が上（引いた後は下）にある（src/lib/fixtures.ts の drawTraps）。台座と玉の真ん中に球を置き、両方を覆う
+    const G2 = must(level().gate, '鉄格子 gate'),
+      [lx, lz] = cpos(G2.lever),
+      [rx, rz] = [-G2.ld[1], G2.ld[0]];
+    sph(lx + G2.ld[0] * 0.9 + rx * 0.18, 1.3 + (G2.open ? -0.24 : 0.24), lz + G2.ld[1] * 0.9 + rz * 0.18, 0.5, { k: 'lever' });
   }
   let gasSeen = false;
   let prevI = -1;
