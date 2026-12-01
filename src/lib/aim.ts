@@ -1,14 +1,14 @@
 // 照準と線（aimOrigin・viewDir・groundPoint・reflectDir・hittable・handUp・aimPoint・centerPoint・castPoint・handPoint・aimTarget・assistPoint・vmScale・bowShotPoint・wandPoint・gauntPoint・shotFrame・
 // drawSwing・doorBlock・losClear・beamFrame）：目の位置と見ている向き、攻撃や投げた物が出る所、照準の先の点と生き物、狙いを助ける点、撃つ所と向き（弓は構えた矢じりから）、手元の武器を壁の手前に縮める倍率、
 // 手の前の点、詠唱の円の位置、武器を振った線、閉じた扉・見通し・地面に落とす所・跳ね返る向き。
-// 状態の入れ物 player・ui（照準の先を探した時刻 aimT と生き物 crossMon は読み書きする）・gfx（カメラの位置。読むだけ）・here（今の階）・clock・fight（撃ち続けている光線。読むだけ）・gear（溜め。読むだけ）に頼る。
+// 状態の入れ物 player・ui（照準の先を探した時刻 aimT と生き物 crossMon は読み書きする）・gfx（カメラの位置。読むだけ）・here（今の階）・clock・fight（撃ち続けている光線。読むだけ）に頼る。
 import { must, nth } from './array.ts';
 import { G } from './glyphs.ts';
 import { dyn } from './particles.ts';
 import { clamp } from './rng.ts';
 import { VM_MODELS, vmGauntPose, vmWandAt, vmWandPose } from './hands.ts';
 import { seekable } from './monsters.ts';
-import { type Mob, type Monster, clock, fight, gear, gfx, here, player, ui, vmKick, vmKickLift, vmWandK } from './state.ts';
+import { type Mob, type Monster, clock, fight, gfx, here, player, ui, vmKick, vmKickLift, vmWandK } from './state.ts';
 import { CELL, MH, MW, NCELL, TW, TX } from './world.ts';
 
 /** 今の階 */
@@ -305,7 +305,8 @@ export function wandPoint(h: string, weapon: string | undefined, k: number): V3 
   return heldPoint(vmWandAt(M, vmWandPose(M, k, clock.time - (vmKick[s] || -9), vmKickLift[s]), M.orb), s === 'L');
 }
 /** 籠手（手 h の、手元の形が gaunt の武器 weapon）を溜まり具合 k まで上げた時の、手のひら（光線が出る所）か甲の水晶 at の、世界の中の点。籠手でなければ null。
- *  手 h が光線を撃っている間（fight.beamRun。発動で撃つ物は除く）は、撃っている姿（開いた手。撃ち始めの押し返しと震えも、描く姿と同じ） */
+ *  手 h が光線を撃っている間（fight.beamRun。発動で撃つ物は除く）は、撃っている姿（開いた手。撃ち始めの押し返しと震えも、描く姿と同じ）。
+ *  小杖・弓と同じく、描いた武器に合わせる点なので、壁の近さ（vmScale）と画面の横の比で動く（光線の出る所と向きも、それにつれて少し変わる） */
 export function gauntPoint(h: string, weapon: string | undefined, k: number, at: 'palm' | 'gem' = 'palm'): V3 | null {
   const M = weapon ? VM_MODELS[weapon] : undefined;
   if (!M || M.kind !== 'gaunt') return null;
@@ -335,12 +336,12 @@ export function shotFrame(h: string, chanted: boolean, kind: string | undefined,
     l = Math.hypot(dx, dy, dz);
   return { o, d: l > 1 ? [dx / l, dy / l, dz / l] : viewDir() };
 }
-/** 光線を撃つ所 o と向き d（籠手（手 h の武器 weapon）は手のひらから、ほかは手の前から。狙いを助ける点か照準の先の点へ）。
- *  溜めている間（詠唱の道の見え方）は、その溜まり具合まで上げた手のひら */
-export function beamFrame(h: string, weapon?: string): { o: V3; d: V3 } {
-  const c = gear.castSt,
-    k = c && c.h === h ? Math.min(1, c.t / Math.max(0.01, c.need)) : 0,
-    o = gauntPoint(h, weapon, k) ?? handPoint(h),
+/** 光線を撃つ所 o と向き d（狙いを助ける点か照準の先の点へ）。籠手（手 h の武器 weapon）は、手 h が撃ち続けている間と、溜まり具合 k（詠唱の道の見え方が渡す。
+ *  描いた姿に合わせる）まで上げた間は手のひらから、発動で撃つ時（手は握ったまま）は甲の水晶から。ほかは手の前から */
+export function beamFrame(h: string, weapon?: string, k = 0): { o: V3; d: V3 } {
+  const br = fight.beamRun,
+    own = !!br && !br.auto && br.h === h,
+    o = gauntPoint(h, weapon, k, own || k > 0 ? 'palm' : 'gem') ?? handPoint(h),
     a = assistPoint(o, 'beam') || aimPoint(),
     dx = a[0] - o[0],
     dy = a[1] - o[1],

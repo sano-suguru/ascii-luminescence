@@ -13,7 +13,7 @@ import { seekable } from './monsters.ts';
 import { dyn, spawn } from './particles.ts';
 import { mpick, mr } from './random.ts';
 import { RUNE_DEF, elemCol } from './runes.ts';
-import { type Mob, adv, clock, gear, gfx, here, player, ui, vfx } from './state.ts';
+import { type Mob, adv, clock, gear, gfx, here, player, ui, vfx, vmWandK } from './state.ts';
 import { isPaused } from './status.ts';
 import { CELL, MW, NCELL, TC, TW, TX } from './world.ts';
 
@@ -36,7 +36,12 @@ export interface CastPath {
 // where the spell will go: straight (arrows, beams) or an arc (orbs), with bounces; the first creature in the way
 /** 術が飛ぶ道を、放つ前に先に辿る（玉は重さのある弧、ほかはまっすぐ。壁・床・天井で跳ね返りの数だけ跳ね返る。見えている敵に当たると止まる） */
 export function simPath(sp: Spec): CastPath {
-  const fr = sp.atk === 'beam' ? beamFrame(sp.h, heldWeapon(sp.h)) : shotFrame(sp.h, true, sp.atk, heldWeapon(sp.h)),
+  // 光線は、描いた籠手の手のひらから（溜めが切れて戻る途中に溜め直した時も、描いた姿の溜まり具合 vmWandK に合わせる。見え方だけなので、描く処理の状態を読んでよい）
+  const ck = gear.castSt && gear.castSt.h === sp.h ? Math.min(1, gear.castSt.t / Math.max(0.01, gear.castSt.need)) : 0,
+    fr =
+      sp.atk === 'beam'
+        ? beamFrame(sp.h, heldWeapon(sp.h), Math.max(ck, sp.h === 'L' ? vmWandK.L.k : vmWandK.R.k))
+        : shotFrame(sp.h, true, sp.atk, heldWeapon(sp.h)),
     [ox, oy, oz] = fr.o,
     d0 = fr.d,
     pts: V3[] = [];

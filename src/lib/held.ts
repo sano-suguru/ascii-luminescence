@@ -5,6 +5,7 @@
 // 剣の振りは見た目だけの時刻 vmSwing（src/lib/combat.ts が振った時に入れる）から数え、姿（拳のまわりの3Dの回りと、拳の動き）は src/lib/hands.ts の vmSwingPose。腕は回さない。
 // 弓は、引き具合（詠唱の進み）で、弓の面の回り（構えの yaw から正面へ）・傾き cant・持ち上げ raise と弦の真ん中を動かし、弦と矢はその時に描く。放った後は vmKick から数えて弦を震わせる。
 // 小杖は、溜まり具合と、放ってから（vmKick）の秒で、拳のまわりの回りと拳の動きを決める（src/lib/hands.ts の vmWandPose。剣の振りと同じく、腕は回さず、拳は立てたまま）。
+// 籠手は、溜まり具合と、光線を撃ち始めてから（fight.beamRun.at）の秒で、手首のまわりの回りと手首の動きと、握った指・開いた指のどちらを描くかを決める（vmGauntPose）。前腕は回さず、手首と肩の間に張る。
 import { must, nth } from './array.ts';
 import { aimOrigin, handUp, vmScale } from './aim.ts';
 import type { Color } from './color.ts';
@@ -74,7 +75,9 @@ export function drawViewWeapons(t: number): void {
       glow = 1,
       swell = 1,
       extra: readonly Pt[] = [];
-    const act = Math.max(chant, hold, sw ? sw.on : 0, kick),
+    // 籠手で光線を撃ち続けている間も、動いている扱い（構えの暗さに戻さない）
+    const beaming = M.kind === 'gaunt' && !!fight.beamRun && !fight.beamRun.auto && fight.beamRun.h === h ? 1 : 0,
+      act = Math.max(chant, hold, sw ? sw.on : 0, kick, beaming),
       calm = VM_REST + (1 - VM_REST) * act,
       calmHot = VM_REST_HOT + (1 - VM_REST_HOT) * act;
     if (M.kind === 'sword') {
