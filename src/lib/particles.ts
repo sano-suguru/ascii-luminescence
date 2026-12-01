@@ -3,7 +3,7 @@
 // 数は状態の入れ物 buf（dn・pN）。漂う塵の粒を置く処理（initDust・respawnDust）もここ（塵の配列 dust は src/lib/state.ts）。
 import { must, nth } from './array.ts';
 import { G } from './glyphs.ts';
-import { look, mpick, mr } from './random.ts';
+import { lookMr, mpick, mr } from './random.ts';
 import { DUST_N, DYN_MAX, P_MAX, PT_TOTAL } from './shaders.ts';
 import { buf, dust, here, player } from './state.ts';
 import { CELL, CH_D, MH, MW, TC, TF } from './world.ts';
@@ -109,7 +109,7 @@ export function spawn(
   P.b[i] = b;
   P.ty[i] = ty;
   // 揺れの位相は、tick の段の見た目用の並びから引く（粒子を1つ足すだけで、段の遊びの乱数が進まないように）
-  P.ph[i] = look(mr) * 100;
+  P.ph[i] = lookMr() * 100;
 }
 
 /** i 番目の粒子を消す（最後の粒子をそこに詰める） */

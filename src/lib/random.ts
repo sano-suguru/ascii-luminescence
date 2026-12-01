@@ -67,6 +67,12 @@ export const look = <T>(fn: () => T): T => {
   lookRand ??= lookMake();
   return withVisualRand(lookRand, fn);
 };
+/** look(mr) と同じ値を、並びを入れ替えずに1つ引く（粒子を出す spawn のように、何度も呼ばれる所に） */
+export const lookMr = (): number => {
+  if (!lookMake) return mr();
+  lookRand ??= lookMake();
+  return lookRand();
+};
 
 /** 配列から1つ選ぶ（mr を使う）。空の配列は渡さないこと */
 export const mpick = <T>(a: readonly T[]): T => nth(a, Math.floor(mr() * a.length));
