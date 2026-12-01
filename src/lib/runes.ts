@@ -299,8 +299,8 @@ export const RUNE_DEF: Record<string, RuneDef> = {
   beam: {
     cat: 'atk',
     ch: '/',
-    name: '水晶の杖',
-    wk: '杖',
+    name: '水晶の籠手',
+    wk: '籠手',
     chant: 0.3,
     dmg: [1, 2],
     rec: 0.25,
