@@ -3,7 +3,7 @@
 // 階は Node で本物の迷宮を生成する（gen-places.ts の場所）ので、迷宮の生成を変えると、この指紋も変わる。
 // 1つの場合では、プレイヤーを床のマス・マップの外に置き、壁・閉じた扉・開いた扉・燃え尽きた扉・マップの外へ、いろいろな距離で向け（手元の武器が縮む所）、
 // 画面の横と縦の比・両手の武器（全部の種類、武器が無い、表に無い種類、両手持ち）・性質・詠唱（どちらの手か・溜めの途中・弦を引く手が出る 0.05 の前後・溜めきって持ち続ける・要る時間 0）・
-// 振る（swing の 0 から 0.22 の前後と、どちらの手か。手元の剣の姿は vmSwing の、振りかぶり・振り抜き・戻りの境の前後）・撃った跳ね（vmKick の 0.16 秒の境の前後・0 の時刻・昔）・速さ・時刻を変えて、drawViewWeapons を呼ぶ。
+// 振る（手元の剣の姿は vmSwing の、振りかぶり・振り抜き・戻りの境の前後）・撃った跳ね（vmKick の 0.16 秒の境の前後・0 の時刻・昔）・速さ・時刻を変えて、drawViewWeapons を呼ぶ。
 // 描かずに戻る分かれ道（始まる前・死んだ・手が無い・階が無い・図鑑で獣を出している間。試しの間では描く）も通す。
 // 記録するのは、置いた文字の全部（位置・色・文字と大きさ。丸めない）・出した粒子の全部・その後の見た目の乱数1つと、表（形・色・明るさ・握った手）の JSON。
 // テストを .mjs で書くのは、偽のカメラを本物の型に合わせられないため。書き換えた状態は、終わったら元に戻す。
@@ -124,8 +124,6 @@ export async function handsCases(F, seeds) {
         eye,
         vx: pick([undefined, 0, 0.5, 2, 4, 7]),
         vz: pick([undefined, 0, -1, 3]),
-        swing: pick([undefined, 0, -0.1, 0.001, 0.05, 0.11, 0.2, 0.22, 0.3]),
-        swingH: pick(['L', 'R', undefined]),
       });
       gfx.camera = {
         position: { x: px, y: eye, z: pz, set: () => undefined },
@@ -204,7 +202,6 @@ export async function handsCases(F, seeds) {
         L: gear.hands && [gear.hands.L.atk?.type, gear.hands.L.elem?.type],
         R: gear.hands && [gear.hands.R.atk?.type, gear.hands.R.elem?.type],
         cast: gear.castSt,
-        swing: [player.swing, player.swingH],
         kick: [vmKick.L, vmKick.R],
         vmSwing: [vmSwing.L, vmSwing.R],
         time: clock.time,

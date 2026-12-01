@@ -542,8 +542,6 @@ export interface Player {
   qcUntil?: number;
   /** 突進（経った秒 t・かかる秒 dur・向き dx・dz・速さ sp と、突進の間に切る物 cut） */
   lunge?: Lunge | null;
-  /** 振った手 */
-  swingH?: string;
   /** 次に転がれるまでの秒 */
   rollCd?: number;
   /** 水を歩いた時の水しぶきの溜め */

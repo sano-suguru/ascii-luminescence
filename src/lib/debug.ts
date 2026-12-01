@@ -477,7 +477,8 @@ export function dbgUrl(): void {
   const dp = q.get('depth'),
     br = q.get('branch'),
     re = q.get('realm');
-  if (!dp && !br && !re && !q.get('to')) return;
+  // 手と袋の指定（hands・bag）だけでも、深さ1から始める（探索を始めないと、持たせる手が無い）
+  if (!dp && !br && !re && !q.get('to') && !q.get('hands') && !q.get('bag')) return;
   if (br) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- 「支道:階」の形（階が無ければ undefined のまま）
     const [k, l] = br.split(':') as [string, string];
@@ -492,7 +493,8 @@ export function dbgUrl(): void {
   if (q.get('reveal') === '1') dbg.reveal();
   for (const g of (q.get('give') || '').split(',').filter(Boolean)) dbg.give(g);
   const lo = parseLoadout(q.get('hands') || '', q.get('bag') || '');
-  for (const [h, t] of lo.hands) equipWeapon(h, t ? makeRune(t) : null);
+  // 外れた武器は袋に入れる（比べたい時に、元の武器も手元に残す）
+  for (const [h, t] of lo.hands) gear.bag.push(...equipWeapon(h, t ? makeRune(t) : null));
   for (const t of lo.bag) gear.bag.push(makeRune(t));
   if (lo.errs.length) console.warn('URL の指定を飛ばした：' + lo.errs.join(' / '));
   if (lo.hands.length || lo.bag.length) renderHotbar();

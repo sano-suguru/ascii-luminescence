@@ -752,7 +752,6 @@ export function dashCast(sp: Spec, dir: V3, auto: boolean): void {
     x0 = player.x,
     z0 = player.z,
     af = nth(TRAIT_V.after, TL(sp, 'after'));
-  player.swingH = sp.h;
   player.swing = 0.22;
   player.swingCol = elemCol(sp.elem);
   markSwing(sp.h || 'R');
@@ -907,7 +906,6 @@ export function castStar(sp: Spec, x: number, z: number): void {
  */
 export function meleeCast(sp: Spec, dir: V3): void {
   player.swingWave = false;
-  player.swingH = sp.h;
   player.swing = 0.22;
   player.swingCol = elemCol(sp.elem);
   markSwing(sp.h || 'R');

@@ -102,7 +102,7 @@ export function drawViewWeapons(t: number): void {
       cs = Math.cos(th),
       sn = Math.sin(th);
     // 形の点を、回り（剣を振る間は軸 pv のまわりに3Dで rq、ほかは画面の面の中で th）・揺れと動き（dx dy dz）・左右の入れ替えを通して、世界の中の点にする
-    // 腕（arm）は拳の下から画面の外へ出ていくので、剣と一緒には回さない（回すと、拳を中心に画面の横へ振り出される）
+    // 腕（arm）は拳の下から画面の外へ出ていくので、剣を振る3Dの回りでは回さない（回すと、拳を中心に画面の横へ振り出される）
     const local = (x: number, y: number, z: number, arm?: boolean): V3 => {
       const lx = x - nth(pv, 0),
         ly = y - nth(pv, 1);
@@ -110,9 +110,7 @@ export function drawViewWeapons(t: number): void {
         const v = qRot(rq, [lx, ly, z - nth(pv, 2)]);
         return [v[0] + nth(pv, 0) + dx, v[1] + nth(pv, 1) + dy, v[2] + nth(pv, 2) + dz];
       }
-      const c = arm && M.kind === 'sword' ? 1 : cs,
-        n = arm && M.kind === 'sword' ? 0 : sn;
-      return [lx * c - ly * n + nth(pv, 0) + dx, lx * n + ly * c + nth(pv, 1) + dy, z + dz];
+      return [lx * cs - ly * sn + nth(pv, 0) + dx, lx * sn + ly * cs + nth(pv, 1) + dy, z + dz];
     };
     const place = (x: number, y: number, z: number, arm?: boolean): V3 => {
       const [lx, ly, lz] = local(x, y, z, arm);
