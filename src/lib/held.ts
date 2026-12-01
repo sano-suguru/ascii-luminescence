@@ -4,6 +4,7 @@
 // 画面の右上3分の1はミニマップが覆うので、武器の頭や刃先をそこに入れない。
 // 剣の振りは見た目だけの時刻 vmSwing（src/lib/combat.ts が振った時に入れる）から数え、姿（拳のまわりの3Dの回りと、拳の動き）は src/lib/hands.ts の vmSwingPose。腕は回さない。
 // 弓は、引き具合（詠唱の進み）で、弓の面の回り（構えの yaw から正面へ）・傾き cant・持ち上げ raise と弦の真ん中を動かし、弦と矢はその時に描く。放った後は vmKick から数えて弦を震わせる。
+// 小杖は、溜まり具合と、放ってから（vmKick）の秒で、拳のまわりの回りと拳の動きを決める（src/lib/hands.ts の vmWandPose。剣の振りと同じく、腕は回さず、拳は立てたまま）。
 import { must, nth } from './array.ts';
 import { aimOrigin, handUp, vmScale } from './aim.ts';
 import type { Color } from './color.ts';
@@ -28,6 +29,7 @@ import {
   qRot,
   vmGlyphS,
   vmSwingPose,
+  vmWandPose,
 } from './hands.ts';
 import { dyn, spawn } from './particles.ts';
 import { mr } from './random.ts';
@@ -65,7 +67,8 @@ export function drawViewWeapons(t: number): void {
       dx = sway,
       dy = bob,
       dz = 0,
-      glow = 1;
+      glow = 1,
+      swell = 1;
     const act = Math.max(chant, hold, sw ? sw.on : 0, kick),
       calm = VM_REST + (1 - VM_REST) * act,
       calmHot = VM_REST_HOT + (1 - VM_REST_HOT) * act;
@@ -94,6 +97,17 @@ export function drawViewWeapons(t: number): void {
       dx -= 0.05 * chant;
       dy += 0.03 * chant;
       dz -= kick * 0.04;
+    } else if (M.kind === 'wand') {
+      // 溜める間は先を立てて掲げ、放つと照準へ振り下ろして戻る（vmWandPose）。溜まり具合は、玉の光と膨らみで見せる（白く飛ばさない）。溜めきった後は、玉が脈打つ
+      const g = vmWandPose(M, chant, clock.time - (vmKick[h] || -9), vmKickLift[h]),
+        beat = hold * (0.5 + 0.5 * Math.sin(clock.time * 10));
+      rq = g.q;
+      hand = g.d;
+      dx += g.d[0];
+      dy += g.d[1];
+      dz += g.d[2];
+      glow = 1 + 0.6 * chant + 0.4 * kick + 0.3 * beat;
+      swell = 1 + 0.3 * chant + 0.1 * beat;
     } else if (M.kind === 'staff') {
       dy += 0.05 * chant + 0.03 * hold;
       dz += kick * 0.04;
@@ -107,9 +121,9 @@ export function drawViewWeapons(t: number): void {
       cs = Math.cos(th),
       sn = Math.sin(th);
     // 形の点を、回り（剣を振る間は軸 pv のまわりに3Dで rq、ほかは画面の面の中で th）・揺れと動き（dx dy dz）・左右の入れ替えを通して、世界の中の点にする
-    // 剣を振る3Dの回りでは、部位 part ごとに扱いを変える：
+    // 剣を振る（小杖を動かす）3Dの回りでは、部位 part ごとに扱いを変える：
     //   腕（arm）は回さず、拳と肩（画面の外の下の角）の間に張る（拳の動き hand を、拳から遠い所ほど小さく足す）
-    //   拳（手の文字）は、剣の軸 M.swing.axis の上の点だけを回し、形は立てたまま付いていく（文字ごと回すと、拳が縦に積み重なる）
+    //   拳（手の文字）は、剣の軸 M.swing.axis（小杖は M.axis）の上の点だけを回し、形は立てたまま付いていく（文字ごと回すと、拳が縦に積み重なる）
     const local = (x: number, y: number, z: number, part?: string): V3 => {
       const lx = x - nth(pv, 0),
         ly = y - nth(pv, 1),
@@ -120,8 +134,9 @@ export function drawViewWeapons(t: number): void {
           const k = Math.max(0, 1 - r / VM_ARM_L);
           return [x + dx - hand[0] * (1 - k), y + dy - hand[1] * (1 - k), z + dz - hand[2] * (1 - k)];
         }
-        if ((part === 'hand' || part === 'knuckle') && M.swing) {
-          const ax = M.swing.axis,
+        const fistAxis = M.kind === 'wand' ? M.axis : M.swing?.axis;
+        if ((part === 'hand' || part === 'knuckle') && fistAxis) {
+          const ax = fistAxis,
             t = lx * ax[0] + ly * ax[1] + lz * ax[2],
             v = qRot(rq, [ax[0] * t, ax[1] * t, ax[2] * t]);
           return [
@@ -139,9 +154,9 @@ export function drawViewWeapons(t: number): void {
       const [lx, ly, lz] = local(x, y, z, part);
       return W(mirror ? -lx : lx, ly, lz);
     };
-    // 剣は回し、弓は傾けるので、線の文字（向き dir のある文字）を、回した後の画面での傾きで選び直す
+    // 剣と小杖は回し、弓は傾けるので、線の文字（向き dir のある文字）を、回した後の画面での傾きで選び直す
     const put = (x: number, y: number, z: number, g: string, part: string, sz: number, bri?: number, dir?: V): V3 => {
-      if (dir && (M.kind === 'sword' || M.kind === 'bow'))
+      if (dir && (M.kind === 'sword' || M.kind === 'bow' || M.kind === 'wand'))
         g = vmGlyphS(local(x, y, z), local(x + nth(dir, 0), y + nth(dir, 1), z + nth(dir, 2)));
       if (mirror) g = VM_MIRROR[g] || g;
       const base: Color = VM_PART[part] || [0.8, 0.8, 0.8],
@@ -158,7 +173,7 @@ export function drawViewWeapons(t: number): void {
         p[1],
         p[2],
         G(g),
-        sz * q,
+        sz * q * (part === 'head' || part === 'glow' ? swell : 1),
         (base[0] * (1 - tk) + nth(ec, 0) * tk) * bb,
         (base[1] * (1 - tk) + nth(ec, 1) * tk) * bb,
         (base[2] * (1 - tk) + nth(ec, 2) * tk) * bb,

@@ -1,6 +1,6 @@
 // 手元の武器の文字と形の表。描く処理 drawViewWeapons は src/lib/held.ts。
 // the weapons in hand: drawn in glyphs as if held, entering from the lower edges of the view and cut off by them;
-// near parts large, far parts small; filled shapes with bright rims; a hand where a hand would be (a fist on a hilt or shaft, the hand on a bow's grip (no arms, no drawing hand),
+// near parts large, far parts small; filled shapes with bright rims; a hand where a hand would be (a fist on a hilt, a shaft or a wand, the hand on a bow's grip (no arms, no drawing hand),
 // two hands on a two-handed weapon, an open hand when bare). Long weapons show only their upper part. Near a wall the picture shrinks toward the eye.
 import { nth } from './array.ts';
 import type { Color } from './color.ts';
@@ -106,11 +106,27 @@ export interface VmBow extends VmBase {
   /** 引ききった時の矢じり（目から見た、右・上・前。傾けて持ち上げた後）。放った矢はここから飛ぶ */
   shot: V3;
 }
+/** 小杖：拳（pivot）で握る短い杖。形の点は構えの姿で持つ。
+ *  溜める間は、溜まり具合で、拳のまわりに回り qUp・拳を up だけ動かして、先を立てて掲げる（溜めきると、先の玉は照準の右に来る）。
+ *  放つと、掲げた姿から、回り qHit・拳の動き hit の姿へ手首で振り下ろし（秒 tHit）、構えへ戻る（秒 tBack） */
+export interface VmWand extends VmBase {
+  kind: 'wand';
+  /** 構えの小杖の軸（単位の長さ。拳から先へ。拳の文字は、この軸の上の点だけを回して、形は立てたまま付いていく） */
+  axis: V3;
+  /** 先の玉の真ん中（構えの姿。玉はここから飛ぶ） */
+  orb: V3;
+  qUp: Q;
+  up: V3;
+  qHit: Q;
+  hit: V3;
+  tHit: number;
+  tBack: number;
+}
 export interface VmOther extends VmBase {
   kind: 'sword' | 'xbow' | 'staff' | 'bare';
 }
 /** 武器の種類ごとの形 */
-export type VmModel = VmBow | VmOther;
+export type VmModel = VmBow | VmWand | VmOther;
 
 /** 剣を振る間、腕を拳から肩へ張る長さ（拳からこれだけ離れた腕の文字は、拳と一緒に動かない） */
 export const VM_ARM_L = 0.45;
@@ -151,6 +167,33 @@ export function vmSwingPose(w: VmSwing, s: number): VmPose | null {
     u = 1 - (1 - k) ** 2;
   return { q: qSlerp(at(w.ph1), Q1, u), d: lerp3(w.he, zero, u), on: 1 - u, flash: 0, cut: false };
 }
+/** 小杖の姿：拳のまわりの回り q と拳を動かす量 d。溜まり具合 chant（0 から 1）と、放ってからの秒 ago・放った時の溜まり具合 lift
+ *  （溜めずに撃った時は小さい。src/lib/combat.ts の vmKickLift）で決まる。溜めは初めが速く終わりで遅く、振り下ろしは速く、戻りはゆっくり */
+export function vmWandPose(w: VmWand, chant: number, ago: number, lift: number): { q: Q; d: V3 } {
+  const e = 1 - (1 - Math.min(1, Math.max(0, chant))) ** 2,
+    zero: V3 = [0, 0, 0];
+  if (ago >= 0 && ago < w.tHit + w.tBack) {
+    // 掲げた所（溜めずに撃った時は、構えに近い所）から振り下ろし、戻る。溜めずに撃った時は、振りも小さい
+    const qFrom = qSlerp(Q1, w.qUp, lift),
+      dFrom = lerp3(zero, w.up, lift),
+      s = Math.max(0.35, lift),
+      qTo = qSlerp(Q1, w.qHit, s),
+      dTo = lerp3(zero, w.hit, s);
+    if (ago < w.tHit) {
+      const u = 1 - (1 - ago / w.tHit) ** 2;
+      return { q: qSlerp(qFrom, qTo, u), d: lerp3(dFrom, dTo, u) };
+    }
+    const u = 1 - (1 - (ago - w.tHit) / w.tBack) ** 2;
+    return { q: qSlerp(qTo, qSlerp(Q1, w.qUp, e), u), d: lerp3(dTo, lerp3(zero, w.up, e), u) };
+  }
+  return { q: qSlerp(Q1, w.qUp, e), d: lerp3(zero, w.up, e) };
+}
+/** 小杖の点 p（構えの姿）を、姿 g に動かした点 */
+export const vmWandAt = (w: VmWand, g: { q: Q; d: V3 }, p: V): V3 => {
+  const pv = w.pivot,
+    v = qRot(g.q, [nth(p, 0) - nth(pv, 0), nth(p, 1) - nth(pv, 1), nth(p, 2) - nth(pv, 2)]);
+  return [v[0] + nth(pv, 0) + g.d[0], v[1] + nth(pv, 1) + g.d[1], v[2] + nth(pv, 2) + g.d[2]];
+};
 /** 線の向き (dx, dy) に合う文字。文字の絵（正方形の枡）の中で、/ は約69°、\ は約111° に傾いているので、
  *  境は、隣どうしの文字の傾きの中点（35・80・100・145°）に引く */
 export const vmGlyph = (dx: number, dy: number): string => {
@@ -492,10 +535,7 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     const o: Pt[] = [],
       h = S(0.42, -0.42, 0.86);
     stroke(o, S(0.6, -1.25, 0.56), [h[0], h[1] - 0.07, h[2]], 'wood', 0.034);
-    if (head === 'orb') {
-      ring(o, h, 0.075, 0, Math.PI * 2, 9, 'head', 0.034, 'o');
-      o.push([...h, '*', 'glow', 0.05 * K]);
-    } else if (head === 'beam') {
+    if (head === 'beam') {
       const P: [number, number][] = [
         [0, 0.15],
         [0.066, 0],
@@ -517,7 +557,58 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     }
     return { kind: 'staff', pivot: S(0.52, -0.85, 0.6), head: h, tip: h, orbit: head === 'star', pts: o };
   };
-  M['orb'] = staff('orb');
+  // the oak wand (one hand): a short gnarled stick held in the fist, leaning a little toward the middle. Bark: a dark filled core between bright edges,
+  // thick at the fist and thinner toward the tip, a knot, a twig with an oak leaf, and at the tip a fork whose two claws hold a small orb.
+  // Chanting turns it up round the fist and raises the fist (qUp, up): the orb comes up to the right of the aim. Releasing snaps it down
+  // toward the aim (qHit, hit), the way one throws, and it swings back (src/lib/held.ts). The shot leaves from the orb (src/lib/aim.ts wandPoint)
+  {
+    const o: Pt[] = [],
+      F = S(0.55, -0.88, 0.5),
+      A = unit([-0.16, 0.58, 0.8]),
+      side = (a: V3): V3 => {
+        const l = Math.hypot(a[1], a[0]) || 1;
+        return [a[1] / l, -a[0] / l, 0];
+      },
+      wd = side(A),
+      at = (t: number, w = 0): V3 => [F[0] + A[0] * t + wd[0] * w, F[1] + A[1] * t + wd[1] * w, F[2] + A[2] * t + wd[2] * w],
+      dot = (P: V3, g: string, part: string, sz: number): void => {
+        o.push([...P, g, part, sz * K]);
+      };
+    dot(at(-0.055), 'o', 'woodedge', 0.03);
+    fist(o, F, 0.09, 0.55);
+    const t0 = 0.035,
+      t1 = 0.235;
+    for (const k of [-1, 1]) stroke(o, at(t0, k * 0.009), at(t1, k * 0.005), 'bark', 0.026, '#', 0.8);
+    for (const k of [-1, 1]) stroke(o, at(t0, k * 0.026), at(t1, k * 0.015), 'woodedge', 0.026);
+    dot(at(0.12, 0.032), 'o', 'woodedge', 0.032);
+    stroke(o, at(0.17, 0.02), at(0.19, 0.05), 'woodedge', 0.022);
+    dot(at(0.2, 0.065), '&', 'leaf', 0.034);
+    dot(at(0.25), 'Y', 'woodedge', 0.04);
+    dot(at(0.29, -0.048), '(', 'woodedge', 0.046);
+    dot(at(0.29, 0.048), ')', 'woodedge', 0.046);
+    const orb = at(0.292);
+    dot(orb, 'O', 'head', 0.05);
+    dot([orb[0], orb[1], orb[2] - 0.004], '*', 'glow', 0.032);
+    const up: V3 = [-0.07, 0.07, 0.02],
+      A1 = unit([-0.42, 0.85, 0.32]),
+      hit: V3 = [up[0] - 0.02, up[1] - 0.05, up[2] + 0.06],
+      F3: V3 = [F[0] + hit[0], F[1] + hit[1], F[2] + hit[2]],
+      A3 = unit([-F3[0], -F3[1] - 0.3, 3 - F3[2]]);
+    M['orb'] = {
+      kind: 'wand',
+      pivot: F,
+      axis: A,
+      tip: orb,
+      orb,
+      qUp: qFrames(A, wd, A1, side(A1)),
+      up,
+      qHit: qFrames(A, wd, A3, side(A3)),
+      hit,
+      tHit: 0.06,
+      tBack: 0.28,
+      pts: o,
+    };
+  }
   M['beam'] = staff('beam');
   M['star'] = staff('star');
   {
@@ -566,6 +657,8 @@ export const VM_PART: Record<string, Color> = {
   hand: [0.5, 0.35, 0.25],
   knuckle: [0.66, 0.48, 0.34],
   arm: [0.3, 0.22, 0.18],
+  bark: [0.3, 0.2, 0.12],
+  leaf: [0.36, 0.56, 0.26],
   head: [0.95, 0.9, 0.75],
   glow: [1, 0.95, 0.82],
   string: [0.7, 0.66, 0.58],
@@ -582,6 +675,8 @@ export const VM_BRIGHT: Record<string, number> = {
   hand: 0.75,
   knuckle: 0.9,
   arm: 0.45,
+  bark: 0.8,
+  leaf: 0.8,
   head: 1.25,
   glow: 1.3,
   string: 0.6,

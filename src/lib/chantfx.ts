@@ -149,7 +149,7 @@ export function drawCastFx(t: number): void {
     k = Math.min(1, gear.castSt.t / Math.max(0.01, gear.castSt.need)),
     full = gear.castSt.full;
   // the circle at the hand
-  const P = castPoint(gear.castSt.h, k),
+  const P = castPoint(gear.castSt.h, k, heldWeapon(gear.castSt.h)),
     [, r, u] = handUp(),
     H = gear.hands[gear.castSt.h],
     rs = [H.elem].filter(Boolean).map((ru) => must(lookup(RUNE_DEF, must(ru, '手の性質のルーン').type).ch, 'ルーンの文字')),

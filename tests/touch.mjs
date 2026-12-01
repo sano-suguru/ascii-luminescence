@@ -423,7 +423,7 @@ await withBrowser(async ({ browser, base }) => {
         );
     }
 
-    // [右手]（樫の杖）：押すと溜め、指をずらすと見回し、離すと溜めが終わる
+    // [右手]（樫の小杖）：押すと溜め、指をずらすと見回し、離すと溜めが終わる
     const [rx, ry] = await mid('#castR');
     a = await st();
     await touch('touchStart', [[rx, ry, 3]]);

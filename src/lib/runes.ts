@@ -288,7 +288,7 @@ export const RUNE_DEF: Record<string, RuneDef> = {
   orb: {
     cat: 'atk',
     ch: '/',
-    name: '樫の杖',
+    name: '樫の小杖',
     wk: '杖',
     chant: 0.8,
     dmg: [5, 8],
@@ -466,7 +466,7 @@ export const RUNE_DEF: Record<string, RuneDef> = {
     mk: 'count',
     val: 1,
     aff: [],
-    desc: 'その手の攻撃の数が 1 増える。短弓なら矢が2本、樫の杖なら弾が2つ、小剣なら2度薙ぐ',
+    desc: 'その手の攻撃の数が 1 増える。短弓なら矢が2本、樫の小杖なら弾が2つ、小剣なら2度薙ぐ',
   },
   m_bounce: {
     cat: 'mod',

@@ -10,6 +10,7 @@ import { NCELL, TF } from '../../src/lib/world.ts';
 import { drawViewWeapons } from '../../src/lib/held.ts';
 import * as H from '../../src/lib/hands.ts';
 import * as W from '../../src/lib/held.ts';
+import { wandPoint } from '../../src/lib/aim.ts';
 import { handsCases } from './hands-cases.mjs';
 
 describe('たくさんの場合', () => {
@@ -22,61 +23,64 @@ describe('たくさんの場合', () => {
   });
 });
 
-describe('性質の火花', () => {
-  // 火花が出る所と、描いた文字の一番近い物との距離（世界の中の長さ。目から 0.5 から 1 ほどの所に描く。文字の間は 0.03 ほど）。
-  // 武器の種類ごとに、右手・左手（左右を入れ替えた絵）・両手持ち、剣は振っている途中も測る
-  const sparkGap = (L, R, opt = {}) => {
-    const keep = {
-      D: here.D,
-      hands: gear.hands,
-      castSt: gear.castSt,
-      player: { ...player },
-      ui: { started: ui.started, gallery: ui.gallery },
-      dead: adv.dead,
-      cam: gfx.camera,
-      time: clock.time,
-      kick: { ...vmKick },
-      vmSwing: { ...vmSwing },
-      buf: { ...buf },
-    };
-    try {
-      here.D = { tile: new Uint8Array(NCELL).fill(TF), doorAt: new Int16Array(NCELL).fill(-1), doors: [] };
-      Object.assign(player, { x: 50, z: 50, yaw: 0, pitch: 0, eye: 1.6, vx: 0, vz: 0 });
-      gfx.camera = { position: { x: 50, y: 1.6, z: 50, set: () => undefined }, rotation: { set: () => undefined }, aspect: 16 / 9 };
-      Object.assign(ui, { started: true, gallery: null });
-      adv.dead = false;
-      clock.time = 10;
-      vmKick.L = vmKick.R = -9;
-      vmSwing.L = vmSwing.R = -9;
-      if (opt.swingAgo !== undefined) vmSwing.R = clock.time - opt.swingAgo;
-      const hand = (w) => ({ atk: w, slots: [null, null], slotN: 2, turn: 0, elem: { uid: 0, type: 'fire' }, trig: null });
-      gear.hands = { L: hand(L), R: hand(R), B: { b0: null, b1: null } };
-      gear.castSt = null;
-      buf.dn = 0;
-      buf.pN = 0;
-      // 見た目の乱数が 0 なら、火花は必ず出る（手ごとに1つ）
-      withVisualRand(
-        () => 0,
-        () => drawViewWeapons(10),
-      );
-      const glyphs = Array.from({ length: buf.dn }, (_, i) => [dPos[i * 3], dPos[i * 3 + 1], dPos[i * 3 + 2]]);
-      return Array.from({ length: buf.pN }, (_, k) =>
-        Math.min(...glyphs.map((g) => Math.hypot(g[0] - P.x[k], g[1] - P.y[k], g[2] - P.z[k]))),
-      );
-    } finally {
-      Object.assign(here, { D: keep.D });
-      Object.assign(gear, { hands: keep.hands, castSt: keep.castSt });
-      for (const k of Object.keys(player)) if (!(k in keep.player)) delete player[k];
-      Object.assign(player, keep.player);
-      Object.assign(ui, keep.ui);
-      adv.dead = keep.dead;
-      gfx.camera = keep.cam;
-      clock.time = keep.time;
-      Object.assign(vmKick, keep.kick);
-      Object.assign(vmSwing, keep.vmSwing);
-      Object.assign(buf, keep.buf);
-    }
+// 火花が出る所と、描いた文字の一番近い物との距離（世界の中の長さ。目から 0.5 から 1 ほどの所に描く。文字の間は 0.03 ほど）。
+// 武器の種類ごとに、右手・左手（左右を入れ替えた絵）・両手持ち、剣は振っている途中も測る。
+// opt.cast：その手（'L'・'R'）で溜めきった姿で描く。opt.at：描いた後、描いた文字の位置の一覧を渡して呼ぶ（そのほかの状態も描いた時のまま）
+const sparkGap = (L, R, opt = {}) => {
+  const keep = {
+    D: here.D,
+    hands: gear.hands,
+    castSt: gear.castSt,
+    player: { ...player },
+    ui: { started: ui.started, gallery: ui.gallery },
+    dead: adv.dead,
+    cam: gfx.camera,
+    time: clock.time,
+    kick: { ...vmKick },
+    vmSwing: { ...vmSwing },
+    buf: { ...buf },
   };
+  try {
+    here.D = { tile: new Uint8Array(NCELL).fill(TF), doorAt: new Int16Array(NCELL).fill(-1), doors: [] };
+    Object.assign(player, { x: 50, z: 50, yaw: 0, pitch: 0, eye: 1.6, vx: 0, vz: 0 });
+    gfx.camera = { position: { x: 50, y: 1.6, z: 50, set: () => undefined }, rotation: { set: () => undefined }, aspect: 16 / 9 };
+    Object.assign(ui, { started: true, gallery: null });
+    adv.dead = false;
+    clock.time = 10;
+    vmKick.L = vmKick.R = -9;
+    vmSwing.L = vmSwing.R = -9;
+    if (opt.swingAgo !== undefined) vmSwing.R = clock.time - opt.swingAgo;
+    const hand = (w) => ({ atk: w, slots: [null, null], slotN: 2, turn: 0, elem: { uid: 0, type: 'fire' }, trig: null });
+    gear.hands = { L: hand(L), R: hand(R), B: { b0: null, b1: null } };
+    gear.castSt = opt.cast ? { h: opt.cast, t: 1, need: 1, full: true, hold: 0 } : null;
+    buf.dn = 0;
+    buf.pN = 0;
+    // 見た目の乱数が 0 なら、火花は必ず出る（手ごとに1つ）
+    withVisualRand(
+      () => 0,
+      () => drawViewWeapons(10),
+    );
+    const glyphs = Array.from({ length: buf.dn }, (_, i) => [dPos[i * 3], dPos[i * 3 + 1], dPos[i * 3 + 2]]);
+    if (opt.at) opt.at(glyphs);
+    return Array.from({ length: buf.pN }, (_, k) =>
+      Math.min(...glyphs.map((g) => Math.hypot(g[0] - P.x[k], g[1] - P.y[k], g[2] - P.z[k]))),
+    );
+  } finally {
+    Object.assign(here, { D: keep.D });
+    Object.assign(gear, { hands: keep.hands, castSt: keep.castSt });
+    for (const k of Object.keys(player)) if (!(k in keep.player)) delete player[k];
+    Object.assign(player, keep.player);
+    Object.assign(ui, keep.ui);
+    adv.dead = keep.dead;
+    gfx.camera = keep.cam;
+    clock.time = keep.time;
+    Object.assign(vmKick, keep.kick);
+    Object.assign(vmSwing, keep.vmSwing);
+    Object.assign(buf, keep.buf);
+  }
+};
+
+describe('性質の火花', () => {
   // 近いと言える距離：0.04（直す前は、剣・弓・弩・素手の火花が 0.23 から 0.44 離れていた）。大杖は、三日月の形の頭の真ん中（文字の無い所。文字から 0.1）から出す
   const near = (l, r) => (l === 'mstaff' || r === 'mstaff' ? 0.11 : 0.04);
   const PAIRS = Object.keys(H.VM_MODELS).flatMap((w) =>
@@ -101,6 +105,29 @@ describe('性質の火花', () => {
         R = w === 'gsword' ? L : { uid: 2, type: w };
       for (const g of sparkGap(L, R, { swingAgo: ago })) expect(g).toBeLessThan(0.04);
     }
+  });
+});
+
+describe('小杖の玉と、玉が飛び出す所', () => {
+  // 玉は、描いた小杖の先の玉（溜めきった時は掲げた所、溜めない時は構えの所）から飛ぶ（src/lib/aim.ts の wandPoint）。
+  // 撃つ所と、描いた文字の一番近い物（玉の文字）との距離を、右手・左手（左右を入れ替えた絵）で測る
+  it.each([
+    ['R', null],
+    ['R', 'R'],
+    ['L', null],
+    ['L', 'L'],
+  ])('%s 手の樫の小杖（溜めた手 %s）', (h, cast) => {
+    const orb = { uid: 1, type: 'orb' },
+      blade = { uid: 2, type: 'blade' };
+    let gap = Infinity;
+    sparkGap(h === 'L' ? orb : blade, h === 'L' ? blade : orb, {
+      cast,
+      at: (glyphs) => {
+        const p = wandPoint(h, 'orb', cast ? 1 : 0);
+        gap = Math.min(...glyphs.map((g) => Math.hypot(g[0] - p[0], g[1] - p[1], g[2] - p[2])));
+      },
+    });
+    expect(gap).toBeLessThan(0.005);
   });
 });
 
