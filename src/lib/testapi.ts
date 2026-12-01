@@ -219,13 +219,15 @@ export function initTestApi(): void {
         return t;
       },
       // 手 h（'L'・'R'）に武器を持たせる（type は RUNE_DEF の武器の鍵。例：equip('L', 'bolt')）。traits で特性の段を付ける（例：{ parry: 3 }。
-      // その武器の TRAITS にある名前だけ）。無い鍵・付かない特性なら、わけの文を返す
+      // その武器の TRAITS にある名前と、1 から 5 の段だけ）。無い鍵・付かない特性なら、わけの文を返す
       equip(h: 'L' | 'R', type: string, traits?: Record<string, number>) {
         if (!RUNE_DEF[type] || RUNE_DEF[type].cat !== 'atk') return 'no such weapon: ' + type;
         const ru = makeRune(type);
         if (traits) {
           const bad = Object.keys(traits).filter((k) => !Object.hasOwn(TRAITS[type] ?? {}, k));
           if (bad.length) return 'no such trait for ' + type + ': ' + bad.join(',');
+          const badLv = Object.entries(traits).filter(([, lv]) => !(Number.isInteger(lv) && lv >= 1 && lv <= 5));
+          if (badLv.length) return 'trait levels must be 1 to 5: ' + badLv.map(([k, lv]) => k + '=' + lv).join(',');
           ru.traits = Object.entries(traits).map(([k, lv]) => ({ k, lv }));
         }
         equipWeapon(h, ru);
