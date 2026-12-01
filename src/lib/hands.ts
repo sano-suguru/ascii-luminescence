@@ -20,6 +20,8 @@ export type Q = readonly [number, number, number, number];
  *    面の上の角は、右上を 0、前を 90 として、qUp（振りかぶりの姿）が ph0 度、振り抜きの終わりが ph1 度。q0 は角 0 の姿。
  *  突く剣（thrust）：qUp は刃先を照準の少し左上へ向けた姿で、振り抜く間はその向きのまま、拳ごと前へ出す */
 export interface VmSwing {
+  /** 剣の軸の向き（単位の長さ。拳から刃先へ。振る間、拳の文字はこの軸の上の点だけを回して、形は立てたまま付いていく） */
+  axis: V3;
   thrust: boolean;
   n: V3;
   q0: Q;
@@ -84,8 +86,6 @@ interface VmBase {
   orbit?: boolean;
   /** 剣を振る動き */
   swing?: VmSwing;
-  /** 剣の軸の向き（単位の長さ。拳から刃先へ。振る間、拳の文字はこの軸の上の点だけを回して、形は立てたまま付いていく） */
-  axis?: V3;
 }
 /** 弓：弦の両端 top・bot、握り grip、弦を引かない時の真ん中 rest と引ききった時 draw、矢を乗せる所 seat、矢の長さ arrow、
  *  引ききった時に弓ごと動かす量 raise と、握りのまわりに傾ける角 cant（右回りが正。どちらも引き具合に比べて動かす） */
@@ -199,8 +199,9 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
       o.push([nth(c, 0) + Math.cos(a) * R, nth(c, 1) + Math.sin(a) * R, nth(c, 2), g || 'o', part, (sz || SZ) * K]);
     }
   };
-  // a fist: a few large glyphs, the forearm leaving the view downward
-  const fist = (o: Pt[], c: V, arm?: number | false): void => {
+  // a fist: a few large glyphs, the forearm leaving the view downward (gap: the spacing of the forearm's glyphs.
+  // A sword's forearm is denser, since it stretches between the swinging fist and the shoulder and would fall apart)
+  const fist = (o: Pt[], c: V, arm?: number | false, gap = 1.1): void => {
     const P: [number, number, string][] = [
       [-0.05, 0.024, '@'],
       [0, 0.032, '@'],
@@ -218,7 +219,7 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
         'arm',
         0.05,
         '%',
-        1.1,
+        gap,
       );
   };
   // a sword held in the fist F along the unit axis A (len from the fist to the tip): a pommel below the fist, the grip,
@@ -234,7 +235,7 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     const T = at(len),
       tip: V3 = [nth(T, 0), nth(T, 1), nth(T, 2)];
     dot(at(-0.075), 'o', 'metal', 0.034 * K);
-    fist(o, F);
+    fist(o, F, undefined, 0.55);
     stroke(o, at(0.03), at(guard), 'wood', 0.03);
     for (const k of [-0.01, 0.01]) stroke(o, at(guard + k, -guardW), at(guard + k, guardW), 'metal', 0.034);
     for (const k of [-1, 1]) dot(at(guard, k * guardW), 'o', 'metal', 0.03 * K);
@@ -305,6 +306,7 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
       q0 = qFrames(A, [A[1] / wl, -A[0] / wl, 0], u1, [0, 0, 1]),
       fistAt = (a: number): V3 => [u1[0] * a - F[0], u1[1] * a - plane.yoff - F[1], plane.b - F[2]];
     return {
+      axis: A,
       thrust: false,
       n,
       q0,
@@ -327,10 +329,9 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     M['blade'] = {
       kind: 'sword',
       pivot: F,
-      axis: A,
       tip: T,
       pts: o,
-      swing: cutSwing(A, F, { tilt: 33, yoff: 0.08, b: 0.52, aUp: 0.26, aEnd: -0.2, ph0: 40, ph1: 160 }, 0.05, 0.12, 0.18),
+      swing: cutSwing(A, F, { tilt: 33, yoff: 0.08, b: 0.52, aUp: 0.22, aEnd: -0.2, ph0: 50, ph1: 160 }, 0.05, 0.12, 0.18),
     };
   }
   {
@@ -347,10 +348,10 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
       kind: 'sword',
       thrust: true,
       pivot: F,
-      axis: A,
       tip: T,
       pts: o,
       swing: {
+        axis: A,
         thrust: true,
         n: [0, 0, 1],
         q0: qUp,
@@ -376,7 +377,6 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
       kind: 'sword',
       two: true,
       pivot: F,
-      axis: A,
       tip: T,
       pts: o,
       swing: cutSwing(A, F, { tilt: 8, yoff: 0.07, b: 0.5, aUp: 0.28, aEnd: -0.32, ph0: 25, ph1: 155 }, 0.055, 0.15, 0.26),

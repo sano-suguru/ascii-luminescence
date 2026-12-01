@@ -107,7 +107,7 @@ export function drawViewWeapons(t: number): void {
     // 形の点を、回り（剣を振る間は軸 pv のまわりに3Dで rq、ほかは画面の面の中で th）・揺れと動き（dx dy dz）・左右の入れ替えを通して、世界の中の点にする
     // 剣を振る3Dの回りでは、部位 part ごとに扱いを変える：
     //   腕（arm）は回さず、拳と肩（画面の外の下の角）の間に張る（拳の動き hand を、拳から遠い所ほど小さく足す）
-    //   拳（手の文字）は、剣の軸 M.axis の上の点だけを回し、形は立てたまま付いていく（文字ごと回すと、拳が縦に積み重なる）
+    //   拳（手の文字）は、剣の軸 M.swing.axis の上の点だけを回し、形は立てたまま付いていく（文字ごと回すと、拳が縦に積み重なる）
     const local = (x: number, y: number, z: number, part?: string): V3 => {
       const lx = x - nth(pv, 0),
         ly = y - nth(pv, 1),
@@ -118,8 +118,8 @@ export function drawViewWeapons(t: number): void {
           const k = Math.max(0, 1 - r / VM_ARM_L);
           return [x + dx - hand[0] * (1 - k), y + dy - hand[1] * (1 - k), z + dz - hand[2] * (1 - k)];
         }
-        if ((part === 'hand' || part === 'knuckle') && M.axis) {
-          const ax = M.axis,
+        if ((part === 'hand' || part === 'knuckle') && M.swing) {
+          const ax = M.swing.axis,
             t = lx * ax[0] + ly * ax[1] + lz * ax[2],
             v = qRot(rq, [ax[0] * t, ax[1] * t, ax[2] * t]);
           return [
