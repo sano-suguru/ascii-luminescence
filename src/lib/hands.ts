@@ -9,8 +9,65 @@ import type { Color } from './color.ts';
 export type V3 = readonly [number, number, number];
 /** 目から見た点（3つの数。途中で計算した点は配列のまま） */
 export type V = readonly number[];
-/** 形の1つの文字：位置 x y z・文字・部位（VM_PART の名前）・大きさ */
-export type Pt = readonly [number, number, number, string, string, number];
+/** 形の1つの文字：位置 x y z・文字・部位（VM_PART の名前）・大きさ・線の向き（線の文字の時だけ。振って回した時に、回した後の向きで文字を選び直す） */
+export type Pt = readonly [number, number, number, string, string, number, (V | undefined)?];
+/** 回り（四元数 w x y z。単位の長さ） */
+export type Q = readonly [number, number, number, number];
+/** 剣を振る動き（見た目だけ。手元の剣を振り始めてからの秒で決まる）：振りかぶる（秒 tUp）→ 振り抜く（秒 tHit）→ 戻る（秒 tBack）。
+ *  回りは拳（軸 pivot）のまわり。拳は hu（振りかぶり）から he（振り抜き）へ動く（目から見た 右・上・前）。
+ *  斬る剣（cut）：刃先は、右上の向き（画面の横から tilt 度上）と前を含む面の上を、右上から前を通って左下へ回る。
+ *    面の上の角は、右上を 0、前を 90 として、qUp（振りかぶりの姿）が ph0 度、振り抜きの終わりが ph1 度。q0 は角 0 の姿。
+ *  突く剣（thrust）：qUp は刃先を照準の少し左上へ向けた姿で、振り抜く間はその向きのまま、拳ごと前へ出す */
+export interface VmSwing {
+  thrust: boolean;
+  n: V3;
+  q0: Q;
+  qUp: Q;
+  ph0: number;
+  ph1: number;
+  hu: V3;
+  he: V3;
+  tUp: number;
+  tHit: number;
+  tBack: number;
+}
+/** 四元数の積（b の後に a を回す） */
+export const qMul = (a: Q, b: Q): Q => [
+  a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+  a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+  a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+  a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
+];
+/** 軸 n（単位の長さ）のまわりに角 a（ラジアン）回る四元数 */
+export const qAxis = (n: V, a: number): Q => {
+  const s = Math.sin(a / 2);
+  return [Math.cos(a / 2), nth(n, 0) * s, nth(n, 1) * s, nth(n, 2) * s];
+};
+/** 点 v を q で回す */
+export const qRot = (q: Q, v: V): V3 => {
+  const [w, x, y, z] = q,
+    vx = nth(v, 0),
+    vy = nth(v, 1),
+    vz = nth(v, 2),
+    tx = 2 * (y * vz - z * vy),
+    ty = 2 * (z * vx - x * vz),
+    tz = 2 * (x * vy - y * vx);
+  return [vx + w * tx + (y * tz - z * ty), vy + w * ty + (z * tx - x * tz), vz + w * tz + (x * ty - y * tx)];
+};
+/** a から b へ、割合 k だけ進んだ回り（近い方を通る） */
+export const qSlerp = (a: Q, b: Q, k: number): Q => {
+  let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+  const bb = d < 0 ? b.map((v) => -v) : b;
+  d = Math.abs(d);
+  const th = Math.acos(Math.min(1, d)),
+    sn = Math.sin(th),
+    ka = sn < 1e-6 ? 1 - k : Math.sin((1 - k) * th) / sn,
+    kb = sn < 1e-6 ? k : Math.sin(k * th) / sn;
+  const m = (i: number): number => nth(a, i) * ka + nth(bb, i) * kb;
+  return [m(0), m(1), m(2), m(3)];
+};
+/** 回らない四元数 */
+export const Q1: Q = [1, 0, 0, 0];
 interface VmBase {
   /** 振る・回す時の軸の点 */
   pivot: V;
@@ -24,6 +81,8 @@ interface VmBase {
   /** 性質の火花が出る所（武器の先） */
   tip: V;
   orbit?: boolean;
+  /** 剣を振る動き */
+  swing?: VmSwing;
 }
 /** 弓：弦の両端 top・bot、握り grip、弦を引かない時の真ん中 rest と引ききった時 draw、矢を乗せる所 seat、矢の長さ arrow、
  *  引ききった時に弓ごと動かす量 raise と、握りのまわりに傾ける角 cant（右回りが正。どちらも引き具合に比べて動かす） */
@@ -49,6 +108,41 @@ export type VmModel = VmBow | VmOther;
 
 /** 手元の武器の文字の大きさ */
 export const VM_ST = 0.022;
+/** 剣の姿（振る動きの1つの時）：拳のまわりの回り q・拳を動かす量 d（目から見た 右・上・前）・振り抜く瞬間の光り flash（0 から 1）・
+ *  振り抜いている途中か cut・動いている強さ on（振りかぶりと振り抜きは 1、戻る間に 0 へ。構えの暗さへ戻すのに使う） */
+export interface VmPose {
+  q: Q;
+  d: V3;
+  on: number;
+  flash: number;
+  cut: boolean;
+}
+const lerp3 = (a: V3, b: V3, k: number): V3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+/** 振り始めてから s 秒の姿（振る動き w の間だけ。前と後は null）。振りかぶり・振り抜き・戻りは、どれも初めが速く終わりで遅い
+ *  （振り抜きは、刃が画面の真ん中を通る所が見えるように、緩めにする） */
+export function vmSwingPose(w: VmSwing, s: number): VmPose | null {
+  if (!(s >= 0) || s >= w.tUp + w.tHit + w.tBack) return null;
+  const at = (ph: number): Q => (w.thrust ? w.qUp : qMul(qAxis(w.n, (ph * Math.PI) / 180), w.q0)),
+    zero: V3 = [0, 0, 0];
+  if (s < w.tUp) {
+    const u = 1 - (1 - s / w.tUp) ** 2;
+    return { q: qSlerp(Q1, w.qUp, u), d: lerp3(zero, w.hu, u), on: 1, flash: 0, cut: false };
+  }
+  if (s < w.tUp + w.tHit) {
+    const k = (s - w.tUp) / w.tHit,
+      u = Math.sin((k * Math.PI) / 2);
+    return {
+      q: at(w.ph0 + (w.ph1 - w.ph0) * u),
+      d: lerp3(w.hu, w.he, u),
+      on: 1,
+      flash: Math.sin(Math.PI * Math.min(1, k * 1.6)),
+      cut: true,
+    };
+  }
+  const k = (s - w.tUp - w.tHit) / w.tBack,
+    u = 1 - (1 - k) ** 2;
+  return { q: qSlerp(at(w.ph1), Q1, u), d: lerp3(w.he, zero, u), on: 1 - u, flash: 0, cut: false };
+}
 /** 線の向き (dx, dy) に合う文字 */
 export const vmGlyph = (dx: number, dy: number): string => {
   const a = Math.atan2(dy, dx);
@@ -69,7 +163,6 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     SZ = 0.03,
     K = VM_K;
   const S = (sx: number, sy: number, z: number): V3 => [sx * TV * AS * z, sy * TV * z, z];
-  const L3 = (A: V, B: V, t: number): V => [0, 1, 2].map((k) => nth(A, k) + (nth(B, k) - nth(A, k)) * t);
   // a stroke of glyphs along a line, spaced so that each glyph stands apart
   const stroke = (o: Pt[], A: V, B: V, part: string, sz?: number, g?: string | null, gap?: number): void => {
     sz = (sz || SZ) * K;
@@ -78,10 +171,11 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
       dz = nth(B, 2) - nth(A, 2),
       L = Math.hypot(dx, dy, dz),
       n = Math.max(1, Math.round(L / (sz * (gap || 0.5)))),
-      gg = g || vmGlyphS(A, B);
+      gg = g || vmGlyphS(A, B),
+      dir: V | undefined = g ? undefined : [dx, dy, dz];
     for (let i = 0; i <= n; i++) {
       const t = i / n;
-      o.push([nth(A, 0) + dx * t, nth(A, 1) + dy * t, nth(A, 2) + dz * t, gg, part, sz]);
+      o.push([nth(A, 0) + dx * t, nth(A, 1) + dy * t, nth(A, 2) + dz * t, gg, part, sz, dir]);
     }
   };
   const curve = (o: Pt[], A: V, C: V, B: V, part: string, sz?: number, g?: string): void => {
@@ -122,50 +216,141 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
         1.1,
       );
   };
-  // a sword along one axis: pommel, grip in the fist, a guard square to the axis, the blade to the tip
-  const sword = (o: Pt[], P0: V3, T: V3, fistT: number, guardT: number, w0: number, guardW: number, inner: boolean): V => {
-    const ax: V3 = [T[0] - P0[0], T[1] - P0[1], T[2] - P0[2]],
-      al = Math.hypot(ax[0], ax[1]) || 1,
-      px = -ax[1] / al,
-      py = ax[0] / al;
-    const F = L3(P0, T, fistT),
-      Gd = L3(P0, T, guardT);
+  // a sword held in the fist F along the unit axis A (len from the fist to the tip): a pommel below the fist, the grip,
+  // a broad guard square to the axis, and the blade: two bright edges that run side by side and narrow to the point only near the tip,
+  // the flat between them filled, a fuller (a darker groove) down the middle
+  const sword = (o: Pt[], F: V3, A: V3, len: number, guard: number, w0: number, guardW: number): V3 => {
+    const wl = Math.hypot(A[1], A[0]) || 1,
+      wd: V3 = [A[1] / wl, -A[0] / wl, 0],
+      at = (t: number, w = 0): V => [F[0] + A[0] * t + wd[0] * w, F[1] + A[1] * t + wd[1] * w, F[2] + A[2] * t + wd[2] * w],
+      dot = (P: V, g: string, part: string, sz: number): void => {
+        o.push([nth(P, 0), nth(P, 1), nth(P, 2), g, part, sz]);
+      };
+    const T = at(len),
+      tip: V3 = [nth(T, 0), nth(T, 1), nth(T, 2)];
+    dot(at(-0.075), 'o', 'metal', 0.034 * K);
     fist(o, F);
-    stroke(o, L3(P0, T, fistT + 0.03), Gd, 'metal', 0.03);
-    stroke(
-      o,
-      [nth(Gd, 0) - px * guardW, nth(Gd, 1) - py * guardW, nth(Gd, 2)],
-      [nth(Gd, 0) + px * guardW, nth(Gd, 1) + py * guardW, nth(Gd, 2)],
-      'metal',
-      0.032,
-    );
-    const B0 = L3(P0, T, guardT + 0.02);
-    stroke(o, [nth(B0, 0) - px * w0, nth(B0, 1) - py * w0, nth(B0, 2)], T, 'edge', 0.03);
-    stroke(o, [nth(B0, 0) + px * w0, nth(B0, 1) + py * w0, nth(B0, 2)], T, 'edge', 0.03);
-    if (inner) stroke(o, B0, L3(B0, T, 0.85), 'fill', 0.026, null, 0.9);
-    o.push([...T, '^', 'edge', 0.034]);
-    return F;
+    stroke(o, at(0.03), at(guard), 'wood', 0.03);
+    for (const k of [-0.01, 0.01]) stroke(o, at(guard + k, -guardW), at(guard + k, guardW), 'metal', 0.034);
+    for (const k of [-1, 1]) dot(at(guard, k * guardW), 'o', 'metal', 0.03 * K);
+    const b0 = guard + 0.025,
+      sh = b0 + (len - b0) * 0.8;
+    // the flat: rows between the edges (narrow blades have one row), the fuller, then the edges and the point
+    const rows = Math.max(1, Math.round(w0 / 0.014));
+    for (let i = 0; i < rows; i++) {
+      const k = rows === 1 ? 0 : -0.6 + (1.2 * i) / (rows - 1);
+      stroke(o, at(b0, w0 * k), at(sh + (len - sh) * 0.5 * (1 - Math.abs(k)), w0 * k * 0.5), 'fill', 0.026, '#', 0.8);
+    }
+    stroke(o, at(b0), at(b0 + (sh - b0) * 0.75), 'fuller', 0.02, null, 0.8);
+    for (const k of [-1, 1]) {
+      stroke(o, at(b0, k * w0), at(sh, k * w0), 'edge', 0.03);
+      stroke(o, at(sh, k * w0), T, 'edge', 0.03);
+    }
+    dot(T, '^', 'edge', 0.034);
+    return tip;
+  };
+  const unit = (v: V3): V3 => {
+    const l = Math.hypot(v[0], v[1], v[2]) || 1;
+    return [v[0] / l, v[1] / l, v[2] / l];
+  };
+  const cross = (a: V, b: V): V3 => [
+    nth(a, 1) * nth(b, 2) - nth(a, 2) * nth(b, 1),
+    nth(a, 2) * nth(b, 0) - nth(a, 0) * nth(b, 2),
+    nth(a, 0) * nth(b, 1) - nth(a, 1) * nth(b, 0),
+  ];
+  // the turn that takes the axis a0 (and its side w0) to the axis a1 (and its side w1): built from the two frames
+  const qFrames = (a0: V3, w0: V3, a1: V3, w1: V3): Q => {
+    const A = [a0, w0, cross(a0, w0)],
+      B = [a1, w1, cross(a1, w1)],
+      // the matrix of the turn: the sum over k of B[k] times A[k] laid across
+      m = (i: number, j: number): number => [0, 1, 2].reduce((t, k) => t + nth(nth(B, k), i) * nth(nth(A, k), j), 0),
+      tr = m(0, 0) + m(1, 1) + m(2, 2);
+    if (tr > 0) {
+      const S2 = Math.sqrt(tr + 1) * 2;
+      return [S2 / 4, (m(2, 1) - m(1, 2)) / S2, (m(0, 2) - m(2, 0)) / S2, (m(1, 0) - m(0, 1)) / S2];
+    }
+    if (m(0, 0) > m(1, 1) && m(0, 0) > m(2, 2)) {
+      const S2 = Math.sqrt(1 + m(0, 0) - m(1, 1) - m(2, 2)) * 2;
+      return [(m(2, 1) - m(1, 2)) / S2, S2 / 4, (m(0, 1) + m(1, 0)) / S2, (m(0, 2) + m(2, 0)) / S2];
+    }
+    if (m(1, 1) > m(2, 2)) {
+      const S2 = Math.sqrt(1 + m(1, 1) - m(0, 0) - m(2, 2)) * 2;
+      return [(m(0, 2) - m(2, 0)) / S2, (m(0, 1) + m(1, 0)) / S2, S2 / 4, (m(1, 2) + m(2, 1)) / S2];
+    }
+    const S2 = Math.sqrt(1 + m(2, 2) - m(0, 0) - m(1, 1)) * 2;
+    return [(m(1, 0) - m(0, 1)) / S2, (m(0, 2) + m(2, 0)) / S2, (m(1, 2) + m(2, 1)) / S2, S2 / 4];
+  };
+  // a cut: the fist rises (hu) and travels down and left (he) across the view, so the blade crosses its middle as the crescent does;
+  // the blade turns in the plane through the fist that holds the forward way and the way up and right, tilted tilt degrees from level.
+  // At angle 0 the blade points up and right, its edge leading (its side forward); at 90 it points forward
+  const cutSwing = (A: V3, tilt: number, ph0: number, ph1: number, hu: V3, he: V3, tUp: number, tHit: number, tBack: number): VmSwing => {
+    const t = (tilt * Math.PI) / 180,
+      u1: V3 = [Math.cos(t), Math.sin(t), 0],
+      n: V3 = [Math.sin(t), -Math.cos(t), 0],
+      wl = Math.hypot(A[1], A[0]) || 1,
+      q0 = qFrames(A, [A[1] / wl, -A[0] / wl, 0], u1, [0, 0, 1]);
+    return { thrust: false, n, q0, qUp: qMul(qAxis(n, (ph0 * Math.PI) / 180), q0), ph0, ph1, hu, he, tUp, tHit, tBack };
   };
   const M: Record<string, VmModel> = {};
   {
     const o: Pt[] = [],
-      T = S(0.42, -0.42, 0.82),
-      F = sword(o, S(0.66, -1.12, 0.47), T, 0.13, 0.27, 0.026, 0.075, false);
-    M['blade'] = { kind: 'sword', pivot: F, tip: T, pts: o };
+      F = S(0.62, -0.97, 0.5),
+      A = unit([-0.1, 0.6, 0.65]),
+      T = sword(o, F, A, 0.31, 0.055, 0.028, 0.08);
+    M['blade'] = {
+      kind: 'sword',
+      pivot: F,
+      tip: T,
+      pts: o,
+      swing: cutSwing(A, 35, 20, 165, [0, 0.26, 0], [-0.28, 0, 0.02], 0.035, 0.12, 0.18),
+    };
   }
   {
     const o: Pt[] = [],
-      T = S(0.38, -0.34, 0.9),
-      F = sword(o, S(0.66, -1.12, 0.47), T, 0.12, 0.24, 0.011, 0.04, false);
-    M['dash'] = { kind: 'sword', thrust: true, pivot: F, tip: T, pts: o };
+      F = S(0.62, -0.97, 0.5),
+      A = unit([-0.12, 0.55, 0.7]),
+      T = sword(o, F, A, 0.34, 0.05, 0.013, 0.055),
+      // the thrust points the blade a little up and left of the aim (pointed right at it, it would shrink to a dot)
+      aim = unit([-0.55 - F[0], 0.35 - F[1], 2 - F[2]]),
+      wl = Math.hypot(A[1], A[0]) || 1,
+      al = Math.hypot(aim[1], aim[0]) || 1,
+      qUp = qFrames(A, [A[1] / wl, -A[0] / wl, 0], aim, [aim[1] / al, -aim[0] / al, 0]);
+    M['dash'] = {
+      kind: 'sword',
+      thrust: true,
+      pivot: F,
+      tip: T,
+      pts: o,
+      swing: {
+        thrust: true,
+        n: [0, 0, 1],
+        q0: qUp,
+        qUp,
+        ph0: 0,
+        ph1: 0,
+        hu: [0.02, 0.02, -0.08],
+        he: [-0.06, 0.04, 0.2],
+        tUp: 0.05,
+        tHit: 0.08,
+        tBack: 0.2,
+      },
+    };
   }
   {
     const o: Pt[] = [],
-      P0 = S(0.48, -1.22, 0.45),
-      T = S(0.32, -0.28, 0.95);
-    fist(o, L3(P0, T, 0.06), 0.06);
-    const F = sword(o, P0, T, 0.15, 0.25, 0.05, 0.12, true);
-    M['gsword'] = { kind: 'sword', two: true, pivot: F, tip: T, pts: o };
+      F = S(0.5, -0.98, 0.48),
+      A = unit([-0.1, 0.6, 0.7]);
+    // the lower hand has no forearm: it turns with the sword round the upper fist, and a forearm left behind would hang loose
+    fist(o, [F[0] - A[0] * 0.11, F[1] - A[1] * 0.11, F[2] - A[2] * 0.11], false);
+    const T = sword(o, F, A, 0.42, 0.065, 0.042, 0.12);
+    M['gsword'] = {
+      kind: 'sword',
+      two: true,
+      pivot: F,
+      tip: T,
+      pts: o,
+      swing: cutSwing(A, 8, 10, 170, [0.02, 0.2, 0], [-0.24, 0.12, 0.02], 0.045, 0.15, 0.26),
+    };
   }
   // bows: upright, a little left of the middle; the limbs bend away from you, the string toward you; the left fist on the grip.
   // drawing brings the whole bow up toward the middle (raise) and tilts its top to the right (cant), and pulls the string back toward you,
@@ -304,6 +489,7 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
 /** 部位ごとの色 */
 export const VM_PART: Record<string, Color> = {
   fill: [0.46, 0.48, 0.56],
+  fuller: [0.3, 0.32, 0.4],
   edge: [0.86, 0.89, 0.96],
   metal: [0.7, 0.72, 0.8],
   wood: [0.42, 0.3, 0.19],
@@ -318,6 +504,7 @@ export const VM_PART: Record<string, Color> = {
 /** 部位ごとの明るさ */
 export const VM_BRIGHT: Record<string, number> = {
   fill: 0.8,
+  fuller: 0.7,
   edge: 1.1,
   metal: 0.95,
   wood: 0.78,

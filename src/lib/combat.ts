@@ -32,7 +32,24 @@ import { expNeed, expOf } from './progress.ts';
 import { mpick, mr, roll } from './random.ts';
 import { RALLY_FROM, RUNE_DEF, TL, TRAIT_V, elemCol, tv, RES, SLEEP_MULT } from './runes.ts';
 import { sEnv } from './sound.ts';
-import { type Mob, SND, adv, clock, fight, here, hudInfo, player, beamHold, blaze, gear, saved, ui, vfx, vmKick } from './state.ts';
+import {
+  type Mob,
+  SND,
+  adv,
+  clock,
+  fight,
+  here,
+  hudInfo,
+  player,
+  beamHold,
+  blaze,
+  gear,
+  saved,
+  ui,
+  vfx,
+  vmKick,
+  vmSwing,
+} from './state.ts';
 import { renderStatus, makeNoise, onNoticed } from './status.ts';
 import { LQ_DEEP, LQ_WATER, MW, TF, CELL, MH, NCELL, TC, TW, TX } from './world.ts';
 import { clamp } from './rng.ts';
@@ -99,6 +116,11 @@ export function castRapid(h: string, sp: Spec, opt: { dir?: V3 | null | undefine
       });
       if (k % 2 === 0) sWhoosh();
     });
+}
+/** 手元の剣の振りを始める（見た目だけ。両手持ちは右手の絵で描く） */
+function markSwing(h: 'L' | 'R'): void {
+  vmSwing[h] = clock.time;
+  if (isTwo()) vmSwing.R = clock.time;
 }
 /** 剣の波（武器を振った向きに、飛ぶ刃を撃つ。大剣の払いは広く短い。素手は撃たない。cut はもう当たった生き物） */
 export function fireWave(sp: Spec, dir: V3, cut?: Iterable<Mob> | null): void {
@@ -730,9 +752,9 @@ export function dashCast(sp: Spec, dir: V3, auto: boolean): void {
     x0 = player.x,
     z0 = player.z,
     af = nth(TRAIT_V.after, TL(sp, 'after'));
-  player.swingH = sp.h;
   player.swing = 0.22;
   player.swingCol = elemCol(sp.elem);
+  markSwing(sp.h || 'R');
   sWhoosh();
   player.lunge = { t: 0, dur, dx: hx / l, dz: hz / l, sp: dist / dur, cut: { sp, hit: new Set(), w: 1.0, dK: 1, link: false } };
   if (!auto) player.recover = (lookup(RUNE_DEF, 'dash').rec ?? NaN) * nth(TRAIT_V.link, TL(sp, 'link'));
@@ -884,9 +906,9 @@ export function castStar(sp: Spec, x: number, z: number): void {
  */
 export function meleeCast(sp: Spec, dir: V3): void {
   player.swingWave = false;
-  player.swingH = sp.h;
   player.swing = 0.22;
   player.swingCol = elemCol(sp.elem);
+  markSwing(sp.h || 'R');
   sWhoosh();
   const MD = lookup(RUNE_DEF, sp.atk === 'bare' ? 'blade' : must(sp.atk)),
     [vx, vy, vz] = dir,
