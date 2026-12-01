@@ -1480,11 +1480,31 @@ export function drawTraps(t: number): void {
             dyn(G2.axis === 0 ? gx : gx + u, yy, G2.axis === 0 ? gz + u : gz, G('='), 0.28, 0.75, 0.72, 0.8);
           }
     }
+    // レバー：壁の文字（# % など）に紛れないよう、台座は [ ] で、柄は / を3つ並べた先に玉 o。
+    // 金色（ミニマップとメッセージの / と同じ）で、引くまでは罠の ^ のように脈打つ。引いた後は柄が下を向き、暗くなる。
+    // 右は、壁に向いて見た時の右（rx, rz）。柄は、引く前は右上へ、引いた後は右下へ伸びる
     const [lx, lz] = cpos(G2.lever),
-      wx = lx + G2.ld[0] * 0.93,
-      wz = lz + G2.ld[1] * 0.93;
-    dyn(wx, 1.3, wz, G('#'), 0.4, 0.6, 0.55, 0.5);
-    dyn(wx - G2.ld[0] * 0.08, 1.45, wz - G2.ld[1] * 0.08, G(G2.open ? '\\' : '/'), 0.42, 1.4, 1.1, 0.5);
+      wx = lx + G2.ld[0] * 0.9,
+      wz = lz + G2.ld[1] * 0.9,
+      rx = -G2.ld[1],
+      rz = G2.ld[0],
+      k = G2.open ? 0.45 : 1.25 + 0.45 * Math.sin(t * 2.5),
+      [cr, cg, cb] = [1.1 * k, 0.78 * k, 0.32 * k],
+      up = G2.open ? -1 : 1;
+    dyn(wx - rx * 0.16, 1.3, wz - rz * 0.16, G('['), 0.36, cr * 0.6, cg * 0.6, cb * 0.6);
+    dyn(wx + rx * 0.16, 1.3, wz + rz * 0.16, G(']'), 0.36, cr * 0.6, cg * 0.6, cb * 0.6);
+    for (let q = 1; q <= 3; q++)
+      dyn(
+        wx + rx * q * 0.1 - G2.ld[0] * 0.05,
+        1.3 + up * q * 0.13,
+        wz + rz * q * 0.1 - G2.ld[1] * 0.05,
+        G(G2.open ? '\\' : '/'),
+        0.3,
+        cr,
+        cg,
+        cb,
+      );
+    dyn(wx + rx * 0.42 - G2.ld[0] * 0.06, 1.3 + up * 0.52, wz + rz * 0.42 - G2.ld[1] * 0.06, G('o'), 0.32, cr * 1.2, cg * 1.2, cb * 1.2);
   }
   if ((player.netT ?? NaN) > 0) {
     const fx = -Math.sin(player.yaw),
