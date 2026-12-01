@@ -5,12 +5,12 @@
 import { describe, expect, it } from 'vitest';
 import { P, dPos } from '../../src/lib/particles.ts';
 import { withVisualRand } from '../../src/lib/random.ts';
-import { adv, buf, clock, gear, gfx, here, player, ui, vmKick, vmKickLift, vmSwing, vmWandK } from '../../src/lib/state.ts';
+import { adv, buf, clock, fight, gear, gfx, here, player, ui, vmKick, vmKickLift, vmSwing, vmWandK } from '../../src/lib/state.ts';
 import { NCELL, TF } from '../../src/lib/world.ts';
 import { drawViewWeapons } from '../../src/lib/held.ts';
 import * as H from '../../src/lib/hands.ts';
 import * as W from '../../src/lib/held.ts';
-import { wandPoint } from '../../src/lib/aim.ts';
+import { gauntPoint, wandPoint } from '../../src/lib/aim.ts';
 import { handsCases } from './hands-cases.mjs';
 
 describe('たくさんの場合', () => {
@@ -26,7 +26,8 @@ describe('たくさんの場合', () => {
 // 火花が出る所と、描いた文字の一番近い物との距離（世界の中の長さ。目から 0.5 から 1 ほどの所に描く。文字の間は 0.03 ほど）。
 // 武器の種類ごとに、右手・左手（左右を入れ替えた絵）・両手持ち、剣は振っている途中も測る。
 // opt.cast：その手（'L'・'R'）で溜めきった姿で描く。opt.kickAgo：右手で、その秒だけ前に放った（放った時の溜まり具合 opt.lift。既定 1）姿で描く。
-// opt.wandK：描く前の、右手の小杖の描いた溜まり具合（放たずに溜めが切れて戻る途中。書いた時刻は 0.1 秒前）。opt.at：描いた後、描いた文字の位置の一覧を渡して呼ぶ（そのほかの状態も描いた時のまま）
+// opt.beamAgo：手 opt.beamH（既定 'R'）が、その秒だけ前に光線を撃ち始めた（撃ち続けている）姿で描く。
+// opt.wandK：描く前の、右手の小杖・籠手の描いた溜まり具合（放たずに溜めが切れて戻る途中。書いた時刻は 0.1 秒前）。opt.at：描いた後、描いた文字の位置の一覧を渡して呼ぶ（そのほかの状態も描いた時のまま）
 const sparkGap = (L, R, opt = {}) => {
   const keep = {
     D: here.D,
@@ -42,6 +43,7 @@ const sparkGap = (L, R, opt = {}) => {
     wandK: { L: { ...vmWandK.L }, R: { ...vmWandK.R } },
     vmSwing: { ...vmSwing },
     buf: { ...buf },
+    beamRun: fight.beamRun,
   };
   try {
     here.D = { tile: new Uint8Array(NCELL).fill(TF), doorAt: new Int16Array(NCELL).fill(-1), doors: [] };
@@ -57,6 +59,10 @@ const sparkGap = (L, R, opt = {}) => {
     }
     vmWandK.L = { k: 0, t: -9 };
     vmWandK.R = opt.wandK === undefined ? { k: 0, t: -9 } : { k: opt.wandK, t: clock.time - 0.1 };
+    fight.beamRun =
+      opt.beamAgo === undefined
+        ? null
+        : { h: opt.beamH ?? 'R', at: clock.time - opt.beamAgo, t: 1.5 - opt.beamAgo, tick: 0.1, auto: false, dir: null };
     vmSwing.L = vmSwing.R = -9;
     if (opt.swingAgo !== undefined) vmSwing.R = clock.time - opt.swingAgo;
     const hand = (w) => ({ atk: w, slots: [null, null], slotN: 2, turn: 0, elem: { uid: 0, type: 'fire' }, trig: null });
@@ -88,6 +94,7 @@ const sparkGap = (L, R, opt = {}) => {
     Object.assign(vmWandK, keep.wandK);
     Object.assign(vmSwing, keep.vmSwing);
     Object.assign(buf, keep.buf);
+    fight.beamRun = keep.beamRun;
   }
 };
 
@@ -171,6 +178,48 @@ describe('小杖の玉と、玉が飛び出す所', () => {
     expect(k).toBeLessThan(0.6);
     sparkGap({ uid: 2, type: 'blade' }, { uid: 1, type: 'orb' }, { wandK: 0.15, at: () => (k = vmWandK.R.k) });
     expect(k).toBe(0);
+  });
+});
+
+describe('籠手の水晶と、光線が出る所', () => {
+  // 光線は、描いた籠手の手のひら（src/lib/aim.ts の gauntPoint）から出る。手のひらは手の裏で文字が無いので、同じ姿で動かした甲の水晶の点が、
+  // 描いた水晶の文字にそろうかを、右手・左手（左右を入れ替えた絵）で、構え・溜めきり・撃っている途中で測る。手のひらは、水晶のすぐ裏にある
+  const near = (h, opt, k) => {
+    let gap = Infinity,
+      back = Infinity;
+    const g = { uid: 1, type: 'beam' },
+      blade = { uid: 2, type: 'blade' };
+    sparkGap(h === 'L' ? g : blade, h === 'L' ? blade : g, {
+      ...opt,
+      beamH: h,
+      at: (glyphs) => {
+        const p = gauntPoint(h, 'beam', k, 'gem'),
+          q = gauntPoint(h, 'beam', k);
+        gap = Math.min(...glyphs.map((v) => Math.hypot(v[0] - p[0], v[1] - p[1], v[2] - p[2])));
+        back = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+      },
+    });
+    return { gap, back };
+  };
+  it.each([
+    ['R', {}, 0],
+    ['R', { cast: 'R' }, 1],
+    ['L', {}, 0],
+    ['L', { cast: 'L' }, 1],
+    ['R', { beamAgo: 0 }, 0],
+    ['R', { beamAgo: 0.04 }, 0],
+    ['R', { beamAgo: 0.7 }, 0],
+    ['L', { beamAgo: 0.3 }, 0],
+  ])('%s 手の水晶の籠手（%o）', (h, opt, k) => {
+    const { gap, back } = near(h, opt, k);
+    expect(gap).toBeLessThan(0.005);
+    expect(back).toBeLessThan(0.08);
+  });
+  it('撃ち終わった時と、放たずに溜めが切れた時は、開いた手から一度に構えへ跳ばず、0.3 秒で戻る', () => {
+    let k = -1;
+    sparkGap({ uid: 2, type: 'blade' }, { uid: 1, type: 'beam' }, { wandK: 1, at: () => (k = vmWandK.R.k) });
+    expect(k).toBeGreaterThan(0.55);
+    expect(k).toBeLessThan(0.75);
   });
 });
 

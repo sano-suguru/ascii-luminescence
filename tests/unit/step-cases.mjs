@@ -443,7 +443,7 @@ export async function stepCases(F, seeds, page) {
         if (k === 'paused') ui.menuOpen = true;
         if (k === 'swap') gear.swapSt = { t: 0, dur: 1, snap: snapHands(), last: 0 };
         if (k === 'cast') gear.castSt = { h: 'L', t: 0, need: 1, full: false, hold: 0 };
-        if (k === 'beam') fight.beamRun = { h: 'L', t: 1, tick: 0, dir: null, auto: chance(0.5) };
+        if (k === 'beam') fight.beamRun = { h: 'L', at: 0, t: 1, tick: 0, dir: null, auto: chance(0.5) };
         if (k === 'net') player.netT = 1;
         if (k === 'roll') player.roll = { t: 0, dx: 1, dz: 0 };
         if (k === 'recover') player.recover = 0.5;
@@ -505,7 +505,7 @@ export async function stepCases(F, seeds, page) {
         gear.swapSt = { t: 0, dur: 0.35, snap: snapHands(), last: 0 };
         for (let q = 0; q < 5; q++) call('updateCast', 0.1);
       }
-      fight.beamRun = { h: 'R', t: 0.4, tick: 0, dir: chance(0.5) ? [0, 0, -1] : null, auto: chance(0.5) };
+      fight.beamRun = { h: 'R', at: 0, t: 0.4, tick: 0, dir: chance(0.5) ? [0, 0, -1] : null, auto: chance(0.5) };
       for (let q = 0; q < 6; q++) {
         call('updateCast', 0.1);
         tick(0.1);
@@ -550,7 +550,7 @@ export async function stepCases(F, seeds, page) {
           gear.castSt = { h: 'L', t: 0.2, need: 1, full: false, hold: 0 };
           fight.beamSegs = [{ t: 1 }];
         }
-        if (chance(0.4)) fight.beamRun = { h: 'L', t: 1, tick: 0, dir: null, auto: false };
+        if (chance(0.4)) fight.beamRun = { h: 'L', at: 0, t: 1, tick: 0, dir: null, auto: false };
         call('startRoll');
         for (const k of ks) delete keys[k];
         Object.assign(player, { rollCd: 0, roll: null });

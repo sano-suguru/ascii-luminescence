@@ -122,11 +122,25 @@ export interface VmWand extends VmBase {
   tHit: number;
   tBack: number;
 }
+/** 籠手：手首（pivot）から先の手を、手首のまわりに回す。形の点は構えの姿（握った拳。甲がこちら）で持つ。
+ *  pts は、いつも描く所（前腕の筒・手首の帯・甲の板と水晶）。拳 fist は握った指、open は開いた指で、溜まり具合で入れ替える。
+ *  溜める間は、溜まり具合で、手首のまわりに回り qUp・手首を up だけ動かして、手を開き、手のひらを照準へ向ける（甲がこちらを向く） */
+export interface VmGaunt extends VmBase {
+  kind: 'gaunt';
+  fist: Pt[];
+  open: Pt[];
+  /** 手のひらの真ん中（構えの姿。光線はここから出る） */
+  palm: V3;
+  /** 甲の水晶の真ん中（構えの姿。詠唱の円は、ここのまわり） */
+  gem: V3;
+  qUp: Q;
+  up: V3;
+}
 export interface VmOther extends VmBase {
   kind: 'sword' | 'xbow' | 'staff' | 'bare';
 }
 /** 武器の種類ごとの形 */
-export type VmModel = VmBow | VmWand | VmOther;
+export type VmModel = VmBow | VmWand | VmGaunt | VmOther;
 
 /** 剣を振る間、腕を拳から肩へ張る長さ（拳からこれだけ離れた腕の文字は、拳と一緒に動かない） */
 export const VM_ARM_L = 0.45;
@@ -188,8 +202,24 @@ export function vmWandPose(w: VmWand, chant: number, ago: number, lift: number):
   }
   return { q: qSlerp(Q1, w.qUp, e), d: lerp3(zero, w.up, e) };
 }
-/** 小杖の点 p（構えの姿）を、姿 g に動かした点 */
-export const vmWandAt = (w: VmWand, g: { q: Q; d: V3 }, p: V): V3 => {
+/** 籠手の姿：手首のまわりの回り q・手首を動かす量 d・指を開いた割合 open。溜まり具合 k（0 から 1）と、光線を撃ち始めてからの秒 ago（撃っていなければ負）で決まる。
+ *  溜めは初めが速く終わりで遅く、指は溜めの半ばで開く。撃ち始めに手が少し押し返されて戻り、撃っている間は、光線を撃ち直すたび（0.15 秒ごと）に小さく跳ねて、細かく震える */
+export function vmGauntPose(w: VmGaunt, k: number, ago: number): { q: Q; d: V3; open: number } {
+  const c = Math.min(1, Math.max(0, k)),
+    e = 1 - (1 - c) ** 2,
+    d: [number, number, number] = [w.up[0] * e, w.up[1] * e, w.up[2] * e];
+  if (ago >= 0) {
+    const push = ago < 0.05 ? ago / 0.05 : Math.max(0, 1 - (ago - 0.05) / 0.25),
+      tick = (1 - (ago % 0.15) / 0.15) ** 3,
+      sh = Math.min(1, ago / 0.3);
+    d[0] += 0.012 * push + 0.003 * sh * Math.sin(ago * 47);
+    d[1] += 0.016 * push + 0.003 * sh * Math.sin(ago * 61 + 1) + 0.004 * tick;
+    d[2] += -0.04 * push - 0.008 * tick;
+  }
+  return { q: qSlerp(Q1, w.qUp, e), d, open: Math.min(1, Math.max(0, (c - 0.5) / 0.3)) };
+}
+/** 小杖・籠手の点 p（構えの姿）を、姿 g（拳・手首のまわりの回りと動き）に動かした点 */
+export const vmWandAt = (w: VmBase, g: { q: Q; d: V3 }, p: V): V3 => {
   const pv = w.pivot,
     v = qRot(g.q, [nth(p, 0) - nth(pv, 0), nth(p, 1) - nth(pv, 1), nth(p, 2) - nth(pv, 2)]);
   return [v[0] + nth(pv, 0) + g.d[0], v[1] + nth(pv, 1) + g.d[1], v[2] + nth(pv, 2) + g.d[2]];
@@ -531,31 +561,16 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     M['rapid'] = { kind: 'xbow', pivot: S(0.48, -0.85, 0.6), tip: S(0.352, -0.61, 0.91), pts: o };
   }
   // staffs: only the upper shaft and the head come into view; the hands hold it below
-  const staff = (head: string): VmOther => {
+  const staff = (): VmOther => {
     const o: Pt[] = [],
       h = S(0.42, -0.42, 0.86);
     stroke(o, S(0.6, -1.25, 0.56), [h[0], h[1] - 0.07, h[2]], 'wood', 0.034);
-    if (head === 'beam') {
-      const P: [number, number][] = [
-        [0, 0.15],
-        [0.066, 0],
-        [0, -0.09],
-        [-0.066, 0],
-      ];
-      for (let i = 0; i < 4; i++) {
-        const A = nth(P, i),
-          B = nth(P, (i + 1) % 4);
-        stroke(o, [h[0] + A[0], h[1] + A[1], h[2]], [h[0] + B[0], h[1] + B[1], h[2]], 'head', 0.028);
-      }
-      o.push([h[0], h[1] + 0.018, h[2], '*', 'glow', 0.05 * K]);
-    } else {
-      for (let i = 0; i < 5; i++) {
-        const a = Math.PI / 2 + (i * Math.PI * 2) / 5;
-        stroke(o, h, [h[0] + Math.cos(a) * 0.105, h[1] + Math.sin(a) * 0.105, h[2]], 'head', 0.026);
-      }
-      o.push([...h, '*', 'glow', 0.05 * K]);
+    for (let i = 0; i < 5; i++) {
+      const a = Math.PI / 2 + (i * Math.PI * 2) / 5;
+      stroke(o, h, [h[0] + Math.cos(a) * 0.105, h[1] + Math.sin(a) * 0.105, h[2]], 'head', 0.026);
     }
-    return { kind: 'staff', pivot: S(0.52, -0.85, 0.6), head: h, tip: h, orbit: head === 'star', pts: o };
+    o.push([...h, '*', 'glow', 0.05 * K]);
+    return { kind: 'staff', pivot: S(0.52, -0.85, 0.6), head: h, tip: h, orbit: true, pts: o };
   };
   // the oak wand (one hand): a short gnarled stick held in the fist, leaning a little toward the middle. Bark: a dark filled core between bright edges,
   // thick at the fist and thinner toward the tip, a knot, a twig with an oak leaf, and at the tip a fork whose two claws hold a small orb.
@@ -609,8 +624,109 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
       pts: o,
     };
   }
-  M['beam'] = staff('beam');
-  M['star'] = staff('star');
+  // the crystal gauntlet (one hand): a steel vambrace from the lower right, a cuff at the wrist, a plated hand with a faceted crystal set in its back.
+  // At rest the hand is a fist, its back toward the eye. Chanting raises the hand toward the middle, turns it back at the wrist and opens it:
+  // the fingers stand up, the palm faces the aim, the back (and the crystal) faces the eye. The beam leaves the palm (src/lib/aim.ts gauntPoint)
+  {
+    const o: Pt[] = [],
+      fistPts: Pt[] = [],
+      openPts: Pt[] = [],
+      Wr = S(0.6, -0.9, 0.48),
+      N = unit([-Wr[0], -Wr[1] * 0.4, -Wr[2]]),
+      A = (() => {
+        const a: V3 = [-0.25, 0.55, 0.8],
+          t = a[0] * N[0] + a[1] * N[1] + a[2] * N[2];
+        return unit([a[0] - N[0] * t, a[1] - N[1] * t, a[2] - N[2] * t]);
+      })(),
+      Sd = cross(N, A),
+      // the hand's frame: t along the hand from the wrist, w across it (toward the little finger), h out of the back
+      at = (t: number, w = 0, h = 0): V3 => [
+        Wr[0] + A[0] * t + Sd[0] * w + N[0] * h,
+        Wr[1] + A[1] * t + Sd[1] * w + N[1] * h,
+        Wr[2] + A[2] * t + Sd[2] * w + N[2] * h,
+      ],
+      dot = (to: Pt[], P: V3, g: string, part: string, sz: number): void => {
+        to.push([...P, g, part, sz * K]);
+      };
+    // the vambrace: a steel tube from the wrist out of the view, its rims bright, plate seams across it, rivets on the seams
+    const E = unit([0.32, -0.85, -0.42]),
+      arm = (u: number, v: number): V3 => [Wr[0] + E[0] * u + Sd[0] * v, Wr[1] + E[1] * u + Sd[1] * v, Wr[2] + E[2] * u + Sd[2] * v];
+    for (const k of [-1, 1]) stroke(o, arm(0.04, k * 0.055), arm(0.5, k * 0.085), 'armedge', 0.03);
+    stroke(o, arm(0.05, 0), arm(0.5, 0), 'armplate', 0.026, '#', 0.8);
+    for (const u of [0.13, 0.25]) {
+      stroke(o, arm(u, -0.045 - u * 0.06), arm(u, 0.045 + u * 0.06), 'armedge', 0.024, '=');
+      for (const k of [-1, 1]) dot(o, arm(u, k * (0.05 + u * 0.06)), 'o', 'armrivet', 0.022);
+    }
+    // the cuff at the wrist
+    stroke(o, at(0.005, -0.075), at(0.005, 0.075), 'steeledge', 0.03, '=');
+    // the back of the hand: a plate between bright rims, narrowing to the wrist, filled with rows of lames
+    for (const k of [-1, 1]) stroke(o, at(0.02, k * 0.058), at(0.16, k * 0.078), 'steeledge', 0.026);
+    for (const t of [0.035, 0.145]) stroke(o, at(t, -0.05, 0.004), at(t, 0.055, 0.004), 'steel', 0.024, '=');
+    for (const k of [-1, 1]) stroke(o, at(0.06, k * 0.045, 0.004), at(0.125, k * 0.05, 0.004), 'steel', 0.022, ':');
+    // the crystal: a faceted stone on the back of the hand, a glowing core
+    const g0 = 0.092,
+      gem = at(g0, 0, 0.02),
+      P4: [number, number][] = [
+        [0.038, 0],
+        [0, 0.026],
+        [-0.032, 0],
+        [0, -0.026],
+      ];
+    // one glyph on each facet's edge, chosen by the edge's slant on screen (a stroke of several would pile up into X's)
+    for (let i = 0; i < 4; i++) {
+      const p = nth(P4, i),
+        q = nth(P4, (i + 1) % 4),
+        a = at(g0 + p[0], p[1], 0.02),
+        b = at(g0 + q[0], q[1], 0.02),
+        m: V3 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+      o.push([...m, vmGlyphS(a, b), 'gem', 0.03 * K, [b[0] - a[0], b[1] - a[1], b[2] - a[2]]]);
+    }
+    dot(o, gem, '*', 'gemglow', 0.03);
+    // a fist: the plated knuckles in a row, the curled fingers under them, the thumb across the front
+    for (let i = 0; i < 4; i++) dot(fistPts, at(0.18, -0.057 + i * 0.038, -0.005), 'n', 'steeledge', 0.034);
+    for (let i = 0; i < 4; i++) dot(fistPts, at(0.19, -0.057 + i * 0.038, -0.05), '=', 'steel', 0.03);
+    stroke(fistPts, at(0.11, -0.085, -0.03), at(0.18, -0.06, -0.075), 'steeledge', 0.028);
+    // an open hand: four plated fingers fanning a little, each of three lames with joints between, and the thumb out to the side
+    const len = [0.11, 0.125, 0.118, 0.095];
+    for (let i = 0; i < 4; i++) {
+      const w0 = -0.057 + i * 0.038,
+        w1 = w0 * 1.35,
+        L = nth(len, i),
+        t0 = 0.17,
+        f = (u: number): V3 => at(t0 + L * u, w0 + (w1 - w0) * u);
+      dot(openPts, f(0), 'o', 'steel', 0.026);
+      for (const [u0, u1] of [
+        [0.12, 0.42],
+        [0.55, 0.78],
+      ] as const)
+        stroke(openPts, f(u0), f(u1), 'steeledge', 0.028);
+      dot(openPts, f(0.49), '-', 'steel', 0.024);
+      dot(openPts, f(0.95), 'n', 'steeledge', 0.03);
+    }
+    stroke(openPts, at(0.06, -0.08, -0.01), at(0.125, -0.13, -0.02), 'steeledge', 0.028);
+    dot(openPts, at(0.14, -0.14, -0.02), 'n', 'steeledge', 0.028);
+    // raised: the wrist up toward the middle, the fingers up, the back of the hand facing the eye (the palm facing the aim)
+    const W1 = S(0.22, -0.82, 0.56),
+      N1 = unit([-W1[0] * 0.6, -W1[1] * 0.3, -1]),
+      A1 = (() => {
+        const a: V3 = [-0.12, 1, 0.12],
+          t = a[0] * N1[0] + a[1] * N1[1] + a[2] * N1[2];
+        return unit([a[0] - N1[0] * t, a[1] - N1[1] * t, a[2] - N1[2] * t]);
+      })();
+    M['beam'] = {
+      kind: 'gaunt',
+      pivot: Wr,
+      tip: gem,
+      gem,
+      palm: at(0.09, 0, -0.04),
+      qUp: qFrames(A, N, A1, N1),
+      up: [W1[0] - Wr[0], W1[1] - Wr[1], W1[2] - Wr[2]],
+      fist: fistPts,
+      open: openPts,
+      pts: o,
+    };
+  }
+  M['star'] = staff();
   {
     const o: Pt[] = [],
       h = S(0.36, -0.25, 0.92);
@@ -657,6 +773,13 @@ export const VM_PART: Record<string, Color> = {
   hand: [0.5, 0.35, 0.25],
   knuckle: [0.66, 0.48, 0.34],
   arm: [0.3, 0.22, 0.18],
+  steel: [0.36, 0.4, 0.5],
+  steeledge: [0.6, 0.66, 0.76],
+  armplate: [0.28, 0.31, 0.38],
+  armedge: [0.55, 0.6, 0.7],
+  armrivet: [0.78, 0.62, 0.34],
+  gem: [0.4, 0.78, 1],
+  gemglow: [0.6, 0.9, 1],
   bark: [0.3, 0.2, 0.12],
   leaf: [0.36, 0.56, 0.26],
   head: [0.95, 0.9, 0.75],
@@ -675,6 +798,13 @@ export const VM_BRIGHT: Record<string, number> = {
   hand: 0.75,
   knuckle: 0.9,
   arm: 0.45,
+  steel: 0.85,
+  steeledge: 1.0,
+  armplate: 0.6,
+  armedge: 0.7,
+  armrivet: 0.7,
+  gem: 1.0,
+  gemglow: 1.0,
   bark: 0.8,
   leaf: 0.8,
   head: 1.25,
@@ -687,4 +817,8 @@ export const VM_BRIGHT: Record<string, number> = {
 export const VM_REST = 0.75,
   VM_REST_HOT = 0.65;
 /** 性質の色に染める割合（部位ごと） */
-export const VM_TINT: Record<string, number> = { edge: 0.7, head: 0.85, glow: 0.85, fill: 0.25 };
+export const VM_TINT: Record<string, number> = { edge: 0.7, head: 0.85, glow: 0.85, fill: 0.25, gem: 0.7, gemglow: 0.85 };
+/** 光る部位（溜めると明るく膨らみ、構えでは VM_REST_HOT まで暗くする） */
+export const VM_HOT = new Set(['head', 'glow', 'gem', 'gemglow']);
+/** 前腕の部位（剣を振る・籠手を上げる間も回さず、拳・手首と肩の間に張る） */
+export const VM_ARM = new Set(['arm', 'armplate', 'armedge', 'armrivet']);
