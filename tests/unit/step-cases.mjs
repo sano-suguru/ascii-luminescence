@@ -134,6 +134,7 @@ export async function stepCases(F, seeds, page) {
       errs.length = 0;
       SND.ctx = actx;
       SND.on = true;
+      SND.hitT = SND.tickT = -1;
       const place = pick(PLACES);
       adv.runSeed = (r() * 4294967296) >>> 0;
       Object.assign(here, {
@@ -529,6 +530,7 @@ export async function stepCases(F, seeds, page) {
       SND.on = false;
       call('chantStart', 'fire');
       SND.on = true;
+      SND.hitT = SND.tickT = -1;
       // ---- 場面：転がる（転がれない時・向き・持ち替えと詠唱と光線の途中）
       for (const k of ['dead', 'trans', 'cd', 'net', 'roll']) {
         if (k === 'dead') adv.dead = true;

@@ -45,7 +45,7 @@ import { hurtPlayer } from './combat.ts';
 import { initDust, spawn } from './particles.ts';
 import { makeMonster } from './monsters.ts';
 import { placeRunesForLevel } from './altars.ts';
-import { sRumble } from './audio.ts';
+import { sDenied, sFall, sHeal, sPortal, sRumble, sStairs } from './audio.ts';
 import { stairsGuarded } from './omens.ts';
 import { updatePlayer } from './player.ts';
 import { css } from './color.ts';
@@ -344,7 +344,10 @@ export function strataGrowth(): void {
   adv.PLAYER_MAX += 4;
   player.hp = Math.min(adv.PLAYER_MAX, player.hp + 4);
   renderStatus();
-  setTimeout(() => msg('<b style="color:#ffd9a0">+</b>新しい層の空気が、体を強くした。最大体力 +4。'), 2200);
+  setTimeout(() => {
+    sHeal(player.x, player.z);
+    msg('<b style="color:#ffd9a0">+</b>新しい層の空気が、体を強くした。最大体力 +4。');
+  }, 2200);
 }
 /** 選ばれなかった空の枠の祭壇があれば、その枠を開ける（枠を選ぶ祭壇から離れた時） */
 export function settleSlotPick(): void {
@@ -478,6 +481,7 @@ export function checkEvents(first?: boolean): void {
       uz = (((level().upstairs / MW) | 0) + 0.5) * CELL;
     if (Math.hypot(player.x - ux, player.z - uz) < 0.95) {
       here.trans = { phase: 'out', t: 0, regen: false, go: 'up' };
+      sStairs(true);
       msg('<b style="color:#c9b8ff">&lt;</b>上り階段を上り、来た道を引き返す……');
     }
   }
@@ -486,6 +490,7 @@ export function checkEvents(first?: boolean): void {
       bz = (((must(level().bstairs).cell / MW) | 0) + 0.5) * CELL;
     if (Math.hypot(player.x - bx, player.z - bz) < 0.95) {
       here.trans = { phase: 'out', t: 0, regen: false, go: 'branch' };
+      sStairs(false);
       msg(
         `<b style="color:${css(lookup(BRANCHES, must(level().bstairs).key).col)}">&gt;</b>本道を外れ、${lookup(BRANCHES, must(level().bstairs).key).name}へ続く脇道を下りていく……`,
       );
@@ -496,6 +501,7 @@ export function checkEvents(first?: boolean): void {
       pz2 = (((must(level().portal).cell / MW) | 0) + 0.5) * CELL;
     if (Math.hypot(player.x - px2, player.z - pz2) < 1.0) {
       here.trans = { phase: 'out', t: 0, regen: false, go: 'realm' };
+      sPortal();
       msg(`<b style="color:${css(lookup(REALMS, must(level().portal).key).col)}">0</b>揺らめく門をくぐった……`);
     }
   }
@@ -504,21 +510,25 @@ export function checkEvents(first?: boolean): void {
   if (ui.started && !here.trans && level().pit && must(level().pit)[pc]) {
     here.trans = { phase: 'out', t: 0, regen: false };
     player.fall = true;
+    sFall();
     msg('<b style="color:#ffa060">:</b>崩れた穴へ身を投じ、下の階層へと落ちていく……');
   }
   if (ui.started && !here.trans && here.lockCell !== level().stairs && Math.hypot(player.x - sx, player.z - sz) < 0.95 && !isFinal()) {
     if (stairsGuarded()) {
       if (clock.time - (updatePlayer.sealT || -99) > 6) {
         updatePlayer.sealT = clock.time;
+        sDenied();
         msg('<b style="color:#ff8a8a">=</b>階段は、見えない封に閉ざされている。控えの間に潜むものを退ければ、解けるだろう。');
       }
     } else if (descentSealed()) {
       if (clock.time - (updatePlayer.sealT || -99) > 9) {
         updatePlayer.sealT = clock.time;
+        sDenied();
         msg('<b style="color:#a98cff">.</b>階段の先は、底の見えない闇に塞がれている。三つの窪みが、何かを待つように淡く光っている。');
       }
     } else {
       here.trans = { phase: 'out', t: 0, regen: false };
+      sStairs(false);
       msg(
         legendAll() && here.depth === FINAL_DEPTH - 1
           ? '<b style="color:#ffe9b0">*</b>三つの光が闇を押し分けた。最後の階段を、底へと降りていく……'
@@ -547,7 +557,10 @@ export function newLevel(seedOverride?: number): void {
   settleSlotPick();
   if (advance.bounced) {
     advance.bounced = false;
-    setTimeout(() => msg('<b style="color:#a98cff">.</b>闇の底に触れた途端、何かに押し返された。まだ、降りることは許されていない。'), 1200);
+    setTimeout(() => {
+      sDenied();
+      msg('<b style="color:#a98cff">.</b>闇の底に触れた途端、何かに押し返された。まだ、降りることは許されていない。');
+    }, 1200);
   }
   here.D = generate(seedOverride !== undefined ? seedOverride : levelSeed(), here.depth);
   const tGen = performance.now();

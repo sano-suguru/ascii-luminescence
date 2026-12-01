@@ -110,6 +110,7 @@ export async function pickupCases(makeF, seeds, page) {
       errs.length = 0;
       SND.ctx = actx;
       SND.on = true;
+      SND.hitT = SND.tickT = -1;
       const place = pick(PLACES);
       adv.runSeed = (r() * 4294967296) >>> 0;
       Object.assign(here, {

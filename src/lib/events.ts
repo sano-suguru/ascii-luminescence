@@ -4,7 +4,7 @@
 // 状態の入れ物 here（今の階・生き物・出来事・備品）・blaze（火と地面のマス）・player・adv（年代記）・clock・vfx（揺れ）・gfx（崩れた時刻 uCollT）・
 // stealth（忍び足）・keys（押しているキー）に頼る。見た目の乱数 mr() を引く順番を変えると、同じシードでも違う動きと見た目になるので、順番を変えないこと。
 import { lookup, must, nth } from './array.ts';
-import { sAlarm, sBoom, sBubble, sChime, sCreak, sHiss, sRumble, sSplash } from './audio.ts';
+import { sAlarm, sBoom, sBubble, sChime, sFall, sGate, sHiss, sLever, sRumble, sSplash } from './audio.ts';
 import { css } from './color.ts';
 import { boom } from './combat.ts';
 import type { Trap } from './generate.ts';
@@ -565,6 +565,7 @@ export function triggerTrap(tr: Trap): void {
     case 'trapdoor':
       sRumble(0.5, 1.2);
       vfx.shake = Math.max(vfx.shake, 0.4);
+      sFall();
       msg(tag + '床が抜けた！ 闇の中を、下の階へと落ちていく……');
       here.trans = { phase: 'out', t: 0, regen: false };
       player.fall = true;
@@ -629,8 +630,8 @@ export function updateTraps(dt: number): void {
     if (Math.hypot(player.x - lx - G2.ld[0] * 0.6, player.z - lz - G2.ld[1] * 0.6) < 1.1) {
       G2.open = true;
       G2.pulled = clock.time;
-      sCreak(lx, lz);
-      setTimeout(() => sRumble(0.25, 1.6), 500);
+      sLever(lx, lz);
+      sGate(...cpos(G2.cell), 0.35);
       msg('<b style="color:#ffd48a">/</b>壁のレバーを引いた。どこか遠くで、鉄格子が軋みながら上がっていく音がした。');
     }
   }

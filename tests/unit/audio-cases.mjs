@@ -43,7 +43,7 @@ function makeMap(r) {
   return { tile, liquid, roomOf, rooms };
 }
 
-/** seeds：場合のシードの数（1つのシードで、24の場合） */
+/** seeds：場合のシードの数（1つのシードで、43の場合） */
 export function audioCases(F, seeds) {
   const out = [];
   let log = [];
@@ -109,6 +109,8 @@ export function audioCases(F, seeds) {
     SND.env = { water: 0, lava: 0, chasm: 0, bog: 0, xtal: 0, burn: 0, fire: 0, fx: 0, fz: 0, cave: false };
     SND.ctx = SND.master = SND.inp = SND.wet = SND.noise = null;
     SND.L = {};
+    // 偽の Web Audio の時計は止まっているので、続けて鳴らさない音（当たり・画面の音）の時刻を、場合ごとに戻す
+    SND.hitT = SND.tickT = -1;
     if (withCtx) {
       globalThis.window = audioWindow(r);
       F.sndInit();
@@ -119,7 +121,7 @@ export function audioCases(F, seeds) {
     ['sndReady', () => []],
     ['sDist', xz],
     ['sPan', xz],
-    ['sOut', (r) => [...xz(r), r()]],
+    ['sOut', (r) => [...xz(r), r(), r() < 0.5 ? undefined : r()]],
     ['sNoise', (r) => [r() * 9, r() * 2, 'lowpass', 100 + r() * 3000, r() * 2, { id: 'out' }, r() < 0.5 ? 50 + r() * 900 : undefined]],
     ['sTone', (r) => [r() * 9, 'sine', 100 + r() * 900, r() < 0.5 ? 0 : 50 + r() * 900, r() * 2, { id: 'out' }]],
     ['sDrip', (r) => [...xz(r), r()]],
@@ -130,7 +132,7 @@ export function audioCases(F, seeds) {
     ['sBoom', (r) => [r()]],
     ['sWhoosh', () => []],
     ['sRumble', (r) => [r(), r() * 3]],
-    ['sCreak', xz],
+    ['sCreak', (r) => [...xz(r), r() < 0.5 ? undefined : r()]],
     ['sSplash', (r) => [r()]],
     ['sHiss', (r) => [...xz(r), r() * 2]],
     ['sAlert', xz],
@@ -138,6 +140,33 @@ export function audioCases(F, seeds) {
     ['sSqueak', xz],
     ['sHowl', xz],
     ['sAlarm', xz],
+    ['sHit', xz],
+    ['sDull', xz],
+    ['sHurt', () => []],
+    ['sFell', xz],
+    ['sWindup', (r) => [{ x: xz(r)[0] ?? player.x, z: player.z + (r() - 0.5) * 50 }]],
+    [
+      'sWindupCut',
+      (r) => {
+        // 7割は溜めの音が鳴っている生き物、残りは鳴っていない生き物
+        const m = { x: player.x + (r() - 0.5) * 50, z: player.z + (r() - 0.5) * 50 };
+        if (r() < 0.7) F.sWindup(m);
+        return [m];
+      },
+    ],
+    ['sStep', (r) => [['stone', 'ice', 'grass', 'mud'][Math.floor(r() * 4)], r() < 0.5, r() * 0.2]],
+    ['sStairs', (r) => [r() < 0.5]],
+    ['sPortal', () => []],
+    ['sFall', () => []],
+    ['sDenied', () => []],
+    ['sLever', xz],
+    ['sGate', (r) => [...xz(r), r()]],
+    ['sPickup', xz],
+    ['sHeal', (r) => [...xz(r), r() < 0.5]],
+    ['sLevelUp', () => []],
+    ['sSwap', () => []],
+    ['sChoose', () => []],
+    ['sTick', () => []],
   ];
   try {
     for (let s = 1; s <= seeds; s++) {

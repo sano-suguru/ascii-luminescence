@@ -3,7 +3,7 @@
 // 呼ぶのは src/lib/loop.ts の tick（pickupItems と、落石だけの段で updateRockfall）、src/lib/panels.ts の祭壇の画面（grabItem）、src/lib/debug.ts（openSlot）
 import { lookup, must, nth } from './array.ts';
 import { guardedNow, placeChosen, takeRune, vaultArea } from './altars.ts';
-import { sChime, sRumble } from './audio.ts';
+import { sChime, sChoose, sHeal, sPickup, sRumble } from './audio.ts';
 import { css } from './color.ts';
 import { damageMonster, hurtPlayer } from './combat.ts';
 import { MTYPES } from './creatures.ts';
@@ -175,7 +175,7 @@ export function pickupItems(): void {
         msg(`<b style="color:#c8c8d8">+</b>先人の形見を、墓から拾った：${thingLabel(must(it.rune))}`);
         saved.META.grave = null;
         saveMeta();
-        sChime(gx, gz, 0.4);
+        sPickup(gx, gz);
       }
       continue;
     }
@@ -188,8 +188,7 @@ export function pickupItems(): void {
         player.rally = 0;
         vfx.hpFlash = 0.6;
         renderStatus();
-        sChime(sx, sz, 0.5);
-        setTimeout(() => sChime(sx, sz, 0.35), 200);
+        sHeal(sx, sz);
         msg('<b style="color:#8fe0ff">~</b>泉の光が体を満たし、傷がすっかり癒えた。泉は静かに光を失った。');
         for (let q = 0; q < 30; q++) {
           const a = mr() * 6.28;
@@ -277,7 +276,7 @@ export function grabItem(it: Item, k: number, x: number, z: number, dest?: unkno
     msg(
       `<b style="color:#bcdcff">T</b>${lookup(RUNE_DEF, w.type).name}の「${trName(w.type, { k: must(it.forgeK) })}」が Lv${it.forgeTo} になった。`,
     );
-    sChime(x, z, 0.5);
+    sPickup(x, z);
     renderHotbar();
     if (ui.invOpen) renderInv();
     return;
@@ -286,23 +285,23 @@ export function grabItem(it: Item, k: number, x: number, z: number, dest?: unkno
     applyOpen(must(it.target));
     if (adv.runState.slotPend === it.grp) adv.runState.slotPend = null;
     msg(`<b style="color:#ffe3a0">{ }</b>${it.label}が開いた。`);
-    sChime(x, z, 0.5);
+    sChoose();
     return;
   }
   if (it.opt === 'heal') {
     player.hp = Math.min(adv.PLAYER_MAX, player.hp + adv.PLAYER_MAX * 0.7);
     renderStatus();
     msg('<b style="color:#ff9aa8">+</b>温かな光が、傷を塞いでいく。');
-    sChime(x, z, 0.45);
+    sHeal(x, z);
     return;
   }
   if (dest) {
     placeChosen(must(it.rune));
-    sChime(x, z, 0.45);
+    sPickup(x, z);
     return;
   }
   takeRune(must(it.rune), it.grp === 'start' ? 'R' : null);
-  sChime(x, z, 0.45);
+  sPickup(x, z);
   if (it.vault) vaultSprung(it);
 }
 
