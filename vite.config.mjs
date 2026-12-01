@@ -2,7 +2,8 @@
 //   vite build              -> dist/（公開用）
 //   vite build --mode test  -> .build/test/（テスト用。JetBrains Mono を指定した所の日本語も、同梱のフォントで描く。tools/vite-plugins.mjs の testPage）
 //   three.js（src/lib/three.ts）とフォント（src/main.js）は、どちらも npm から組み立てに入れる。外の CDN は読まない
-//   vite build --mode artifact -> .build/artifact/index.html（claude.ai の Artifact 用。JS・CSS・フォントを全部入れた HTML 1つ。tools/vite-plugins.mjs の inlineAll）
+//   vite build --mode artifact -> .build/artifact/index.html（claude.ai の Artifact 用。JS・CSS・フォントを全部入れた HTML 1つ。tools/vite-plugins.mjs の inlineAll。
+//                                 環境変数 AL_PRESET で、開いた時の状態を埋め込める）
 //   ほかの mode             -> .build/<mode>/（単体テストで、公開用と同じ組み立てを試す時など）
 // ソースマップは、どの mode でも .build/maps/<mode>/ に置き、出力には残さない（公開しない）。
 import { join } from 'node:path';
@@ -16,6 +17,9 @@ export default defineConfig(({ mode }) => ({
   base: './',
   publicDir: false,
   clearScreen: false,
+  // Artifact 版だけ：環境変数 AL_PRESET（URL の指定の形。例 'dev=1&depth=1&hands=gsword&bag=dash'）を埋め込み、開いた時にその状態で始める
+  // （プレビュー用。src/lib/debug.ts の dbgUrl。無ければ空で、今までと同じ）
+  define: mode === 'artifact' ? { __AL_PRESET__: JSON.stringify(process.env.AL_PRESET ?? '') } : {},
   // 依存を探す下調べはしない（仮のモジュールを読めずに警告が出る）。開発用サーバーは three.js（ES モジュール）を node_modules からそのまま読む
   optimizeDeps: { noDiscovery: true },
   build: {

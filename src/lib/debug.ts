@@ -1,10 +1,11 @@
-// 開発用：F2 の画面と window.dbg（自動の確かめ用）が同じ命令 dbg を使う。F2 の画面 setDbg・renderDbg と、URL の指定 dbgUrl、
+// 開発用：F2 の画面と window.dbg（自動の確かめ用）が同じ命令 dbg を使う。F2 の画面 setDbg・renderDbg と、URL の指定 dbgUrl
+// （手に持つ物と袋に入れる物の指定を読み解く parseLoadout と、Artifact のプレビューに組み立てで埋め込んだ指定も）、
 // window.dbg に置く initDbg（開発用モードがオフの時は、命令を動かさずにわけの文を返す）。
 import { aimOrigin } from './aim.ts';
 import { guardedNow, takeRune } from './altars.ts';
 import { lookup, must, nth } from './array.ts';
 import { damageMonster, gainExp, hurtPlayer } from './combat.ts';
-import { makeRune } from './gear.ts';
+import { type Side, equipWeapon, makeRune } from './gear.ts';
 import { renderHotbar } from './hotbar.ts';
 import { buildIntroPanel } from './intro.ts';
 import { getLegend } from './legend.ts';
@@ -16,7 +17,7 @@ import { clamp } from './rng.ts';
 import { RUNE_DEF, RUNE_TYPES } from './runes.ts';
 import { saveMeta } from './save.ts';
 import { tryLock } from './screens.ts';
-import { adv, clock, fight, here, player, saved, TEST, ui } from './state.ts';
+import { adv, clock, fight, gear, here, player, saved, TEST, ui } from './state.ts';
 import { isPaused, renderStatus } from './status.ts';
 import { SPECIALS, STRATA } from './strata.ts';
 import { boxText } from './text.ts';
@@ -414,11 +415,47 @@ function renderDbg(): void {
       else renderDbg();
     };
 }
-// URL options: ?dev=1&seed=123&depth=8 | branch=crypt:2 | realm=ice &to=stairs &god=1 &reveal=1 &give=slot,body
+/** 組み立てで埋め込んだ URL の指定（Artifact のプレビュー用。vite.config.mjs が環境変数 AL_PRESET から入れる。docs/OPERATIONS.md の「プレビューを見せる」） */
+declare const __AL_PRESET__: string | undefined;
+/** 手に持つ物と袋に入れる物（URL の指定 hands・bag を読み解いた物）と、読めなかった指定のわけ */
+export interface Loadout {
+  hands: [Side, string | null][];
+  bag: string[];
+  errs: string[];
+}
+/**
+ * URL の指定 hands（'L:dash,R:orb'。両手持ちと、手を書かない物は 'gsword'・'blade' のように右手。'L:-' は素手）と
+ * bag（'blade,rapid,fire'。RUNE_DEF の鍵）を読み解く。表に無い鍵・武器でない物を手に、などは errs に入れて、その指定だけ飛ばす
+ */
+export function parseLoadout(hands: string, bag: string): Loadout {
+  const out: Loadout = { hands: [], bag: [], errs: [] },
+    list = (v: string): string[] =>
+      v
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean);
+  for (const item of list(hands)) {
+    const m = /^(?:([LR]):)?(.+)$/.exec(item),
+      side: Side = m?.[1] === 'L' ? 'L' : 'R',
+      type = m?.[2] ?? '';
+    if (type === '-') out.hands.push([side, null]);
+    else if (RUNE_DEF[type]?.cat === 'atk') out.hands.push([side, type]);
+    else out.errs.push(`hands: ${item}（武器の鍵ではない）`);
+  }
+  for (const type of list(bag)) {
+    if (RUNE_DEF[type]) out.bag.push(type);
+    else out.errs.push(`bag: ${type}（ルーンの鍵ではない）`);
+  }
+  return out;
+}
+// URL options: ?dev=1&seed=123&depth=8 | branch=crypt:2 | realm=ice &to=stairs &god=1 &reveal=1 &give=slot,body &hands=L:dash,R:orb &bag=blade,fire
+// ページの URL に dev も test も無く、組み立てで埋め込んだ指定（__AL_PRESET__）があれば、代わりにそれを読む
 export function dbgUrl(): void {
   let q: URLSearchParams;
   try {
     q = new URLSearchParams(location.search);
+    const preset = typeof __AL_PRESET__ === 'string' ? __AL_PRESET__ : '';
+    if (preset && !q.has('dev') && !q.has('test')) q = new URLSearchParams(preset);
   } catch (e) {
     return;
   }
@@ -454,5 +491,10 @@ export function dbgUrl(): void {
   if (q.get('god') === '1') dbg.god(true);
   if (q.get('reveal') === '1') dbg.reveal();
   for (const g of (q.get('give') || '').split(',').filter(Boolean)) dbg.give(g);
+  const lo = parseLoadout(q.get('hands') || '', q.get('bag') || '');
+  for (const [h, t] of lo.hands) equipWeapon(h, t ? makeRune(t) : null);
+  for (const t of lo.bag) gear.bag.push(makeRune(t));
+  if (lo.errs.length) console.warn('URL の指定を飛ばした：' + lo.errs.join(' / '));
+  if (lo.hands.length || lo.bag.length) renderHotbar();
   if (q.get('to')) dbg.to(q.get('to'));
 }
