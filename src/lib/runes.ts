@@ -305,7 +305,7 @@ export const RUNE_DEF: Record<string, RuneDef> = {
     dmg: [1, 2],
     rec: 0.25,
     aff: ['count', 'bounce'],
-    desc: '押している間、光の帯で照らし続ける',
+    desc: '溜めて放つと、しばらく光の帯で照らし続ける',
   },
   dash: {
     cat: 'atk',
