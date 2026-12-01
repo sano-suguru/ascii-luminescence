@@ -188,6 +188,7 @@ export async function monsterCases(F, seeds) {
       buf.pN = 0;
       stealth.sneak = chance(0.3);
       SND.on = true;
+      SND.hitT = SND.tickT = -1;
       clock.time = chance(0.3) ? r() * 30 : 40 + r() * 200;
       // 火と地面のマス
       Object.assign(blaze, {

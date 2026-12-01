@@ -458,6 +458,8 @@ export async function fightCases(F, seeds, page) {
       stealth.sneak = chance(0.3);
       stealth.range = 6 + r() * 10;
       SND.on = true;
+      // 偽の Web Audio の時計は止まっているので、続けて鳴らさない音（当たり・画面の音）の時刻を、場合ごとに戻す
+      SND.hitT = SND.tickT = -1;
       Object.assign(blaze, {
         fire: new Float32Array(NCELL),
         fuel: new Float32Array(NCELL),

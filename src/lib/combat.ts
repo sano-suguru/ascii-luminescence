@@ -29,6 +29,7 @@ import {
   sTone,
   sWhoosh,
   sWindup,
+  sWindupCut,
   sndReady,
   castSound,
   sBoom,
@@ -1718,6 +1719,7 @@ export function damageMonster(m: Mob, n: number, how: string): void {
       scatter(m.pile);
       m.pile = null;
     } else crumble(m, how);
+    sWindupCut(m);
     sFell(m.x, m.z);
     msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}を倒した。${how === 'fire' ? '炎に巻かれて崩れ落ちた。' : ''}`);
   }
@@ -1735,6 +1737,7 @@ function collapse(m: Mob): void {
   m.kz = 0;
   m.pile = crumble(m);
   if (m.pile) m.pile.held = true;
+  sWindupCut(m);
   if (sndReady()) {
     const t = must(SND.ctx).currentTime;
     sEnv(sTone(t, 'square', 520, 140, 0.25, sOut(m.x, m.z, 0.25)), t, 0.004, 0.22);
@@ -1832,6 +1835,7 @@ export function monsterStrike(m: Mob, dt: number, dp: number): void {
   const st = statOf(m),
     reach = m.ty.habitat === 'deep' ? 3.2 : 0.95 + 0.45 * m.ty.scale;
   m.atkCd = (m.atkCd ?? NaN) - dt;
+  if (!((m.wind ?? 0) > 0)) sWindupCut(m);
   if ((m.wind ?? NaN) > 0) {
     m.wind = (m.wind ?? NaN) - dt;
     if (m.wind <= 0) {
@@ -1848,7 +1852,7 @@ export function monsterStrike(m: Mob, dt: number, dp: number): void {
     }
   } else if (dp < reach && m.atkCd <= 0 && nth(st, 2) > 0) {
     m.wind = 0.55;
-    sWindup(m.x, m.z);
+    sWindup(m);
   }
 }
 // 型だけの declare namespace で、関数の欄の型を付ける（組み立てで消える）

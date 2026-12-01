@@ -43,7 +43,7 @@ function makeMap(r) {
   return { tile, liquid, roomOf, rooms };
 }
 
-/** seeds：場合のシードの数（1つのシードで、42の場合） */
+/** seeds：場合のシードの数（1つのシードで、43の場合） */
 export function audioCases(F, seeds) {
   const out = [];
   let log = [];
@@ -109,6 +109,8 @@ export function audioCases(F, seeds) {
     SND.env = { water: 0, lava: 0, chasm: 0, bog: 0, xtal: 0, burn: 0, fire: 0, fx: 0, fz: 0, cave: false };
     SND.ctx = SND.master = SND.inp = SND.wet = SND.noise = null;
     SND.L = {};
+    // 偽の Web Audio の時計は止まっているので、続けて鳴らさない音（当たり・画面の音）の時刻を、場合ごとに戻す
+    SND.hitT = SND.tickT = -1;
     if (withCtx) {
       globalThis.window = audioWindow(r);
       F.sndInit();
@@ -142,7 +144,16 @@ export function audioCases(F, seeds) {
     ['sDull', xz],
     ['sHurt', () => []],
     ['sFell', xz],
-    ['sWindup', xz],
+    ['sWindup', (r) => [{ x: xz(r)[0] ?? player.x, z: player.z + (r() - 0.5) * 50 }]],
+    [
+      'sWindupCut',
+      (r) => {
+        // 7割は溜めの音が鳴っている生き物、残りは鳴っていない生き物
+        const m = { x: player.x + (r() - 0.5) * 50, z: player.z + (r() - 0.5) * 50 };
+        if (r() < 0.7) F.sWindup(m);
+        return [m];
+      },
+    ],
     ['sStep', (r) => [['stone', 'ice', 'grass', 'mud'][Math.floor(r() * 4)], r() < 0.5, r() * 0.2]],
     ['sStairs', (r) => [r() < 0.5]],
     ['sPortal', () => []],

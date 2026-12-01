@@ -97,14 +97,7 @@ function footsteps(pci: number, walking: boolean, moved: number, run: boolean): 
   player.step -= stride;
   player.stepR = !player.stepR;
   const sf = level().surface[pci],
-    kind =
-      sf === SF_ICE
-        ? 'ice'
-        : sf === SF_MUD
-          ? 'mud'
-          : sf === SF_GRASS || sf === SF_FOLIAGE || sf === SF_FUNGFOR || tallAt(pci)
-            ? 'grass'
-            : 'stone';
+    kind = sf === SF_ICE ? 'ice' : sf === SF_MUD ? 'mud' : sf === SF_GRASS || sf === SF_FOLIAGE || sf === SF_FUNGFOR ? 'grass' : 'stone';
   sStep(kind, player.stepR, stealth.sneak ? 0.06 : run ? 0.16 : 0.12);
 }
 /**
@@ -159,7 +152,8 @@ export function updatePlayer(dt: number): void {
       while (player.splash > 1) {
         player.splash--;
         const a0 = mr() * 6.28;
-        sSplash(lq === LQ_DEEP ? 0.22 : 0.12);
+        // 水の無い所（泥・クモの巣）は、足音（sStep）が鳴るので、水しぶきの音は鳴らさない
+        if (lq) sSplash(lq === LQ_DEEP ? 0.22 : 0.12);
         if (lq === LQ_WATER || lq === LQ_DEEP) addWake(player.x, player.z, 0.5);
         for (let q = 0; q < 5; q++) {
           const a = a0 + (q / 5) * Math.PI * 2;

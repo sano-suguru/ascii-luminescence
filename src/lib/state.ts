@@ -1385,6 +1385,10 @@ export interface SoundState {
   L: SoundLoops;
   /** 最後に当たりの音（src/lib/audio.ts の sHit）を鳴らした、音の時計の時刻（続けて当たった時に詰めて鳴らさない） */
   hitT: number;
+  /** 最後に画面の音（sTick）を鳴らした、音の時計の時刻（1つの操作で続けて鳴らさない） */
+  tickT: number;
+  /** 攻撃を溜めている生き物ごとの、溜めの音の出口（溜めが途切れたら消す。src/lib/audio.ts の sWindup・sWindupCut） */
+  winds: WeakMap<object, GainNode>;
   /** まわりの音の様子を数え直すまでの秒 */
   envT: number;
   /** まわりの音の様子（水・溶岩・崖・沼・水晶・燃えている所・火の強さと位置・洞窟か・滝の近さ）。sndUpdate が数え直す。
@@ -1413,6 +1417,8 @@ export const SND: SoundState = {
   noise: null,
   L: {},
   hitT: -1,
+  tickT: -1,
+  winds: new WeakMap(),
   envT: 0,
   env: { water: 0, lava: 0, chasm: 0, bog: 0, xtal: 0, burn: 0, fire: 0, fx: 0, fz: 0, cave: false },
 };

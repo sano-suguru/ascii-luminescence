@@ -377,13 +377,24 @@ export function sFell(x: number | undefined, z: number | undefined): void {
   sEnv(sTone(t, 'triangle', 300, 90, 0.4, o), t, 0.01, 0.35);
   sEnv(sNoise(t, 0.35, 'bandpass', 1100, 0.8, o, 400), t, 0.005, 0.32, 0.7);
 }
-/** 生き物が攻撃を溜める音（溜めの 0.55 秒で、こすれる音が上がっていく）。向きが分かるので、見えない所からの攻撃にも備えられる */
-export function sWindup(x: number | undefined, z: number | undefined): void {
+/**
+ * 生き物 m が攻撃を溜める音（溜めの 0.55 秒で、こすれる音が上がっていく）。向きが分かるので、見えない所からの攻撃にも備えられる。
+ * 溜めが途切れた時に止められるよう、音の出口を SND.winds に覚える（sWindupCut）
+ */
+export function sWindup(m: { x: number; z: number }): void {
   if (!sndReady()) return;
   const t = actx().currentTime,
-    o = sOut(x, z, 0.32);
+    o = sOut(m.x, m.z, 0.32);
+  SND.winds.set(m, o);
   sEnv(sNoise(t, 0.5, 'bandpass', 500, 2.5, o, 1800), t, 0.38, 0.12);
   sEnv(sTone(t, 'triangle', 220, 340, 0.5, o), t, 0.35, 0.12, 0.35);
+}
+/** 生き物 m の溜めの音を、すぐに消す（溜めが途切れた・倒れた時。鳴っていなければ何もしない） */
+export function sWindupCut(m: object): void {
+  const o = SND.winds.get(m);
+  if (!o) return;
+  SND.winds.delete(m);
+  if (SND.ctx) o.gain.setTargetAtTime(0, SND.ctx.currentTime, 0.02);
 }
 /** 時刻 t の足音1つ（kind は足元：stone・ice・grass・mud。k は高さの倍率、vol は大きさ） */
 function stepAt(t: number, kind: string, k: number, vol: number): void {
@@ -519,11 +530,13 @@ export function sChoose(): void {
   sEnv(sTone(t, 'triangle', 660, 660, 0.15, o), t, 0.003, 0.15);
   sEnv(sTone(t + 0.07, 'triangle', 990, 990, 0.25, o), t + 0.07, 0.003, 0.25);
 }
-/** 画面を開く・閉じる・切り替える時の、小さな音 */
+/** 画面を開く・閉じる・切り替える時の、小さな音（1つの操作で画面が続けて変わっても、同じ時刻には1回だけ鳴らす） */
 export function sTick(): void {
   if (!sndReady()) return;
-  const t = actx().currentTime,
-    o = sOut(undefined, undefined, 0.15);
+  const t = actx().currentTime;
+  if (t === SND.tickT) return;
+  SND.tickT = t;
+  const o = sOut(undefined, undefined, 0.15);
   sEnv(sTone(t, 'sine', 1800, 1700, 0.03, o), t, 0.001, 0.03);
   sEnv(sNoise(t, 0.015, 'bandpass', 3000, 2, o), t, 0.001, 0.015, 0.5);
 }

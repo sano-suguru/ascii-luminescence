@@ -51,7 +51,7 @@ describe('指紋', () => {
       cases.some((c) => c.calls.some((x) => x.grew === 16) && c.log.some((e) => e[1] === 'start')),
     ]).toEqual([true, true, true, true]);
     caseOut('screens-2', all);
-    expect([fnv(all), all.length]).toEqual(['79b87e2a', 824151]);
+    expect([fnv(all), all.length]).toEqual(['e87fb550', 779334]);
   });
 });
 

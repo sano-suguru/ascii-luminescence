@@ -4,7 +4,7 @@
 // 祭壇の画面：灯った祭壇の近くで、3つの選択肢を並べる。クリックで選ぶ。
 import { lookup, must, nth } from './array.ts';
 import { altarDetail, altarLine, altarOpts, guardedNow, takeRune } from './altars.ts';
-import { sChoose } from './audio.ts';
+import { sChoose, sTick } from './audio.ts';
 import { cssOf } from './color.ts';
 import { makeRune, makeStrong, randomRuneType } from './gear.ts';
 import type { Item } from './generate.ts';
@@ -129,6 +129,7 @@ export function openLevelUp(): void {
   ui.lvlOpen = true;
   ui.lvlOpenT = performance.now();
   ui.lvlOpts = levelChoices();
+  sTick();
   document.body.classList.toggle('paused', true);
   document.body.classList.add('choosing');
   if (gear.castSt) {
@@ -249,6 +250,7 @@ export function openAltar(): void {
   if (!el) return;
   ui.altarOpen = true;
   ui.altarOpenT = performance.now();
+  sTick();
   document.body.classList.toggle('paused', true);
   document.body.classList.add('choosing');
   if (gear.castSt) {
@@ -265,6 +267,7 @@ export function openAltar(): void {
 /** 祭壇の画面を閉じる。dismiss なら、プレイヤーが閉じた（離れて戻るまで、また開かない） */
 export function closeAltar(dismiss: boolean): void {
   const el = document.getElementById('altarp');
+  if (ui.altarOpen) sTick();
   ui.altarOpen = false;
   if (dismiss) ui.altarDismissed = ui.altarNear;
   if (el) el.classList.remove('show', 'open');
