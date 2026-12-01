@@ -1,5 +1,6 @@
 // 乱数（mr・mpick・rand・R・RI・pick など）。
-//   見た目の乱数（mr・mpick）：Math.random。テスト用モードでは、シードで決まる物に入れ替わる。withVisualRand の間だけ、渡した並びになる（図鑑で生き物を出している間と、生き物の形と初めの値を作る間）
+//   見た目の乱数（mr・mpick）：Math.random。テスト用モードでは、シードで決まる物に入れ替わる。withVisualRand の間だけ、渡した並びになる（図鑑で生き物を出している間と、生き物の形と初めの値を作る間）。
+//     tick の段の中の見た目だけの所は、look で包むと、段の見た目用の並び（withLookRand）から引く
 //   迷宮の乱数（rand・R・RI・pick）：迷宮の生成が、階ごとのシードで setRand して使う。同じシードなら同じ迷宮になる
 //   出来事ごとの乱数（keyedRand）：祭壇の中身・レベルアップの選択肢など、遊びの中身を選ぶ所が、出来事の鍵から作る。見た目の乱数の並びに左右されない
 //   音の乱数（sndRand）：音だけが使う、見た目の乱数とは別の並び。音を足したり変えたりしても、見た目の乱数の並びは変わらない
@@ -32,9 +33,46 @@ export const withVisualRand = <T>(f: () => number, fn: () => T): T => {
 
 /**
  * 生き物 m が初めて描かれる時に作って覚える見た目（眠った姿・まわりの飾りなど）を、m だけの並び m.rnd で作る（fn を呼ぶ間だけ mr() が m.rnd を読む。
- * m.rnd が無ければ、今の並びのまま呼ぶ）。いつ初めて描かれるか、それまでに見た目の乱数を何回引いたかで、見た目が変わらないように
+ * m.rnd が無ければ、今の並びのまま呼ぶ）。いつ初めて描かれるか、それまでに見た目の乱数を何回引いたかで、見た目が変わらないように。
+ * m.rnd は見た目だけに使う。遊びの値（当たり・動き・体力など）は引かない（形を作る時に引く回数につられて、ずれるため。遊びの値は keyedRand で作る）
  */
 export const withMobRand = <T>(m: { rnd?: () => number }, fn: () => T): T => (m.rnd ? withVisualRand(m.rnd, fn) : fn());
+
+// tick の段の見た目用の並びを作る物（withLookRand の間だけ。作るのは、段の中で初めて look を呼んだ時）と、作った並び
+let lookMake: (() => () => number) | null = null;
+let lookRand: (() => number) | null = null;
+/**
+ * fn を呼ぶ間、look が使う見た目用の並びを make で作る物にする（src/lib/loop.ts の inPhase・inMobPhase が、段ごとに包む。入れ子にできる）。
+ * 段の中の mr() は、遊び（動き・当たり）と見た目（粒・飾り）が1本の並びを分け合う。見た目の所を look で包むと、そこは別の並びから引くので、
+ * 粒を足したり減らしたりしても、続く遊びの乱数がずれない
+ */
+export const withLookRand = <T>(make: () => () => number, fn: () => T): T => {
+  const oldMake = lookMake,
+    oldRand = lookRand;
+  lookMake = make;
+  lookRand = null;
+  try {
+    return fn();
+  } finally {
+    lookMake = oldMake;
+    lookRand = oldRand;
+  }
+};
+/**
+ * 見た目だけの所（粒を出す・飾りを揺らす）を包む。fn を呼ぶ間、mr() は段の見た目用の並びから引く。
+ * 段の外（withLookRand の外。単体テストが関数を直に呼ぶ時など）では、今の並びのまま呼ぶ。中で遊びの値を変えないこと
+ */
+export const look = <T>(fn: () => T): T => {
+  if (!lookMake) return fn();
+  lookRand ??= lookMake();
+  return withVisualRand(lookRand, fn);
+};
+/** look(mr) と同じ値を、並びを入れ替えずに1つ引く（粒子を出す spawn のように、何度も呼ばれる所に） */
+export const lookMr = (): number => {
+  if (!lookMake) return mr();
+  lookRand ??= lookMake();
+  return lookRand();
+};
 
 /** 配列から1つ選ぶ（mr を使う）。空の配列は渡さないこと */
 export const mpick = <T>(a: readonly T[]): T => nth(a, Math.floor(mr() * a.length));

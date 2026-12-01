@@ -17,7 +17,7 @@ import { lerpAngle } from './math.ts';
 import { critterStep, jobCells, jobReach, walkSteps } from './monsters.ts';
 import { mname } from './names.ts';
 import { spawn } from './particles.ts';
-import { mpick, mr } from './random.ts';
+import { look, mpick, mr } from './random.ts';
 import { sEnv } from './sound.ts';
 import { type Mob, type MonStatus, SND, blaze, cellData, clock, gfx, here, iceT, player, stealth, ui, vfx } from './state.ts';
 import {
@@ -138,10 +138,12 @@ export function updateCritter(m: Mob, dt: number, t: number, dp: number): void {
       sChime(m.x, m.z, 0.25);
       vfx.shake = Math.max(vfx.shake, 0.1);
       msg(`<b style="color:${css(ty.col)}">q</b>浮かんでいた巻物が脚を生やし、すばやく走り去った！ ${mname(m)}だ。`);
-      for (let q = 0; q < 24; q++) {
-        const a = mr() * 6.28;
-        spawn(m.x, 1.2, m.z, Math.cos(a) * 1.2, mr(), Math.sin(a) * 1.2, 1, G(mpick(['?', '.', '*'])), 0.14, 1.6, 1.3, 0.6, 1);
-      }
+      look(() => {
+        for (let q = 0; q < 24; q++) {
+          const a = mr() * 6.28;
+          spawn(m.x, 1.2, m.z, Math.cos(a) * 1.2, mr(), Math.sin(a) * 1.2, 1, G(mpick(['?', '.', '*'])), 0.14, 1.6, 1.3, 0.6, 1);
+        }
+      });
     }
     return;
   }
@@ -237,22 +239,24 @@ export function machineWork(m: Mob, dt: number): boolean {
     if (Math.hypot(jx - m.x, jz - m.z) < (ty.critter === 'engineer' ? 1.6 : 0.4)) {
       m.work = (m.work || 0) + dt;
       m.moving = 0;
-      if (mr() < dt * 10)
-        spawn(
-          jx + (mr() - 0.5) * 0.4,
-          0.3 + mr() * 0.6,
-          jz + (mr() - 0.5) * 0.4,
-          (mr() - 0.5) * 0.8,
-          0.6 + mr(),
-          (mr() - 0.5) * 0.8,
-          0.5,
-          G(mpick(['*', '.', '+'])),
-          0.1,
-          ty.col[0] * 2,
-          ty.col[1] * 2,
-          ty.col[2] * 2,
-          0,
-        );
+      look(() => {
+        if (mr() < dt * 10)
+          spawn(
+            jx + (mr() - 0.5) * 0.4,
+            0.3 + mr() * 0.6,
+            jz + (mr() - 0.5) * 0.4,
+            (mr() - 0.5) * 0.8,
+            0.6 + mr(),
+            (mr() - 0.5) * 0.8,
+            0.5,
+            G(mpick(['*', '.', '+'])),
+            0.1,
+            ty.col[0] * 2,
+            ty.col[1] * 2,
+            ty.col[2] * 2,
+            0,
+          );
+      });
       if (m.work > (ty.critter === 'engineer' ? 3 : 1.8)) {
         if (ty.critter === 'engineer') {
           const d = nth(level().doors, m.job);
@@ -320,24 +324,26 @@ export function machineWork(m: Mob, dt: number): boolean {
 export function splash(x: number, z: number, _c: Color): void {
   if (Math.hypot(x - player.x, z - player.z) < 24) sSplash(0.25 * sDist(x, z));
   if (Math.hypot(x - player.x, z - player.z) > 26) return;
-  for (let q = 0; q < 14; q++) {
-    const a = mr() * 6.28;
-    spawn(
-      x + Math.cos(a) * 0.3,
-      0.1,
-      z + Math.sin(a) * 0.3,
-      Math.cos(a) * 0.8,
-      0.8 + mr() * 1.2,
-      Math.sin(a) * 0.8,
-      0.9 + mr() * 0.5,
-      G(mpick(['~', '.', "'", 'o'])),
-      0.13,
-      0.25,
-      0.55,
-      0.9,
-      1,
-    );
-  }
+  look(() => {
+    for (let q = 0; q < 14; q++) {
+      const a = mr() * 6.28;
+      spawn(
+        x + Math.cos(a) * 0.3,
+        0.1,
+        z + Math.sin(a) * 0.3,
+        Math.cos(a) * 0.8,
+        0.8 + mr() * 1.2,
+        Math.sin(a) * 0.8,
+        0.9 + mr() * 0.5,
+        G(mpick(['~', '.', "'", 'o'])),
+        0.13,
+        0.25,
+        0.55,
+        0.9,
+        1,
+      );
+    }
+  });
 }
 /** プレイヤーが薄い氷のマス i に dt 秒乗った（初めはきしみ、0.85秒を越えると割れて水になる。乗っていた秒は iceT に覚える） */
 export function crackIce(i: number, dt: number): void {
@@ -361,24 +367,26 @@ export function crackIce(i: number, dt: number): void {
     vfx.shake = Math.max(vfx.shake, 0.15);
     msg('<b style="color:#6ab4ff">~</b>氷が割れ、冷たい水に足が沈んだ。');
     const [x, z] = cpos(i);
-    for (let q = 0; q < 26; q++) {
-      const a = mr() * 6.28;
-      spawn(
-        x + Math.cos(a) * 0.5,
-        0.1,
-        z + Math.sin(a) * 0.5,
-        Math.cos(a) * 1.2,
-        0.6 + mr(),
-        Math.sin(a) * 1.2,
-        1 + mr(),
-        G(mpick(['/', '\\', '~', '*'])),
-        0.16,
-        0.6,
-        0.85,
-        1.0,
-        1,
-      );
-    }
+    look(() => {
+      for (let q = 0; q < 26; q++) {
+        const a = mr() * 6.28;
+        spawn(
+          x + Math.cos(a) * 0.5,
+          0.1,
+          z + Math.sin(a) * 0.5,
+          Math.cos(a) * 1.2,
+          0.6 + mr(),
+          Math.sin(a) * 1.2,
+          1 + mr(),
+          G(mpick(['/', '\\', '~', '*'])),
+          0.16,
+          0.6,
+          0.85,
+          1.0,
+          1,
+        );
+      }
+    });
   }
 }
 /** マス i が、踏み分けていない背の高い草や茸の茂みか（燃えた所・水の上は違う） */
@@ -432,8 +440,24 @@ export function chillArea(x: number, z: number, r: number): void {
       if ((blaze.fire[i] ?? NaN) > 0) {
         blaze.fire[i] = 0;
         ch = true;
-        for (let q = 0; q < 5; q++)
-          spawn(px + (mr() - 0.5) * 1.4, 0.3, pz + (mr() - 0.5) * 1.4, 0, 0.9 + mr(), 0, 0.9, G(mpick(['~', '.'])), 0.16, 1.6, 1.7, 1.8, 0);
+        look(() => {
+          for (let q = 0; q < 5; q++)
+            spawn(
+              px + (mr() - 0.5) * 1.4,
+              0.3,
+              pz + (mr() - 0.5) * 1.4,
+              0,
+              0.9 + mr(),
+              0,
+              0.9,
+              G(mpick(['~', '.'])),
+              0.16,
+              1.6,
+              1.7,
+              1.8,
+              0,
+            );
+        });
       }
       const lq = level().liquid[i];
       if ((lq === LQ_WATER || lq === LQ_DEEP) && !blaze.frozen.has(i)) {
@@ -472,24 +496,26 @@ export function updateFrozen(dt: number): void {
       updateWaterCell(i);
       ch = true;
       const [x, z] = cpos(i);
-      for (let q = 0; q < 8; q++) {
-        const a = mr() * 6.28;
-        spawn(
-          x + Math.cos(a) * 0.6,
-          0.1,
-          z + Math.sin(a) * 0.6,
-          Math.cos(a),
-          0.6 + mr(),
-          Math.sin(a),
-          0.6,
-          G(mpick(['/', '\\', '~'])),
-          0.14,
-          0.7,
-          0.95,
-          1.2,
-          1,
-        );
-      }
+      look(() => {
+        for (let q = 0; q < 8; q++) {
+          const a = mr() * 6.28;
+          spawn(
+            x + Math.cos(a) * 0.6,
+            0.1,
+            z + Math.sin(a) * 0.6,
+            Math.cos(a),
+            0.6 + mr(),
+            Math.sin(a),
+            0.6,
+            G(mpick(['/', '\\', '~'])),
+            0.14,
+            0.7,
+            0.95,
+            1.2,
+            1,
+          );
+        }
+      });
     }
   }
   if (ch) uploadCells();
@@ -580,22 +606,24 @@ export function stepFire(): void {
       if ((lq === LQ_WATER || lq === LQ_DEEP) && nth(blaze.fire, i) > 0.5 && mr() < 0.15) {
         const sx = ((j % MW) + 0.5) * CELL,
           sz = (((j / MW) | 0) + 0.5) * CELL;
-        for (let q = 0; q < 3; q++)
-          spawn(
-            sx + (mr() - 0.5),
-            0.2,
-            sz + (mr() - 0.5),
-            (mr() - 0.5) * 0.3,
-            0.6 + mr() * 0.6,
-            (mr() - 0.5) * 0.3,
-            2.5,
-            G(mpick(['~', '.', "'"])),
-            0.35,
-            0.35,
-            0.36,
-            0.4,
-            1,
-          );
+        look(() => {
+          for (let q = 0; q < 3; q++)
+            spawn(
+              sx + (mr() - 0.5),
+              0.2,
+              sz + (mr() - 0.5),
+              (mr() - 0.5) * 0.3,
+              0.6 + mr() * 0.6,
+              (mr() - 0.5) * 0.3,
+              2.5,
+              G(mpick(['~', '.', "'"])),
+              0.35,
+              0.35,
+              0.36,
+              0.4,
+              1,
+            );
+        });
       }
     }
     if (nth(blaze.fire, i) < 0.04) {

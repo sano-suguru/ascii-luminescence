@@ -43,6 +43,8 @@
 //      骨の山の間は攻撃せず、プレイヤーを押さない（上に立てる）
 //  27. 人狼は、体力が半分を切るまでは人の姿のまま。半分を切ると、狼の姿（Uw。体が大きく、足が速い）に変わり、体力はそのまま
 //  28. 天使は、離れた所から光を溜めて（頭の上に !）光の矢を撃つ。矢が当たると体力が減る。転がっている間に矢が来ると、すり抜けて体力は減らない
+//      小剣に返し刃の特性があると、近づいた矢を振って斬り返せる（矢は水色になり、天使に当たって体力が減る。プレイヤーの体力は減らない）。
+//      特性の無い小剣で同じように振っても、矢は斬り返せずに当たる
 //  26. 動く鎧は、正面から受けた小剣の傷を減らし（弾いた伝言が出る）、背中からは減らさない。上から落ちる樫の杖の弾は、正面からでも減らさない
 // 生き物は __test.clearAll() で全部消してから、要る物だけを __test.summon で置く（近くの生き物が扉を開けたり、火を消したりしないように）。
 import { PNG } from 'pngjs';
@@ -1590,6 +1592,47 @@ async function angelChecks(pg, base) {
   const after = await pg.evaluate(() => ({ hp: __test.state().hp, log: document.getElementById('log').textContent }));
   if (after.hp < near) errs.push(`28：転がっている間に来た光の矢が当たった（体力 ${near} → ${after.hp}）`);
   if (!after.log.includes('光の矢をかわした')) errs.push(`28：光の矢をかわした伝言が出ない（${after.log.slice(-200)}）`);
+  // 返し刃：天使の胸を見て、次の矢が 1.7 まで近づいたら小剣を振る
+  const parry = (traits) =>
+    pg.evaluate((traits) => {
+      __test.equip('R', 'blade', traits);
+      const angelHp = () => (__test.state().monsters.find((m) => m[0] === 'A') ?? [])[3];
+      const s0 = { hp: __test.state().hp, a: angelHp() };
+      let swung = false,
+        back = false;
+      for (let k = 0; k < 30 * 10; k++) {
+        const m = __test.mob(0);
+        dbg.look(m.x, 1.3, m.z);
+        __test.advance(1 / 30);
+        const shots = __test.foeShots();
+        if (shots.some((s) => s.back)) back = true;
+        if (!swung && shots.some((s) => !s.back && s.d < 1.7)) {
+          swung = __test.press('R');
+          __test.release('R');
+          if (!swung) return { err: '小剣を振れない' };
+        }
+        if (swung && !__test.foeShots().length) break;
+      }
+      return { swung, back, hp0: s0.hp, hp: __test.state().hp, a0: s0.a, a: angelHp(), log: document.getElementById('log').textContent };
+    }, traits);
+  await advance(pg, 0.6);
+  const with3 = await parry({ parry: 3 });
+  if (with3.err || !with3.swung) errs.push(`28：返し刃を試す前に、矢が来ない・振れない（${with3.err ?? ''}。テストの前提が崩れた）`);
+  else {
+    if (!with3.back) errs.push('28：返し刃のある小剣で振っても、矢を斬り返さない');
+    if (with3.hp < with3.hp0) errs.push(`28：斬り返した矢が、プレイヤーに当たった（体力 ${with3.hp0} → ${with3.hp}）`);
+    if (!(with3.a < with3.a0)) errs.push(`28：斬り返した矢が、天使に当たらない（天使の体力 ${with3.a0} → ${with3.a}）`);
+    if (!with3.log.includes('斬り返した')) errs.push(`28：斬り返した伝言が出ない（${with3.log.slice(-200)}）`);
+  }
+  await advance(pg, 0.6);
+  const without = await parry(undefined);
+  console.log(
+    `28：返し刃 Lv3 で振る 斬り返した ${with3.back}・体力 ${with3.hp0} → ${with3.hp}・天使 ${with3.a0} → ${with3.a}。特性なし 斬り返した ${without.back}・体力 ${without.hp0} → ${without.hp}`,
+  );
+  if (without.err || !without.swung)
+    errs.push(`28：特性の無い小剣を試す前に、矢が来ない・振れない（${without.err ?? ''}。テストの前提が崩れた）`);
+  else if (without.back || !(without.hp < without.hp0))
+    errs.push(`28：特性の無い小剣で振ると、矢を斬り返した（斬り返した ${without.back}、体力 ${without.hp0} → ${without.hp}）`);
 }
 
 await withBrowser(async ({ browser, base }) => {

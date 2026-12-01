@@ -32,7 +32,7 @@ import { updatePlayer } from './player.ts';
 import { cloudsMeetFire, monTimeK, updateProjs, updateStatuses } from './projs.ts';
 import { drawFoeShots, updateFoeShots } from './foeshots.ts';
 import { holdQuality, QUALITY, type Quality, stepQuality } from './quality.ts';
-import { keyedRand, mr, withVisualRand } from './random.ts';
+import { keyedRand, mr, withLookRand, withVisualRand } from './random.ts';
 import { cullChunks, flushDyn } from './render.ts';
 import { clamp } from './rng.ts';
 import {
@@ -126,13 +126,15 @@ export function stepTick(raw: number, draw: boolean): void {
 // 同じ段の中では、その tick の後の物がずれる。図鑑で生き物を出している間は、段に分けず、これまでどおり生き物の並びで tick を包む（stepTick）。
 // tick の外（マウスやキーの処理・setTimeout）は、Math.random の並びのまま（tick の中では引かないので、tick の中の変更ではずれない）。
 // テスト用モードの __test.tickNoise(n) は、どの段も終わりに見た目の乱数を n 回余分に引く（段を分けていれば、何も変わらないことを確かめる。tests/determinism.mjs）
-/** fn を、並び r の見た目の乱数で呼ぶ（終わりに、__test.tickNoise の数だけ余分に引く） */
-export const keyedPhase = <T>(r: () => number, fn: () => T): T =>
-  withVisualRand(r, () => {
-    const v = fn();
-    for (let i = 0; i < tickNoise.n; i++) mr();
-    return v;
-  });
+/** fn を、並び r の見た目の乱数で呼ぶ（look で包んだ所は、look が作る並びから引く。終わりに、__test.tickNoise の数だけ余分に引く） */
+export const keyedPhase = <T>(r: () => number, look: () => () => number, fn: () => T): T =>
+  withVisualRand(r, () =>
+    withLookRand(look, () => {
+      const v = fn();
+      for (let i = 0; i < tickNoise.n; i++) mr();
+      return v;
+    }),
+  );
 /** tick を段に分けるか（図鑑で生き物を出している間は分けない） */
 export const tickRandOn = (): boolean => {
   const g = ui.gallery;
@@ -141,10 +143,22 @@ export const tickRandOn = (): boolean => {
 // テスト用モードの __test.skipPhase(names) で止めた段の名前（skipPhases）は、その段を飛ばす（何が光っているかを切り分ける時に。tools/glare.mjs の --hide）
 /** tick の段 name（探索のシードと何回目の tick かを鍵にした見た目の乱数で呼ぶ） */
 export const inPhase = <T>(name: string, fn: () => T): T | undefined =>
-  skipPhases.has(name) ? undefined : tickRandOn() ? keyedPhase(keyedRand('tick ' + name, adv.runSeed, clock.frame), fn) : fn();
+  skipPhases.has(name)
+    ? undefined
+    : tickRandOn()
+      ? keyedPhase(keyedRand('tick ' + name, adv.runSeed, clock.frame), () => keyedRand('look ' + name, adv.runSeed, clock.frame), fn)
+      : fn();
 /** 生き物 m の tick の段 name（階のシード・階で何体目か・何回目の tick かを鍵にした見た目の乱数で呼ぶ） */
 export const inMobPhase = <T>(name: string, m: Mob, fn: () => T): T | undefined =>
-  skipPhases.has(name) ? undefined : tickRandOn() ? keyedPhase(keyedRand('tick ' + name, levelSeed(), m.seq, clock.frame), fn) : fn();
+  skipPhases.has(name)
+    ? undefined
+    : tickRandOn()
+      ? keyedPhase(
+          keyedRand('tick ' + name, levelSeed(), m.seq, clock.frame),
+          () => keyedRand('look ' + name, levelSeed(), m.seq, clock.frame),
+          fn,
+        )
+      : fn();
 // テスト用モードの __test.cam で置いたカメラ（gfx.testCam：{pos, at, lvl}。null ならふだんどおり）。描く間（見える区切りを選ぶ所と描く所）だけ、このカメラにする。
 // 置いた時の階（lvl）と違う階に移ったら、置いたカメラは捨てて目に戻す（岩の中かは置いた時の階でしか確かめていないので）。
 // ゲームの一歩の間は目のカメラのままなので、術の出る所・手元の灯り・照準・見た時の説明は、ふだんどおりプレイヤーの目から。

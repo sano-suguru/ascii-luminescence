@@ -20,7 +20,7 @@ import { MH, MW, NCELL } from '../../src/lib/world.ts';
 import { fakeAudioClass } from './fake-audio.mjs';
 import { fakeCamera, fakeTimers, fakeUniforms, hashArr } from './fight-cases.mjs';
 import { swapGlobals } from './ui-cases.mjs';
-import { VISUAL_KEYS } from './case-out.mjs';
+import { VISUAL_KEYS, asPhase } from './case-out.mjs';
 
 /** 確かめる関数の名前（場合が全部を呼ぶか、gallery.test.mjs が確かめる） */
 export const NAMES = [
@@ -242,7 +242,7 @@ export async function galleryCases(F, seeds, page) {
           t0 = timers.st.n;
         let ret, threw;
         try {
-          ret = F[name](...args);
+          ret = asPhase(calls.length, () => F[name](...args));
         } catch (e) {
           threw = String(e && e.message).slice(0, 40);
         }
@@ -312,7 +312,7 @@ export async function galleryCases(F, seeds, page) {
       gear.hands = null;
       gear.bag = [];
       call('openRange');
-      timers.flush();
+      asPhase(calls.length, () => timers.flush());
       for (let k = 0; k < 30 && ui.gallery; k++) {
         const ds = ui.gallery.dummies,
           d = pick(ds),

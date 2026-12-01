@@ -62,7 +62,7 @@ import {
 import { fakeAudioClass } from './fake-audio.mjs';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
 import { swapGlobals } from './ui-cases.mjs';
-import { VISUAL_KEYS, stateFp } from './case-out.mjs';
+import { VISUAL_KEYS, asPhase, stateFp } from './case-out.mjs';
 
 /** 確かめる関数の名前（場合が全部を呼ぶか、fight.test.mjs が確かめる） */
 export const NAMES = [
@@ -668,7 +668,7 @@ export async function fightCases(F, seeds, page) {
           t0 = timers.st.n;
         let ret, threw;
         try {
-          ret = F[name](...args);
+          ret = asPhase(calls.length, () => F[name](...args));
         } catch (e) {
           threw = String(e && e.message).slice(0, 40);
         }
@@ -696,7 +696,7 @@ export async function fightCases(F, seeds, page) {
           if (!l.done && l.t <= clock.time) {
             l.done = true;
             try {
-              l.fn();
+              asPhase(calls.length, () => l.fn());
             } catch {
               calls.push({ name: 'later-threw' });
             }
@@ -707,7 +707,7 @@ export async function fightCases(F, seeds, page) {
           if (!z.done && z.t <= 0) {
             z.done = true;
             try {
-              z.fn();
+              asPhase(calls.length, () => z.fn());
             } catch {
               calls.push({ name: 'zap-threw' });
             }
@@ -715,7 +715,7 @@ export async function fightCases(F, seeds, page) {
         }
         fight.zapQueue = fight.zapQueue.filter((z) => !z.done);
         for (const k of ['L', 'R']) fight.trigCd[k] = Math.max(0, fight.trigCd[k] - dt);
-        timers.flush();
+        asPhase(calls.length, () => timers.flush());
       };
       const dir = () => {
         const a = r() * 6.28,

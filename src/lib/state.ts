@@ -336,6 +336,8 @@ export interface Ui {
   clangMsgT: number;
   shotDodgeMsgT: number;
   shotHitMsgT: number;
+  /** 天使の光の矢を、返し刃で斬り返した伝言を出した時刻（2秒あける。src/lib/foeshots.ts の parryShots） */
+  shotParryMsgT: number;
   /** 草を食べる生き物が灯りに驚いた伝言を出したか（探索の間に一度だけ） */
   grazeMsg: boolean;
   /** 照準の先の生き物を最後に探したゲームの時刻と、その生き物（src/lib/aim.ts の aimTarget。0.1秒ごとに探し直す） */
@@ -418,6 +420,7 @@ export const ui: Ui = {
   clangMsgT: -10,
   shotDodgeMsgT: -10,
   shotHitMsgT: -10,
+  shotParryMsgT: -10,
   shriekMsgT: -99,
   grazeMsg: false,
   aimT: 0,

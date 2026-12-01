@@ -72,8 +72,8 @@ describe('指紋', () => {
       count(/"home":/),
       count(/"kind":"spring"/),
       count(/ERR/),
-    ]).toEqual([400, 400, 380, 343, 400, 189, 0]);
+    ]).toEqual([400, 400, 380, 343, 400, 187, 0]);
     caseOut('altars', all);
-    expect([fnv(all), all.length]).toEqual(['bf108741', 1665849]);
+    expect([fnv(all), all.length]).toEqual(['4741784b', 1666164]);
   }, 30000);
 });

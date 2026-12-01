@@ -27,7 +27,7 @@ import { fakeAudioClass } from './fake-audio.mjs';
 import { fakeCamera, fakeTimers, fakeUniforms, fnv, hashArr, text } from './fight-cases.mjs';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
 import { swapGlobals } from './ui-cases.mjs';
-import { VISUAL_KEYS, stateFp } from './case-out.mjs';
+import { VISUAL_KEYS, asPhase, stateFp } from './case-out.mjs';
 
 /** 確かめる関数の名前（場合が全部を呼ぶか、step.test.mjs が確かめる） */
 export const NAMES = [
@@ -384,7 +384,7 @@ export async function stepCases(F, seeds, page) {
           a0 = alog.length;
         let ret, threw;
         try {
-          ret = F[name](...args);
+          ret = asPhase(calls.length, () => F[name](...args));
         } catch (e) {
           threw = String(e && e.message).slice(0, 40);
         }
@@ -411,14 +411,14 @@ export async function stepCases(F, seeds, page) {
           if (!z.done && z.t <= 0) {
             z.done = true;
             try {
-              z.fn();
+              asPhase(calls.length, () => z.fn());
             } catch {
               calls.push({ name: 'zap-threw' });
             }
           }
         }
         fight.zapQueue = fight.zapQueue.filter((z) => !z.done);
-        timers.flush();
+        asPhase(calls.length, () => timers.flush());
         buf.dn = 0;
       };
 
@@ -560,7 +560,10 @@ export async function stepCases(F, seeds, page) {
         arm(w);
         for (const m of foes()) if (chance(0.5)) ahead(m, 1.5 + r() * 9, (r() - 0.5) * 1.5);
         if (chance(0.3)) player.pitch = -0.4 + r() * 0.2;
-        for (const h of ['L', 'R']) castNow(h, { hold: r() * 2.5, chanted: chance(0.7), dir: null, auto: chance(0.3) });
+        for (const h of ['L', 'R']) {
+          const o = { hold: r() * 2.5, chanted: chance(0.7), dir: null, auto: chance(0.3) };
+          asPhase(calls.length, () => castNow(h, o));
+        }
         player.pitch = (r() - 0.5) * 0.3;
         if (chance(0.5)) fight.beamSegs.push({ t: 0.1 }, { t: 0.3 });
         for (let q = 0; q < 30 && (fight.projs.length || q < 3); q++) {
@@ -620,7 +623,11 @@ export async function stepCases(F, seeds, page) {
         } else if (to === 2) {
           player.pitch = chance(0.5) ? -0.9 : 0.9;
         }
-        for (const h of ['L', 'R']) if (chance(0.7)) castNow(h, { hold: r() * 2.5, chanted: chance(0.7), dir: null, auto: chance(0.2) });
+        for (const h of ['L', 'R'])
+          if (chance(0.7)) {
+            const o = { hold: r() * 2.5, chanted: chance(0.7), dir: null, auto: chance(0.2) };
+            asPhase(calls.length, () => castNow(h, o));
+          }
         for (let q = 0; q < 30 && (fight.projs.length || fight.laters.length); q++) {
           call('updateProjs', 0.05);
           if (q % 2 === 0) call('updateZones', 0.1);
@@ -677,7 +684,9 @@ export async function stepCases(F, seeds, page) {
           if (chance(0.5)) delete m.st;
         }
         const s2 = sp('orb', 'poison');
-        orbBurst(player.x - Math.sin(player.yaw) * 3, 0.5, player.z - Math.cos(player.yaw) * 3, s2, { dmg: 0.5 });
+        asPhase(calls.length, () =>
+          orbBurst(player.x - Math.sin(player.yaw) * 3, 0.5, player.z - Math.cos(player.yaw) * 3, s2, { dmg: 0.5 }),
+        );
         fight.clouds.push({ x: player.x, z: player.z, r: 3, t: 1, tick: 0 });
         addZone(player.x, player.z, 2, sp('orb', pick(RUNE_TYPES.elem)), 2, chance(0.5));
         startRain(sp('rain', pick(ELEMS)), player.x, player.z, chance(0.5));
