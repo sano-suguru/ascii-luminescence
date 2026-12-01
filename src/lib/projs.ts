@@ -10,7 +10,7 @@ import { G } from './glyphs.ts';
 import { mCenter } from './math.ts';
 import { foe, BL, seekable } from './monsters.ts';
 import { spawn } from './particles.ts';
-import { keyedRand, mpick, mr, roll, withVisualRand } from './random.ts';
+import { keyedRand, look, mpick, mr, roll, withVisualRand } from './random.ts';
 import { clamp } from './rng.ts';
 import { RES, RUNE_DEF, TL, TRAIT_V, elemCol } from './runes.ts';
 import { type Mob, type Proj, TEST, adv, blaze, clock, fight, here, player, saved, vfx } from './state.ts';
@@ -52,22 +52,24 @@ export function updateRains(dt: number): void {
         eK = rn.elemK;
       spawn(px, 4.6, pz, 0, -24, 0, 0.19, G('|'), 0.16, nth(must(c), 0) * 2.4, nth(must(c), 1) * 2.4, nth(must(c), 2) * 2.4, 0);
       later(0.18, () => {
-        for (let q = 0; q < 3; q++)
-          spawn(
-            px,
-            0.05,
-            pz,
-            (mr() - 0.5) * 1.2,
-            0.4 + mr() * 0.5,
-            (mr() - 0.5) * 1.2,
-            0.3,
-            G('.'),
-            0.1,
-            nth(must(c), 0) * 2.2,
-            nth(must(c), 1) * 2.2,
-            nth(must(c), 2) * 2.2,
-            0,
-          );
+        look(() => {
+          for (let q = 0; q < 3; q++)
+            spawn(
+              px,
+              0.05,
+              pz,
+              (mr() - 0.5) * 1.2,
+              0.4 + mr() * 0.5,
+              (mr() - 0.5) * 1.2,
+              0.3,
+              G('.'),
+              0.1,
+              nth(must(c), 0) * 2.2,
+              nth(must(c), 1) * 2.2,
+              nth(must(c), 2) * 2.2,
+              0,
+            );
+        });
         for (const m of here.monsters) {
           if (!hittable(m)) continue;
           if (Math.hypot(m.x - px, m.z - pz) < 0.7 + 0.3 * m.ty.scale) {
@@ -300,25 +302,27 @@ export function updateStatuses(dt: number): void {
         }
       }
     }
-    if (mr() < dt * 16) {
-      const a = mr() * 6.28,
-        rr = Math.sqrt(mr()) * c.r;
-      spawn(
-        c.x + Math.cos(a) * rr,
-        0.15 + mr() * 0.5,
-        c.z + Math.sin(a) * rr,
-        0,
-        0.15,
-        0,
-        1.2,
-        G(mpick(['%', '~', '.'])),
-        0.2,
-        0.5,
-        1.4,
-        0.45,
-        0,
-      );
-    }
+    look(() => {
+      if (mr() < dt * 16) {
+        const a = mr() * 6.28,
+          rr = Math.sqrt(mr()) * c.r;
+        spawn(
+          c.x + Math.cos(a) * rr,
+          0.15 + mr() * 0.5,
+          c.z + Math.sin(a) * rr,
+          0,
+          0.15,
+          0,
+          1.2,
+          G(mpick(['%', '~', '.'])),
+          0.2,
+          0.5,
+          1.4,
+          0.45,
+          0,
+        );
+      }
+    });
   }
   fight.clouds = fight.clouds.filter((c) => c.t > 0);
   updateZones(dt);
@@ -362,26 +366,29 @@ export function updateProjs(dt: number): void {
           m.st = m.st || {};
           (p.pulled = p.pulled || new Set()).add(m);
         }
-      const c2 = elemCol(p.sp.elem);
-      for (let q = 0; q < Math.round(p.moon * 2); q++) {
-        const a = mr() * 6.28,
-          r = 0.25 * p.moon;
-        spawn(
-          p.x + Math.cos(a) * r,
-          p.y + (mr() - 0.5) * r,
-          p.z + Math.sin(a) * r,
-          0,
-          0,
-          0,
-          0.25,
-          G(mpick(['o', 'O', '*', '(', ')'])),
-          0.14 + 0.04 * p.moon,
-          nth(must(c2), 0) * 2.6,
-          nth(must(c2), 1) * 2.6,
-          nth(must(c2), 2) * 2.6,
-          0,
-        );
-      }
+      const c2 = elemCol(p.sp.elem),
+        moon = p.moon;
+      look(() => {
+        for (let q = 0; q < Math.round(moon * 2); q++) {
+          const a = mr() * 6.28,
+            r = 0.25 * moon;
+          spawn(
+            p.x + Math.cos(a) * r,
+            p.y + (mr() - 0.5) * r,
+            p.z + Math.sin(a) * r,
+            0,
+            0,
+            0,
+            0.25,
+            G(mpick(['o', 'O', '*', '(', ')'])),
+            0.14 + 0.04 * moon,
+            nth(must(c2), 0) * 2.6,
+            nth(must(c2), 1) * 2.6,
+            nth(must(c2), 2) * 2.6,
+            0,
+          );
+        }
+      });
     }
     if (p.homing) {
       let best: [number, number, number] | null = null,
@@ -503,24 +510,26 @@ export function updateProjs(dt: number): void {
         p.vy = r[1] * v * (p.kind === 'orb' ? 0.7 : 1);
         p.vz = r[2] * v;
         if (floor && p.kind === 'orb') p.vy = Math.abs(p.vy) + 1;
-        for (let q = 0; q < 5; q++) {
-          const a = mr() * 6.28;
-          spawn(
-            p.x,
-            p.y,
-            p.z,
-            Math.cos(a) * 1.2,
-            mr(),
-            Math.sin(a) * 1.2,
-            0.35,
-            G('.'),
-            0.1,
-            nth(must(c), 0) * 2.4,
-            nth(must(c), 1) * 2.4,
-            nth(must(c), 2) * 2.4,
-            0,
-          );
-        }
+        look(() => {
+          for (let q = 0; q < 5; q++) {
+            const a = mr() * 6.28;
+            spawn(
+              p.x,
+              p.y,
+              p.z,
+              Math.cos(a) * 1.2,
+              mr(),
+              Math.sin(a) * 1.2,
+              0.35,
+              G('.'),
+              0.1,
+              nth(must(c), 0) * 2.4,
+              nth(must(c), 1) * 2.4,
+              nth(must(c), 2) * 2.4,
+              0,
+            );
+          }
+        });
         continue;
       }
       p.dead = true;
@@ -530,24 +539,26 @@ export function updateProjs(dt: number): void {
       }
       if (p.kind === 'orb') orbBurst(p.x, Math.max(0.1, p.y), p.z, p.sp);
       else {
-        for (let q = 0; q < 8; q++) {
-          const a = mr() * 6.28;
-          spawn(
-            p.x,
-            Math.max(0.05, p.y),
-            p.z,
-            Math.cos(a) * 1.4,
-            0.3 + mr(),
-            Math.sin(a) * 1.4,
-            0.4,
-            G(mpick(['*', '.'])),
-            0.12,
-            nth(must(c), 0) * 2.4,
-            nth(must(c), 1) * 2.4,
-            nth(must(c), 2) * 2.4,
-            0,
-          );
-        }
+        look(() => {
+          for (let q = 0; q < 8; q++) {
+            const a = mr() * 6.28;
+            spawn(
+              p.x,
+              Math.max(0.05, p.y),
+              p.z,
+              Math.cos(a) * 1.4,
+              0.3 + mr(),
+              Math.sin(a) * 1.4,
+              0.4,
+              G(mpick(['*', '.'])),
+              0.12,
+              nth(must(c), 0) * 2.4,
+              nth(must(c), 1) * 2.4,
+              nth(must(c), 2) * 2.4,
+              0,
+            );
+          }
+        });
         landElem(p.sp, p.x, p.y, p.z, doorBlock(i) ? i : Math.floor(p.z / CELL) * MW + Math.floor(p.x / CELL));
       }
       continue;
@@ -631,25 +642,27 @@ export function cloudsMeetFire(): void {
     if (!lit) continue;
     c.t = 0;
     const R = c.r + 0.6;
-    for (let q = 0; q < 46; q++) {
-      const a = mr() * 6.28,
-        e = mr();
-      spawn(
-        c.x + Math.cos(a) * e * R,
-        0.4 + mr() * 1.2,
-        c.z + Math.sin(a) * e * R,
-        Math.cos(a) * 2.4,
-        0.8 + mr() * 2,
-        Math.sin(a) * 2.4,
-        0.9 + mr() * 0.5,
-        G(mpick(['*', '#', '%', "'"])),
-        0.22,
-        3.2,
-        1.8,
-        0.6,
-        0,
-      );
-    }
+    look(() => {
+      for (let q = 0; q < 46; q++) {
+        const a = mr() * 6.28,
+          e = mr();
+        spawn(
+          c.x + Math.cos(a) * e * R,
+          0.4 + mr() * 1.2,
+          c.z + Math.sin(a) * e * R,
+          Math.cos(a) * 2.4,
+          0.8 + mr() * 2,
+          Math.sin(a) * 2.4,
+          0.9 + mr() * 0.5,
+          G(mpick(['*', '#', '%', "'"])),
+          0.22,
+          3.2,
+          1.8,
+          0.6,
+          0,
+        );
+      }
+    });
     for (const o of here.monsters) {
       if (!foe(o) || Math.hypot(o.x - c.x, o.z - c.z) > R) continue;
       if (!losClear(c.x, 0.6, c.z, ...mCenter(o))) continue;

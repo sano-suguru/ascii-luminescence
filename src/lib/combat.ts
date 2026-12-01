@@ -30,7 +30,7 @@ import { mCenter, turnDir } from './math.ts';
 import { LEGEND_KINDS, mname } from './names.ts';
 import { dyn, spawn } from './particles.ts';
 import { expNeed, expOf } from './progress.ts';
-import { mpick, mr, roll } from './random.ts';
+import { look, mpick, mr, roll } from './random.ts';
 import { RALLY_FROM, RUNE_DEF, TL, TRAIT_V, elemCol, tv, RES, SLEEP_MULT } from './runes.ts';
 import { sEnv } from './sound.ts';
 import {
@@ -166,10 +166,12 @@ export function hitFeedback(m: Mob, mult: number, el: string | null | undefined,
   const cy = m.y + 0.6 * m.ty.scale,
     c = elemCol(el);
   if (mult <= 0.25) {
-    for (let q = 0; q < 9; q++) {
-      const a = mr() * 6.28;
-      spawn(m.x, cy, m.z, Math.cos(a) * 2.2, 0.6 + mr(), Math.sin(a) * 2.2, 0.45, G(mpick(['x', '.', "'"])), 0.12, 0.45, 0.45, 0.5, 0);
-    }
+    look(() => {
+      for (let q = 0; q < 9; q++) {
+        const a = mr() * 6.28;
+        spawn(m.x, cy, m.z, Math.cos(a) * 2.2, 0.6 + mr(), Math.sin(a) * 2.2, 0.45, G(mpick(['x', '.', "'"])), 0.12, 0.45, 0.45, 0.5, 0);
+      }
+    });
     if (sndReady() && !quiet) {
       const t = must(SND.ctx).currentTime;
       sEnv(sTone(t, 'sine', 120, 80, 0.12, sOut(m.x, m.z, 0.25)), t, 0.005, 0.12);
@@ -177,48 +179,52 @@ export function hitFeedback(m: Mob, mult: number, el: string | null | undefined,
     return;
   }
   if (mult >= 1.5) {
-    for (let q = 0; q < (quiet ? 6 : 18); q++) {
-      const a = mr() * 6.28;
-      spawn(
-        m.x,
-        cy,
-        m.z,
-        Math.cos(a) * 3,
-        0.8 + mr() * 2,
-        Math.sin(a) * 3,
-        0.6 + mr() * 0.4,
-        G(mpick(['*', '+', '#', '%'])),
-        0.2,
-        nth(must(c), 0) * 3,
-        nth(must(c), 1) * 3,
-        nth(must(c), 2) * 3,
-        0,
-      );
-    }
+    look(() => {
+      for (let q = 0; q < (quiet ? 6 : 18); q++) {
+        const a = mr() * 6.28;
+        spawn(
+          m.x,
+          cy,
+          m.z,
+          Math.cos(a) * 3,
+          0.8 + mr() * 2,
+          Math.sin(a) * 3,
+          0.6 + mr() * 0.4,
+          G(mpick(['*', '+', '#', '%'])),
+          0.2,
+          nth(must(c), 0) * 3,
+          nth(must(c), 1) * 3,
+          nth(must(c), 2) * 3,
+          0,
+        );
+      }
+    });
     m.hitT = 0.35;
     if (sndReady() && !quiet) {
       const t = must(SND.ctx).currentTime;
       sEnv(sNoise(t, 0.25, 'highpass', 2400, 0.8, sOut(m.x, m.z, 0.35)), t, 0.003, 0.22);
     }
   } else if (el) {
-    for (let q = 0; q < 6; q++) {
-      const a = mr() * 6.28;
-      spawn(
-        m.x,
-        cy,
-        m.z,
-        Math.cos(a) * 1.4,
-        0.5 + mr(),
-        Math.sin(a) * 1.4,
-        0.5,
-        G(mpick(['*', '.'])),
-        0.14,
-        nth(must(c), 0) * 2.2,
-        nth(must(c), 1) * 2.2,
-        nth(must(c), 2) * 2.2,
-        0,
-      );
-    }
+    look(() => {
+      for (let q = 0; q < 6; q++) {
+        const a = mr() * 6.28;
+        spawn(
+          m.x,
+          cy,
+          m.z,
+          Math.cos(a) * 1.4,
+          0.5 + mr(),
+          Math.sin(a) * 1.4,
+          0.5,
+          G(mpick(['*', '.'])),
+          0.14,
+          nth(must(c), 0) * 2.2,
+          nth(must(c), 1) * 2.2,
+          nth(must(c), 2) * 2.2,
+          0,
+        );
+      }
+    });
   }
 }
 /** 当たった生き物のひるみと吹き飛び（主・住む所のある物・きのこ・深みの主は吹き飛ばない）。溜めを崩し、強い当たりならヒットストップ */
@@ -250,10 +256,12 @@ export function hitReact(m: Mob, n: number): void {
     m.charge = 0;
     m.atkCd = Math.max(m.atkCd || 0, 0.8);
     const cy = m.y + 1.2 * (ty.scale || 1);
-    for (let q = 0; q < 8; q++) {
-      const a = mr() * 6.28;
-      spawn(m.x, cy, m.z, Math.cos(a) * 1.6, 0.4 + mr(), Math.sin(a) * 1.6, 0.35, G(mpick(['!', "'", '.'])), 0.14, 2.4, 1.4, 0.6, 0);
-    }
+    look(() => {
+      for (let q = 0; q < 8; q++) {
+        const a = mr() * 6.28;
+        spawn(m.x, cy, m.z, Math.cos(a) * 1.6, 0.4 + mr(), Math.sin(a) * 1.6, 0.35, G(mpick(['!', "'", '.'])), 0.14, 2.4, 1.4, 0.6, 0);
+      }
+    });
   }
   const strong = (m.hp ?? NaN) <= 0 || n >= 8 || n >= (m.maxHp || 99) * 0.25;
   if (strong && now > fight.hitStopUntil + 90) fight.hitStopUntil = now + ((m.hp ?? NaN) <= 0 ? 65 : 45);
@@ -290,24 +298,26 @@ export function coldSnap(x: number, z: number, r: number): void {
       chillMob(m.st || (m.st = {}), 4);
     }
   }
-  for (let q = 0; q < 28; q++) {
-    const a = (q / 28) * Math.PI * 2;
-    spawn(
-      x + Math.cos(a) * r * 0.9,
-      0.15,
-      z + Math.sin(a) * r * 0.9,
-      Math.cos(a) * 0.6,
-      0.4,
-      Math.sin(a) * 0.6,
-      0.6,
-      G(mpick(['*', '.', '+'])),
-      0.14,
-      1.2,
-      1.7,
-      2.2,
-      0,
-    );
-  }
+  look(() => {
+    for (let q = 0; q < 28; q++) {
+      const a = (q / 28) * Math.PI * 2;
+      spawn(
+        x + Math.cos(a) * r * 0.9,
+        0.15,
+        z + Math.sin(a) * r * 0.9,
+        Math.cos(a) * 0.6,
+        0.4,
+        Math.sin(a) * 0.6,
+        0.6,
+        G(mpick(['*', '.', '+'])),
+        0.14,
+        1.2,
+        1.7,
+        2.2,
+        0,
+      );
+    }
+  });
 }
 /**
  * 立ち直り：受けた傷の取り戻せる分（player.rally）を、当てた傷の半分だけ取り戻す（倒せば多く）。少し前に自分が当てた生き物だけ。
@@ -440,10 +450,12 @@ export function dropRune(m: Mob): void {
       break;
     }
   placeAltar(at, 'lordaltar' + clock.time, { lord: true, born: clock.time });
-  for (let q = 0; q < 14; q++) {
-    const a = mr() * 6.28;
-    spawn(m.x, 0.6, m.z, Math.cos(a) * 1.2, 0.6 + mr(), Math.sin(a) * 1.2, 0.8, G('.'), 0.12, 1.6, 1.4, 2.2, 0);
-  }
+  look(() => {
+    for (let q = 0; q < 14; q++) {
+      const a = mr() * 6.28;
+      spawn(m.x, 0.6, m.z, Math.cos(a) * 1.2, 0.6 + mr(), Math.sin(a) * 1.2, 0.8, G('.'), 0.12, 1.6, 1.4, 2.2, 0);
+    }
+  });
 }
 /** 支道の主が倒れた時：主を倒した記録、枠を開ける台、まだ持っていない伝説の物（光の粒と音と伝言） */
 export function lordFell(m: Mob): void {
@@ -463,24 +475,26 @@ export function lordFell(m: Mob): void {
   if (k && L && !L.have.has(k)) {
     level().items.push({ i: m.cz * MW + m.cx, kind: 'legend', legend: k, taken: false, born: clock.time });
     const c = lookup(LEGEND_KINDS, k).col;
-    for (let q = 0; q < 60; q++) {
-      const a = mr() * 6.28;
-      spawn(
-        m.x,
-        0.8 + mr() * 1.5,
-        m.z,
-        Math.cos(a) * 2.2,
-        0.5 + mr() * 2.4,
-        Math.sin(a) * 2.2,
-        1.2 + mr(),
-        G(mpick(['*', '+', '.', "'"])),
-        0.2,
-        c[0] * 3,
-        c[1] * 3,
-        c[2] * 3,
-        0,
-      );
-    }
+    look(() => {
+      for (let q = 0; q < 60; q++) {
+        const a = mr() * 6.28;
+        spawn(
+          m.x,
+          0.8 + mr() * 1.5,
+          m.z,
+          Math.cos(a) * 2.2,
+          0.5 + mr() * 2.4,
+          Math.sin(a) * 2.2,
+          1.2 + mr(),
+          G(mpick(['*', '+', '.', "'"])),
+          0.2,
+          c[0] * 3,
+          c[1] * 3,
+          c[2] * 3,
+          0,
+        );
+      }
+    });
     sChime(m.x, m.z, 0.6);
     setTimeout(() => sChime(m.x, m.z, 0.5), 300);
     msg(`<b style="color:${css(c)}">${lookup(LEGEND_KINDS, k).ch}</b>${mname(m)}が崩れ落ちた。その胸の奥から、ひとつの光がこぼれ落ちた。`);
@@ -501,25 +515,27 @@ export function gainExp(e: number): void {
   if (up) {
     sChime(player.x, player.z, 0.6);
     setTimeout(() => sChime(player.x, player.z, 0.45), 180);
-    for (let q = 0; q < 40; q++) {
-      const a = mr() * 6.28,
-        r = 1.6 + mr();
-      spawn(
-        player.x + Math.cos(a) * r,
-        0.4 + mr() * 1.6,
-        player.z + Math.sin(a) * r,
-        -Math.cos(a) * r * 2.2,
-        0.2,
-        -Math.sin(a) * r * 2.2,
-        0.45,
-        G(mpick(['*', '+', '.'])),
-        0.14,
-        2.6,
-        2.3,
-        1.5,
-        0,
-      );
-    }
+    look(() => {
+      for (let q = 0; q < 40; q++) {
+        const a = mr() * 6.28,
+          r = 1.6 + mr();
+        spawn(
+          player.x + Math.cos(a) * r,
+          0.4 + mr() * 1.6,
+          player.z + Math.sin(a) * r,
+          -Math.cos(a) * r * 2.2,
+          0.2,
+          -Math.sin(a) * r * 2.2,
+          0.45,
+          G(mpick(['*', '+', '.'])),
+          0.14,
+          2.6,
+          2.3,
+          1.5,
+          0,
+        );
+      }
+    });
   }
 }
 /** 術を放つ時の指定（溜めた秒 hold・詠唱したか chanted・向き dir（無ければ照準へ）・発動のルーンで勝手に放ったか auto） */
@@ -797,21 +813,23 @@ export function dashCast(sp: Spec, dir: V3, auto: boolean): void {
         const f = (i + 1) / (af + 1),
           ax = x0 + (x1 - x0) * f,
           az = z0 + (z1 - z0) * f;
-        for (let q = 0; q < 8; q++)
-          spawn(
-            ax + (mr() - 0.5) * 0.4,
-            0.6 + mr() * 1.0,
-            az + (mr() - 0.5) * 0.4,
-            0,
-            0.1,
-            0,
-            0.5,
-            G(mpick([')', '(', '|'])),
-            0.16,
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- 性質の色は3つの数（そのまま広げて渡す）
-            ...(must(elemCol(sp.elem)).map((v) => v * 1.6) as Col3),
-            0,
-          );
+        look(() => {
+          for (let q = 0; q < 8; q++)
+            spawn(
+              ax + (mr() - 0.5) * 0.4,
+              0.6 + mr() * 1.0,
+              az + (mr() - 0.5) * 0.4,
+              0,
+              0.1,
+              0,
+              0.5,
+              G(mpick([')', '(', '|'])),
+              0.16,
+              // oxlint-disable-next-line typescript/consistent-type-assertions -- 性質の色は3つの数（そのまま広げて渡す）
+              ...(must(elemCol(sp.elem)).map((v) => v * 1.6) as Col3),
+              0,
+            );
+        });
         later(0.35, () => {
           for (const m of here.monsters) {
             if (!hittable(m)) continue;
@@ -880,22 +898,24 @@ export function castStar(sp: Spec, x: number, z: number): void {
       });
     later(dl, () => {
       const c = elemCol(sp.elem);
-      for (let y = 0; y < 7; y += 0.35)
-        spawn(
-          px + (mr() - 0.5) * 0.2,
-          y,
-          pz + (mr() - 0.5) * 0.2,
-          0,
-          -6,
-          0,
-          0.25,
-          G(mpick(['|', '*', '+'])),
-          0.2,
-          nth(must(c), 0) * 3,
-          nth(must(c), 1) * 3,
-          nth(must(c), 2) * 3,
-          0,
-        );
+      look(() => {
+        for (let y = 0; y < 7; y += 0.35)
+          spawn(
+            px + (mr() - 0.5) * 0.2,
+            y,
+            pz + (mr() - 0.5) * 0.2,
+            0,
+            -6,
+            0,
+            0.25,
+            G(mpick(['|', '*', '+'])),
+            0.2,
+            nth(must(c), 0) * 3,
+            nth(must(c), 1) * 3,
+            nth(must(c), 2) * 3,
+            0,
+          );
+      });
       orbBurst(px, 0.2, pz, sp, { dmg: 1.25 * Math.sqrt(sz ?? NaN), rad: sz });
       vfx.shake = Math.max(vfx.shake, 0.1);
     });
@@ -1026,24 +1046,26 @@ export function fireBeam(h: Side, dirIn: V3 | null, orgIn: readonly number[] | n
     }
     if (seg.length < 2) seg.push([x, y, z]);
     const e = nth(seg, seg.length - 1);
-    for (let q = 0; q < 3; q++) {
-      const a = mr() * 6.28;
-      spawn(
-        nth(e, 0),
-        nth(e, 1),
-        nth(e, 2),
-        Math.cos(a) * 1.2,
-        0.4 + mr(),
-        Math.sin(a) * 1.2,
-        0.3,
-        G(mpick(['*', '+'])),
-        0.12,
-        nth(must(elemCol(sp.elem)), 0) * 2.8,
-        nth(must(elemCol(sp.elem)), 1) * 2.8,
-        nth(must(elemCol(sp.elem)), 2) * 2.8,
-        0,
-      );
-    }
+    look(() => {
+      for (let q = 0; q < 3; q++) {
+        const a = mr() * 6.28;
+        spawn(
+          nth(e, 0),
+          nth(e, 1),
+          nth(e, 2),
+          Math.cos(a) * 1.2,
+          0.4 + mr(),
+          Math.sin(a) * 1.2,
+          0.3,
+          G(mpick(['*', '+'])),
+          0.12,
+          nth(must(elemCol(sp.elem)), 0) * 2.8,
+          nth(must(elemCol(sp.elem)), 1) * 2.8,
+          nth(must(elemCol(sp.elem)), 2) * 2.8,
+          0,
+        );
+      }
+    });
     fight.beamSegs.push({ pts: seg, col: auto ? must(elemCol(sp.elem)).map((v) => v * 0.6 + 0.4) : must(elemCol(sp.elem)), t: 0.16 });
   }
 }
@@ -1061,25 +1083,27 @@ export function orbBurst(
     R = 1.7 * areaK * (opt.rad || 1),
     c = elemCol(sp.elem),
     ci = Math.floor(z / CELL) * MW + Math.floor(x / CELL);
-  for (let q = 0; q < 28; q++) {
-    const a = mr() * 6.28,
-      e = mr();
-    spawn(
-      x,
-      y,
-      z,
-      Math.cos(a) * R * 1.6 * (0.4 + e),
-      0.5 + mr() * 1.8,
-      Math.sin(a) * R * 1.6 * (0.4 + e),
-      0.6 + mr() * 0.4,
-      G(mpick(['*', 'o', '.', '+'])),
-      0.18,
-      nth(must(c), 0) * 2.6,
-      nth(must(c), 1) * 2.6,
-      nth(must(c), 2) * 2.6,
-      0,
-    );
-  }
+  look(() => {
+    for (let q = 0; q < 28; q++) {
+      const a = mr() * 6.28,
+        e = mr();
+      spawn(
+        x,
+        y,
+        z,
+        Math.cos(a) * R * 1.6 * (0.4 + e),
+        0.5 + mr() * 1.8,
+        Math.sin(a) * R * 1.6 * (0.4 + e),
+        0.6 + mr() * 0.4,
+        G(mpick(['*', 'o', '.', '+'])),
+        0.18,
+        nth(must(c), 0) * 2.6,
+        nth(must(c), 1) * 2.6,
+        nth(must(c), 2) * 2.6,
+        0,
+      );
+    }
+  });
   sCrackleBurst(x, z);
   makeNoise(x, z, 9, 0.6);
   vfx.shake = Math.max(vfx.shake, 0.08);
@@ -1131,25 +1155,27 @@ export function boom(i: number): void {
     makeNoise(x, z, 20, 1.3);
   }
   if (dd < 30) {
-    for (let q = 0; q < 10; q++) {
-      const a = mr() * 6.28,
-        e2 = mr();
-      spawn(
-        x,
-        0.6 + mr(),
-        z,
-        Math.cos(a) * 3 * e2,
-        0.5 + mr() * 2.5,
-        Math.sin(a) * 3 * e2,
-        0.6 + mr() * 0.6,
-        G(mpick(['*', '#', '^', '%'])),
-        0.3 + mr() * 0.2,
-        3.2,
-        1.6,
-        0.5,
-        0,
-      );
-    }
+    look(() => {
+      for (let q = 0; q < 10; q++) {
+        const a = mr() * 6.28,
+          e2 = mr();
+        spawn(
+          x,
+          0.6 + mr(),
+          z,
+          Math.cos(a) * 3 * e2,
+          0.5 + mr() * 2.5,
+          Math.sin(a) * 3 * e2,
+          0.6 + mr() * 0.6,
+          G(mpick(['*', '#', '^', '%'])),
+          0.3 + mr() * 0.2,
+          3.2,
+          1.6,
+          0.5,
+          0,
+        );
+      }
+    });
   }
   vfx.flash = Math.max(vfx.flash, clamp(1 - dd / 26, 0, 1));
   vfx.shake = Math.max(vfx.shake, clamp(1 - dd / 22, 0, 1) * 0.6);
@@ -1242,24 +1268,26 @@ function clang(m: Mob): void {
   const s = m.ty.scale,
     fx = Math.sin(m.yaw),
     fz = Math.cos(m.yaw);
-  for (let q = 0; q < 8; q++) {
-    const a = mr() * 6.28;
-    spawn(
-      m.x + fx * 0.4 * s,
-      m.y + 0.9 * s,
-      m.z + fz * 0.4 * s,
-      Math.cos(a) * 1.8 + fx,
-      0.6 + mr(),
-      Math.sin(a) * 1.8 + fz,
-      0.3,
-      G(mpick(['+', '*', "'"])),
-      0.1,
-      2.6,
-      2.4,
-      1.8,
-      0,
-    );
-  }
+  look(() => {
+    for (let q = 0; q < 8; q++) {
+      const a = mr() * 6.28;
+      spawn(
+        m.x + fx * 0.4 * s,
+        m.y + 0.9 * s,
+        m.z + fz * 0.4 * s,
+        Math.cos(a) * 1.8 + fx,
+        0.6 + mr(),
+        Math.sin(a) * 1.8 + fz,
+        0.3,
+        G(mpick(['+', '*', "'"])),
+        0.1,
+        2.6,
+        2.4,
+        1.8,
+        0,
+      );
+    }
+  });
   if (sndReady()) {
     const t = must(SND.ctx).currentTime;
     sEnv(sTone(t, 'square', 1500, 1100, 0.12, sOut(m.x, m.z, 0.22)), t, 0.002, 0.18);
@@ -1348,25 +1376,27 @@ export function react(kind: string, m: Mob, sp: Spec, base: number): void {
     }
   };
   const burst = (chars: string[], col: readonly number[], n: number, sp2: number) => {
-    for (let q = 0; q < n; q++) {
-      const a = mr() * 6.28,
-        e = mr();
-      spawn(
-        cx,
-        cy,
-        cz,
-        Math.cos(a) * sp2 * (0.5 + e),
-        0.6 + mr() * 2.2,
-        Math.sin(a) * sp2 * (0.5 + e),
-        0.8 + mr() * 0.7,
-        G(mpick(chars)),
-        0.22,
-        nth(col, 0),
-        nth(col, 1),
-        nth(col, 2),
-        0,
-      );
-    }
+    look(() => {
+      for (let q = 0; q < n; q++) {
+        const a = mr() * 6.28,
+          e = mr();
+        spawn(
+          cx,
+          cy,
+          cz,
+          Math.cos(a) * sp2 * (0.5 + e),
+          0.6 + mr() * 2.2,
+          Math.sin(a) * sp2 * (0.5 + e),
+          0.8 + mr() * 0.7,
+          G(mpick(chars)),
+          0.22,
+          nth(col, 0),
+          nth(col, 1),
+          nth(col, 2),
+          0,
+        );
+      }
+    });
   };
   if (kind === 'steam') {
     st.burn = 0;
@@ -1584,25 +1614,27 @@ export function damageMonster(m: Mob, n: number, how: string): void {
   if (m.sleep && how !== 'env') {
     n *= SLEEP_MULT;
     // a hit on a sleeper: a bright gold burst and a deep strike sound instead of words
-    for (let q = 0; q < 22; q++) {
-      const a = mr() * 6.28,
-        e = mr() * 1.2;
-      spawn(
-        m.x,
-        m.y + 0.6 * m.ty.scale,
-        m.z,
-        Math.cos(a) * 2.4,
-        0.8 + e * 1.6,
-        Math.sin(a) * 2.4,
-        0.6 + mr() * 0.5,
-        G(mpick(['*', '+', "'"])),
-        0.2,
-        3.4,
-        2.6,
-        1.0,
-        0,
-      );
-    }
+    look(() => {
+      for (let q = 0; q < 22; q++) {
+        const a = mr() * 6.28,
+          e = mr() * 1.2;
+        spawn(
+          m.x,
+          m.y + 0.6 * m.ty.scale,
+          m.z,
+          Math.cos(a) * 2.4,
+          0.8 + e * 1.6,
+          Math.sin(a) * 2.4,
+          0.6 + mr() * 0.5,
+          G(mpick(['*', '+', "'"])),
+          0.2,
+          3.4,
+          2.6,
+          1.0,
+          0,
+        );
+      }
+    });
     vfx.shake = Math.max(vfx.shake, 0.18);
     if (sndReady()) {
       const t = must(SND.ctx).currentTime;
@@ -1623,24 +1655,26 @@ export function damageMonster(m: Mob, n: number, how: string): void {
     m.aware = 1.25;
     onNoticed(m);
   }
-  for (let q = 0; q < 10; q++) {
-    const a = mr() * 6.28;
-    spawn(
-      m.x,
-      m.y + 0.6 * m.ty.scale + mr() * 0.4,
-      m.z,
-      Math.cos(a) * 1.4,
-      0.6 + mr() * 1.2,
-      Math.sin(a) * 1.4,
-      0.5 + mr() * 0.3,
-      G(mpick(['*', '+', '.'])),
-      0.14,
-      2.2,
-      1.9,
-      1.6,
-      0,
-    );
-  }
+  look(() => {
+    for (let q = 0; q < 10; q++) {
+      const a = mr() * 6.28;
+      spawn(
+        m.x,
+        m.y + 0.6 * m.ty.scale + mr() * 0.4,
+        m.z,
+        Math.cos(a) * 1.4,
+        0.6 + mr() * 1.2,
+        Math.sin(a) * 1.4,
+        0.5 + mr() * 0.3,
+        G(mpick(['*', '+', '.'])),
+        0.14,
+        2.2,
+        1.9,
+        1.6,
+        0,
+      );
+    }
+  });
   if (m.hp > 0 && m.ty.shift && m.hp <= (m.maxHp ?? NaN) / 2) shapeShift(m);
   // 燃えている時に倒れたら、火で倒れたのと同じ（骨の山にならない。なれば、すぐ次の燃える傷で倒れてしまう）
   if (m.hp <= 0 && m.ty.rise && !m.risen && m.down === undefined && how !== 'fire' && !((m.st?.burn ?? 0) > 0)) {
@@ -1752,24 +1786,26 @@ export function onDodged(m: Mob): void {
     any = true;
     castNow(h, { dir: [(c[0] - ox) / d, (c[1] - oy) / d, (c[2] - oz) / d], auto: true });
   }
-  for (let q = 0; q < 16; q++) {
-    const a = mr() * 6.28;
-    spawn(
-      player.x + Math.cos(a) * 0.6,
-      1.0 + mr(),
-      player.z + Math.sin(a) * 0.6,
-      Math.cos(a) * 1.5,
-      0.3,
-      Math.sin(a) * 1.5,
-      0.4,
-      G(mpick(['~', "'", '.'])),
-      0.12,
-      1.6,
-      2.2,
-      2.6,
-      0,
-    );
-  }
+  look(() => {
+    for (let q = 0; q < 16; q++) {
+      const a = mr() * 6.28;
+      spawn(
+        player.x + Math.cos(a) * 0.6,
+        1.0 + mr(),
+        player.z + Math.sin(a) * 0.6,
+        Math.cos(a) * 1.5,
+        0.3,
+        Math.sin(a) * 1.5,
+        0.4,
+        G(mpick(['~', "'", '.'])),
+        0.12,
+        1.6,
+        2.2,
+        2.6,
+        0,
+      );
+    }
+  });
   if (any && sndReady()) {
     const t = must(SND.ctx).currentTime;
     sEnv(sTone(t, 'sine', 1320, 1980, 0.18, sOut(undefined, undefined, 0.12)), t, 0.003, 0.16);

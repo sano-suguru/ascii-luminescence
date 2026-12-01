@@ -21,7 +21,7 @@ describe('指紋（思わず変わっていないか）', () => {
       body = monsterText(all),
       calls = all.flatMap((c) => c.calls);
     caseOut('monsters', body);
-    expect([fnv(body), body.length]).toEqual(['89b05cb4', 21898485]);
+    expect([fnv(body), body.length]).toEqual(['3266287d', 21896347]);
     // 場合が中身を通っているか：23の関数が全部呼ばれ、どれも止まらない。伝言・見た目の乱数・音の乱数を引く呼び出しもある
     expect(new Set(calls.map((c) => c.name))).toEqual(new Set(NAMES));
     expect(calls.filter((c) => c.threw).length).toBe(0);
@@ -29,8 +29,10 @@ describe('指紋（思わず変わっていないか）', () => {
     for (const name of ['chooseNext', 'updateCritter', 'crackIce', 'brimFlare']) expect(by(name, (c) => c.msg > 0)).toBeGreaterThan(0);
     // 生き物を作る時は、その生き物だけの並び（m.rnd）を引き、ほかと分け合う見た目の乱数は引かない
     expect(by('makeMonster', (c) => c.mr > 0)).toBe(0);
-    for (const name of ['chooseNext', 'critterStep', 'updateCritter', 'machineWork', 'splash', 'crackIce', 'chillArea', 'updateFrozen'])
-      expect(by(name, (c) => c.mr > 0)).toBeGreaterThan(0);
+    for (const name of ['chooseNext', 'critterStep', 'updateCritter']) expect(by(name, (c) => c.mr > 0)).toBeGreaterThan(0);
+    // 機械の仕事の火花・水しぶき・氷のひび・凍らせる・凍った水は、粒を出すだけなので、見た目用の並び（look）から引き、遊びと分け合う並びは引かない
+    for (const name of ['machineWork', 'splash', 'crackIce', 'chillArea', 'updateFrozen'])
+      expect([name, by(name, (c) => c.mr > 0)]).toEqual([name, 0]);
     // 火・マスの変わり方・液体・床・マスの絵の中身・凍らせた水・踏み分けた茂み・氷に乗っていた秒が、歩みの間に変わり、絵を描画に渡す
     const steps = all.flatMap((c) => c.steps);
     for (const k of ['fire', 'cellFlag', 'liquid', 'surface', 'cellData', 'frozen', 'trampled', 'ice'])
