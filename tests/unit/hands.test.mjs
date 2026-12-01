@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { P, dPos } from '../../src/lib/particles.ts';
 import { withVisualRand } from '../../src/lib/random.ts';
-import { adv, buf, clock, gear, gfx, here, player, ui, vmKick, vmSwing } from '../../src/lib/state.ts';
+import { adv, buf, clock, gear, gfx, here, player, ui, vmKick, vmKickLift, vmSwing, vmWandK } from '../../src/lib/state.ts';
 import { NCELL, TF } from '../../src/lib/world.ts';
 import { drawViewWeapons } from '../../src/lib/held.ts';
 import * as H from '../../src/lib/hands.ts';
@@ -25,7 +25,8 @@ describe('たくさんの場合', () => {
 
 // 火花が出る所と、描いた文字の一番近い物との距離（世界の中の長さ。目から 0.5 から 1 ほどの所に描く。文字の間は 0.03 ほど）。
 // 武器の種類ごとに、右手・左手（左右を入れ替えた絵）・両手持ち、剣は振っている途中も測る。
-// opt.cast：その手（'L'・'R'）で溜めきった姿で描く。opt.at：描いた後、描いた文字の位置の一覧を渡して呼ぶ（そのほかの状態も描いた時のまま）
+// opt.cast：その手（'L'・'R'）で溜めきった姿で描く。opt.kickAgo：右手で、その秒だけ前に放った（放った時の溜まり具合 opt.lift。既定 1）姿で描く。
+// opt.wandK：描く前の、右手の小杖の描いた溜まり具合（放たずに溜めが切れて戻る途中。書いた時刻は 0.1 秒前）。opt.at：描いた後、描いた文字の位置の一覧を渡して呼ぶ（そのほかの状態も描いた時のまま）
 const sparkGap = (L, R, opt = {}) => {
   const keep = {
     D: here.D,
@@ -37,6 +38,8 @@ const sparkGap = (L, R, opt = {}) => {
     cam: gfx.camera,
     time: clock.time,
     kick: { ...vmKick },
+    lift: { ...vmKickLift },
+    wandK: { L: { ...vmWandK.L }, R: { ...vmWandK.R } },
     vmSwing: { ...vmSwing },
     buf: { ...buf },
   };
@@ -48,6 +51,12 @@ const sparkGap = (L, R, opt = {}) => {
     adv.dead = false;
     clock.time = 10;
     vmKick.L = vmKick.R = -9;
+    if (opt.kickAgo !== undefined) {
+      vmKick.R = clock.time - opt.kickAgo;
+      vmKickLift.R = opt.lift ?? 1;
+    }
+    vmWandK.L = { k: 0, t: -9 };
+    vmWandK.R = opt.wandK === undefined ? { k: 0, t: -9 } : { k: opt.wandK, t: clock.time - 0.1 };
     vmSwing.L = vmSwing.R = -9;
     if (opt.swingAgo !== undefined) vmSwing.R = clock.time - opt.swingAgo;
     const hand = (w) => ({ atk: w, slots: [null, null], slotN: 2, turn: 0, elem: { uid: 0, type: 'fire' }, trig: null });
@@ -75,6 +84,8 @@ const sparkGap = (L, R, opt = {}) => {
     gfx.camera = keep.cam;
     clock.time = keep.time;
     Object.assign(vmKick, keep.kick);
+    Object.assign(vmKickLift, keep.lift);
+    Object.assign(vmWandK, keep.wandK);
     Object.assign(vmSwing, keep.vmSwing);
     Object.assign(buf, keep.buf);
   }
@@ -128,6 +139,38 @@ describe('小杖の玉と、玉が飛び出す所', () => {
       },
     });
     expect(gap).toBeLessThan(0.005);
+  });
+  // 放った後、振り下ろして戻る間（溜めて放った・溜めずに撃った）も、玉の点（詠唱の円と、すぐ撃った時の撃つ所）は描いた玉にそろう
+  it.each([
+    [0, 1],
+    [0, 0.15],
+    [0.03, 1],
+    [0.2, 1],
+    [0.2, 0.15],
+  ])('放って %s 秒（放った時の溜まり具合 %s）', (ago, lift) => {
+    let gap = Infinity;
+    sparkGap(
+      { uid: 2, type: 'blade' },
+      { uid: 1, type: 'orb' },
+      {
+        kickAgo: ago,
+        lift,
+        at: (glyphs) => {
+          const p = wandPoint('R', 'orb', 0);
+          gap = Math.min(...glyphs.map((g) => Math.hypot(g[0] - p[0], g[1] - p[1], g[2] - p[2])));
+        },
+      },
+    );
+    expect(gap).toBeLessThan(0.005);
+  });
+  it('放たずに溜めが切れた時は、掲げた姿から一度に構えへ跳ばず、0.2 秒で戻る', () => {
+    // 溜めきって掲げていた所から、溜めが切れて 0.1 秒：描いた溜まり具合は半分ほど
+    let k = -1;
+    sparkGap({ uid: 2, type: 'blade' }, { uid: 1, type: 'orb' }, { wandK: 1, at: () => (k = vmWandK.R.k) });
+    expect(k).toBeGreaterThan(0.4);
+    expect(k).toBeLessThan(0.6);
+    sparkGap({ uid: 2, type: 'blade' }, { uid: 1, type: 'orb' }, { wandK: 0.15, at: () => (k = vmWandK.R.k) });
+    expect(k).toBe(0);
   });
 });
 

@@ -34,7 +34,7 @@ import {
 import { dyn, spawn } from './particles.ts';
 import { mr } from './random.ts';
 import { elemCol } from './runes.ts';
-import { adv, clock, gear, gfx, here, player, ui, vmKick, vmKickLift, vmSwing } from './state.ts';
+import { adv, clock, gear, gfx, here, player, ui, vmKick, vmKickLift, vmSwing, vmWandK } from './state.ts';
 
 /** 手元の武器を描く（1人称で、探索中だけ。t はゲームの時刻） */
 export function drawViewWeapons(t: number): void {
@@ -98,8 +98,14 @@ export function drawViewWeapons(t: number): void {
       dy += 0.03 * chant;
       dz -= kick * 0.04;
     } else if (M.kind === 'wand') {
-      // 溜める間は先を立てて掲げ、放つと照準へ振り下ろして戻る（vmWandPose）。溜まり具合は、玉の光と膨らみで見せる（白く飛ばさない）。溜めきった後は、玉が脈打つ
-      const g = vmWandPose(M, chant, clock.time - (vmKick[h] || -9), vmKickLift[h]),
+      // 溜める間は先を立てて掲げ、放つと照準へ振り下ろして戻る（vmWandPose）。溜まり具合は、玉の光と膨らみで見せる（白く飛ばさない）。溜めきった後は、玉が脈打つ。
+      // 放たずに溜めが切れた時は、描いた溜まり具合（vmWandK）を 0.2 秒で 0 へ戻す（放った時は、振り下ろしから戻るので、そのまま 0 にする）
+      const ago = clock.time - (vmKick[h] || -9),
+        rec = vmWandK[h],
+        fall = Math.max(0, clock.time - rec.t) / 0.2;
+      rec.k = chant >= rec.k || (ago >= 0 && ago < M.tHit + M.tBack) ? chant : Math.max(chant, rec.k - fall);
+      rec.t = clock.time;
+      const g = vmWandPose(M, rec.k, ago, vmKickLift[h]),
         beat = hold * (0.5 + 0.5 * Math.sin(clock.time * 10));
       rq = g.q;
       hand = g.d;

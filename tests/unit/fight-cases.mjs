@@ -110,6 +110,8 @@ export const NAMES = [
   'assistPoint',
   'shotFrame',
   'bowShotPoint',
+  'wandPoint',
+  'castPoint',
   'vmScale',
   'heldWeapon',
   'beamFrame',
@@ -955,6 +957,12 @@ export async function fightCases(F, seeds, page) {
         call('shotFrame', 'L', false, undefined, 'rain');
         call('shotFrame', 'R', true, 'bolt', 'blade');
         for (const w of ['bolt', 'rain', 'orb', undefined]) call('bowShotPoint', w);
+        // 小杖の先の玉（構え・掲げた所）と、その手の詠唱の円。小杖でない武器は null と、円のふだんの位置（乱数を引かない）
+        for (const w of ['orb', 'bolt', undefined])
+          for (const h of ['L', 'R']) {
+            for (const k of [0, 0.5, 1]) call('wandPoint', h, w, k);
+            call('castPoint', h, 0.5, w);
+          }
         call('vmScale');
         call('heldWeapon', 'L');
         call('heldWeapon', 'R');

@@ -8,7 +8,7 @@ import { dyn } from './particles.ts';
 import { clamp } from './rng.ts';
 import { VM_MODELS, vmWandAt, vmWandPose } from './hands.ts';
 import { seekable } from './monsters.ts';
-import { type Mob, type Monster, clock, gfx, here, player, ui } from './state.ts';
+import { type Mob, type Monster, clock, gfx, here, player, ui, vmKick, vmKickLift, vmWandK } from './state.ts';
 import { CELL, MH, MW, NCELL, TW, TX } from './world.ts';
 
 /** 今の階 */
@@ -78,9 +78,10 @@ export function centerPoint(): V3 {
   return [o0 + nth(f, 0) * 0.95, o1 + nth(f, 1) * 0.95, o2 + nth(f, 2) * 0.95];
 }
 // the chant circle: born at the hand, drawn to the crosshair as the chant fills
-/** 詠唱の円の位置：手の前で生まれ、溜まる（k が 0 から 1）につれて照準の前へ寄る。小杖（手 h の武器 weapon）は、先の玉のまわり（wandPoint） */
+/** 詠唱の円の位置：手の前で生まれ、溜まる（k が 0 から 1）につれて照準の前へ寄る。
+ *  小杖（手 h の武器 weapon）は、先の玉のまわり（wandPoint。溜めが切れて戻る途中に溜め直した時も、描いた姿の溜まり具合 vmWandK に合わせる） */
 export function castPoint(h: string, k: number, weapon?: string): V3 {
-  const w = wandPoint(h, weapon, k);
+  const w = wandPoint(h, weapon, h === 'L' ? Math.max(k, vmWandK.L.k) : Math.max(k, vmWandK.R.k));
   if (w) return w;
   const a = handPoint(h),
     b = centerPoint(),
@@ -272,7 +273,8 @@ export function vmScale(): number {
     }
   return clamp(dw / 0.62, 0.3, 1);
 }
-/** 手元の武器の形の中の点 p（目から見た 右・上・前）の、世界の中の点（描いた武器と同じく、壁が近いと目に向かって縮み、mirror なら左右を入れ替える） */
+/** 手元の武器の形の中の点 p（目から見た 右・上・前）の、世界の中の点（描いた武器と同じく、壁が近いと目に向かって縮み、mirror なら左右を入れ替える）。
+ *  歩く時の揺れ（src/lib/held.ts の bob・sway。0.01 より小さい）は足さないので、歩いている間は、描いた武器と少しずれる */
 function heldPoint(p: readonly number[], mirror: boolean): V3 {
   const [ex, ey, ez] = aimOrigin(),
     [f, r, u] = handUp(),
@@ -292,13 +294,17 @@ export function bowShotPoint(weapon: string | undefined): V3 | null {
   const M = weapon ? VM_MODELS[weapon] : undefined;
   return M && M.kind === 'bow' ? heldPoint(M.shot, false) : null;
 }
-/** 小杖（手 h の、手元の形が wand の武器 weapon）を、溜まり具合 k まで掲げた時の、先の玉の世界の中の点（玉はここから飛ぶ）。小杖でなければ null */
+/** 小杖（手 h の、手元の形が wand の武器 weapon）を溜まり具合 k まで掲げた時の、先の玉の世界の中の点（玉はここから飛ぶ）。小杖でなければ null。
+ *  描く姿と同じく、放った後（src/lib/combat.ts の castNow が入れる vmKick から、振り下ろして戻るまで）は、振っている姿の玉
+ *  （放ったその時は、溜めて放ったなら掲げた所、溜めずに撃ったなら少しだけ上げた所） */
 export function wandPoint(h: string, weapon: string | undefined, k: number): V3 | null {
   const M = weapon ? VM_MODELS[weapon] : undefined;
-  return M && M.kind === 'wand' ? heldPoint(vmWandAt(M, vmWandPose(M, k, -1, 1), M.orb), h === 'L') : null;
+  if (!M || M.kind !== 'wand') return null;
+  const s: 'L' | 'R' = h === 'L' ? 'L' : 'R';
+  return heldPoint(vmWandAt(M, vmWandPose(M, k, clock.time - (vmKick[s] || -9), vmKickLift[s]), M.orb), s === 'L');
 }
 /**
- * 撃つ所 o と向き d（長さ1）：弓（weapon）は構えた矢じりから、小杖は先の玉（詠唱した時は掲げた所、しない時は構えの所）から、ほかは、詠唱した時は詠唱の円の少し下から、詠唱しない時は手の前から。
+ * 撃つ所 o と向き d（長さ1）：弓（weapon）は構えた矢じりから、小杖は先の玉（wandPoint。詠唱した時は掲げた所）から、ほかは、詠唱した時は詠唱の円の少し下から、詠唱しない時は手の前から。
  * 狙いを助ける点か照準の先の点へ向ける（近すぎる時は見ている向き）
  */
 export function shotFrame(h: string, chanted: boolean, kind: string | undefined, weapon?: string): { o: V3; d: V3 } {
