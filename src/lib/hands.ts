@@ -392,10 +392,9 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
   // src/lib/held.ts) to bring its front to the right, and the limbs bulge toward the middle with the string standing apart on their left.
   // A leather wrap (=) above and below the left fist on the grip. No arms.
   // Drawing turns the plane back to face forward, brings the whole bow up toward the middle (raise), tilts its top right (cant: the limbs then lie
-  // along the slope of /) and pulls the string back toward you: at full draw the nock (draw) is near the eye just below the lower edge, a little
-  // left of the middle, so the string closes toward the lower edge in a V and the arrow, from there over the fist (seat), is a long line rising
-  // to its head just past the bow. It points up and left of the aim: the head is left of the middle with the bow, and the nock is near the eye.
-  // The drawing hand is not drawn
+  // along the slope of /) and pulls the string back toward you. At full draw the arrow points at the aim, where the shot flies: its nock (draw)
+  // is near the eye on the line from the aim through the seat on the fist, so on the screen it is down and left of the bow, the string closes
+  // there in a V, and the arrow is a long line rising over the fist toward the aim, its head just past the bow. The drawing hand is not drawn
   const bow = (tall: boolean): VmBow => {
     const o: Pt[] = [],
       g: V3 = [-0.24, tall ? -0.31 : -0.27, 0.6],
@@ -440,9 +439,14 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
         return [g[0] + x * c - y * n, g[1] + x * n + y * c, p[2] - raise[2]];
       },
       sSeat = seen(seat),
-      // the nock at full draw: near the eye, just below the lower edge and a little left of the middle
-      nz = 0.22,
-      nock: V3 = [-0.1 * TV * AS * nz, -1.05 * TV * nz, nz],
+      // the arrow at full draw points at the aim (where the shot flies), and its nock is near the eye: behind the seat on that line
+      aim = S(0, 0, 40),
+      ax = aim[0] - sSeat[0],
+      ay = aim[1] - sSeat[1],
+      az = aim[2] - sSeat[2],
+      al = Math.hypot(ax, ay, az),
+      back = (sSeat[2] - 0.24) / (az / al),
+      nock: V3 = [sSeat[0] - (ax / al) * back, sSeat[1] - (ay / al) * back, sSeat[2] - (az / al) * back],
       wx = sSeat[0] - nock[0],
       wy = sSeat[1] - nock[1],
       wz = sSeat[2] - nock[2],
