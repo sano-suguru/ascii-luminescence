@@ -11,6 +11,7 @@ import { G } from './glyphs.ts';
 import {
   type V3,
   VM_BRIGHT,
+  VM_ARM_L,
   VM_FIST,
   VM_MIRROR,
   VM_MODELS,
@@ -59,6 +60,7 @@ export function drawViewWeapons(t: number): void {
       kick = Math.max(0, 1 - (clock.time - (vmKick[h] || -9)) / 0.16);
     let th = 0,
       rq: Q | null = null,
+      hand: V3 = [0, 0, 0],
       dx = sway,
       dy = bob,
       dz = 0,
@@ -69,6 +71,7 @@ export function drawViewWeapons(t: number): void {
     if (M.kind === 'sword') {
       if (sw) {
         rq = sw.q;
+        hand = sw.d;
         dx += sw.d[0];
         dy += sw.d[1];
         dz += sw.d[2];
@@ -102,18 +105,36 @@ export function drawViewWeapons(t: number): void {
       cs = Math.cos(th),
       sn = Math.sin(th);
     // 形の点を、回り（剣を振る間は軸 pv のまわりに3Dで rq、ほかは画面の面の中で th）・揺れと動き（dx dy dz）・左右の入れ替えを通して、世界の中の点にする
-    // 腕（arm）は拳の下から画面の外へ出ていくので、剣を振る3Dの回りでは回さない（回すと、拳を中心に画面の横へ振り出される）
-    const local = (x: number, y: number, z: number, arm?: boolean): V3 => {
+    // 剣を振る3Dの回りでは、部位 part ごとに扱いを変える：
+    //   腕（arm）は回さず、拳と肩（画面の外の下の角）の間に張る（拳の動き hand を、拳から遠い所ほど小さく足す）
+    //   拳（手の文字）は、剣の軸 M.axis の上の点だけを回し、形は立てたまま付いていく（文字ごと回すと、拳が縦に積み重なる）
+    const local = (x: number, y: number, z: number, part?: string): V3 => {
       const lx = x - nth(pv, 0),
-        ly = y - nth(pv, 1);
-      if (rq && !arm) {
-        const v = qRot(rq, [lx, ly, z - nth(pv, 2)]);
+        ly = y - nth(pv, 1),
+        lz = z - nth(pv, 2);
+      if (rq) {
+        const r = Math.hypot(lx, ly, lz);
+        if (part === 'arm') {
+          const k = Math.max(0, 1 - r / VM_ARM_L);
+          return [x + dx - hand[0] * (1 - k), y + dy - hand[1] * (1 - k), z + dz - hand[2] * (1 - k)];
+        }
+        if ((part === 'hand' || part === 'knuckle') && M.axis) {
+          const ax = M.axis,
+            t = lx * ax[0] + ly * ax[1] + lz * ax[2],
+            v = qRot(rq, [ax[0] * t, ax[1] * t, ax[2] * t]);
+          return [
+            v[0] + lx - ax[0] * t + nth(pv, 0) + dx,
+            v[1] + ly - ax[1] * t + nth(pv, 1) + dy,
+            v[2] + lz - ax[2] * t + nth(pv, 2) + dz,
+          ];
+        }
+        const v = qRot(rq, [lx, ly, lz]);
         return [v[0] + nth(pv, 0) + dx, v[1] + nth(pv, 1) + dy, v[2] + nth(pv, 2) + dz];
       }
       return [lx * cs - ly * sn + nth(pv, 0) + dx, lx * sn + ly * cs + nth(pv, 1) + dy, z + dz];
     };
-    const place = (x: number, y: number, z: number, arm?: boolean): V3 => {
-      const [lx, ly, lz] = local(x, y, z, arm);
+    const place = (x: number, y: number, z: number, part?: string): V3 => {
+      const [lx, ly, lz] = local(x, y, z, part);
       return W(mirror ? -lx : lx, ly, lz);
     };
     // 剣は回すので、線の文字（向き dir のある文字）を、回した後の画面での傾きで選び直す
@@ -128,7 +149,7 @@ export function drawViewWeapons(t: number): void {
           (part === 'head' || part === 'glow' ? glow : 1) *
           (part === 'edge' && sw ? 1 + 0.8 * sw.flash : 1) *
           (part === 'head' || part === 'glow' || part === 'edge' ? calmHot : calm);
-      const p = place(x, y, z, part === 'arm');
+      const p = place(x, y, z, part);
       dyn(
         p[0],
         p[1],
