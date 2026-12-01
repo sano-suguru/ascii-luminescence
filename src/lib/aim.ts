@@ -186,7 +186,7 @@ export function groundPoint(o: readonly number[], d: readonly number[], maxD?: n
   }
   return [x, z];
 }
-/** 照準の線が地面に着く所（星降りの柱が降る所。src/lib/combat.ts の castNow と、詠唱の道の見え方 src/lib/chantfx.ts の drawCastFx が使う） */
+/** 照準の線が地面に着く所（隕鉄の小杖の光の柱が降る所。src/lib/combat.ts の castNow と、詠唱の道の見え方 src/lib/chantfx.ts の drawCastFx が使う） */
 export const starPoint = (): [number, number] => groundPoint(aimOrigin(), viewDir(), 22);
 /** 跳ね返る向き：少し先が床か天井なら上下を、壁なら当たった向きを反す（角なら両方） */
 export function reflectDir(x: number, y: number, z: number, d: readonly number[]): V3 {

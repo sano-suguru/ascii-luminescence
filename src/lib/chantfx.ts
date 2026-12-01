@@ -142,7 +142,7 @@ export function simPath(sp: Spec): CastPath {
   return { pts, end: [x, y, z], hitM };
 }
 
-/** 詠唱の見た目（毎フレーム）：手の前の円・手へ集まる光と、玉・光線・矢なら、飛ぶ道・落ちる所の輪・行き着く所の印・道の先の生き物を挟む括弧（星降りは、柱が降る所の輪と印だけ） */
+/** 詠唱の見た目（毎フレーム）：手の前の円・手へ集まる光と、玉・光線・矢なら、飛ぶ道・落ちる所の輪・行き着く所の印・道の先の生き物を挟む括弧（隕鉄の小杖は、柱が降る所の輪と印だけ） */
 export function drawCastFx(t: number): void {
   if (!gear.hands) return;
   if (!gear.castSt) {
@@ -209,7 +209,7 @@ export function drawCastFx(t: number): void {
   if (sp.atk === 'blade' || sp.atk === 'bare') return;
   const dim = 0.35 + 0.65 * k;
   if (sp.atk === 'star') {
-    // 星降りは、道を描かず、柱が降る所（照準の線が地面に着く所 starPoint）に、柱の大きさの輪と真ん中の印
+    // 隕鉄の小杖は、道を描かず、柱が降る所（照準の線が地面に着く所 starPoint）に、柱の大きさの輪と真ん中の印
     const [gx, gz] = starPoint(),
       R = tv(sp, 'size') ?? 1;
     for (let j = 0; j < 18; j++) {

@@ -87,7 +87,7 @@ describe('値が思わず変わっていないか', () => {
     expect(fingerprint(v)).toEqual(['ba460c7e', 8795]);
   });
   it('経験・伝承・解放', () => {
-    expect(fingerprint([META_DEF, UNLOCKS, Array.from({ length: 12 }, (_, n) => expNeed(n))])).toEqual(['c3b913b9', 1300]);
+    expect(fingerprint([META_DEF, UNLOCKS, Array.from({ length: 12 }, (_, n) => expNeed(n))])).toEqual(['a59fe1d0', 1301]);
   });
   it('灯りから見えるマスと、点を照らす灯り（シードで決まる迷宮で）', () => {
     const rnd = mulberry32(5),
