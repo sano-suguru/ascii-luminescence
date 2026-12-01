@@ -27,7 +27,7 @@ import { fakeAudioClass } from './fake-audio.mjs';
 import { fakeCamera, fakeTimers, fakeUniforms, fnv, hashArr, text } from './fight-cases.mjs';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
 import { swapGlobals } from './ui-cases.mjs';
-import { VISUAL_KEYS, stateFp } from './case-out.mjs';
+import { VISUAL_KEYS, asPhase, stateFp } from './case-out.mjs';
 
 /** 確かめる関数の名前（場合が全部を呼ぶか、step.test.mjs が確かめる） */
 export const NAMES = [
@@ -384,7 +384,7 @@ export async function stepCases(F, seeds, page) {
           a0 = alog.length;
         let ret, threw;
         try {
-          ret = F[name](...args);
+          ret = asPhase(calls.length, () => F[name](...args));
         } catch (e) {
           threw = String(e && e.message).slice(0, 40);
         }
@@ -411,14 +411,14 @@ export async function stepCases(F, seeds, page) {
           if (!z.done && z.t <= 0) {
             z.done = true;
             try {
-              z.fn();
+              asPhase(calls.length, () => z.fn());
             } catch {
               calls.push({ name: 'zap-threw' });
             }
           }
         }
         fight.zapQueue = fight.zapQueue.filter((z) => !z.done);
-        timers.flush();
+        asPhase(calls.length, () => timers.flush());
         buf.dn = 0;
       };
 
