@@ -34,7 +34,7 @@ import {
 import { fakeAudioClass } from './fake-audio.mjs';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
 import { swapGlobals } from './ui-cases.mjs';
-import { VISUAL_KEYS } from './case-out.mjs';
+import { VISUAL_KEYS, asPhase } from './case-out.mjs';
 
 /** 確かめる関数の名前（場合が全部を呼ぶか、monsters.test.mjs が確かめる） */
 export const NAMES = [
@@ -261,7 +261,7 @@ export async function monsterCases(F, seeds) {
           g0 = msgN;
         let ret, threw;
         try {
-          ret = F[name](...args);
+          ret = asPhase(calls.length, () => F[name](...args));
         } catch {
           threw = true;
         }

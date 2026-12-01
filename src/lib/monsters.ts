@@ -12,7 +12,7 @@ import type { Spawn } from './generate.ts';
 import { levelSeed } from './levels.ts';
 import { msg } from './log.ts';
 import { mname } from './names.ts';
-import { keyedRand, mr, mpick, sndRand, withVisualRand } from './random.ts';
+import { keyedRand, look, mr, mpick, sndRand, withVisualRand } from './random.ts';
 import { type Mob, adv, blaze, clock, here, player, stealth, ui, vfx } from './state.ts';
 import { trialOn } from './unlocks.ts';
 import { CELL, D4, LQ_BOG, LQ_DEEP, LQ_LAVA, LQ_WATER, MW, NCELL, SF_LUMEN, TF, blocksWalk, cpos, SF_BRIM, TW } from './world.ts';
@@ -467,24 +467,26 @@ export function shapeShift(m: Mob): void {
   m.wind = 0;
   m.wait = 0.8;
   m.atkCd = Math.max(m.atkCd ?? 0, 0.8);
-  for (let q = 0; q < 18; q++) {
-    const a = mr() * 6.28;
-    spawn(
-      m.x,
-      m.y + 0.9,
-      m.z,
-      Math.cos(a) * 1.6,
-      0.5 + mr() * 1.2,
-      Math.sin(a) * 1.6,
-      0.6,
-      G(mpick(['"', ',', "'"])),
-      0.12,
-      ty.col[0],
-      ty.col[1],
-      ty.col[2],
-      0,
-    );
-  }
+  look(() => {
+    for (let q = 0; q < 18; q++) {
+      const a = mr() * 6.28;
+      spawn(
+        m.x,
+        m.y + 0.9,
+        m.z,
+        Math.cos(a) * 1.6,
+        0.5 + mr() * 1.2,
+        Math.sin(a) * 1.6,
+        0.6,
+        G(mpick(['"', ',', "'"])),
+        0.12,
+        ty.col[0],
+        ty.col[1],
+        ty.col[2],
+        0,
+      );
+    }
+  });
   vfx.shake = Math.max(vfx.shake, 0.22);
   sHowl(m.x, m.z);
   msg(`<b style="color:${css(ty.col)}">${ty.ch}</b>${was}が天を仰いで吠え、狼の姿に変わった！`);
@@ -537,8 +539,10 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
     m.rise = (m.rise || 0) + (tgt - (m.rise || 0)) * Math.min(1, dt * (tgt ? 1.4 : 0.5));
     if (ty.habitat === 'bog') {
       m.y = -0.9 + 0.9 * m.rise;
-      if (mr() < dt * 3 && dp < 24)
-        spawn(m.x + (mr() - 0.5) * 1.2, 0.06, m.z + (mr() - 0.5) * 1.2, 0, 0.25, 0, 0.9, G('o'), 0.14, 0.35, 0.42, 0.15, 1);
+      look(() => {
+        if (mr() < dt * 3 && dp < 24)
+          spawn(m.x + (mr() - 0.5) * 1.2, 0.06, m.z + (mr() - 0.5) * 1.2, 0, 0.25, 0, 0.9, G('o'), 0.14, 0.35, 0.42, 0.15, 1);
+      });
       if (m.rise > 0.3 && !m.riseMsg && inView) {
         m.riseMsg = true;
         msg(`<b style="color:${css(ty.col)}">B</b>沼が盛り上がり、${mname(m)}が姿を現した！`);
@@ -740,25 +744,27 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
       if (i >= 0 && i < NCELL && level().tile[i] !== TW) level().gas[i] = Math.min(1, nth(level().gas, i) + 0.95);
     }
     blaze.gasAny = true;
-    for (let q = 0; q < 26; q++) {
-      const a = mr() * 6.28,
-        e2 = (mr() - 0.3) * 1.2;
-      spawn(
-        m.x,
-        m.y,
-        m.z,
-        Math.cos(a) * 1.6,
-        e2,
-        Math.sin(a) * 1.6,
-        1 + mr(),
-        G(mpick(['o', '.', '*', '~'])),
-        0.16,
-        c[0] * 1.6,
-        c[1] * 1.6,
-        c[2] * 1.6,
-        1,
-      );
-    }
+    look(() => {
+      for (let q = 0; q < 26; q++) {
+        const a = mr() * 6.28,
+          e2 = (mr() - 0.3) * 1.2;
+        spawn(
+          m.x,
+          m.y,
+          m.z,
+          Math.cos(a) * 1.6,
+          e2,
+          Math.sin(a) * 1.6,
+          1 + mr(),
+          G(mpick(['o', '.', '*', '~'])),
+          0.16,
+          c[0] * 1.6,
+          c[1] * 1.6,
+          c[2] * 1.6,
+          1,
+        );
+      }
+    });
     sBubble(m.x, m.z, 0.5, true);
     sSplash(0.2);
     msg(`<b style="color:${css(c)}">b</b>${mname(m)}が弾け、腐食性のガスが広がった。`);
@@ -782,7 +788,9 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
       b.x += (tx - b.x) * k;
       b.y += (tyy - b.y) * k;
       b.z += (tz - b.z) * k;
-      if (mr() < dt * 10 && dp < 24) spawn(b.x, b.y, b.z, 0, 0, 0, 0.5, G(mpick(['.', "'"])), 0.1, 0.8, 1.2, 1.5, 1);
+      look(() => {
+        if (mr() < dt * 10 && dp < 24) spawn(b.x, b.y, b.z, 0, 0, 0, 0.5, G(mpick(['.', "'"])), 0.1, 0.8, 1.2, 1.5, 1);
+      });
     }
   }
   if (!m.seen) {
@@ -831,30 +839,32 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
   }
   if (dp < 30 && ty.trail) {
     m.acc += dt * ty.trail * (m.sleep ? 0.25 : 1);
-    while (m.acc >= 1) {
-      m.acc--;
-      const y =
-        m.y +
-        (ty.form === 'orb' || ty.form === 'bat' || ty.form === 'bloat'
-          ? 0
-          : ty.form === 'wraith'
-            ? 0.4 + mr() * 1.2
-            : 0.3 + mr() * 1.2 * ty.scale);
-      spawn(
-        m.x + (mr() - 0.5) * 0.4,
-        y,
-        m.z + (mr() - 0.5) * 0.4,
-        (mr() - 0.5) * 0.15,
-        ty.form === 'wraith' ? -0.08 : 0.12 + mr() * 0.15,
-        (mr() - 0.5) * 0.15,
-        1.5 + mr() * 2,
-        G(mpick(['.', "'", '*', '`', ty.ch])),
-        0.08 + mr() * 0.06,
-        c[0] * 1.3,
-        c[1] * 1.3,
-        c[2] * 1.3,
-        1,
-      );
-    }
+    look(() => {
+      while (m.acc >= 1) {
+        m.acc--;
+        const y =
+          m.y +
+          (ty.form === 'orb' || ty.form === 'bat' || ty.form === 'bloat'
+            ? 0
+            : ty.form === 'wraith'
+              ? 0.4 + mr() * 1.2
+              : 0.3 + mr() * 1.2 * ty.scale);
+        spawn(
+          m.x + (mr() - 0.5) * 0.4,
+          y,
+          m.z + (mr() - 0.5) * 0.4,
+          (mr() - 0.5) * 0.15,
+          ty.form === 'wraith' ? -0.08 : 0.12 + mr() * 0.15,
+          (mr() - 0.5) * 0.15,
+          1.5 + mr() * 2,
+          G(mpick(['.', "'", '*', '`', ty.ch])),
+          0.08 + mr() * 0.06,
+          c[0] * 1.3,
+          c[1] * 1.3,
+          c[2] * 1.3,
+          1,
+        );
+      }
+    });
   }
 }

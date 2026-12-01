@@ -344,7 +344,8 @@ export async function loopCases(F, seeds, page) {
           mr: mrN - m0,
           msgs: msgN - g0,
           timers: timers.st.n - t0,
-          log: text(log.splice(0)),
+          // 粒子を描く数（ptRange）は見た目なので、指紋に入れない
+          log: text(log.splice(0).filter((e) => e[0] !== 'ptRange')),
           dom: fnv(text(page.log.splice(0))),
           state: state(),
         });

@@ -42,7 +42,7 @@ import { BRANCHES, CELL, FINAL_DEPTH, MH, MW, NCELL, REALMS, SF_HAY, TF, TP } fr
 import { fakeAudioClass } from './fake-audio.mjs';
 import { fakeCamera, fakeTimers, fakeUniforms, hashArr } from './fight-cases.mjs';
 import { swapGlobals } from './ui-cases.mjs';
-import { VISUAL_KEYS, stateFp } from './case-out.mjs';
+import { VISUAL_KEYS, asPhase, stateFp } from './case-out.mjs';
 
 /** 確かめる関数の名前（場合が全部を呼ぶか、level.test.mjs が確かめる） */
 export const NAMES = [
@@ -278,7 +278,7 @@ export async function levelCases(F, seeds, page) {
           t0 = timers.st.n;
         let ret, threw;
         try {
-          ret = F[name](...args);
+          ret = asPhase(calls.length, () => F[name](...args));
         } catch (e) {
           threw = String(e && e.message).slice(0, 40);
         }
@@ -297,7 +297,7 @@ export async function levelCases(F, seeds, page) {
       };
       const flush = () => {
         clock.time += 3;
-        timers.flush();
+        asPhase(calls.length, () => timers.flush());
       };
       // 探索を始める（墓の記録を持つ・持たない）
       ui.graveCands = chance(0.5) ? [] : [{ uid: 9, type: 'fire' }];
