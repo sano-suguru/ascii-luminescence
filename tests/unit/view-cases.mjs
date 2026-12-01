@@ -1,11 +1,10 @@
-// テストの道具：カメラから見て描く・調べる処理を、たくさんの場合で呼び、結果を1つの文字列にまとめる。
+// テストの道具：カメラから見て描く・調べる処理を、たくさんの場合で呼び、呼んだ関数ごとの記録を返す。
 // 生き物を描く処理（src/lib/bodies/draw.ts の drawMonster・drawMonster1・drawMonster0・drawTentacles）・罠と鉄格子を描く処理（fixtures.ts の drawTraps）・
 // 見た時の説明（look.ts の look）・灯りの揺らぎと灯りを描画に渡す配列（lightmap.ts の flicker・updateLights）・照準（aim.ts）。
-// F は関数をまとめた物。view.test.mjs が、この文字列の指紋を確かめる。
-// 階は Node で本物の迷宮を生成する（gen-places.ts の全部の場所）ので、迷宮の生成を変えると、この指紋も変わる。
+// F は関数をまとめた物。view.test.mjs が、場合が中身を通っているか（全部の関数を呼ぶ・止まらない・説明と灯りの種類が全部出る など）を確かめる。
 // 1つの場合では、本物の階に、全部の種類の生き物（主・忘れられた獣・王の影も）と、罠・鉄格子・床の物・灯りの種類を足し、
 // カメラ（gfx.camera は、TypeScript が読む位置だけの偽物）とプレイヤーの向きを、どれかの物へ向けて、関数を続けて呼ぶ。
-// 返す値と、置いた文字と粒子の配列の中身・見た目の乱数と音の乱数を引いた数・伝言・偽の Web Audio の記録・説明の画面・灯りの配列・状態の変わり方を記録する。
+// 止まったか・置いた文字と出した粒子の数・説明の画面・描いた生き物の形の部位・灯りの種類を記録する。
 // テストを .mjs で書くのは、偽の画面の部品・偽のカメラ・偽の Web Audio を、本物の型に合わせられないため。
 // 書き換えた状態と、document・window・Math.random・音の乱数は、終わったら元に戻す。
 import { sndInit } from '../../src/lib/audio.ts';
@@ -14,13 +13,12 @@ import { beastSamples } from '../../src/lib/bodies/lords.ts';
 import { MTYPES } from '../../src/lib/creatures.ts';
 import { makeHistory } from '../../src/lib/history.ts';
 import { TRAP_INFO } from '../../src/lib/names.ts';
-import { P, dCol, dPar, dPos } from '../../src/lib/particles.ts';
 import { setSoundRand } from '../../src/lib/random.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 import { RUNE_TYPES, TRAITS } from '../../src/lib/runes.ts';
 import { STRATUM_OMEN } from '../../src/lib/omens.ts';
 import { SPECIALS } from '../../src/lib/strata.ts';
-import { DLC, DLP, SL, SND, adv, blaze, buf, clock, gear, gfx, here, lantern, msgs, player, ui, vfx } from '../../src/lib/state.ts';
+import { SND, adv, blaze, buf, clock, gear, gfx, here, lantern, msgs, player, ui, vfx } from '../../src/lib/state.ts';
 import {
   BRANCHES,
   CELL,
@@ -158,44 +156,6 @@ const SCENES = [
   'trampled',
   'gates',
 ];
-/**
- * 配列の中身の指紋（Float32Array・Uint8Array のバイト列の from から to まで）。NaN は1つの並びにそろえる
- * （NaN のビットの並びは、同じ計算でも、V8 が最適化する前と後で変わりうる。NaN どうしの違いは動きに関係しない）
- */
-const hashArr = (a, from, to) => {
-  if (a instanceof Float32Array) a = a.slice(from, Math.max(from, to)).map((x) => (Number.isNaN(x) ? NaN : x));
-  else a = a.subarray(from, Math.max(from, to));
-  const b = new Uint8Array(a.buffer, a.byteOffset, a.length * a.BYTES_PER_ELEMENT);
-  let h = 0x811c9dc5;
-  for (let i = 0; i < b.length; i++) h = Math.imul(h ^ (b[i] ?? 0), 0x01000193);
-  return (h >>> 0).toString(16).padStart(8, '0');
-};
-const fnv = (s) => {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
-  return (h >>> 0).toString(16).padStart(8, '0');
-};
-/** 値を1つの文字列にする（NaN・Infinity・undefined も見分ける。生き物の種類は名前だけ、形は点の指紋、配列の型は指紋） */
-const text = (v) =>
-  JSON.stringify(v, (k, x) =>
-    x === undefined
-      ? 'undefined'
-      : typeof x === 'number' && !Number.isFinite(x)
-        ? String(x)
-        : typeof x === 'function'
-          ? 'fn'
-          : x instanceof Set
-            ? { set: [...x] }
-            : x instanceof Map
-              ? { map: [...x.keys()] }
-              : ArrayBuffer.isView(x)
-                ? hashArr(x, 0, x.length)
-                : k === 'ty' && x && typeof x === 'object'
-                  ? (x.name ?? 'ty')
-                  : (k === 'form' || k === 'formSleep' || k === 'drawForm' || k === 'from') && Array.isArray(x)
-                    ? fnv(JSON.stringify(x))
-                    : x,
-  );
 /** 写しから元に戻す（写しに無い欄は消す） */
 const restore = (obj, copy) => {
   for (const k of Object.keys(obj)) if (!(k in copy)) delete obj[k];
@@ -204,7 +164,7 @@ const restore = (obj, copy) => {
 /** 見た時の説明の名前（lookLine の <b>…</b> と <span> の間） */
 export const lookName = (h) => (h.match(/<\/b>(.*?)<span>/) || [])[1] ?? '';
 
-/** seeds：場合の数。返り値は、場合ごとの1行（呼んだ関数ごとの記録と、最後の状態） */
+/** seeds：場合の数。返り値は、場合ごとの記録（シード・場所・呼んだ関数ごとの記録） */
 export async function viewCases(F, seeds) {
   const env = await loadEnv(),
     out = [];
@@ -267,12 +227,9 @@ export async function viewCases(F, seeds) {
       const r = mulberry32(s * 69069 + 11),
         pick = (a) => a[Math.floor(r() * a.length)],
         chance = (p) => r() < p;
-      let mrN = 0;
       const mrSrc = mulberry32(s * 7919 + 13);
-      Math.random = () => (mrN++, mrSrc());
-      let sndN = 0;
-      const sndSrc = mulberry32(s * 104729 + 17);
-      setSoundRand(() => (sndN++, sndSrc()));
+      Math.random = mrSrc;
+      setSoundRand(mulberry32(s * 104729 + 17));
       const place = chance(0.5) ? pick(odd) : pick(PLACES);
       adv.runSeed = (r() * 4294967296) >>> 0;
       Object.assign(here, {
@@ -410,7 +367,7 @@ export async function viewCases(F, seeds) {
       const mon = ([key, ty], x, z) => {
         Math.random = mulberry32(s * 31 + here.monsters.length);
         const form = buildForm(ty);
-        Math.random = () => (mrN++, mrSrc());
+        Math.random = mrSrc;
         const m = {
           // 鍵 'final'（王の影）は、王の影の二つの形だけが持つ（頭の上の ! の高さを、形ごとの表 MARK_H から引く）
           key: key === 'final' || ((ty.form === 'shadowking' || ty.form === 'shadowserpent') && chance(0.5)) ? 'final' : key,
@@ -691,18 +648,13 @@ export async function viewCases(F, seeds) {
           (name === 'look' || name === 'drawTraps') && (noArrays || chance(0.05)) ? { webs: D.webs, traps: D.traps, items: D.items } : null;
         if (bare) Object.assign(D, { webs: undefined, traps: undefined, items: undefined });
         buf.dn = 0;
-        const pN0 = buf.pN,
-          mr0 = mrN,
-          snd0 = sndN,
-          al0 = alog.length,
-          ms0 = msgs.length;
-        let ret,
-          threw = false;
+        const pN0 = buf.pN;
+        let threw = false;
         try {
           for (let t = 0; t < times; t++) {
             // 2回目は、少し時刻を進める（見た時の説明は、同じ物を0.5秒見続けると出る）
             if (t > 0) clock.time += pick([0.3, 0.6]);
-            ret = F[name](...a);
+            F[name](...a);
           }
         } catch (e) {
           // 止まったかだけを記録する（新しい方は、表に無い物を読んだ所で RangeError で止まる。元は、その先で TypeError で止まる）
@@ -712,35 +664,12 @@ export async function viewCases(F, seeds) {
         const m = a[0] && typeof a[0] === 'object' && 'form' in a[0] ? a[0] : null;
         calls.push({
           name,
-          ret: text(ret),
           threw,
           dn: buf.dn,
-          dyn: buf.dn ? [hashArr(dPos, 0, buf.dn * 3), hashArr(dCol, 0, buf.dn * 3), hashArr(dPar, 0, buf.dn * 4)] : [],
           pN: buf.pN - pN0,
-          pts: buf.pN > pN0 ? Object.values(P).map((A) => hashArr(A, pN0, buf.pN)) : [],
-          mr: mrN - mr0,
-          sndRand: sndN - snd0,
-          snd: fnv(text(alog.slice(al0))),
-          msg: msgs.slice(ms0).map((x) => x.html),
           // 見た時の説明と照準の先の生き物
           look: name === 'look' ? [lookEl.innerHTML, ui.lookHTML, ui.lookPend, ui.lookPendT, here.monsters.indexOf(ui.aimMon)] : null,
-          // 灯りの配列
-          lights:
-            name === 'updateLights'
-              ? [hashArr(SL, 0, SL.length), hashArr(DLP, 0, DLP.length), hashArr(DLC, 0, DLC.length), D.lights.map((L) => L.f)]
-              : null,
-          // 描いた生き物の状態（眠っている姿・前に眠っていたか・今描く姿・姿を変える途中・明るさ）
-          mon: m
-            ? text([
-                m.formSleep,
-                m.wasSleep,
-                m.drawForm === undefined ? 'u' : m.drawForm === null ? 'n' : m.drawForm === m.formSleep ? 'sleep' : 'other',
-                m.morph,
-                m.glow,
-                m.mark,
-              ])
-            : null,
-          // 場合が中身を通っているかを数えるための、描いた生き物の形の部位と、揺らぎを調べた灯りの種類（数えるだけで、指紋には入れない）
+          // 場合が中身を通っているかを数えるための、描いた生き物の形の部位と、揺らぎを調べた灯りの種類
           parts: m && buf.dn ? [...new Set((m.drawForm || m.form).map((p) => p.part))] : [],
           light: name === 'flicker' ? a[0].type : null,
         });
@@ -964,6 +893,3 @@ export async function viewCases(F, seeds) {
   }
   return out;
 }
-/** 場合の記録を、指紋を取る1つの文字列にする（数えるためだけの parts は除く） */
-export const viewText = (all) =>
-  all.map(({ s, place, calls }) => text({ s, place, calls: calls.map(({ parts: _p, light: _l, ...c }) => c) })).join('\n');

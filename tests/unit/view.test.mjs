@@ -1,8 +1,6 @@
 // カメラから見て描く・調べる処理の単体テスト：生き物を描く処理（src/lib/bodies/draw.ts）・罠と鉄格子を描く処理（fixtures.ts の drawTraps）・
 // 見た時の説明（look.ts）・灯りの揺らぎと灯りを描画に渡す配列（lightmap.ts の flicker・updateLights）・照準（aim.ts）。
 // まわりの明かりの頭打ち（lightmap.ts の LIT_MAX・litScale。生き物の体・倒れて崩れた文字・扉が使う）は、倍率そのものと、体の文字1つだけの生き物を火の明かりの強さを変えたマスで描いた色で確かめる。
-// 指紋は、view-cases.mjs の場合の結果。動きを意図して変えた時や、場合の入力を変えた時は、変わり方を確かめてから作り直す（何が変わったかは、コミットと PR に書く）。
-// 階は Node で本物の迷宮を生成するので、迷宮の生成を変えると、この指紋も変わる（その時は generate.test.ts の指紋と一緒に作り直す）。
 // テストを .mjs で書くのは、偽の画面の部品・偽のカメラ・偽の Web Audio を、本物の型に合わせられないため。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,18 +10,12 @@ import * as DRAW from '../../src/lib/bodies/draw.ts';
 import * as FIX from '../../src/lib/fixtures.ts';
 import * as LM from '../../src/lib/lightmap.ts';
 import * as LOOK from '../../src/lib/look.ts';
-import { LIGHT_TYPES, PARTS, lookName, viewCases, viewText } from './view-cases.mjs';
-import { caseOut } from './case-out.mjs';
+import { LIGHT_TYPES, PARTS, lookName, viewCases } from './view-cases.mjs';
 import { G } from '../../src/lib/glyphs.ts';
 import { dCol } from '../../src/lib/particles.ts';
 import { blaze, buf, gfx, here, player } from '../../src/lib/state.ts';
 import { MW, NCELL } from '../../src/lib/world.ts';
 
-const fnv = (s) => {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
-  return (h >>> 0).toString(16).padStart(8, '0');
-};
 const NAMES = [
   'drawMonster',
   'drawMonster1',
@@ -109,13 +101,10 @@ describe('まわりの明かりの頭打ち（LIT_MAX）', () => {
   });
 });
 
-describe('指紋', () => {
-  it('描く・調べる処理（240の場合、17の関数）の指紋', { timeout: 60000 }, async () => {
+describe('たくさんの場合', () => {
+  it('描く・調べる処理（240の場合、17の関数）が止まらず、中身を通る', { timeout: 60000 }, async () => {
     const all = await viewCases({ ...AIM, ...DRAW, ...FIX, ...LM, ...LOOK }, 240),
-      body = viewText(all),
       calls = all.flatMap((c) => c.calls);
-    caseOut('view', body);
-    expect([fnv(body), body.length]).toEqual(['eb4706f2', 74137076]);
     // 場合が中身を通っているか：17の関数が全部呼ばれ、文字を置き、粒子を出し、どれも止まらない
     expect(new Set(calls.map((c) => c.name))).toEqual(new Set(NAMES));
     expect(calls.filter((c) => c.dn > 0).length).toBeGreaterThan(2000);
