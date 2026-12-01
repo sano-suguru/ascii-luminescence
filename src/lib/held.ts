@@ -32,7 +32,7 @@ import {
 import { dyn, spawn } from './particles.ts';
 import { mr } from './random.ts';
 import { elemCol } from './runes.ts';
-import { adv, clock, gear, gfx, here, player, ui, vmKick, vmSwing } from './state.ts';
+import { adv, clock, gear, gfx, here, player, ui, vmKick, vmKickLift, vmSwing } from './state.ts';
 
 /** 手元の武器を描く（1人称で、探索中だけ。t はゲームの時刻） */
 export function drawViewWeapons(t: number): void {
@@ -84,7 +84,8 @@ export function drawViewWeapons(t: number): void {
       dz += kick * 0.04;
     } else if (M.kind === 'bow') {
       // 構えでは弓の面をこちらへ回して反りを見せ、引くほど正面へ戻しながら、弓ごと真ん中寄りへ持ち上げて上を右へ傾ける。放った後は跳ね返りの間に戻す
-      const lift = Math.max(chant, kick);
+      // （引かずに撃った時は、引ききった姿へ跳ねると1フレームで大きく回るので、少しだけ跳ねる：vmKickLift）
+      const lift = Math.max(chant, kick * vmKickLift[h]);
       rq = qMul(qAxis([0, 0, 1], -M.cant * lift), qAxis([0, 1, 0], M.yaw * (1 - lift)));
       dx += M.raise[0] * lift;
       dy += M.raise[1] * lift;
@@ -194,21 +195,32 @@ export function drawViewWeapons(t: number): void {
         ],
         // 線の文字は、傾けて持ち上げた後の位置での傾きで選ぶ
         lineGlyph = (A: V3, B: V3): string => vmGlyphS(local(A[0], A[1], A[2]), local(B[0], B[1], B[2])),
-        // A から B への線に、画面の上で等しい間（gap。奥行きで割った長さ）で文字を置く。目に近い所でも大きくならないように、文字の大きさ sz は奥行きに比べる
-        line = (A: V3, B: V3, g: (i: number, n: number) => [string, string, number], gap: number, from = 1): void => {
-          const sl = Math.hypot(B[0] / B[2] - A[0] / A[2], B[1] / B[2] - A[1] / A[2]),
+        // A から B への線の i 番目（from から n - skip まで）に、画面の上で等しい間（gap。奥行きで割った長さ）で文字を置く。
+        // 間と奥行きは、回して動かした後の点（local）で測る。目に近い所でも大きくならないように、文字の大きさ sz は奥行きに比べる
+        line = (A: V3, B: V3, g: (i: number, n: number) => [string, string, number], gap: number, from: number, skip: number): void => {
+          const a = local(A[0], A[1], A[2]),
+            b = local(B[0], B[1], B[2]),
+            sl = Math.hypot(b[0] / b[2] - a[0] / a[2], b[1] / b[2] - a[1] / a[2]),
             n = Math.max(3, Math.round(sl / gap));
-          for (let i = from; i <= n; i++) {
+          for (let i = from; i <= n - skip; i++) {
             const u = i / n,
-              k = (u * A[2]) / (u * A[2] + (1 - u) * B[2]),
-              z = A[2] + (B[2] - A[2]) * k,
+              k = (u * a[2]) / (u * a[2] + (1 - u) * b[2]),
+              z = a[2] + (b[2] - a[2]) * k,
               [ch, part, sz] = g(i, n);
-            put(A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k, z, ch, part, sz * Math.max(0.4, Math.min(1, z / 0.6)));
+            put(
+              A[0] + (B[0] - A[0]) * k,
+              A[1] + (B[1] - A[1]) * k,
+              A[2] + (B[2] - A[2]) * k,
+              ch,
+              part,
+              sz * Math.max(0.4, Math.min(1, z / 0.6)),
+            );
           }
         };
       for (const end of [M.top, M.bot]) {
         const ch = lineGlyph(end, mid);
-        line(end, mid, () => [ch, 'string', 0.035], 0.07);
+        // 弦の両端と真ん中（筈）には置かない（筈には矢羽を置き、上と下の弦が同じ所に重ねない）
+        line(end, mid, () => [ch, 'string', 0.035], 0.07, 1, 1);
       }
       if (pull > 0.05) {
         // 矢：弦の真ん中（筈）から、握りの上（seat）を通って前へ。筈の側に矢羽、木の柄、性質に染まる矢じり
@@ -224,6 +236,7 @@ export function drawViewWeapons(t: number): void {
           (i, n) =>
             i === n ? ['^', 'edge', 0.065] : i <= Math.max(1, Math.round(n * 0.15)) ? ['v', 'fletch', 0.04] : [shaft, 'woodedge', 0.038],
           0.045,
+          0,
           0,
         );
       }

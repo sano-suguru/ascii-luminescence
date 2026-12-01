@@ -9,7 +9,7 @@
 import { dCol, dPar, dPos, P } from '../../src/lib/particles.ts';
 import { mr, withVisualRand } from '../../src/lib/random.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
-import { adv, buf, clock, gear, gfx, here, player, ui, vmKick, vmSwing } from '../../src/lib/state.ts';
+import { adv, buf, clock, gear, gfx, here, player, ui, vmKick, vmKickLift, vmSwing } from '../../src/lib/state.ts';
 import { CELL, MH, MW, NCELL, TF, TW } from '../../src/lib/world.ts';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
 
@@ -41,6 +41,7 @@ export async function handsCases(F, seeds) {
     clock: { time: clock.time },
     gfx: { camera: gfx.camera },
     vmKick: { ...vmKick },
+    vmKickLift: { ...vmKickLift },
     vmSwing: { ...vmSwing },
     buf: { ...buf },
   };
@@ -174,6 +175,10 @@ export async function handsCases(F, seeds) {
         ]);
       vmKick.L = kickOf();
       vmKick.R = kickOf();
+      // 跳ねの量（詠唱して放った 1 と、引かずに撃った小さな値）は、別の乱数で選ぶ（ほかの入力の並びを変えないため）
+      const RK = mulberry32(7300 + s * 31);
+      vmKickLift.L = RK() < 0.5 ? 1 : 0.15;
+      vmKickLift.R = RK() < 0.5 ? 1 : 0.15;
       // 振りの時刻は別の乱数で選ぶ（ほかの入力の並びを変えないため）
       const RS = mulberry32(7100 + s * 31),
         AGO = [9 + clock.time, 0, 0.02, 0.04, 0.1, 0.2, 0.3, 0.5],
@@ -207,7 +212,7 @@ export async function handsCases(F, seeds) {
         L: gear.hands && [gear.hands.L.atk?.type, gear.hands.L.elem?.type],
         R: gear.hands && [gear.hands.R.atk?.type, gear.hands.R.elem?.type],
         cast: gear.castSt,
-        kick: [vmKick.L, vmKick.R],
+        kick: [vmKick.L, vmKick.R, vmKickLift.L, vmKickLift.R],
         vmSwing: [vmSwing.L, vmSwing.R],
         time: clock.time,
         t,
@@ -237,6 +242,7 @@ export async function handsCases(F, seeds) {
     Object.assign(clock, keep.clock);
     Object.assign(gfx, keep.gfx);
     Object.assign(vmKick, keep.vmKick);
+    Object.assign(vmKickLift, keep.vmKickLift);
     Object.assign(vmSwing, keep.vmSwing);
     Object.assign(buf, keep.buf);
   }

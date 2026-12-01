@@ -40,6 +40,7 @@ import {
   ui,
   vfx,
   vmKick,
+  vmKickLift,
 } from '../../src/lib/state.ts';
 import {
   CELL,
@@ -353,6 +354,7 @@ export async function fightCases(F, seeds, page) {
     gfx: { ...gfx },
     edge: { ...edge },
     vmKick: { ...vmKick },
+    vmKickLift: { ...vmKickLift },
     beamHold: JSON.parse(JSON.stringify(beamHold)),
     keys: { ...keys },
     saved: { ...saved, BOOK: saved.BOOK, META: saved.META },
@@ -488,6 +490,7 @@ export async function fightCases(F, seeds, page) {
         debris: [],
       });
       Object.assign(vmKick, { L: -9, R: -9 });
+      Object.assign(vmKickLift, { L: 1, R: 1 });
       for (const h of ['L', 'R']) Object.assign(beamHold[h], { hold: 0, last: -9 });
       Object.assign(edge, { t: 0, k: '', idle: 0, hint: 0 });
       for (const k of Object.keys(keys)) delete keys[k];
@@ -649,6 +652,7 @@ export async function fightCases(F, seeds, page) {
           here: { trans: here.trans, branch: here.branch },
           beamHold,
           vmKick,
+          vmKickLift,
           edge,
           cam: gfx.camera,
           U: gfx.U,
@@ -1393,6 +1397,7 @@ export async function fightCases(F, seeds, page) {
     restore(gfx, keep.gfx);
     restore(edge, keep.edge);
     restore(vmKick, keep.vmKick);
+    restore(vmKickLift, keep.vmKickLift);
     for (const h of ['L', 'R']) Object.assign(beamHold[h], keep.beamHold[h]);
     restore(keys, keep.keys);
     restore(saved, keep.saved);
