@@ -706,7 +706,7 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     stroke(openPts, at(0.06, -0.08, -0.01), at(0.125, -0.13, -0.02), 'steeledge', 0.028);
     dot(openPts, at(0.14, -0.14, -0.02), 'n', 'steeledge', 0.028);
     // raised: the wrist up toward the middle, the fingers up, the back of the hand facing the eye (the palm facing the aim)
-    const W1 = S(0.2, -0.74, 0.56),
+    const W1 = S(0.22, -0.82, 0.56),
       N1 = unit([-W1[0] * 0.6, -W1[1] * 0.3, -1]),
       A1 = (() => {
         const a: V3 = [-0.12, 1, 0.12],
