@@ -4,7 +4,7 @@ import { lookup, must, nth } from './array.ts';
 import { aimOrigin, castPoint, handPoint, viewDir } from './aim.ts';
 import { chantStart, sChime, sWhoosh } from './audio.ts';
 import { castNow, fireBeam } from './combat.ts';
-import { type Side, atkType, bodyN, restoreHands, turnElem, wTL } from './gear.ts';
+import { type Side, atkType, bodyN, heldWeapon, restoreHands, turnElem, wTL } from './gear.ts';
 import { G } from './glyphs.ts';
 import { renderHotbar } from './hotbar.ts';
 import { BL } from './monsters.ts';
@@ -139,7 +139,7 @@ export function updateCast(dt: number): void {
   gear.castSt.t += dt;
   if (!gear.castSt.full && gear.castSt.t >= gear.castSt.need) {
     gear.castSt.full = true;
-    const P = castPoint(gear.castSt.h, 1),
+    const P = castPoint(gear.castSt.h, 1, heldWeapon(gear.castSt.h)),
       c = elemCol(must(gear.hands)[gear.castSt.h].elem ? must(must(gear.hands)[gear.castSt.h].elem).type : null);
     for (let q = 0; q < 14; q++) {
       const a = mr() * 6.28;
