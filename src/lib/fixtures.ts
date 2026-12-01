@@ -1480,46 +1480,48 @@ export function drawTraps(t: number): void {
             dyn(G2.axis === 0 ? gx : gx + u, yy, G2.axis === 0 ? gz + u : gz, G('='), 0.28, 0.75, 0.72, 0.8);
           }
     }
-    // レバー：たいまつの金具と同じく、壁に貼り付けて（描き方 2）くすんだ金属の色で描き、光るのは柄の先の玉 o だけ。
+    // レバー（鉄格子と同じく、36 より遠ければ描かない）：たいまつの金具と同じく、壁に貼り付けて（描き方 2）くすんだ金属の色で描き、光るのは柄の先の玉 o だけ。
     // 台座は壁の文字（# % など）に使わない [ ]、柄は / を3つ。玉は金色（ミニマップとメッセージの / と同じ）で、引くまでゆっくり脈打つ。
     // 引いた後は柄が \ で下を向き、玉の光は消える。nx・nz は壁から部屋へ向く向き、tX・tZ は壁に向いて見た時の右
-    const [lx, lz] = cpos(G2.lever),
-      nx = -G2.ld[0],
-      nz = -G2.ld[1],
-      yaw = Math.atan2(nx, nz),
-      tX = Math.cos(yaw),
-      tZ = -Math.sin(yaw),
-      wx = lx - nx * 0.9,
-      wz = lz - nz * 0.9,
-      up = G2.open ? -1 : 1,
-      glow = G2.open ? 0.35 : 1.0 + 0.3 * Math.sin(t * 2.5);
-    dyn(wx - tX * 0.14, 1.3, wz - tZ * 0.14, G('['), 0.34, 0.5, 0.42, 0.36, 2, yaw);
-    dyn(wx + tX * 0.14, 1.3, wz + tZ * 0.14, G(']'), 0.34, 0.5, 0.42, 0.36, 2, yaw);
-    for (let q = 1; q <= 3; q++)
+    const [lx, lz] = cpos(G2.lever);
+    if (Math.hypot(lx - player.x, lz - player.z) < 36) {
+      const nx = -G2.ld[0],
+        nz = -G2.ld[1],
+        yaw = Math.atan2(nx, nz),
+        tX = Math.cos(yaw),
+        tZ = -Math.sin(yaw),
+        wx = lx - nx * 0.9,
+        wz = lz - nz * 0.9,
+        up = G2.open ? -1 : 1,
+        glow = G2.open ? 0.35 : 1.0 + 0.3 * Math.sin(t * 2.5);
+      dyn(wx - tX * 0.14, 1.3, wz - tZ * 0.14, G('['), 0.34, 0.5, 0.42, 0.36, 2, yaw);
+      dyn(wx + tX * 0.14, 1.3, wz + tZ * 0.14, G(']'), 0.34, 0.5, 0.42, 0.36, 2, yaw);
+      for (let q = 1; q <= 3; q++)
+        dyn(
+          wx + tX * q * 0.1 + nx * 0.04,
+          1.3 + up * q * 0.13,
+          wz + tZ * q * 0.1 + nz * 0.04,
+          G(G2.open ? '\\' : '/'),
+          0.28,
+          0.7,
+          0.6,
+          0.5,
+          2,
+          yaw,
+        );
       dyn(
-        wx + tX * q * 0.1 + nx * 0.04,
-        1.3 + up * q * 0.13,
-        wz + tZ * q * 0.1 + nz * 0.04,
-        G(G2.open ? '\\' : '/'),
-        0.28,
-        0.7,
-        0.6,
-        0.5,
+        wx + tX * 0.42 + nx * 0.06,
+        1.3 + up * 0.52,
+        wz + tZ * 0.42 + nz * 0.06,
+        G('o'),
+        0.26,
+        1.3 * glow,
+        0.95 * glow,
+        0.45 * glow,
         2,
         yaw,
       );
-    dyn(
-      wx + tX * 0.42 + nx * 0.06,
-      1.3 + up * 0.52,
-      wz + tZ * 0.42 + nz * 0.06,
-      G('o'),
-      0.26,
-      1.3 * glow,
-      0.95 * glow,
-      0.45 * glow,
-      2,
-      yaw,
-    );
+    }
   }
   if ((player.netT ?? NaN) > 0) {
     const fx = -Math.sin(player.yaw),
