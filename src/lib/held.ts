@@ -3,6 +3,7 @@
 // 文字は世界の中に描くので、壁に沈みうる（壁が近い時は、目に向かって相似に縮める）。斜めの線の文字は、奥行きで割った「画面での傾き」で選ぶ（vmGlyphS）。
 // 画面の右上3分の1はミニマップが覆うので、武器の頭や刃先をそこに入れない。
 // 剣の振りは見た目だけの時刻 vmSwing（src/lib/combat.ts が振った時に入れる）から数え、姿（拳のまわりの3Dの回りと、拳の動き）は src/lib/hands.ts の vmSwingPose。腕は回さない。
+// 弓は、引き具合（詠唱の進み）で、弓の面の回り（構えの yaw から正面へ）・傾き cant・持ち上げ raise と弦の真ん中を動かし、弦と矢はその時に描く。放った後は vmKick から数えて弦を震わせる。
 import { must, nth } from './array.ts';
 import { aimOrigin, handUp, vmScale } from './aim.ts';
 import type { Color } from './color.ts';
@@ -12,7 +13,6 @@ import {
   type V3,
   VM_BRIGHT,
   VM_ARM_L,
-  VM_FIST,
   VM_MIRROR,
   VM_MODELS,
   VM_PART,
@@ -23,10 +23,11 @@ import {
   type Q,
   type V,
   type VmPose,
+  qAxis,
+  qMul,
   qRot,
   vmGlyphS,
   vmSwingPose,
-  type Pt,
 } from './hands.ts';
 import { dyn, spawn } from './particles.ts';
 import { mr } from './random.ts';
@@ -82,12 +83,12 @@ export function drawViewWeapons(t: number): void {
       }
       dz += kick * 0.04;
     } else if (M.kind === 'bow') {
-      // 引くほど弓ごと真ん中寄りへ持ち上げて上を右へ傾け、放った後は跳ね返りの間に戻す
+      // 構えでは弓の面をこちらへ回して反りを見せ、引くほど正面へ戻しながら、弓ごと真ん中寄りへ持ち上げて上を右へ傾ける。放った後は跳ね返りの間に戻す
       const lift = Math.max(chant, kick);
-      th = -M.cant * lift;
+      rq = qMul(qAxis([0, 0, 1], -M.cant * lift), qAxis([0, 1, 0], M.yaw * (1 - lift)));
       dx += M.raise[0] * lift;
       dy += M.raise[1] * lift;
-      dz += M.raise[2] * lift - kick * 0.03;
+      dz += M.raise[2] * lift + kick * 0.02;
     } else if (M.kind === 'xbow') {
       dx -= 0.05 * chant;
       dy += 0.03 * chant;
@@ -137,9 +138,10 @@ export function drawViewWeapons(t: number): void {
       const [lx, ly, lz] = local(x, y, z, part);
       return W(mirror ? -lx : lx, ly, lz);
     };
-    // 剣は回すので、線の文字（向き dir のある文字）を、回した後の画面での傾きで選び直す
+    // 剣は回し、弓は傾けるので、線の文字（向き dir のある文字）を、回した後の画面での傾きで選び直す
     const put = (x: number, y: number, z: number, g: string, part: string, sz: number, bri?: number, dir?: V): V3 => {
-      if (dir && M.kind === 'sword') g = vmGlyphS(local(x, y, z), local(x + nth(dir, 0), y + nth(dir, 1), z + nth(dir, 2)));
+      if (dir && (M.kind === 'sword' || M.kind === 'bow'))
+        g = vmGlyphS(local(x, y, z), local(x + nth(dir, 0), y + nth(dir, 1), z + nth(dir, 2)));
       if (mirror) g = VM_MIRROR[g] || g;
       const base: Color = VM_PART[part] || [0.8, 0.8, 0.8],
         tk = el ? VM_TINT[part] || 0 : 0,
@@ -181,51 +183,49 @@ export function drawViewWeapons(t: number): void {
     }
     for (const p of M.pts) put(p[0], p[1], p[2], p[3], p[4], p[5], undefined, p[6]);
     if (M.kind === 'bow') {
+      // 放った後 0.3 秒、弦の真ん中が前と後ろへ震えて収まる
       const pull = chant,
+        ago = clock.time - (vmKick[h] || -9),
+        twang = pull === 0 && ago >= 0 && ago < 0.3 ? 0.05 * Math.sin(ago * 75) * (1 - ago / 0.3) ** 2 : 0,
         mid: V3 = [
           M.rest[0] + (M.draw[0] - M.rest[0]) * pull,
           M.rest[1] + (M.draw[1] - M.rest[1]) * pull,
-          M.rest[2] + (M.draw[2] - M.rest[2]) * pull,
+          M.rest[2] + (M.draw[2] - M.rest[2]) * pull + twang,
         ],
         // 線の文字は、傾けて持ち上げた後の位置での傾きで選ぶ
-        lineGlyph = (A: V3, B: V3): string => vmGlyphS(local(A[0], A[1], A[2]), local(B[0], B[1], B[2]));
+        lineGlyph = (A: V3, B: V3): string => vmGlyphS(local(A[0], A[1], A[2]), local(B[0], B[1], B[2])),
+        // A から B への線に、画面の上で等しい間（gap。奥行きで割った長さ）で文字を置く。目に近い所でも大きくならないように、文字の大きさ sz は奥行きに比べる
+        line = (A: V3, B: V3, g: (i: number, n: number) => [string, string, number], gap: number, from = 1): void => {
+          const sl = Math.hypot(B[0] / B[2] - A[0] / A[2], B[1] / B[2] - A[1] / A[2]),
+            n = Math.max(3, Math.round(sl / gap));
+          for (let i = from; i <= n; i++) {
+            const u = i / n,
+              k = (u * A[2]) / (u * A[2] + (1 - u) * B[2]),
+              z = A[2] + (B[2] - A[2]) * k,
+              [ch, part, sz] = g(i, n);
+            put(A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k, z, ch, part, sz * Math.max(0.4, Math.min(1, z / 0.6)));
+          }
+        };
       for (const end of [M.top, M.bot]) {
-        const n = Math.max(5, Math.round(Math.hypot(end[0] - mid[0], end[1] - mid[1], end[2] - mid[2]) / 0.05));
-        for (let i = 1; i < n; i++) {
-          const k = i / n;
-          put(
-            end[0] + (mid[0] - end[0]) * k,
-            end[1] + (mid[1] - end[1]) * k,
-            end[2] + (mid[2] - end[2]) * k,
-            lineGlyph(end, mid),
-            'string',
-            0.035,
-          );
-        }
+        const ch = lineGlyph(end, mid);
+        line(end, mid, () => [ch, 'string', 0.035], 0.07);
       }
       if (pull > 0.05) {
-        const o: Pt[] = [];
-        VM_FIST(o, mid);
-        for (const p of o) put(p[0], p[1], p[2], p[3], p[4], p[5], 0.9);
-        // 矢：弦の真ん中（筈）から、握りの上（seat）を通って前へ。木の柄と、性質に染まる矢じり
+        // 矢：弦の真ん中（筈）から、握りの上（seat）を通って前へ。筈の側に矢羽、木の柄、性質に染まる矢じり
         const ax = M.seat[0] - mid[0],
           ay = M.seat[1] - mid[1],
           az = M.seat[2] - mid[2],
           al = Math.hypot(ax, ay, az) || 1,
           tip: V3 = [mid[0] + (ax / al) * M.arrow, mid[1] + (ay / al) * M.arrow, mid[2] + (az / al) * M.arrow],
-          n = Math.round(M.arrow / 0.045),
           shaft = lineGlyph(mid, tip);
-        for (let i = 1; i <= n; i++) {
-          const k = i / n;
-          put(
-            mid[0] + (tip[0] - mid[0]) * k,
-            mid[1] + (tip[1] - mid[1]) * k,
-            mid[2] + (tip[2] - mid[2]) * k,
-            i === n ? '^' : shaft,
-            i === n ? 'edge' : 'woodedge',
-            i === n ? 0.065 : 0.038,
-          );
-        }
+        line(
+          mid,
+          tip,
+          (i, n) =>
+            i === n ? ['^', 'edge', 0.065] : i <= Math.max(1, Math.round(n * 0.15)) ? ['v', 'fletch', 0.04] : [shaft, 'woodedge', 0.038],
+          0.045,
+          0,
+        );
       }
     }
     if (M.orbit)
