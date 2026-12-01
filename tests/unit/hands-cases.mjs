@@ -1,15 +1,15 @@
-// テストの道具：手元の武器（src/lib/hands.ts の形と色の表と VM_FIST、src/lib/held.ts の drawViewWeapons）を、たくさんの場合で呼び、
+// テストの道具：手元の武器（src/lib/hands.ts の形と色の表、src/lib/held.ts の drawViewWeapons）を、たくさんの場合で呼び、
 // 結果を1つの文字列にまとめる。F は関数と表をまとめた物。hands.test.mjs が、この文字列で、場合が中身を通っているかを確かめる。
 // 1つの場合では、プレイヤーを床のマス・マップの外に置き、壁・閉じた扉・開いた扉・燃え尽きた扉・マップの外へ、いろいろな距離で向け（手元の武器が縮む所）、
-// 画面の横と縦の比・両手の武器（全部の種類、武器が無い、表に無い種類、両手持ち）・性質・詠唱（どちらの手か・溜めの途中・弦を引く手が出る 0.05 の前後・溜めきって持ち続ける・要る時間 0）・
-// 振る（手元の剣の姿は vmSwing の、振りかぶり・振り抜き・戻りの境の前後）・撃った跳ね（vmKick の 0.16 秒の境の前後・0 の時刻・昔）・速さ・時刻を変えて、drawViewWeapons を呼ぶ。
+// 画面の横と縦の比・両手の武器（全部の種類、武器が無い、表に無い種類、両手持ち）・性質・詠唱（どちらの手か・溜めの途中・矢が出る 0.05 の前後・溜めきって持ち続ける・要る時間 0）・
+// 振る（手元の剣の姿は vmSwing の、振りかぶり・振り抜き・戻りの境の前後）・撃った跳ね（vmKick の 0.16 秒と、弓の弦が震える 0.3 秒の境の前後・0 の時刻・昔）・速さ・時刻を変えて、drawViewWeapons を呼ぶ。
 // 描かずに戻る分かれ道（始まる前・死んだ・手が無い・階が無い・図鑑で獣を出している間。試しの間では描く）も通す。
 // 記録するのは、置いた文字の全部（位置・色・文字と大きさ。丸めない）・出した粒子の全部・その後の見た目の乱数1つと、表（形・色・明るさ・握った手）の JSON。
 // テストを .mjs で書くのは、偽のカメラを本物の型に合わせられないため。書き換えた状態は、終わったら元に戻す。
 import { dCol, dPar, dPos, P } from '../../src/lib/particles.ts';
 import { mr, withVisualRand } from '../../src/lib/random.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
-import { adv, buf, clock, gear, gfx, here, player, ui, vmKick, vmSwing } from '../../src/lib/state.ts';
+import { adv, buf, clock, gear, gfx, here, player, ui, vmKick, vmKickLift, vmSwing } from '../../src/lib/state.ts';
 import { CELL, MH, MW, NCELL, TF, TW } from '../../src/lib/world.ts';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
 
@@ -17,19 +17,14 @@ const WEAPONS = ['blade', 'bolt', 'orb', 'beam', 'dash', 'rain', 'rapid', 'star'
 const TWO = ['bolt', 'rain', 'gsword', 'mstaff'];
 const ELEMS = [null, undefined, 'fire', 'ice', 'thunder', 'poison'];
 
-/** 表を JSON に（形・色・明るさ・握った手を、決まった2つの点で作った物） */
+/** 表を JSON に（形・色・明るさ） */
 export function handsTables(F) {
-  const o1 = [],
-    o2 = [];
-  F.VM_FIST(o1, [0.1, -0.2, 0.6]);
-  F.VM_FIST(o2, [-0.31, -0.45, 0.52]);
   return JSON.stringify({
     models: F.VM_MODELS,
     part: F.VM_PART,
     bright: F.VM_BRIGHT,
     rest: [F.VM_REST, F.VM_REST_HOT],
     tint: F.VM_TINT,
-    fist: [o1, o2],
   });
 }
 
@@ -46,6 +41,7 @@ export async function handsCases(F, seeds) {
     clock: { time: clock.time },
     gfx: { camera: gfx.camera },
     vmKick: { ...vmKick },
+    vmKickLift: { ...vmKickLift },
     vmSwing: { ...vmSwing },
     buf: { ...buf },
   };
@@ -143,7 +139,7 @@ export async function handsCases(F, seeds) {
         if (s % 2) Rh.elem = rune(pick(['fire', 'ice', 'thunder', 'poison']));
       }
       gear.hands = { L, R: Rh, B: { b0: null, b1: null } };
-      // 詠唱（10 に 1 つは、弓を両手で持ち、弦を引く手が出る 0.05 の前後と、光る矢の文字の数が丸めで変わりやすい所まで溜めた所）
+      // 詠唱（10 に 1 つは、弓を両手で持ち、矢が出る 0.05 の前後と、光る矢の文字の数が丸めで変わりやすい所まで溜めた所）
       const cs = s % 4,
         nock = s % 10 === 9;
       if (nock) {
@@ -165,9 +161,24 @@ export async function handsCases(F, seeds) {
             };
       // 時刻と跳ね
       clock.time = pick([0, 0.05, 3.7, 12.25, 80.5]);
-      const kickOf = () => pick([0, -9, clock.time, clock.time - 0.08, clock.time - 0.159, clock.time - 0.161, clock.time - 1]);
+      const kickOf = () =>
+        pick([
+          0,
+          -9,
+          clock.time,
+          clock.time - 0.08,
+          clock.time - 0.159,
+          clock.time - 0.161,
+          clock.time - 0.299,
+          clock.time - 0.301,
+          clock.time - 1,
+        ]);
       vmKick.L = kickOf();
       vmKick.R = kickOf();
+      // 跳ねの量（詠唱して放った 1 と、引かずに撃った小さな値）は、別の乱数で選ぶ（ほかの入力の並びを変えないため）
+      const RK = mulberry32(7300 + s * 31);
+      vmKickLift.L = RK() < 0.5 ? 1 : 0.15;
+      vmKickLift.R = RK() < 0.5 ? 1 : 0.15;
       // 振りの時刻は別の乱数で選ぶ（ほかの入力の並びを変えないため）
       const RS = mulberry32(7100 + s * 31),
         AGO = [9 + clock.time, 0, 0.02, 0.04, 0.1, 0.2, 0.3, 0.5],
@@ -201,7 +212,7 @@ export async function handsCases(F, seeds) {
         L: gear.hands && [gear.hands.L.atk?.type, gear.hands.L.elem?.type],
         R: gear.hands && [gear.hands.R.atk?.type, gear.hands.R.elem?.type],
         cast: gear.castSt,
-        kick: [vmKick.L, vmKick.R],
+        kick: [vmKick.L, vmKick.R, vmKickLift.L, vmKickLift.R],
         vmSwing: [vmSwing.L, vmSwing.R],
         time: clock.time,
         t,
@@ -231,6 +242,7 @@ export async function handsCases(F, seeds) {
     Object.assign(clock, keep.clock);
     Object.assign(gfx, keep.gfx);
     Object.assign(vmKick, keep.vmKick);
+    Object.assign(vmKickLift, keep.vmKickLift);
     Object.assign(vmSwing, keep.vmSwing);
     Object.assign(buf, keep.buf);
   }

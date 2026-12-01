@@ -49,6 +49,7 @@ import {
   ui,
   vfx,
   vmKick,
+  vmKickLift,
   vmSwing,
 } from './state.ts';
 import { renderStatus, makeNoise, onNoticed } from './status.ts';
@@ -556,7 +557,11 @@ export function castNow(h: Side, opt?: CastOpt): void {
   const sp = specOf(h);
   if (BL('charge') && (opt.hold || 0) > 0.35) sp.powK = BL('charge') >= 2 ? 1.5 : 1.3;
   vmKick[h] = clock.time;
-  if (isTwo()) vmKick.R = clock.time;
+  vmKickLift[h] = opt.chanted ? 1 : 0.15;
+  if (isTwo()) {
+    vmKick.R = clock.time;
+    vmKickLift.R = vmKickLift[h];
+  }
   if (sp.atk !== 'beam') turnElem(h);
   // 弓は、向きを決めて撃つ時も、構えた矢じりから放つ
   const held = heldWeapon(h),

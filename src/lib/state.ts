@@ -1707,6 +1707,8 @@ export const SL = new Float32Array(NSL * 3),
 export const keys: { KeyW?: boolean; KeyA?: boolean; KeyS?: boolean; KeyD?: boolean; [code: string]: boolean | undefined } = {};
 /** 手元の武器が跳ねたゲームの時刻（術を放った時。src/lib/held.ts の drawViewWeapons が読む）。丸ごと入れ替えない */
 export const vmKick = { L: -9, R: -9 };
+/** 跳ねた時に、手元の弓をどれだけ引いた姿から戻すか（詠唱して放った時は 1、引かずに撃った時は小さく。src/lib/held.ts の drawViewWeapons が読む）。丸ごと入れ替えない */
+export const vmKickLift = { L: 1, R: 1 };
 /** 手元の剣を振り始めたゲームの時刻（見た目だけ。振りかぶり・振り抜き・戻りを src/lib/held.ts の drawViewWeapons が数える。当たりと三日月は player.swing）。丸ごと入れ替えない */
 export const vmSwing = { L: -9, R: -9 };
 /** 光線を撃ち続けている間の、手ごとの記録（続けた秒 hold・最後に撃った時刻 last）。丸ごと入れ替えない */

@@ -1,6 +1,6 @@
 // 手元の武器の文字と形の表。描く処理 drawViewWeapons は src/lib/held.ts。
 // the weapons in hand: drawn in glyphs as if held, entering from the lower edges of the view and cut off by them;
-// near parts large, far parts small; filled shapes with bright rims; a hand where a hand would be (a fist on a hilt or shaft, the bow hand and the drawing hand,
+// near parts large, far parts small; filled shapes with bright rims; a hand where a hand would be (a fist on a hilt or shaft, the hand on a bow's grip (no arms, no drawing hand),
 // two hands on a two-handed weapon, an open hand when bare). Long weapons show only their upper part. Near a wall the picture shrinks toward the eye.
 import { nth } from './array.ts';
 import type { Color } from './color.ts';
@@ -87,8 +87,9 @@ interface VmBase {
   /** 剣を振る動き */
   swing?: VmSwing;
 }
-/** 弓：弦の両端 top・bot、握り grip、弦を引かない時の真ん中 rest と引ききった時 draw、矢を乗せる所 seat、矢の長さ arrow、
- *  引ききった時に弓ごと動かす量 raise と、握りのまわりに傾ける角 cant（右回りが正。どちらも引き具合に比べて動かす） */
+/** 弓：弦の両端 top・bot、握り grip、弦を引かない時の真ん中 rest と引ききった時 draw（筈。弓の形の中の点）、矢を乗せる所 seat、矢の長さ arrow、
+ *  引ききった時に弓ごと動かす量 raise と、握りのまわりに傾ける角 cant（右回りが正。どちらも引き具合に比べて動かす）。
+ *  形の点と draw は、構えの面の回り yaw を戻した（弓の面が正面を向いた）姿で持つ */
 export interface VmBow extends VmBase {
   kind: 'bow';
   top: V3;
@@ -100,6 +101,8 @@ export interface VmBow extends VmBase {
   arrow: number;
   raise: V3;
   cant: number;
+  /** 構えの時に、弓の面を縦の軸のまわりに回す角（ラジアン。弓の前が右へ向き、反りと弦の間が見える）。引くほど 0 へ戻す */
+  yaw: number;
   /** 引ききった時の矢じり（目から見た、右・上・前。傾けて持ち上げた後）。放った矢はここから飛ぶ */
   shot: V3;
 }
@@ -148,11 +151,12 @@ export function vmSwingPose(w: VmSwing, s: number): VmPose | null {
     u = 1 - (1 - k) ** 2;
   return { q: qSlerp(at(w.ph1), Q1, u), d: lerp3(w.he, zero, u), on: 1 - u, flash: 0, cut: false };
 }
-/** 線の向き (dx, dy) に合う文字 */
+/** 線の向き (dx, dy) に合う文字。文字の絵（正方形の枡）の中で、/ は約69°、\ は約111° に傾いているので、
+ *  境は、隣どうしの文字の傾きの中点（35・80・100・145°）に引く */
 export const vmGlyph = (dx: number, dy: number): string => {
   const a = Math.atan2(dy, dx);
   const d = ((a * 180) / Math.PI + 360) % 180;
-  return d < 22.5 || d >= 157.5 ? '-' : d < 67.5 ? '/' : d < 112.5 ? '|' : '\\';
+  return d < 35 || d >= 145 ? '-' : d < 80 ? '/' : d < 100 ? '|' : '\\';
 };
 /** 目から見た2点 A・B を結ぶ線の文字（奥行きで割った、画面での傾きで選ぶ） */
 export const vmGlyphS = (A: V, B: V): string =>
@@ -382,54 +386,89 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
       swing: cutSwing(A, F, { tilt: 8, yoff: 0.07, b: 0.5, aUp: 0.28, aEnd: -0.32, ph0: 25, ph1: 155 }, 0.055, 0.15, 0.26),
     };
   }
-  // bows: upright, a little left of the middle; the limbs bend away from you, the string toward you; the left fist on the grip.
-  // drawing brings the whole bow up toward the middle (raise) and tilts its top to the right (cant), and pulls the string back toward you,
-  // not sideways: the arrow lies on the fist (seat). At full draw its nock (draw) is where the arrow, through the seat, points at a spot
-  // a little up and left of the aim (aim): aimed right at the aim, it would point straight away from the eye and shrink to a dot.
-  // The drawing hand then comes in low near the middle, and the arrowhead stands just past the bow
+  // bows: held upright a little left of the middle with the top tilted a little to the right, and built as a real bow in its own upright plane:
+  // the grip foremost, the limbs curving back toward you to the tips (the short bow's tips curl forward again), the string straight between the tips.
+  // Seen from the eye, which is almost in that plane, the bow would be a single stick; so at rest the plane is turned (yaw, applied when drawn:
+  // src/lib/held.ts) to bring its front to the right, and the limbs bulge toward the middle with the string standing apart on their left.
+  // A leather wrap (=) above and below the left fist on the grip. No arms.
+  // Drawing turns the plane back to face forward, brings the whole bow up toward the middle (raise), tilts its top right (cant: the limbs then lie
+  // along the slope of /) and pulls the string back toward you. At full draw the arrow points at the aim, where the shot flies: its nock (draw)
+  // is near the eye on the line from the aim through the seat on the fist, so on the screen it is down and left of the bow, the string closes
+  // there in a V, and the arrow is a long line rising over the fist toward the aim, its head just past the bow. The drawing hand is not drawn
   const bow = (tall: boolean): VmBow => {
     const o: Pt[] = [],
-      g = S(-0.3, -0.6, 0.72),
-      top = S(-0.35, tall ? 0.15 : 0.0, 0.6),
-      bot = S(-0.34, -1.9, 0.62);
-    curve(o, g, S(-0.3, tall ? -0.2 : -0.28, 0.78), top, 'wood', 0.032);
-    curve(o, g, S(-0.3, -1.2, 0.79), bot, 'wood', 0.032);
-    fist(o, [g[0] + 0.004, g[1], g[2] - 0.01], -0.05);
-    const seat: V3 = [g[0] + 0.008, g[1] + 0.045, g[2]],
-      raise: V3 = [0.06, 0.1, 0],
-      cant = 0.1,
-      arrow = 0.5,
+      g: V3 = [-0.24, tall ? -0.31 : -0.27, 0.6],
+      H = tall ? 0.33 : 0.25,
+      brace = tall ? 0.12 : 0.14,
+      curl = tall ? 0 : 0.05,
+      ct = Math.cos(0.1),
+      st = Math.sin(0.1),
+      // the point of the bow at s (-1 the lower tip, 0 the grip, 1 the upper tip), moved sideways by w (+ to the right), tilted round the grip
+      at = (s: number, w = 0): V3 => {
+        const ly = s * H,
+          z = g[2] - brace * s * s + curl * Math.max(0, (Math.abs(s) - 0.72) / 0.28) ** 2;
+        return [g[0] + w * ct + ly * st, g[1] - w * st + ly * ct, z];
+      };
+    for (const side of [1, -1])
+      for (let i = 0; i < 12; i++) {
+        const s0 = (side * i) / 12,
+          s1 = (side * (i + 1)) / 12;
+        stroke(o, at(s0), at(s1), 'woodedge', 0.026);
+      }
+    for (const y of [0.085, -0.085]) o.push([...at(y / H, -0.01), '=', 'woodedge', 0.03 * K]);
+    // the left fist round the grip: the knuckles stacked up the grip, the fingers wrapped round its front
+    for (const y of [0.034, 0, -0.034]) o.push([...at(y / H, -0.012), '@', 'knuckle', 0.036 * K]);
+    for (const y of [0.018, -0.018]) o.push([...at(y / H, 0.022), '%', 'hand', 0.036 * K]);
+    const top = at(1),
+      bot = at(-1),
+      rest: V3 = [(top[0] + bot[0]) / 2, (top[1] + bot[1]) / 2, (top[2] + bot[2]) / 2],
+      seat = at(0.055 / H, -0.012),
+      raise: V3 = [0.06, 0.085, 0],
+      cant = 0.3,
+      c = Math.cos(cant),
+      n = Math.sin(cant),
+      // at full draw (tilted by the cant round the grip and moved by the raise) and back
+      seen = (p: V3): V3 => {
+        const x = p[0] - g[0],
+          y = p[1] - g[1];
+        return [g[0] + x * c + y * n + raise[0], g[1] - x * n + y * c + raise[1], p[2] + raise[2]];
+      },
+      unseen = (p: V3): V3 => {
+        const x = p[0] - g[0] - raise[0],
+          y = p[1] - g[1] - raise[1];
+        return [g[0] + x * c - y * n, g[1] + x * n + y * c, p[2] - raise[2]];
+      },
+      sSeat = seen(seat),
+      // the arrow at full draw points at the aim (where the shot flies), and its nock is near the eye: behind the seat on that line
       aim = S(0, 0, 40),
-      // the seat at full draw, turned by the cant round the grip and moved by the raise
-      c = Math.cos(-cant),
-      n = Math.sin(-cant),
-      sx = seat[0] - g[0],
-      sy = seat[1] - g[1],
-      seen: V3 = [g[0] + sx * c - sy * n + raise[0], g[1] + sx * n + sy * c + raise[1], seat[2] + raise[2]],
-      // the arrow's way as seen, turned back by the cant into the bow's own frame
-      wx = aim[0] - seen[0],
-      wy = aim[1] - seen[1],
-      wz = aim[2] - seen[2],
+      ax = aim[0] - sSeat[0],
+      ay = aim[1] - sSeat[1],
+      az = aim[2] - sSeat[2],
+      al = Math.hypot(ax, ay, az),
+      back = (sSeat[2] - 0.24) / (az / al),
+      nock: V3 = [sSeat[0] - (ax / al) * back, sSeat[1] - (ay / al) * back, sSeat[2] - (az / al) * back],
+      wx = sSeat[0] - nock[0],
+      wy = sSeat[1] - nock[1],
+      wz = sSeat[2] - nock[2],
       wl = Math.hypot(wx, wy, wz),
-      d: V3 = [(wx * c + wy * n) / wl, (-wx * n + wy * c) / wl, wz / wl],
-      back = (k: number): number => nth(seat, k) - nth(d, k) * arrow * 0.8,
-      draw: V3 = [back(0), back(1), back(2)],
+      arrow = wl + 0.1,
       // the arrowhead at full draw, as seen (the shot leaves from here: src/lib/aim.ts shotFrame)
-      shot: V3 = [seen[0] + (wx / wl) * arrow * 0.2, seen[1] + (wy / wl) * arrow * 0.2, seen[2] + (wz / wl) * arrow * 0.2];
+      shot: V3 = [nock[0] + (wx / wl) * arrow, nock[1] + (wy / wl) * arrow, nock[2] + (wz / wl) * arrow];
     return {
       kind: 'bow',
       two: true,
       pivot: g,
-      tip: g,
+      tip: [g[0] - 0.012, g[1], g[2]],
       top,
       bot,
       grip: g,
-      rest: S(-0.31, -0.6, 0.6),
-      draw,
+      rest,
+      draw: unseen(nock),
       seat,
       arrow,
       raise,
       cant,
+      yaw: 0.6,
       shot,
       pts: o,
     };
@@ -530,6 +569,7 @@ export const VM_PART: Record<string, Color> = {
   head: [0.95, 0.9, 0.75],
   glow: [1, 0.95, 0.82],
   string: [0.7, 0.66, 0.58],
+  fletch: [0.78, 0.74, 0.66],
 };
 /** 部位ごとの明るさ */
 export const VM_BRIGHT: Record<string, number> = {
@@ -545,6 +585,7 @@ export const VM_BRIGHT: Record<string, number> = {
   head: 1.25,
   glow: 1.3,
   string: 0.6,
+  fletch: 0.75,
 };
 // at rest the weapons in hand are dimmed, so they do not outshine the creatures in front: the bright parts (a staff's head and glow, a blade's edge) to VM_REST_HOT,
 // the rest to VM_REST. Chanting, holding a full chant, a swing and the kick of a shot bring them back up to full
@@ -552,18 +593,3 @@ export const VM_REST = 0.75,
   VM_REST_HOT = 0.65;
 /** 性質の色に染める割合（部位ごと） */
 export const VM_TINT: Record<string, number> = { edge: 0.7, head: 0.85, glow: 0.85, fill: 0.25 };
-// a fist built on demand (the hand that draws the bowstring)
-/** 弦を引く手の、握った形（o に足す） */
-export function VM_FIST(o: Pt[], c: V3): void {
-  const K = VM_K,
-    P: [number, number, string][] = [
-      [-0.05, 0.024, '@'],
-      [0, 0.032, '@'],
-      [0.05, 0.024, '@'],
-      [-0.04, -0.027, '%'],
-      [0.01, -0.03, '%'],
-      [0.057, -0.02, '%'],
-    ];
-  for (const [x, y, g] of P) o.push([c[0] + x, c[1] + y, c[2], g, g === '@' ? 'knuckle' : 'hand', 0.038 * K]);
-  for (let i = 1; i <= 4; i++) o.push([c[0] + 0.03 + i * 0.02, c[1] - 0.06 - i * 0.09, c[2] - 0.01 - i * 0.025, '%', 'arm', 0.05 * K]);
-}
