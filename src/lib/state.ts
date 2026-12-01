@@ -767,6 +767,8 @@ export interface Mark {
 /** 撃っている途中の光線（どちらの手か・残りの秒・次に撃つまでの秒・自動か・向き） */
 export interface BeamRun {
   h: 'L' | 'R';
+  /** 撃ち始めたゲームの時刻（籠手の姿が、撃ち始めの押し返しと震えを数える） */
+  at: number;
   t: number;
   tick: number;
   auto: boolean;

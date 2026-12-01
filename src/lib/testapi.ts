@@ -415,7 +415,7 @@ export function initTestApi(): void {
         fight.marks.push({ x, z, r: 1, t: 60, c: [1, 0.5, 0.2] });
         // oxlint-disable-next-line typescript/consistent-type-assertions -- 何もしない雨（性質の無い術の中身。ほかの欄は使わない）
         fight.rains.push({ x, z, r: 1, n: 1, left: 1, iv: 1, tick: 60, sp: { elem: null } as Spec, follow: false, elemK: 0, again: false });
-        fight.beamRun = { h: 'L', t: 60, tick: 60, auto: true, dir: null };
+        fight.beamRun = { h: 'L', at: clock.time, t: 60, tick: 60, auto: true, dir: null };
         const a: [number, number, number] = [x, 1, z],
           b: [number, number, number] = [x, 1, z + 1];
         fight.boltFx.push({ a, b, col: [1, 1, 1], style: 'spark', amp: 0.1, t: 0, life: 60, re: 0, pts: jagged(a, b, 0.1) });
