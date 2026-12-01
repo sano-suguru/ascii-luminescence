@@ -14,11 +14,14 @@ export type Pt = readonly [number, number, number, string, string, number, (V | 
 /** 回り（四元数 w x y z。単位の長さ） */
 export type Q = readonly [number, number, number, number];
 /** 剣を振る動き（見た目だけ。手元の剣を振り始めてからの秒で決まる）：振りかぶる（秒 tUp）→ 振り抜く（秒 tHit）→ 戻る（秒 tBack）。
- *  回りは拳（軸 pivot）のまわり。拳は hu（振りかぶり）から he（振り抜き）へ動く（目から見た 右・上・前）。
- *  斬る剣（cut）：刃先は、右上の向き（画面の横から tilt 度上）と前を含む面の上を、右上から前を通って左下へ回る。
+ *  回りは拳（軸 pivot）のまわり。拳は、構えの所から hu（振りかぶり）・he（振り抜き）だけずれる（目から見た 右・上・前）。
+ *  斬る剣（cut）：拳も刃も、三日月と同じ傾きで目の少し下を通る面の上を動く（その面をほぼ真横から見るので、刃は画面で三日月と同じ傾きに見える）。
+ *    刃先は、右上の向きと前を含むその面の上を、右上から前を通って左下へ回り、拳も右上から左下へ画面を斜めに横切る。
  *    面の上の角は、右上を 0、前を 90 として、qUp（振りかぶりの姿）が ph0 度、振り抜きの終わりが ph1 度。q0 は角 0 の姿。
  *  突く剣（thrust）：qUp は刃先を照準の少し左上へ向けた姿で、振り抜く間はその向きのまま、拳ごと前へ出す */
 export interface VmSwing {
+  /** 剣の軸の向き（単位の長さ。拳から刃先へ。振る間、拳の文字はこの軸の上の点だけを回して、形は立てたまま付いていく） */
+  axis: V3;
   thrust: boolean;
   n: V3;
   q0: Q;
@@ -106,6 +109,8 @@ export interface VmOther extends VmBase {
 /** 武器の種類ごとの形 */
 export type VmModel = VmBow | VmOther;
 
+/** 剣を振る間、腕を拳から肩へ張る長さ（拳からこれだけ離れた腕の文字は、拳と一緒に動かない） */
+export const VM_ARM_L = 0.45;
 /** 手元の武器の文字の大きさ */
 export const VM_ST = 0.022;
 /** 剣の姿（振る動きの1つの時）：拳のまわりの回り q・拳を動かす量 d（目から見た 右・上・前）・振り抜く瞬間の光り flash（0 から 1）・
@@ -194,8 +199,9 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
       o.push([nth(c, 0) + Math.cos(a) * R, nth(c, 1) + Math.sin(a) * R, nth(c, 2), g || 'o', part, (sz || SZ) * K]);
     }
   };
-  // a fist: a few large glyphs, the forearm leaving the view downward
-  const fist = (o: Pt[], c: V, arm?: number | false): void => {
+  // a fist: a few large glyphs, the forearm leaving the view downward (gap: the spacing of the forearm's glyphs.
+  // A sword's forearm is denser, since it stretches between the swinging fist and the shoulder and would fall apart)
+  const fist = (o: Pt[], c: V, arm?: number | false, gap = 1.1): void => {
     const P: [number, number, string][] = [
       [-0.05, 0.024, '@'],
       [0, 0.032, '@'],
@@ -213,7 +219,7 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
         'arm',
         0.05,
         '%',
-        1.1,
+        gap,
       );
   };
   // a sword held in the fist F along the unit axis A (len from the fist to the tip): a pommel below the fist, the grip,
@@ -229,7 +235,7 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     const T = at(len),
       tip: V3 = [nth(T, 0), nth(T, 1), nth(T, 2)];
     dot(at(-0.075), 'o', 'metal', 0.034 * K);
-    fist(o, F);
+    fist(o, F, undefined, 0.55);
     stroke(o, at(0.03), at(guard), 'wood', 0.03);
     for (const k of [-0.01, 0.01]) stroke(o, at(guard + k, -guardW), at(guard + k, guardW), 'metal', 0.034);
     for (const k of [-1, 1]) dot(at(guard, k * guardW), 'o', 'metal', 0.03 * K);
@@ -280,16 +286,39 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     const S2 = Math.sqrt(1 + m(2, 2) - m(0, 0) - m(1, 1)) * 2;
     return [(m(1, 0) - m(0, 1)) / S2, (m(0, 2) + m(2, 0)) / S2, (m(1, 2) + m(2, 1)) / S2, S2 / 4];
   };
-  // a cut: the fist rises (hu) and travels down and left (he) across the view, so the blade crosses its middle as the crescent does;
-  // the blade turns in the plane through the fist that holds the forward way and the way up and right, tilted tilt degrees from level.
-  // At angle 0 the blade points up and right, its edge leading (its side forward); at 90 it points forward
-  const cutSwing = (A: V3, tilt: number, ph0: number, ph1: number, hu: V3, he: V3, tUp: number, tHit: number, tBack: number): VmSwing => {
-    const t = (tilt * Math.PI) / 180,
+  // a cut, in the plane of the crescent: the plane holds the forward way and the way up and right (tilted tilt degrees from level,
+  // as the crescent is) and passes yoff below the eye, so it is seen nearly edge on and every blade in it lies along the crescent's slant
+  // (a plane through the fist low in the view would show the forward-pointing blade as a line to the middle, slanted the other way).
+  // The fist (resting at F) moves in that plane, depth b: up and out to aUp along the slant, then down and in to aEnd, crossing a little below the aim.
+  // The blade turns in the same plane: at angle 0 it points up and out, its edge leading (its side forward); at 90 it points forward
+  const cutSwing = (
+    A: V3,
+    F: V3,
+    plane: { tilt: number; yoff: number; b: number; aUp: number; aEnd: number; ph0: number; ph1: number },
+    tUp: number,
+    tHit: number,
+    tBack: number,
+  ): VmSwing => {
+    const t = (plane.tilt * Math.PI) / 180,
       u1: V3 = [Math.cos(t), Math.sin(t), 0],
       n: V3 = [Math.sin(t), -Math.cos(t), 0],
       wl = Math.hypot(A[1], A[0]) || 1,
-      q0 = qFrames(A, [A[1] / wl, -A[0] / wl, 0], u1, [0, 0, 1]);
-    return { thrust: false, n, q0, qUp: qMul(qAxis(n, (ph0 * Math.PI) / 180), q0), ph0, ph1, hu, he, tUp, tHit, tBack };
+      q0 = qFrames(A, [A[1] / wl, -A[0] / wl, 0], u1, [0, 0, 1]),
+      fistAt = (a: number): V3 => [u1[0] * a - F[0], u1[1] * a - plane.yoff - F[1], plane.b - F[2]];
+    return {
+      axis: A,
+      thrust: false,
+      n,
+      q0,
+      qUp: qMul(qAxis(n, (plane.ph0 * Math.PI) / 180), q0),
+      ph0: plane.ph0,
+      ph1: plane.ph1,
+      hu: fistAt(plane.aUp),
+      he: fistAt(plane.aEnd),
+      tUp,
+      tHit,
+      tBack,
+    };
   };
   const M: Record<string, VmModel> = {};
   {
@@ -302,7 +331,7 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
       pivot: F,
       tip: T,
       pts: o,
-      swing: cutSwing(A, 35, 20, 165, [0, 0.26, 0], [-0.28, 0, 0.02], 0.035, 0.12, 0.18),
+      swing: cutSwing(A, F, { tilt: 33, yoff: 0.08, b: 0.52, aUp: 0.22, aEnd: -0.2, ph0: 50, ph1: 160 }, 0.05, 0.12, 0.18),
     };
   }
   {
@@ -322,6 +351,7 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
       tip: T,
       pts: o,
       swing: {
+        axis: A,
         thrust: true,
         n: [0, 0, 1],
         q0: qUp,
@@ -349,7 +379,7 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
       pivot: F,
       tip: T,
       pts: o,
-      swing: cutSwing(A, 8, 10, 170, [0.02, 0.2, 0], [-0.24, 0.12, 0.02], 0.045, 0.15, 0.26),
+      swing: cutSwing(A, F, { tilt: 8, yoff: 0.07, b: 0.5, aUp: 0.28, aEnd: -0.32, ph0: 25, ph1: 155 }, 0.055, 0.15, 0.26),
     };
   }
   // bows: upright, a little left of the middle; the limbs bend away from you, the string toward you; the left fist on the grip.
