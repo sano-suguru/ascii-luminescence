@@ -11,9 +11,12 @@ import type { Color } from './color.ts';
 import { type Side, isTwo } from './gear.ts';
 import { G } from './glyphs.ts';
 import {
+  type Pt,
   type V3,
   VM_BRIGHT,
+  VM_ARM,
   VM_ARM_L,
+  VM_HOT,
   VM_MIRROR,
   VM_MODELS,
   VM_PART,
@@ -27,6 +30,7 @@ import {
   qAxis,
   qMul,
   qRot,
+  vmGauntPose,
   vmGlyphS,
   vmSwingPose,
   vmWandPose,
@@ -34,7 +38,7 @@ import {
 import { dyn, spawn } from './particles.ts';
 import { mr } from './random.ts';
 import { elemCol } from './runes.ts';
-import { adv, clock, gear, gfx, here, player, ui, vmKick, vmKickLift, vmSwing, vmWandK } from './state.ts';
+import { adv, clock, fight, gear, gfx, here, player, ui, vmKick, vmKickLift, vmSwing, vmWandK } from './state.ts';
 
 /** 手元の武器を描く（1人称で、探索中だけ。t はゲームの時刻） */
 export function drawViewWeapons(t: number): void {
@@ -68,7 +72,8 @@ export function drawViewWeapons(t: number): void {
       dy = bob,
       dz = 0,
       glow = 1,
-      swell = 1;
+      swell = 1,
+      extra: readonly Pt[] = [];
     const act = Math.max(chant, hold, sw ? sw.on : 0, kick),
       calm = VM_REST + (1 - VM_REST) * act,
       calmHot = VM_REST_HOT + (1 - VM_REST_HOT) * act;
@@ -114,6 +119,27 @@ export function drawViewWeapons(t: number): void {
       dz += g.d[2];
       glow = 1 + 0.6 * chant + 0.4 * kick + 0.3 * beat;
       swell = 1 + 0.3 * chant + 0.1 * beat;
+    } else if (M.kind === 'gaunt') {
+      // 溜める間は手を上げて開き、手のひらを照準へ向ける。光線を撃つ間は開いたまま押し返されて震え、撃ち終わると握り直して下ろす（vmGauntPose）。
+      // 撃ち終わった時と、放たずに溜めが切れた時は、描いた溜まり具合（vmWandK）を 0.3 秒で 0 へ戻す。溜まり具合は、水晶の膨らみで見せる（白く飛ばさない）
+      const br = fight.beamRun,
+        firing = !!br && !br.auto && br.h === h,
+        ago = firing && br ? clock.time - br.at : -1,
+        aim = firing ? 1 : chant,
+        rec = vmWandK[h],
+        fall = Math.max(0, clock.time - rec.t) / 0.3;
+      rec.k = aim >= rec.k ? aim : Math.max(aim, rec.k - fall);
+      rec.t = clock.time;
+      const g = vmGauntPose(M, rec.k, ago),
+        beat = (firing ? 1 : hold) * (0.5 + 0.5 * Math.sin(clock.time * (firing ? 40 : 10)));
+      rq = g.q;
+      hand = g.d;
+      dx += g.d[0];
+      dy += g.d[1];
+      dz += g.d[2];
+      extra = g.open >= 0.5 ? M.open : M.fist;
+      glow = 1 + 0.15 * chant + 0.2 * beat + (firing ? 0.15 : 0);
+      swell = 1 + 0.35 * rec.k + 0.12 * beat;
     } else if (M.kind === 'staff') {
       dy += 0.05 * chant + 0.03 * hold;
       dz += kick * 0.04;
@@ -136,7 +162,7 @@ export function drawViewWeapons(t: number): void {
         lz = z - nth(pv, 2);
       if (rq) {
         const r = Math.hypot(lx, ly, lz);
-        if (part === 'arm') {
+        if (part && VM_ARM.has(part)) {
           const k = Math.max(0, 1 - r / VM_ARM_L);
           return [x + dx - hand[0] * (1 - k), y + dy - hand[1] * (1 - k), z + dz - hand[2] * (1 - k)];
         }
@@ -162,24 +188,24 @@ export function drawViewWeapons(t: number): void {
     };
     // 剣と小杖は回し、弓は傾けるので、線の文字（向き dir のある文字）を、回した後の画面での傾きで選び直す
     const put = (x: number, y: number, z: number, g: string, part: string, sz: number, bri?: number, dir?: V): V3 => {
-      if (dir && (M.kind === 'sword' || M.kind === 'bow' || M.kind === 'wand'))
-        g = vmGlyphS(local(x, y, z), local(x + nth(dir, 0), y + nth(dir, 1), z + nth(dir, 2)));
+      if (dir && (M.kind === 'sword' || M.kind === 'bow' || M.kind === 'wand' || M.kind === 'gaunt'))
+        g = vmGlyphS(local(x, y, z, part), local(x + nth(dir, 0), y + nth(dir, 1), z + nth(dir, 2), part));
       if (mirror) g = VM_MIRROR[g] || g;
       const base: Color = VM_PART[part] || [0.8, 0.8, 0.8],
         tk = el ? VM_TINT[part] || 0 : 0,
         bb =
           (VM_BRIGHT[part] || 1) *
           (bri || 1) *
-          (part === 'head' || part === 'glow' ? glow : 1) *
+          (VM_HOT.has(part) ? glow : 1) *
           (part === 'edge' && sw ? 1 + 0.8 * sw.flash : 1) *
-          (part === 'head' || part === 'glow' || part === 'edge' ? calmHot : calm);
+          (VM_HOT.has(part) || part === 'edge' ? calmHot : calm);
       const p = place(x, y, z, part);
       dyn(
         p[0],
         p[1],
         p[2],
         G(g),
-        sz * q * (part === 'head' || part === 'glow' ? swell : 1),
+        sz * q * (VM_HOT.has(part) ? swell : 1),
         (base[0] * (1 - tk) + nth(ec, 0) * tk) * bb,
         (base[1] * (1 - tk) + nth(ec, 1) * tk) * bb,
         (base[2] * (1 - tk) + nth(ec, 2) * tk) * bb,
@@ -204,6 +230,7 @@ export function drawViewWeapons(t: number): void {
       ({ rq, dx, dy, dz } = now);
     }
     for (const p of M.pts) put(p[0], p[1], p[2], p[3], p[4], p[5], undefined, p[6]);
+    for (const p of extra) put(p[0], p[1], p[2], p[3], p[4], p[5], undefined, p[6]);
     if (M.kind === 'bow') {
       // 放った後 0.3 秒、弦の真ん中が前と後ろへ震えて収まる
       const pull = chant,

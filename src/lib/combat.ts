@@ -775,8 +775,9 @@ export function castNow(h: Side, opt?: CastOpt): void {
       });
     }
   } else if (sp.atk === 'beam') {
+    // 撃ち続ける記録を先に入れる（籠手は、撃っている姿の手のひらから撃つ：src/lib/aim.ts の gauntPoint）
+    fight.beamRun = { h, at: clock.time, t: opt.auto ? 0.5 : 1.5, tick: 0.15, auto: !!opt.auto, dir: opt.dir || null };
     fireBeam(h, opt.dir || null, opt.dir ? HP : null, !!opt.auto);
-    fight.beamRun = { h, t: opt.auto ? 0.5 : 1.5, tick: 0.15, auto: !!opt.auto, dir: opt.dir || null };
     if (!opt.auto) player.recover = Math.max(player.recover || 0, 1.6);
   }
 }
@@ -991,7 +992,7 @@ export function meleeCast(sp: Spec, dir: V3): void {
  */
 export function fireBeam(h: Side, dirIn: V3 | null, orgIn: readonly number[] | null, auto: boolean): void {
   const sp = specOf(h),
-    fr = dirIn ? null : beamFrame(h),
+    fr = dirIn ? null : beamFrame(h, heldWeapon(h)),
     base = dirIn || must(fr).d,
     n = 1 + (sp.aff.count || 0),
     [ox, oy, oz] = orgIn || must(fr).o;
