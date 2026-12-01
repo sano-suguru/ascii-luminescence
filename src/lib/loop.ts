@@ -268,7 +268,7 @@ export function tick(raw: number, draw: boolean): void {
   inPhase('webs', () => drawWebs(t));
   inPhase('traps', () => drawTraps(t));
   inPhase('swing', () => drawSwing());
-  inPhase('hands', () => drawViewWeapons(t));
+  inPhase('hands', () => drawViewWeapons());
   inPhase('omens', () => drawOmens(t, dt));
   inPhase('runes', () => {
     drawRunesWorld(t);

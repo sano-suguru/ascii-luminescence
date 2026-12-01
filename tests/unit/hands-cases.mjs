@@ -200,7 +200,7 @@ export async function handsCases(F, seeds) {
       buf.pN = 0;
       let after = 0;
       withVisualRand(mulberry32(900 + s), () => {
-        F.drawViewWeapons(t);
+        F.drawViewWeapons();
         after = mr();
       });
       const head = {

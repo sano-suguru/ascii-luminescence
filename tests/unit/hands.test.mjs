@@ -73,7 +73,7 @@ const sparkGap = (L, R, opt = {}) => {
     // 見た目の乱数が 0 なら、火花は必ず出る（手ごとに1つ）
     withVisualRand(
       () => 0,
-      () => drawViewWeapons(10),
+      () => drawViewWeapons(),
     );
     const glyphs = Array.from({ length: buf.dn }, (_, i) => [dPos[i * 3], dPos[i * 3 + 1], dPos[i * 3 + 2]]);
     if (opt.at) opt.at(glyphs);

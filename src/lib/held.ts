@@ -23,7 +23,6 @@ import {
   VM_PART,
   VM_REST,
   VM_REST_HOT,
-  VM_ST,
   VM_TINT,
   type Q,
   type V,
@@ -41,8 +40,8 @@ import { mr } from './random.ts';
 import { elemCol } from './runes.ts';
 import { adv, clock, fight, gear, gfx, here, player, ui, vmKick, vmKickLift, vmSwing, vmWandK } from './state.ts';
 
-/** 手元の武器を描く（1人称で、探索中だけ。t はゲームの時刻） */
-export function drawViewWeapons(t: number): void {
+/** 手元の武器を描く（1人称で、探索中だけ） */
+export function drawViewWeapons(): void {
   if (!ui.started || adv.dead || !gear.hands || !here.D) return;
   if (ui.gallery && ui.gallery.mode === 'beast') return;
   const [f, r, u] = handUp(),
@@ -120,8 +119,16 @@ export function drawViewWeapons(t: number): void {
       dx += g.d[0];
       dy += g.d[1];
       dz += g.d[2];
-      glow = 1 + 0.6 * chant + 0.4 * kick + 0.3 * beat;
-      swell = 1 + 0.3 * chant + 0.1 * beat;
+      if (M.cracks) {
+        // 隕鉄の小杖：溜まるほど、光る割れ目を増やす（明るさはほとんど上げない）。放った瞬間は全部光り、戻る間に消える
+        const lit = Math.max(rec.k, kick * vmKickLift[h]);
+        extra = M.cracks.slice(0, 1 + Math.round(lit * (M.cracks.length - 1)));
+        glow = 1 + 0.15 * chant + 0.3 * kick + 0.2 * beat;
+        swell = 1 + 0.1 * beat;
+      } else {
+        glow = 1 + 0.6 * chant + 0.4 * kick + 0.3 * beat;
+        swell = 1 + 0.3 * chant + 0.1 * beat;
+      }
     } else if (M.kind === 'gaunt') {
       // 溜める間は手を上げて開き、手のひらを照準へ向ける。光線を撃つ間は開いたまま押し返されて震え、撃ち終わると握り直して下ろす（vmGauntPose）。
       // 撃ち終わった時と、放たずに溜めが切れた時は、描いた溜まり具合（vmWandK）を 0.3 秒で 0 へ戻す。溜まり具合は、水晶の膨らみで見せる（白く飛ばさない）
@@ -292,18 +299,6 @@ export function drawViewWeapons(t: number): void {
         );
       }
     }
-    if (M.orbit)
-      for (let i = 0; i < 3; i++) {
-        const a = t * 2.5 + i * 2.09;
-        put(
-          nth(must(M.head, '杖の頭'), 0) + Math.cos(a) * 0.07,
-          nth(must(M.head, '杖の頭'), 1) + Math.sin(a) * 0.07,
-          nth(must(M.head, '杖の頭'), 2),
-          '+',
-          'glow',
-          VM_ST * 1.4,
-        );
-      }
     if (el && mr() < 0.08 * (1 + chant * 3)) {
       // 火花は、武器の先（剣の刃先・弓の握り・弩の矢の先・杖の頭・素手の指先）から、文字と同じ回りと動きで出す
       const p = place(nth(M.tip, 0), nth(M.tip, 1), nth(M.tip, 2)),
