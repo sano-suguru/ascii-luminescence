@@ -1721,6 +1721,10 @@ export const keys: { KeyW?: boolean; KeyA?: boolean; KeyS?: boolean; KeyD?: bool
 export const vmKick = { L: -9, R: -9 };
 /** 跳ねた時に、手元の弓をどれだけ引いた姿から戻すか（詠唱して放った時は 1、引かずに撃った時は小さく。src/lib/held.ts の drawViewWeapons が読む）。丸ごと入れ替えない */
 export const vmKickLift = { L: 1, R: 1 };
+/** 手元の小杖の、描いた溜まり具合 k と、それを書いたゲームの時刻 t（見た目だけ。src/lib/held.ts の drawViewWeapons が書く）。
+ *  放たずに溜めが切れた時（溜めきる前に離した・転がった・持ち替えた）に、掲げた姿から一度に構えへ跳ばず、少しの間で戻すのに使う。
+ *  詠唱の円（src/lib/aim.ts の castPoint）も、描いた姿に合わせて読む。撃つ所（shotFrame）は読まない（遊びを描く処理に頼らせない）。丸ごと入れ替えない */
+export const vmWandK = { L: { k: 0, t: -9 }, R: { k: 0, t: -9 } };
 /** 手元の剣を振り始めたゲームの時刻（見た目だけ。振りかぶり・振り抜き・戻りを src/lib/held.ts の drawViewWeapons が数える。当たりと三日月は player.swing）。丸ごと入れ替えない */
 export const vmSwing = { L: -9, R: -9 };
 /** 光線を撃ち続けている間の、手ごとの記録（続けた秒 hold・最後に撃った時刻 last）。丸ごと入れ替えない */

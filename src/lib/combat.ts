@@ -4,6 +4,7 @@
 import { lookup, must, nth } from './array.ts';
 import {
   bowShotPoint,
+  wandPoint,
   handPoint,
   losClear,
   shotFrame,
@@ -578,11 +579,11 @@ export function castNow(h: Side, opt?: CastOpt): void {
     vmKickLift.R = vmKickLift[h];
   }
   if (sp.atk !== 'beam') turnElem(h);
-  // 弓は、向きを決めて撃つ時も、構えた矢じりから放つ
+  // 弓と小杖は、向きを決めて撃つ時も、構えた矢じり・先の玉から放つ
   const held = heldWeapon(h),
     fr = shotFrame(h, !!opt.chanted, specOf(h).atk, held),
     dir = opt.dir || fr.d,
-    HP = opt.dir ? (bowShotPoint(held) ?? handPoint(h)) : fr.o;
+    HP = opt.dir ? (bowShotPoint(held) ?? wandPoint(h, held, opt.chanted ? 1 : 0) ?? handPoint(h)) : fr.o;
   if (!opt.auto) player.recover = Math.max(player.recover || 0, (sp.atk === 'bare' ? 0.5 : lookup(RUNE_DEF, must(sp.atk)).rec) ?? NaN);
   if (sp.atk === 'blade' || sp.atk === 'bare') {
     meleeCast(sp, opt.dir || viewDir());
