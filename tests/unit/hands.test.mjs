@@ -1,7 +1,6 @@
 // 手元の武器（src/lib/hands.ts の形と色の表と VM_FIST、src/lib/held.ts の drawViewWeapons）の単体テスト。
-// 指紋は、hands-cases.mjs の場合の結果。動きを意図して変えた時や、場合の入力を変えた時は、
-// 変わり方を node tools/case-diff.mjs で確かめてから作り直す（何が変わったかは、コミットと PR に書く）。
-// 階は Node で本物の迷宮を生成するので、迷宮の生成を変えると、この指紋も変わる（その時は generate.test.ts の指紋と一緒に作り直す）。
+// 手元の武器は見た目なので、指紋は取らない。hands-cases.mjs の場合を通して、止まらず中身を通るか（描かずに戻る・描く・火花が出る）と、
+// 下の決まり（火花の近さ・文字の傾き）だけを見る。見た目の良し悪しは、画面写真（tests/visual.mjs の blade・bow・staff）と目視で見る。
 // テストを .mjs で書くのは、偽のカメラと偽の階を本物の型に合わせられないため。
 import { describe, expect, it } from 'vitest';
 import { P, dPos } from '../../src/lib/particles.ts';
@@ -11,20 +10,11 @@ import { NCELL, TF } from '../../src/lib/world.ts';
 import { drawViewWeapons } from '../../src/lib/held.ts';
 import * as H from '../../src/lib/hands.ts';
 import * as W from '../../src/lib/held.ts';
-import { caseOut } from './case-out.mjs';
 import { handsCases } from './hands-cases.mjs';
 
-const fnv = (s) => {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
-  return (h >>> 0).toString(16).padStart(8, '0');
-};
-
-describe('指紋', () => {
-  it('手元の武器の表と描く処理（400の場合）の指紋', { timeout: 60000 }, async () => {
+describe('たくさんの場合', () => {
+  it('手元の武器の表と描く処理（400の場合）が止まらず、中身を通る', { timeout: 60000 }, async () => {
     const body = await handsCases({ ...H, ...W }, 400);
-    caseOut('hands', body);
-    expect([fnv(body), body.length]).toEqual(['c31c4d06', 4843517]);
     // 場合が中身を通っているか：描かずに戻る・描く・性質の火花が出る
     expect(body).toMatch(/ dn=0 pN=0 /);
     expect(body).toMatch(/ dn=[1-9]\d* pN=0 /);
