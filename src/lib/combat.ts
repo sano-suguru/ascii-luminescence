@@ -721,7 +721,9 @@ export function castNow(h: Side, opt?: CastOpt): void {
     const tp = opt.dir ? groundPoint(handPoint(h), opt.dir, 16) : starPoint();
     if (sp.atk === 'rain') startRain(sp, tp[0], tp[1]);
     else {
-      // 隕鉄の小杖は、先の欠片から火花が1つ空へ上がる（見た目だけ）
+      castStar(sp, tp[0], tp[1]);
+      // 隕鉄の小杖は、先の欠片から火花が1つ空へ上がる（見た目だけ）。マウスやタッチで離した時は段の外で撃つので、look は今の並びのまま引く。
+      // そのため、柱の位置を決める castStar の後で引く
       const p = wandPoint(h, held, opt.chanted ? 1 : 0),
         c = must(elemCol(sp.elem));
       if (p)
@@ -742,7 +744,6 @@ export function castNow(h: Side, opt?: CastOpt): void {
             0,
           ),
         );
-      castStar(sp, tp[0], tp[1]);
     }
     return;
   }

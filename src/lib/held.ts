@@ -120,8 +120,9 @@ export function drawViewWeapons(): void {
       dy += g.d[1];
       dz += g.d[2];
       if (M.cracks) {
-        // 隕鉄の小杖：溜まるほど、光る割れ目を増やす（明るさはほとんど上げない）。放った瞬間は全部光り、戻る間に消える
-        const lit = Math.max(rec.k, kick * vmKickLift[h]);
+        // 隕鉄の小杖：溜まるほど、光る割れ目を増やす（明るさはほとんど上げない）。放った瞬間は全部光り、突き下ろして戻る間に消える
+        const back = ago >= 0 && ago < M.tHit + M.tBack ? 1 - ago / (M.tHit + M.tBack) : 0,
+          lit = Math.max(rec.k, back * vmKickLift[h]);
         extra = M.cracks.slice(0, 1 + Math.round(lit * (M.cracks.length - 1)));
         glow = 1 + 0.15 * chant + 0.3 * kick + 0.2 * beat;
         swell = 1 + 0.1 * beat;

@@ -294,6 +294,10 @@ describe('隕鉄の小杖の道の見え方と、柱が降る所', () => {
       cam: gfx.camera,
       marks: fight.marks.slice(),
       mons: here.monsters,
+      laters: fight.laters.slice(),
+      kick: { ...vmKick },
+      lift: { ...vmKickLift },
+      wandK: { L: { ...vmWandK.L }, R: { ...vmWandK.R } },
     };
     try {
       here.D = {
@@ -331,6 +335,11 @@ describe('隕鉄の小杖の道の見え方と、柱が降る所', () => {
       gfx.camera = keep.cam;
       fight.marks.length = 0;
       fight.marks.push(...keep.marks);
+      fight.laters.length = 0;
+      fight.laters.push(...keep.laters);
+      Object.assign(vmKick, keep.kick);
+      Object.assign(vmKickLift, keep.lift);
+      Object.assign(vmWandK, keep.wandK);
     }
   });
 });
