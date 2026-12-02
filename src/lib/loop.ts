@@ -210,8 +210,10 @@ export function tick(raw: number, draw: boolean): void {
         if (here.trans.t >= 0.8) {
           if (here.trans.run) newRun();
           else {
-            if (here.trans.regen) adv.runSeed = (Math.random() * 1e9) >>> 0;
-            else advance(here.trans.go);
+            if (here.trans.regen) {
+              adv.runSeed = (Math.random() * 1e9) >>> 0;
+              adv.shotN = 0;
+            } else advance(here.trans.go);
             newLevel();
           }
           here.trans = { phase: 'in', t: 0 };

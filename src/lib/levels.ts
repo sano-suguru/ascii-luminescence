@@ -770,6 +770,7 @@ export function newRun(): void {
   if (el) el.classList.remove('show', 'won');
   adv.dead = false;
   adv.runSeed = (Math.random() * 1e9) >>> 0;
+  adv.shotN = 0;
   here.depth = 1;
   here.branch = null;
   here.realm = null;

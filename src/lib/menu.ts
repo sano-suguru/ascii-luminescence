@@ -188,6 +188,7 @@ export function returnToTitle(): void {
   const gp = document.getElementById('gal');
   if (gp) gp.classList.remove('show');
   adv.runSeed = (Math.random() * 1e9) >>> 0;
+  adv.shotN = 0;
   here.depth = ui.startDepth;
   here.branch = null;
   here.realm = null;

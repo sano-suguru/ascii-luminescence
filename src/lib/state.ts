@@ -484,7 +484,7 @@ export interface Adv {
   HIST_SEED: number;
   /** 枠を選ぶ祭壇の組の名前に付けた数（組の名前を探索の中で重ねないため。src/lib/pickup.ts の openSlot） */
   slotPickN: number;
-  /** 連射と星を撃った回数（ばらつきと柱の位置を決める鍵の乱数の鍵。src/lib/combat.ts の castRapid・castStar） */
+  /** 連射と星を撃った回数（ばらつきと柱の位置を決める鍵の乱数の鍵。src/lib/combat.ts の castRapid・castStar）。探索のシードを入れ直す所で 0 に戻す（同じシードで同じ探索になるように） */
   shotN: number;
 }
 export const adv: Adv = {
