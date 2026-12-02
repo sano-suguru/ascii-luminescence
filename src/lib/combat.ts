@@ -979,7 +979,8 @@ export function castStar(sp: Spec, x: number, z: number): void {
  */
 export function meleeCast(sp: Spec, dir: V3): void {
   player.swingWave = false;
-  player.swing = 0.22;
+  // 素手は振った線の弧を描かない（突いた拳の先から、照準の方へ衝撃波の輪を飛ばす：src/lib/held.ts）
+  player.swing = sp.atk === 'bare' ? 0 : 0.22;
   player.swingCol = elemCol(sp.elem);
   markSwing(sp.h || 'R');
   sWhoosh();

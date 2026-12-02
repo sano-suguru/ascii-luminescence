@@ -3,6 +3,7 @@
 // 下の決まり（火花の近さ・文字の傾き）だけを見る。見た目の良し悪しは、画面写真（tests/visual.mjs の blade・bow・staff）と目視で見る。
 // テストを .mjs で書くのは、偽のカメラと偽の階を本物の型に合わせられないため。
 import { describe, expect, it } from 'vitest';
+import { must } from '../../src/lib/array.ts';
 import { P, dPos } from '../../src/lib/particles.ts';
 import { withVisualRand } from '../../src/lib/random.ts';
 import { adv, buf, clock, fight, gear, gfx, here, player, ui, vmKick, vmKickLift, vmSwing, vmWandK } from '../../src/lib/state.ts';
@@ -472,5 +473,35 @@ describe('隕鉄の小杖の道の見え方と、柱が降る所', () => {
       Object.assign(vmKickLift, keep.lift);
       Object.assign(vmWandK, keep.wandK);
     }
+  });
+});
+
+describe('素手の拳と、衝撃波の向き', () => {
+  // 素手は照準の方の近くを打つ（src/lib/combat.ts の meleeCast）ので、突いた拳の先から飛ぶ衝撃波の輪は、照準へ向かって消える。
+  // 拳は少し前へ出るだけ（腕が伸びて見えないように）。当たりは押した時に出るので、伸びきるのは押してから3フレーム（0.1 秒）以内。
+  // 左手は左右を入れ替えた絵なので、右手だけ測る
+  const M = H.VM_MODELS.bare,
+    w = M.swing,
+    TV = Math.tan((37 * Math.PI) / 180),
+    // 画面の位置（横・縦とも、画面の端が 1。照準は 0, 0）
+    scr = (p) => [p[0] / (p[2] * TV * (16 / 9)), p[1] / (p[2] * TV)],
+    fist = M.pts.filter((p) => p[4] === 'hand' || p[4] === 'knuckle');
+  it('構えの拳は画面の右下（下35%）にあり、突いても少し前へ出るだけ', () => {
+    const rest = fist.map((p) => scr(p)),
+      end = must(H.vmSwingPose(w, w.tUp + w.tHit));
+    expect(Math.max(...rest.map((p) => p[1]))).toBeLessThan(-0.3);
+    expect(Math.min(...rest.map((p) => p[0]))).toBeGreaterThan(0.3);
+    expect(end.d[2]).toBeGreaterThan(0.05);
+    expect(Math.hypot(...end.d)).toBeLessThan(0.2);
+  });
+  it('衝撃波の輪は、照準へ向かい、手の届く所で消える', () => {
+    const [x, y] = scr(M.shock.to);
+    expect(Math.hypot(x, y)).toBeLessThan(0.02);
+    expect(M.shock.to[2]).toBeLessThanOrEqual(2.2);
+    expect(M.shock.to[2]).toBeGreaterThan(M.tip[2] + w.he[2]);
+  });
+  it('伸びきるのは押してから 0.1 秒以内で、構えへ戻る', () => {
+    expect(w.tUp + w.tHit).toBeLessThanOrEqual(0.1);
+    expect(H.vmSwingPose(w, w.tUp + w.tHit + w.tBack)).toBeNull();
   });
 });
