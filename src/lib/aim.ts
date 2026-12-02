@@ -6,7 +6,7 @@ import { must, nth } from './array.ts';
 import { G } from './glyphs.ts';
 import { dyn } from './particles.ts';
 import { clamp } from './rng.ts';
-import { VM_MODELS, vmGauntPose, vmWandAt, vmWandPose } from './hands.ts';
+import { VM_MODELS, vmGauntPose, vmLowL, vmWandAt, vmWandPose } from './hands.ts';
 import { seekable } from './monsters.ts';
 import { type Mob, type Monster, clock, fight, gfx, here, player, ui, vmKick, vmKickLift, vmWandK } from './state.ts';
 import { CELL, MH, MW, NCELL, TW, TX } from './world.ts';
@@ -81,7 +81,10 @@ export function centerPoint(): V3 {
 /** 詠唱の円の位置：手の前で生まれ、溜まる（k が 0 から 1）につれて照準の前へ寄る。
  *  小杖（手 h の武器 weapon）は先の玉、籠手は甲の水晶のまわり（wandPoint・gauntPoint。溜めが切れて戻る途中に溜め直した時も、描いた姿の溜まり具合 vmWandK に合わせる） */
 export function castPoint(h: string, k: number, weapon?: string): V3 {
-  const kk = h === 'L' ? Math.max(k, vmWandK.L.k) : Math.max(k, vmWandK.R.k),
+  // 両手持ちの杖は、右手の側に描いた溜まり具合を読む（左手で溜めた時は、wandPoint が lowL を掛けるので、その分を割っておく）
+  const M = weapon ? VM_MODELS[weapon] : undefined,
+    drawn = h === 'L' && !M?.two ? vmWandK.L.k : vmWandK.R.k,
+    kk = Math.max(k, Math.min(1, drawn / (h === 'L' ? vmLowL(weapon) : 1))),
     w = wandPoint(h, weapon, kk) ?? gauntPoint(h, weapon, kk, 'gem');
   if (w) return w;
   const a = handPoint(h),
@@ -303,8 +306,10 @@ export function bowShotPoint(weapon: string | undefined): V3 | null {
 export function wandPoint(h: string, weapon: string | undefined, k: number): V3 | null {
   const M = weapon ? VM_MODELS[weapon] : undefined;
   if (!M || M.kind !== 'wand') return null;
-  const s: 'L' | 'R' = h === 'L' ? 'L' : 'R';
-  return heldPoint(vmWandAt(M, vmWandPose(M, k, clock.time - (vmKick[s] || -9), vmKickLift[s]), M.orb), s === 'L');
+  // 両手の杖（満ち月の長杖）は、右手の側に1本だけ描くので、左手で撃つ時も右手の姿の月から。左手で溜める間は少しだけ掲げる（M.lowL）
+  const s: 'L' | 'R' = h === 'L' && !M.two ? 'L' : 'R',
+    kk = M.lowL && h === 'L' ? k * M.lowL : k;
+  return heldPoint(vmWandAt(M, vmWandPose(M, kk, clock.time - (vmKick[s] || -9), vmKickLift[s]), M.orb), s === 'L');
 }
 /** 籠手（手 h の、手元の形が gaunt の武器 weapon）を溜まり具合 k まで上げた時の、手のひら（光線が出る所）か甲の水晶 at の、世界の中の点。籠手でなければ null。
  *  手 h が光線を撃っている間（fight.beamRun。発動で撃つ物は除く）は、撃っている姿（開いた手。撃ち始めの押し返しと震えも、描く姿と同じ）。

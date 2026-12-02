@@ -42,6 +42,7 @@ import { RIPPLE_SPEED, WATER_ZAP_Y, addBolt, addRipple, shockRise, sparkCrown } 
 import { parryShots } from './foeshots.ts';
 import { type Spec, bodyN, type Side, atkType, heldWeapon, isTwo, specOf, turnElem } from './gear.ts';
 import { G } from './glyphs.ts';
+import { vmLowL } from './hands.ts';
 import { chillArea, chillMob, ignite } from './ground.ts';
 import { getLegend, legendOfBranch } from './legend.ts';
 import { msg } from './log.ts';
@@ -574,7 +575,8 @@ export function castNow(h: Side, opt?: CastOpt): void {
   const sp = specOf(h);
   if (BL('charge') && (opt.hold || 0) > 0.35) sp.powK = BL('charge') >= 2 ? 1.5 : 1.3;
   vmKick[h] = clock.time;
-  vmKickLift[h] = opt.chanted ? 1 : 0.15;
+  // 放った時の掲げた割合（両手の杖を左手で溜めた時は、少しだけ掲げていた：src/lib/hands.ts の lowL）
+  vmKickLift[h] = opt.chanted ? (h === 'L' ? vmLowL(heldWeapon(h)) : 1) : 0.15;
   if (isTwo()) {
     vmKick.R = clock.time;
     vmKickLift.R = vmKickLift[h];

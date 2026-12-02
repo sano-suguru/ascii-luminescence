@@ -1706,15 +1706,17 @@ export function drawRunesWorld(t: number): void {
       continue;
     }
     const c = must(elemCol(p.sp.elem), '性質の色');
+    // 光の月は、手元の長杖の受けで満ちた月と同じ O を、育てた大きさ（p.moon。1 から 3 ほど）に合わせて大きく描き、真ん中を光らせる
+    if (p.moon) dyn(p.x, p.y, p.z, G('*'), 0.1 * p.moon ** 0.6, nth(c, 0) * 1.4, nth(c, 1) * 1.4, nth(c, 2) * 1.4);
     dyn(
       p.x,
       p.y,
       p.z,
-      G(p.kind === 'bolt' ? '*' : 'o'),
-      p.kind === 'bolt' ? 0.26 : 0.32,
-      nth(c, 0) * 2.2,
-      nth(c, 1) * 2.2,
-      nth(c, 2) * 2.2,
+      G(p.kind === 'bolt' ? '*' : p.moon ? 'O' : 'o'),
+      p.kind === 'bolt' ? 0.26 : p.moon ? 0.2 * p.moon ** 0.6 : 0.32,
+      nth(c, 0) * (p.moon ? 1.1 : 2.2),
+      nth(c, 1) * (p.moon ? 1.1 : 2.2),
+      nth(c, 2) * (p.moon ? 1.1 : 2.2),
     );
     if (p.auto) dyn(p.x, p.y, p.z, G('o'), 0.46, 0.9, 0.9, 1.0);
   }
