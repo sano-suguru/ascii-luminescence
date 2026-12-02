@@ -83,6 +83,19 @@ const SCENES = [
       await advance(pg, 0.1);
     },
   }, // 溜めの間はゲームの時間が半分の速さ
+  // 素手：肌の色の拳と、突いた拳から照準へ飛ぶ衝撃波の輪（突いてから約 0.07 秒。拳は伸びきり、輪が出たところ）
+  {
+    name: 'bare',
+    q: 'seed=202&depth=1&god=1&hands=L:-,R:-',
+    go: async (pg) => {
+      await enter(pg);
+      await ev(pg, () => {
+        __test.press('R');
+        __test.release('R');
+      });
+      await advance(pg, 0.04);
+    },
+  },
   // 画面：パネルと日本語の幅（レベルアップは全部の加護を1段目にして、2段目の「II」の印を出す）
   {
     name: 'equip',

@@ -1,7 +1,7 @@
 // 手元の武器の文字と形の表。描く処理 drawViewWeapons は src/lib/held.ts。
 // the weapons in hand: drawn in glyphs as if held, entering from the lower edges of the view and cut off by them;
 // near parts large, far parts small; filled shapes with bright rims; a hand where a hand would be (a fist on a hilt, a shaft or a wand, the hand on a bow's grip (no arms, no drawing hand),
-// two hands on a two-handed weapon, an open hand when bare). Long weapons show only their upper part. Near a wall the picture shrinks toward the eye.
+// two hands on a two-handed weapon, a clenched fist of skin when bare). Long weapons show only their upper part. Near a wall the picture shrinks toward the eye.
 import { nth } from './array.ts';
 import type { Color } from './color.ts';
 
@@ -168,6 +168,8 @@ export interface VmXbow extends VmBase {
 }
 export interface VmOther extends VmBase {
   kind: 'sword' | 'bare';
+  /** 素手の衝撃波：突いた時に、拳の先（tip を伸びきった所へ動かした点）から、目から見た点 to（照準の上）へ、秒 dur で飛んで消える */
+  shock?: { to: V3; dur: number };
 }
 /** 武器の種類ごとの形 */
 export type VmModel = VmBow | VmWand | VmGaunt | VmXbow | VmOther;
@@ -1026,30 +1028,57 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
       rise: 2,
     };
   }
-  // bare hands: an open hand of a few large glyphs, fingers up
+  // bare hands: a clenched fist of skin, its back toward the eye, raised so the whole fist and the wrist show
+  // (round glyphs and skin colour, so it is not mistaken for the gauntlet's steel plates). The knuckles in a row on top, the curled fingers under them,
+  // the thumb across the front from the inner side, the forearm leaving the view down and out.
+  // A punch is a short jab, on the sword's swing (a thrust that does not turn): drawn back for a frame, then a little forward and in, and back
+  // (the arm does not stretch). From the knuckles a ring of shock flies a short way toward the aim, spreading and fading (shock; drawn in src/lib/held.ts)
   {
     const o: Pt[] = [],
-      c = S(0.62, -0.92, 0.55);
-    for (const [x, y] of [
-      [-0.035, 0],
-      [0.02, 0],
-      [0.065, -0.006],
-      [-0.015, -0.05],
-      [0.04, -0.05],
-    ] as const)
-      o.push([c[0] + x, c[1] + y, c[2], '@', 'hand', 0.04 * K]);
-    for (let i = 0; i < 4; i++)
+      c = S(0.58, -0.7, 0.5),
+      dot = (x: number, y: number, z: number, g: string, part: string, sz: number): void => {
+        o.push([c[0] + x, c[1] + y, c[2] + z, g, part, sz * K]);
+      };
+    for (const k of [-1, 1])
       stroke(
         o,
-        [c[0] - 0.05 + i * 0.04, c[1] + 0.06, c[2]],
-        [c[0] - 0.07 + i * 0.05, c[1] + 0.19 - Math.abs(i - 1.5) * 0.025, c[2] + 0.012],
-        'knuckle',
-        0.028,
-        '|',
+        [c[0] + k * 0.045 + 0.015, c[1] - 0.1, c[2] - 0.01],
+        [c[0] + k * 0.06 + 0.1, c[1] - 0.5, c[2] - 0.13],
+        'arm',
+        0.045,
+        '%',
+        0.3,
       );
-    stroke(o, [c[0] - 0.07, c[1] - 0.008, c[2]], [c[0] - 0.15, c[1] + 0.065, c[2] + 0.01], 'knuckle', 0.028);
-    stroke(o, [c[0] + 0.02, c[1] - 0.05, c[2] - 0.01], [c[0] + 0.09, c[1] - 0.42, c[2] - 0.12], 'arm', 0.05, '%', 1.1);
-    M['bare'] = { kind: 'bare', pivot: c, tip: [c[0] + 0.005, c[1] + 0.19, c[2] + 0.012], pts: o };
+    dot(-0.05, -0.085, -0.005, '\\', 'hand', 0.032);
+    dot(0.07, -0.085, -0.005, '/', 'hand', 0.032);
+    for (const x of [0.0, 0.045]) dot(x, -0.045, 0, '%', 'hand', 0.032);
+    for (const k of [-1, 1]) dot(k * 0.112, 0.012, 0, k < 0 ? '(' : ')', 'hand', 0.04);
+    for (let i = 0; i < 4; i++) dot(-0.075 + i * 0.05, 0.012, 0.004, 'o', 'hand', 0.03);
+    for (let i = 0; i < 4; i++) dot(-0.075 + i * 0.05, 0.068 - Math.abs(i - 1.5) * 0.008, 0.008, '@', 'knuckle', 0.032);
+    for (const x of [-0.095, -0.05]) dot(x, -0.04, 0.012, '=', 'knuckle', 0.03);
+    // the jab: the fist a little forward and toward the middle
+    const T = S(0.44, -0.56, 0.62);
+    M['bare'] = {
+      kind: 'bare',
+      pivot: c,
+      tip: [c[0], c[1] + 0.05, c[2] + 0.01],
+      pts: o,
+      shock: { to: [0, 0, 1.5], dur: 0.18 },
+      swing: {
+        axis: [0, 1, 0],
+        thrust: true,
+        n: [0, 0, 1],
+        q0: Q1,
+        qUp: Q1,
+        ph0: 0,
+        ph1: 0,
+        hu: [0.01, -0.025, -0.04],
+        he: [T[0] - c[0], T[1] - c[1], T[2] - c[2]],
+        tUp: 0.03,
+        tHit: 0.05,
+        tBack: 0.15,
+      },
+    };
   }
   return M;
 })();
@@ -1084,6 +1113,7 @@ export const VM_PART: Record<string, Color> = {
   crack: [1, 0.72, 0.42],
   silver: [0.74, 0.77, 0.86],
   moon: [0.98, 0.94, 0.78],
+  burst: [0.95, 0.8, 0.62],
 };
 /** 武器 weapon を左手で溜めて放った時の、掲げていた割合（両手の杖の lowL。ほかは 1） */
 export const vmLowL = (weapon: string | undefined): number => {
@@ -1121,6 +1151,7 @@ export const VM_BRIGHT: Record<string, number> = {
   crack: 0.9,
   silver: 0.95,
   moon: 0.95,
+  burst: 0.85,
 };
 // at rest the weapons in hand are dimmed, so they do not outshine the creatures in front: the bright parts (a staff's head and glow, a blade's edge) to VM_REST_HOT,
 // the rest to VM_REST. Chanting, holding a full chant, a swing and the kick of a shot bring them back up to full
@@ -1137,6 +1168,7 @@ export const VM_TINT: Record<string, number> = {
   crack: 0.8,
   moon: 0.6,
   nock: 0.7,
+  burst: 0.8,
 };
 /** 光る部位（溜めると明るく膨らみ、構えでは VM_REST_HOT まで暗くする） */
 export const VM_HOT = new Set(['head', 'glow', 'gem', 'gemglow', 'crack', 'moon']);

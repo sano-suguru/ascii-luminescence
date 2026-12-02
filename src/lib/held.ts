@@ -3,6 +3,7 @@
 // 文字は世界の中に描くので、壁に沈みうる（壁が近い時は、目に向かって相似に縮める）。斜めの線の文字は、奥行きで割った「画面での傾き」で選ぶ（vmGlyphS）。
 // 画面の右上3分の1はミニマップが覆うので、武器の頭や刃先をそこに入れない。
 // 剣の振りは見た目だけの時刻 vmSwing（src/lib/combat.ts が振った時に入れる）から数え、姿（拳のまわりの3Dの回りと、拳の動き）は src/lib/hands.ts の vmSwingPose。腕は回さない。
+// 素手の突きも同じ仕組み（回らない短い突き）で数え、拳の先から照準の方へ短く飛ぶ衝撃波の輪を描く（素手では振った線の弧 drawSwing を描かない）。
 // 弓は、引き具合（詠唱の進み）で、弓の面の回り（構えの yaw から正面へ）・傾き cant・持ち上げ raise と弦の真ん中を動かし、弦と矢はその時に描く。放った後は vmKick から数えて弦を震わせる。
 // 小杖は、溜まり具合と、放ってから（vmKick）の秒で、拳のまわりの回りと拳の動きを決める（src/lib/hands.ts の vmWandPose。剣の振りと同じく、腕は回さず、拳は立てたまま）。
 // 満ち月の長杖も小杖の形（両手持ちなので右手の側に1本）で動かし、受けの月の満ち欠けと膨らみを、溜まり具合と放ってからの秒で決めて描く。
@@ -20,6 +21,7 @@ import {
   VM_ARM,
   VM_ARM_L,
   VM_HOT,
+  VM_K,
   VM_MIRROR,
   VM_MODELS,
   VM_PART,
@@ -35,6 +37,7 @@ import {
   vmGauntPose,
   vmXbowPose,
   VOLLEY_GAP,
+  vmGlyph,
   vmGlyphS,
   vmSwingPose,
   vmWandPose,
@@ -42,7 +45,7 @@ import {
 import { dyn, spawn } from './particles.ts';
 import { mr } from './random.ts';
 import { elemCol } from './runes.ts';
-import { adv, clock, fight, gear, gfx, here, player, ui, vmKick, vmKickLift, vmSwing, vmWandK } from './state.ts';
+import { adv, clock, fight, gear, gfx, here, player, ui, vmKick, vmKickLift, vmPunchEl, vmSwing, vmWandK } from './state.ts';
 
 /** 手元の武器を描く（1人称で、探索中だけ） */
 export function drawViewWeapons(): void {
@@ -84,7 +87,8 @@ export function drawViewWeapons(): void {
       act = Math.max(chant, hold, sw ? sw.on : 0, kick, beaming),
       calm = VM_REST + (1 - VM_REST) * act,
       calmHot = VM_REST_HOT + (1 - VM_REST_HOT) * act;
-    if (M.kind === 'sword') {
+    if (M.kind === 'sword' || M.kind === 'bare') {
+      // 剣の振りと素手の突き（どちらも vmSwingPose）
       if (sw) {
         rq = sw.q;
         hand = sw.d;
@@ -92,11 +96,11 @@ export function drawViewWeapons(): void {
         dy += sw.d[1];
         dz += sw.d[2];
       }
-      if (two && gear.castSt && gear.castSt.h === 'R') {
+      if (M.kind === 'sword' && two && gear.castSt && gear.castSt.h === 'R') {
         th = 0.55 * chant;
         dy += 0.06 * chant;
       }
-      dz += kick * 0.04;
+      if (M.kind === 'sword') dz += kick * 0.04;
     } else if (M.kind === 'bow') {
       // 構えでは弓の面をこちらへ回して反りを見せ、引くほど正面へ戻しながら、弓ごと真ん中寄りへ持ち上げて上を右へ傾ける。放った後は跳ね返りの間に戻す
       // （引かずに撃った時は、引ききった姿へ跳ねると1フレームで大きく回るので、少しだけ跳ねる：vmKickLift）
@@ -190,10 +194,6 @@ export function drawViewWeapons(): void {
       extra = g.open >= 0.5 ? M.open : M.fist;
       glow = 1 + 0.15 * chant + 0.2 * beat + (firing ? 0.15 : 0);
       swell = 1 + 0.35 * rec.k + 0.12 * beat;
-    } else {
-      dy += 0.04 * chant;
-      dz += 0.05 * chant + kick * 0.04;
-      glow = 1 + chant;
     }
     const pv = M.pivot,
       cs = Math.cos(th),
@@ -236,14 +236,18 @@ export function drawViewWeapons(): void {
     const put = (x: number, y: number, z: number, g: string, part: string, sz: number, bri?: number, dir?: V): V3 => {
       if (dir && M.kind !== 'bare') g = vmGlyphS(local(x, y, z, part), local(x + nth(dir, 0), y + nth(dir, 1), z + nth(dir, 2), part));
       if (mirror) g = VM_MIRROR[g] || g;
-      const base: Color = VM_PART[part] || [0.8, 0.8, 0.8],
-        tk = el ? VM_TINT[part] || 0 : 0,
+      // 衝撃波の輪は、殴った時の性質で染める（殴った後に、手の性質は次へ回っている）
+      const pe = part === 'burst' ? vmPunchEl[h] : el,
+        pc = part === 'burst' ? must(elemCol(pe), '性質の色') : ec,
+        base: Color = VM_PART[part] || [0.8, 0.8, 0.8],
+        tk = pe ? VM_TINT[part] || 0 : 0,
         bb =
           (VM_BRIGHT[part] || 1) *
           (bri || 1) *
           (VM_HOT.has(part) ? glow : 1) *
           (part === 'edge' && sw ? 1 + 0.8 * sw.flash : 1) *
-          (VM_HOT.has(part) || part === 'edge' ? calmHot : calm);
+          // 衝撃波の輪は、自分の薄れ方だけで薄れる（突きから戻る間に、構えの暗さへ重ねて暗くしない）
+          (part === 'burst' ? 1 : VM_HOT.has(part) || part === 'edge' ? calmHot : calm);
       const p = place(x, y, z, part);
       dyn(
         p[0],
@@ -251,9 +255,9 @@ export function drawViewWeapons(): void {
         p[2],
         G(g),
         sz * q * (VM_HOT.has(part) ? swell : 1),
-        (base[0] * (1 - tk) + nth(ec, 0) * tk) * bb,
-        (base[1] * (1 - tk) + nth(ec, 1) * tk) * bb,
-        (base[2] * (1 - tk) + nth(ec, 2) * tk) * bb,
+        (base[0] * (1 - tk) + nth(pc, 0) * tk) * bb,
+        (base[1] * (1 - tk) + nth(pc, 1) * tk) * bb,
+        (base[2] * (1 - tk) + nth(pc, 2) * tk) * bb,
       );
       return p;
     };
@@ -275,6 +279,29 @@ export function drawViewWeapons(): void {
       ({ rq, dx, dy, dz } = now);
     }
     for (const p of M.pts) put(p[0], p[1], p[2], p[3], p[4], p[5], undefined, p[6]);
+    if (M.kind === 'bare' && M.swing && M.shock) {
+      // 素手の衝撃波：突き始めて拳が伸びる頃に、伸びきった拳の先から、照準の方へ短く飛ぶ輪（輪に沿った向きの短い線の文字）。
+      // 飛びながら広がって薄れる（遠くへ行くので、画面では小さくなる）。色は性質の色（無ければ淡い肌の色）で、白く飛ばさない。拳が戻っても、輪は飛び続ける
+      const w = M.swing,
+        sh = M.shock,
+        p = (clock.time - vmSwing[h] - w.tUp - w.tHit * 0.5) / sh.dur;
+      if (p >= 0 && p < 1) {
+        const e = 1 - (1 - p) ** 2,
+          // 輪の真ん中：伸びきった拳の先から to へ（形の点の向きで持つので、今の拳の動き hand を引いておく）
+          from: V3 = [nth(M.tip, 0) + w.he[0], nth(M.tip, 1) + w.he[1], nth(M.tip, 2) + w.he[2]],
+          at = (k: number): number => nth(from, k) + (nth(sh.to, k) - nth(from, k)) * e - nth(hand, k),
+          cx = at(0),
+          cy = at(1),
+          cz = at(2),
+          r = 0.05 + 0.13 * e,
+          fade = 1 - p * p;
+        for (let i = 0; i < 8; i++) {
+          const a = (i * Math.PI) / 4;
+          // 文字は輪に沿った向き（16:9 より細い画面では、輪は横に縮んで描かれるので、向きも横を縮めて選ぶ）
+          put(cx + Math.cos(a) * r, cy + Math.sin(a) * r, cz, vmGlyph(-Math.sin(a) * kx, Math.cos(a)), 'burst', 0.03 * VM_K, fade);
+        }
+      }
+    }
     for (const p of extra) put(p[0], p[1], p[2], p[3], p[4], p[5], undefined, p[6]);
     // 線の文字は、回して動かした後の位置での傾きで選ぶ
     const lineGlyph = (A: V3, B: V3): string => vmGlyphS(local(A[0], A[1], A[2]), local(B[0], B[1], B[2])),
@@ -363,7 +390,7 @@ export function drawViewWeapons(): void {
       }
     }
     if (el && mr() < 0.08 * (1 + chant * 3)) {
-      // 火花は、武器の先（剣の刃先・弓の握り・弩の弓の真ん中・杖の頭・素手の指先）から、文字と同じ回りと動きで出す
+      // 火花は、武器の先（剣の刃先・弓の握り・弩の弓の真ん中・杖の頭・素手の拳頭）から、文字と同じ回りと動きで出す
       const p = place(nth(M.tip, 0), nth(M.tip, 1), nth(M.tip, 2)),
         g2 = el === 'fire' ? '^' : el === 'ice' ? '*' : el === 'thunder' ? '/' : '%';
       spawn(

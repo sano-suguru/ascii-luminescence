@@ -72,6 +72,7 @@ import {
   vfx,
   vmKick,
   vmKickLift,
+  vmPunchEl,
   vmSwing,
 } from './state.ts';
 import { renderStatus, makeNoise, onNoticed } from './status.ts';
@@ -986,9 +987,14 @@ export function castStar(sp: Spec, x: number, z: number): void {
  * 性質を足もとに落とす
  */
 export function meleeCast(sp: Spec, dir: V3): void {
-  player.swingWave = false;
-  player.swing = 0.22;
-  player.swingCol = elemCol(sp.elem);
+  // 素手は振った線の弧を描かず、弧の欄（両手で1つ）にも触らない（もう片方の手の剣の弧を消さないため）。
+  // 代わりに、突いた拳の先から照準の方へ衝撃波の輪を飛ばす（src/lib/held.ts。色は殴った時の性質 vmPunchEl）
+  if (sp.atk === 'bare') vmPunchEl[sp.h || 'R'] = sp.elem;
+  else {
+    player.swingWave = false;
+    player.swing = 0.22;
+    player.swingCol = elemCol(sp.elem);
+  }
   markSwing(sp.h || 'R');
   sWhoosh();
   const MD = lookup(RUNE_DEF, sp.atk === 'bare' ? 'blade' : must(sp.atk)),
