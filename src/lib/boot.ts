@@ -177,9 +177,7 @@ export function boot(): void {
   // 探索のシードの初めの値
   adv.runSeed = (Math.random() * 1e9) >>> 0;
   // 魔導書（記した反応）
-  try {
-    saved.BOOK = new Set(JSON.parse(localStorage.getItem('al_book') || '[]'));
-  } catch (e) {}
+  saved.BOOK = loadSet('al_book');
   // 方向の矢印のキャンバスと下の HUD。下の HUD の上の端（ui.hotbarTop）は、HUD か窓の大きさが変わるまで覚えておく
   // （状態の表示や伝言を書いた直後に読むと、ページを組み直させるため）。ResizeObserver が無ければ毎回読む
   ui.arrowCv = canvasById('arrows');

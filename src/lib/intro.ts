@@ -9,7 +9,7 @@ import { initFitIntro } from './layout.ts';
 import { newLevel, showStratum } from './levels.ts';
 import { msg } from './log.ts';
 import { type Meta, META_DEF, UNLOCKS } from './progress.ts';
-import { saveMeta } from './save.ts';
+import { readRec, saveMeta } from './save.ts';
 import { tryLock, updateResume } from './screens.ts';
 import { adv, clock, fight, gfx, here, player, saved, ui } from './state.ts';
 import { setHelp } from './status.ts';
@@ -19,13 +19,10 @@ import { took } from './took.ts';
 import { homeHint } from './touch.ts';
 import { loreLeft, unlocked } from './unlocks.ts';
 
-/** 記録 META を localStorage から読む（無い欄は初めの値。読めなければ初めの値だけ） */
+/** 記録 META を読む（無い欄は初めの値。読めなければ初めの値だけ） */
 function loadMeta(): Meta {
-  try {
-    return Object.assign({}, META_DEF, JSON.parse(localStorage.getItem('al_meta') || '{}'));
-  } catch (e) {
-    return Object.assign({}, META_DEF);
-  }
+  const v = readRec('al_meta');
+  return Object.assign({}, META_DEF, v !== null && typeof v === 'object' ? v : {});
 }
 /** 解放の画面（タイトルの［解放］）を #intropanel に描く */
 export function buildUnlockPanel(): void {

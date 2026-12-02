@@ -13,6 +13,7 @@ import { spawn } from './particles.ts';
 import { keyedRand, look, mpick, mr, roll, withVisualRand } from './random.ts';
 import { clamp } from './rng.ts';
 import { RES, RUNE_DEF, TL, TRAIT_V, elemCol } from './runes.ts';
+import { saveBook } from './save.ts';
 import { type Mob, type Proj, TEST, adv, blaze, clock, fight, here, player, saved, vfx } from './state.ts';
 import { CELL, LQ_LAVA, MH, MW, NCELL, TC, TW, TX } from './world.ts';
 
@@ -675,11 +676,7 @@ export function cloudsMeetFire(): void {
     vfx.flash = Math.max(vfx.flash, 0.3);
     if (!saved.BOOK.has('blast')) {
       saved.BOOK.add('blast');
-      try {
-        localStorage.setItem('al_book', JSON.stringify([...saved.BOOK]));
-      } catch {
-        // 保存できない所（サンドボックスの iframe など）では、記録だけ残す
-      }
+      saveBook();
     }
   }
 }

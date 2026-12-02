@@ -5,12 +5,26 @@
 // 装備の画面は閉じたままにする（開いている時の作り直しは ui.test.mjs が、装備の画面そのものはブラウザの tests/inventory.mjs が確かめる）。
 // テストを .mjs で書くのは、偽の画面の部品と偽の localStorage を、本物の型に合わせられないため。
 // 書き換えた状態（gear・adv・saved・ui・here・player・msgs）と、document・localStorage・performance.now は、終わったら元に戻す。
+import { decode, encode } from '../../src/lib/save.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 import { RUNE_TYPES, TRAITS } from '../../src/lib/runes.ts';
 import { adv, gear, here, msgs, player, saved, ui } from '../../src/lib/state.ts';
 
 const ALL = Object.values(RUNE_TYPES).flat();
 const BLESS_KEYS = ['reckless', 'swift', 'devour', 'nope'];
+/** 化かした記録 v を、元の JSON の文字に戻す（化かしていない物は、そのまま）。テストの記録を、化かす前と同じ文字にして、中身が同じかを指紋で見るため */
+export const plain = (v) => {
+  const d = decode(v);
+  return d === undefined ? v : JSON.stringify(d);
+};
+/** JSON の文字 s を、ゲームが書く形に化かす（読めない文字は、壊れた記録の場合のため、そのまま） */
+export const sealed = (s) => {
+  try {
+    return encode(JSON.parse(s));
+  } catch {
+    return s;
+  }
+};
 const text = (v) => JSON.stringify(v, (_k, x) => (x === undefined ? 'undefined' : x instanceof Set ? { set: [...x] } : x));
 
 /** globalThis の名前を、値 vals に入れ替える。元に戻す関数を返す（元の値は読み出さずに、欄の形のまま覚える。Node の localStorage は、読むと警告を出すため） */
@@ -32,7 +46,7 @@ export function fakePage() {
     els,
     stored,
     document: { getElementById: (id) => (els[id] ??= { id, innerHTML: '' }) },
-    localStorage: { setItem: (k, v) => stored.push([k, v]) },
+    localStorage: { setItem: (k, v) => stored.push([k, plain(v)]) },
   };
 }
 

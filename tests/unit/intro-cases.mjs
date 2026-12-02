@@ -21,7 +21,7 @@ import { NCELL, TF, cpos } from '../../src/lib/world.ts';
 import { autoSt } from '../../src/lib/auto.ts';
 import { fnv, text } from './fight-cases.mjs';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
-import { swapGlobals } from './ui-cases.mjs';
+import { plain, sealed, swapGlobals } from './ui-cases.mjs';
 
 /** 確かめる関数の名前（場合が全部を呼ぶか、intro.test.mjs が確かめる。ほかの関数は、これらの中から呼ばれる） */
 export const NAMES = [
@@ -267,8 +267,12 @@ async function run(seeds, body) {
         if (blocked) throw new Error('blocked');
         return store.has(key) ? store.get(key) : null;
       },
+      get length() {
+        return store.size;
+      },
+      key: (i) => [...store.keys()][i] ?? null,
       setItem: (key, v) => {
-        log.push(['store', key, v]);
+        log.push(['store', key, plain(v)]);
         if (blocked) throw new Error('blocked');
         store.set(key, String(v));
       },
@@ -396,11 +400,11 @@ export async function introCases(F, seeds) {
     setupLevel(s, c);
     // 記録 META（無い・欄が足りない・試練と解放がある・壊れている）、開発用モード、保存が使えないか
     const metaKind = s % 4;
-    if (metaKind === 1) c.store.set('al_meta', JSON.stringify({ lore: 7 }));
+    if (metaKind === 1) c.store.set('al_meta', sealed(JSON.stringify({ lore: 7 })));
     if (metaKind === 2)
       c.store.set(
         'al_meta',
-        JSON.stringify({ lore: 200, spent: 30, unl: ['t_dim', 't_fury', 'w_star'], trials: ['dim'], touchTip: chance(0.5) }),
+        sealed(JSON.stringify({ lore: 200, spent: 30, unl: ['t_dim', 't_fury', 'w_star'], trials: ['dim'], touchTip: chance(0.5) })),
       );
     if (metaKind === 3) c.store.set('al_meta', '{broken');
     if (chance(0.5)) c.store.set('al_dev', '1');
@@ -582,6 +586,7 @@ export async function debugCases(F, seeds) {
     c.call('help', () => dbg.help());
     c.call('info', () => dbg.info());
     c.call('items', () => dbg.items());
+    c.call('saves', () => dbg.saves());
     for (const w of TO) c.call(`to ${w}`, () => dbg.to(w));
     c.call('god', () => dbg.god());
     c.call('god true', () => dbg.god(true));

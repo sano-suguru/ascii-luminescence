@@ -41,7 +41,7 @@ import { T, fogCol } from '../../src/lib/three.ts';
 import { BRANCHES, CELL, FINAL_DEPTH, MH, MW, NCELL, REALMS, SF_HAY, TF, TP } from '../../src/lib/world.ts';
 import { fakeAudioClass } from './fake-audio.mjs';
 import { fakeCamera, fakeTimers, fakeUniforms, hashArr } from './fight-cases.mjs';
-import { swapGlobals } from './ui-cases.mjs';
+import { plain, swapGlobals } from './ui-cases.mjs';
 import { VISUAL_KEYS, asPhase, stateFp } from './case-out.mjs';
 
 /** 確かめる関数の名前（場合が全部を呼ぶか、level.test.mjs が確かめる） */
@@ -148,7 +148,7 @@ export async function levelCases(F, seeds, page) {
   const restoreGlobals = swapGlobals({
     document: page.document,
     window: { AudioContext: fakeAudioClass(alog, 'running') },
-    localStorage: { setItem: (k, v) => stored.push([k, v]), getItem: () => null },
+    localStorage: { setItem: (k, v) => stored.push([k, plain(v)]), getItem: () => null },
     performance: { now: () => clock.time * 1000 },
     setTimeout: timers.setTimeout,
     clearTimeout: timers.clearTimeout,

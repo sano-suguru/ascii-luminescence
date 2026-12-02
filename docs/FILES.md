@@ -49,6 +49,9 @@
 
 ## 保存データ（localStorage）
 探索をまたいで残る物。鍵の名前を変えると、遊んでいる人の記録が消える。
+遊びの記録（`al_meta`・`al_book`・`al_beasts`・`al_runes`・`al_seen`）は、文字を化かして書く（`src/lib/save.ts` の `encode`。頭の印 `REC_PRE` が違う物と読めない物は、無かった事にする）。
+設定（`al_look`・`al_snd`・`al_bgm`・`al_dev`）は、そのままの文字。化かした記録の中身は、開発用モードのコンソールで `dbg.saves()` を呼ぶと見られる。
+テストで記録を作る・読む時は、`encode`・`decode` を通す（単体テストは tests/unit/ui-cases.mjs の `sealed`・`plain`）。
 | 鍵 | 中身 |
 |---|---|
 | `al_meta` | 伝承・解放・墓・試練・始めの案内を出したか（マウスと指それぞれ） |

@@ -13,7 +13,7 @@ import { FINAL_DEPTH } from '../../src/lib/world.ts';
 import { adder } from '../../src/lib/bodies/kit.ts';
 import { setSoundRand } from '../../src/lib/random.ts';
 import { fakeAudio } from './fake-audio.mjs';
-import { swapGlobals } from './ui-cases.mjs';
+import { plain, sealed, swapGlobals } from './ui-cases.mjs';
 
 const text = (v) =>
   JSON.stringify(v, (_k, x) =>
@@ -321,7 +321,7 @@ export function beastRecordCases(F) {
     for (const stored of STORE)
       for (const stats of [null, { kills: 0, t0: 0 }, { kills: 0, t0: 0, beastsNew: 2 }])
         for (const ok of [true, false]) {
-          const box = new Map(stored === null ? [] : [['al_beasts', stored]]),
+          const box = new Map(stored === null ? [] : [['al_beasts', sealed(stored)]]),
             writes = [];
           const restore = swapGlobals({
             localStorage: {
@@ -331,7 +331,7 @@ export function beastRecordCases(F) {
               },
               setItem: (k, v) => {
                 if (!ok) throw new Error('保存が使えない');
-                writes.push([k, v]);
+                writes.push([k, plain(v)]);
                 box.set(k, v);
               },
             },

@@ -62,7 +62,7 @@ import {
 } from '../../src/lib/world.ts';
 import { fakeAudioClass } from './fake-audio.mjs';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
-import { swapGlobals } from './ui-cases.mjs';
+import { plain, swapGlobals } from './ui-cases.mjs';
 import { VISUAL_KEYS, asPhase, stateFp } from './case-out.mjs';
 
 /** 確かめる関数の名前（場合が全部を呼ぶか、fight.test.mjs が確かめる） */
@@ -382,7 +382,7 @@ export async function fightCases(F, seeds, page) {
     localStorage: {
       setItem: (k, v) => {
         if (noStore) throw new Error('no storage');
-        stored.push([k, v]);
+        stored.push([k, plain(v)]);
       },
       getItem: () => null,
     },

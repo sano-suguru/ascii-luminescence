@@ -24,6 +24,7 @@
 //   7. 診断の記録（src/lib/diag.ts）：偽の window.claude（Artifact の中の真似）で、持ち主なら端末・できごと・速さ・かかった時間・遅いフレームを db に書き、持ち主でなければ書かない。
 //      書き込みの途中に頼まれた分（ページが隠れた時）も、途中の分が終わってから書く
 import { FIT_MIN } from '../src/lib/layout.ts';
+import { encode } from '../src/lib/save.ts';
 import { withBrowser, newPage, openTest, advance, frames, nearAltar } from './lib.mjs';
 import { fakeClaude, readDiag } from './page-fakes.mjs';
 
@@ -1053,7 +1054,7 @@ await withBrowser(async ({ browser, base }) => {
         (v) => Object.defineProperty(Navigator.prototype, 'standalone', { configurable: true, get: () => v }),
         standalone,
       );
-    await pg.addInitScript(() => localStorage.setItem('al_meta', JSON.stringify({ unl: ['t_dusk', 't_fury'] })));
+    await pg.addInitScript((v) => localStorage.setItem('al_meta', v), encode({ unl: ['t_dusk', 't_fury'] }));
     await openTest(pg, base, 'seed=202');
     await pg.evaluate(() => document.getElementById('galDev').click());
     await pg.evaluate(() => document.fonts.ready);

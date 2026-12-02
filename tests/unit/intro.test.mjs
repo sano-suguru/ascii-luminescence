@@ -187,6 +187,6 @@ describe('指紋', () => {
       ).toBe(true);
     expect(calls.filter((c) => c.threw).map((c) => `${c.name}:${c.threw}`)).toEqual([]);
     caseOut('debug', all);
-    expect([fnv(all), all.length]).toEqual(['41ed95b8', 1171762]);
+    expect([fnv(all), all.length]).toEqual(['e4eded90', 1186714]);
   }, 120000);
 });
