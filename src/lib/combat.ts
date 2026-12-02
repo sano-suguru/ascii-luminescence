@@ -118,7 +118,8 @@ export function castRapid(h: Side, sp: Spec, opt: { dir?: V3 | null | undefined;
       const held = heldWeapon(h),
         fr = shotFrame(h, false, 'bolt', held, n),
         base = opt.dir || fr.d,
-        HP = opt.dir ? (xbowPoint(h, held, 1, 'shot', n) ?? handPoint(h)) : fr.o,
+        // 発動で勝手に撃つ時は溜めていないので、上げていない姿（描く姿と同じ）の矢じりから
+        HP = xbowPoint(h, held, opt.auto ? 0 : 1, 'shot', n) ?? (opt.dir ? handPoint(h) : fr.o),
         spread = 0.045 * (1 - 0.16 * ac),
         d = turnDir(base, (mr() - 0.5) * spread * 2);
       fight.projs.push({
