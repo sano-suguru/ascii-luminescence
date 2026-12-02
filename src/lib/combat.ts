@@ -32,6 +32,7 @@ import {
   sTone,
   sWhoosh,
   sWindup,
+  sXbow,
   sWindupCut,
   sndReady,
   castSound,
@@ -121,6 +122,7 @@ export function castRapid(h: Side, sp: Spec, opt: { dir?: V3 | null | undefined;
   for (let k = 0; k < n; k++)
     later(k * VOLLEY_GAP, () => {
       if (adv.dead) return;
+      sXbow();
       const held = heldWeapon(h),
         fr = shotFrame(h, false, 'bolt', held, n),
         base = opt.dir || fr.d,

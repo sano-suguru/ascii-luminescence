@@ -347,6 +347,14 @@ export function sHit(x: number | undefined, z: number | undefined): void {
   sEnv(sNoise(t, 0.08, 'bandpass', 1500 * k, 1.1, o), t, 0.002, 0.07);
   sEnv(sTone(t, 'triangle', 330 * k, 140 * k, 0.1, o), t, 0.003, 0.09, 0.8);
 }
+/** 連弩が矢を1本撃つ音（弦が鳴る短い音。続けて撃つと、1本ずつ聞き分けられるように） */
+export function sXbow(): void {
+  if (!sndReady()) return;
+  const t = actx().currentTime,
+    o = sOut(undefined, undefined, 0.3);
+  sEnv(sNoise(t, 0.05, 'highpass', 2400, 0.8, o), t, 0.001, 0.04);
+  sEnv(sTone(t, 'triangle', 520, 300, 0.07, o), t, 0.002, 0.06, 0.7);
+}
 /** 効かなかった当たりの鈍い音（こつん） */
 export function sDull(x: number | undefined, z: number | undefined): void {
   if (!sndReady()) return;

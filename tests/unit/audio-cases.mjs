@@ -142,6 +142,7 @@ export function audioCases(F, seeds) {
     ['sAlarm', xz],
     ['sHit', xz],
     ['sDull', xz],
+    ['sXbow', () => []],
     ['sHurt', () => []],
     ['sFell', xz],
     ['sWindup', (r) => [{ x: xz(r)[0] ?? player.x, z: player.z + (r() - 0.5) * 50 }]],
