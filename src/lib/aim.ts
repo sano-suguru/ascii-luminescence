@@ -303,8 +303,10 @@ export function bowShotPoint(weapon: string | undefined): V3 | null {
 export function wandPoint(h: string, weapon: string | undefined, k: number): V3 | null {
   const M = weapon ? VM_MODELS[weapon] : undefined;
   if (!M || M.kind !== 'wand') return null;
-  const s: 'L' | 'R' = h === 'L' ? 'L' : 'R';
-  return heldPoint(vmWandAt(M, vmWandPose(M, k, clock.time - (vmKick[s] || -9), vmKickLift[s]), M.orb), s === 'L');
+  // 両手の杖（満ち月の長杖）は、右手の側に1本だけ描くので、左手で撃つ時も右手の姿の月から。左手で溜める間は少しだけ掲げる（M.lowL）
+  const s: 'L' | 'R' = h === 'L' && !M.two ? 'L' : 'R',
+    kk = M.lowL && h === 'L' ? k * M.lowL : k;
+  return heldPoint(vmWandAt(M, vmWandPose(M, kk, clock.time - (vmKick[s] || -9), vmKickLift[s]), M.orb), s === 'L');
 }
 /** 籠手（手 h の、手元の形が gaunt の武器 weapon）を溜まり具合 k まで上げた時の、手のひら（光線が出る所）か甲の水晶 at の、世界の中の点。籠手でなければ null。
  *  手 h が光線を撃っている間（fight.beamRun。発動で撃つ物は除く）は、撃っている姿（開いた手。撃ち始めの押し返しと震えも、描く姿と同じ）。

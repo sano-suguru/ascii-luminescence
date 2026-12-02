@@ -5,6 +5,7 @@
 // 剣の振りは見た目だけの時刻 vmSwing（src/lib/combat.ts が振った時に入れる）から数え、姿（拳のまわりの3Dの回りと、拳の動き）は src/lib/hands.ts の vmSwingPose。腕は回さない。
 // 弓は、引き具合（詠唱の進み）で、弓の面の回り（構えの yaw から正面へ）・傾き cant・持ち上げ raise と弦の真ん中を動かし、弦と矢はその時に描く。放った後は vmKick から数えて弦を震わせる。
 // 小杖は、溜まり具合と、放ってから（vmKick）の秒で、拳のまわりの回りと拳の動きを決める（src/lib/hands.ts の vmWandPose。剣の振りと同じく、腕は回さず、拳は立てたまま）。
+// 満ち月の長杖も小杖の形（両手持ちなので右手の側に1本）で動かし、受けの月の満ち欠けと膨らみを、溜まり具合と放ってからの秒で決めて描く。
 // 籠手は、溜まり具合と、光線を撃ち始めてから（fight.beamRun.at）の秒で、手首のまわりの回りと手首の動きと、握った指・開いた指のどちらを描くかを決める（vmGauntPose）。前腕は回さず、手首と肩の間に張る。
 import { must, nth } from './array.ts';
 import { aimOrigin, handUp, vmScale } from './aim.ts';
@@ -107,10 +108,12 @@ export function drawViewWeapons(): void {
     } else if (M.kind === 'wand') {
       // 溜める間は先を立てて掲げ、放つと照準へ振り下ろして戻る（vmWandPose）。溜まり具合は、玉の光と膨らみで見せる（白く飛ばさない）。溜めきった後は、玉が脈打つ。
       // 放たずに溜めが切れた時は、描いた溜まり具合（vmWandK）を 0.2 秒で 0 へ戻す（放った時は、振り下ろしから戻るので、そのまま 0 にする）
+      // 両手の杖を左手（光の弾）で溜める間は、少しだけ掲げる（M.lowL）
       const ago = clock.time - (vmKick[h] || -9),
         rec = vmWandK[h],
-        fall = Math.max(0, clock.time - rec.t) / 0.2;
-      rec.k = chant >= rec.k || (ago >= 0 && ago < M.tHit + M.tBack) ? chant : Math.max(chant, rec.k - fall);
+        fall = Math.max(0, clock.time - rec.t) / 0.2,
+        ck = M.lowL && gear.castSt && gear.castSt.h === 'L' ? chant * M.lowL : chant;
+      rec.k = ck >= rec.k || (ago >= 0 && ago < M.tHit + M.tBack) ? ck : Math.max(ck, rec.k - fall);
       rec.t = clock.time;
       const g = vmWandPose(M, rec.k, ago, vmKickLift[h]),
         beat = hold * (0.5 + 0.5 * Math.sin(clock.time * 10));
@@ -119,7 +122,25 @@ export function drawViewWeapons(): void {
       dx += g.d[0];
       dy += g.d[1];
       dz += g.d[2];
-      if (M.cracks) {
+      if (M.moon) {
+        // 満ち月の長杖：受けの月が、溜まるほど満ちる（細い月 → 半月 → 満月）。溜めきって右手で溜め続ける間は、膨らんで脈打つ。
+        // 光の月を放つと（右手で溜めて放った時。vmKickLift が 1）、月は受けから離れて飛び、杖が戻る間の後半に細い月がまた出る。光の弾では月は残る
+        const back = ago >= 0 && ago < M.tHit + M.tBack && vmKickLift[h] >= 1 ? ago : -1,
+          ph = back < 0 ? 0.2 + 0.8 * rec.k : Math.max(0, (0.4 * (back - M.tHit)) / M.tBack - 0.2),
+          grow = gear.castSt && gear.castSt.h === 'R' ? hold : 0;
+        if (ph > 0.02)
+          extra = [
+            [
+              M.orb[0],
+              M.orb[1],
+              M.orb[2],
+              ph < 0.45 ? ')' : ph < 0.8 ? 'D' : 'O',
+              'moon',
+              M.moon * (0.75 + 0.25 * ph) * (1 + 0.45 * grow) * (1 + 0.08 * beat),
+            ],
+          ];
+        glow = 1 + 0.25 * chant + 0.3 * kick + 0.2 * beat;
+      } else if (M.cracks) {
         // 隕鉄の小杖：溜まるほど、光る割れ目を増やす（明るさはほとんど上げない）。放った瞬間は全部光り、突き下ろして戻る間に消える
         const back = ago >= 0 && ago < M.tHit + M.tBack ? 1 - ago / (M.tHit + M.tBack) : 0,
           lit = Math.max(rec.k, back * vmKickLift[h]);
@@ -151,10 +172,6 @@ export function drawViewWeapons(): void {
       extra = g.open >= 0.5 ? M.open : M.fist;
       glow = 1 + 0.15 * chant + 0.2 * beat + (firing ? 0.15 : 0);
       swell = 1 + 0.35 * rec.k + 0.12 * beat;
-    } else if (M.kind === 'staff') {
-      dy += 0.05 * chant + 0.03 * hold;
-      dz += kick * 0.04;
-      glow = 1 + 2 * chant + kick + 1.5 * hold;
     } else {
       dy += 0.04 * chant;
       dz += 0.05 * chant + kick * 0.04;

@@ -101,8 +101,8 @@ const sparkGap = (L, R, opt = {}) => {
 };
 
 describe('性質の火花', () => {
-  // 近いと言える距離：0.04（直す前は、剣・弓・弩・素手の火花が 0.23 から 0.44 離れていた）。大杖は、三日月の形の頭の真ん中（文字の無い所。文字から 0.1）から出す
-  const near = (l, r) => (l === 'mstaff' || r === 'mstaff' ? 0.11 : 0.04);
+  // 近いと言える距離：0.04（直す前は、剣・弓・弩・素手の火花が 0.23 から 0.44 離れていた）。満ち月の長杖は、受けの月の文字から出す
+  const near = () => 0.04;
   const PAIRS = Object.keys(H.VM_MODELS).flatMap((w) =>
     H.VM_MODELS[w].two
       ? [[w, w]]
@@ -279,6 +279,77 @@ describe('隕鉄の小杖の欠片と、詠唱の円', () => {
       },
     });
     expect(gap).toBeLessThan(0.005);
+  });
+});
+
+describe('満ち月の長杖の月と、光の月・光の弾が出る所', () => {
+  // 光の月（右手）と光の弾（左手）は、描いた受けの月（src/lib/aim.ts の wandPoint）から飛ぶ。長杖は両手持ちで、右手の側に1本だけ描く。
+  // 撃つ所と、描いた文字の一番近い物（月の文字）との距離を、構え・溜めきり（右手・左手。左手は少しだけ掲げる）・放った後で測る
+  const staff = { uid: 1, type: 'mstaff' };
+  it.each([
+    ['R', {}, 0],
+    ['L', {}, 0],
+    ['R', { cast: 'R' }, 1],
+    ['L', { cast: 'L' }, 1],
+    // 光の弾を放った後（左手で溜めて放った時の掲げた割合は 0.3。月は受けに残る）
+    ['L', { kickAgo: 0, lift: 0.3 }, 0],
+    ['L', { kickAgo: 0.05, lift: 0.3 }, 0],
+    ['L', { kickAgo: 0.3, lift: 0.3 }, 0],
+    // 光の月を放った後、戻る間の終わりに、受けにまた細い月が出る
+    ['R', { kickAgo: 0.45, lift: 1 }, 0],
+  ])('%s 手で撃つ（%o）', (h, opt, k) => {
+    let gap = Infinity;
+    sparkGap(staff, staff, {
+      ...opt,
+      at: (glyphs) => {
+        if (opt.kickAgo !== undefined) vmKick.L = vmKick.R;
+        const p = wandPoint(h, 'mstaff', k);
+        gap = Math.min(...glyphs.map((g) => Math.hypot(g[0] - p[0], g[1] - p[1], g[2] - p[2])));
+      },
+    });
+    expect(gap).toBeLessThan(0.005);
+  });
+  // 溜めきった姿で描いた月の文字と、放った時（src/lib/combat.ts の castNow）に飛び出す光の月・光の弾の初めの所が、同じ所か
+  it.each(['R', 'L'])('%s 手で溜めきって放つ', (h) => {
+    const keep = {
+      projs: fight.projs.slice(),
+      laters: fight.laters.slice(),
+      mons: here.monsters,
+      kick: { ...vmKick },
+      lift: { ...vmKickLift },
+      wandK: { L: { ...vmWandK.L }, R: { ...vmWandK.R } },
+    };
+    try {
+      let moon = null;
+      sparkGap(staff, staff, {
+        cast: h,
+        at: (glyphs) => {
+          // 撃つ向きを決めるのに、照準の先（天井と生き物）を見る
+          here.D.ceil = new Float32Array(NCELL).fill(9);
+          here.monsters = [];
+          gear.castSt = null;
+          fight.projs.length = 0;
+          withVisualRand(
+            () => 0,
+            () => castNow(h, { chanted: true, hold: 0 }),
+          );
+          const b = fight.projs[0];
+          moon = Math.min(...glyphs.map((g) => Math.hypot(g[0] - b.x, g[1] - b.y, g[2] - b.z)));
+          expect(vmKickLift[h]).toBe(h === 'L' ? 0.3 : 1);
+          expect(!!b.moon).toBe(h === 'R');
+        },
+      });
+      expect(moon).toBeLessThan(0.005);
+    } finally {
+      here.monsters = keep.mons;
+      fight.projs.length = 0;
+      fight.projs.push(...keep.projs);
+      fight.laters.length = 0;
+      fight.laters.push(...keep.laters);
+      Object.assign(vmKick, keep.kick);
+      Object.assign(vmKickLift, keep.lift);
+      Object.assign(vmWandK, keep.wandK);
+    }
   });
 });
 

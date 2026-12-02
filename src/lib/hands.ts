@@ -120,6 +120,12 @@ export interface VmWand extends VmBase {
   tBack: number;
   /** 光る割れ目（隕鉄の小杖。並べた順に、溜まるほど多く描く。明るさは上げない） */
   cracks?: Pt[];
+  /** 先の玉の代わりに描く光の月の文字の大きさ（満ち月の長杖。月の満ち欠けと膨らみは src/lib/held.ts が溜まり具合で決める） */
+  moon?: number;
+  /** 両手の杖の左手（光の弾）で溜めた時に、掲げる量の割合（溜まり具合に掛ける。放つ時の vmKickLift も、これにする） */
+  lowL?: number;
+  /** 掲げる時、上へ動かす分だけを遅らせる冪（溜まり具合をこの冪にした割合で上げる。無ければ、回りも動きも同じ割合） */
+  rise?: number;
 }
 /** 籠手：手首（pivot）から先の手を、手首のまわりに回す。形の点は構えの姿（握った拳。甲がこちら）で持つ。
  *  pts は、いつも描く所（前腕の筒・手首の帯・甲の板と水晶）。拳 fist は握った指、open は開いた指で、溜まり具合で入れ替える。
@@ -136,7 +142,7 @@ export interface VmGaunt extends VmBase {
   up: V3;
 }
 export interface VmOther extends VmBase {
-  kind: 'sword' | 'xbow' | 'staff' | 'bare';
+  kind: 'sword' | 'xbow' | 'bare';
 }
 /** 武器の種類ごとの形 */
 export type VmModel = VmBow | VmWand | VmGaunt | VmOther;
@@ -181,23 +187,40 @@ export function vmSwingPose(w: VmSwing, s: number): VmPose | null {
 /** 小杖の姿：拳のまわりの回り q と拳を動かす量 d。溜まり具合 chant（0 から 1）と、放ってからの秒 ago・放った時の溜まり具合 lift
  *  （溜めずに撃った時は小さい。src/lib/combat.ts の vmKickLift）で決まる。溜めは初めが速く終わりで遅く、振り下ろしは速く、戻りはゆっくり */
 export function vmWandPose(w: VmWand, chant: number, ago: number, lift: number): { q: Q; d: V3 } {
-  const e = 1 - (1 - Math.min(1, Math.max(0, chant))) ** 2,
+  const c = Math.min(1, Math.max(0, chant)),
     zero: V3 = [0, 0, 0];
+  // 構えから、回り qT・動き dT の姿へ割合 k だけ進んだ姿。rise があれば、回りと横と奥は速く、上へはゆっくり動かす
+  // （先に真ん中へ寄せてから上げ、右上のミニマップを避ける）
+  const part = (qT: Q, dT: V3, k: number): { q: Q; d: V3 } => {
+    const f = 1 - (1 - k) ** 3,
+      v = k ** (w.rise ?? 1);
+    return { q: qSlerp(Q1, qT, f), d: [dT[0] * f, dT[1] * v, dT[2] * f] };
+  };
+  // 溜まり具合 k まで掲げた姿
+  const raised = (k: number): { q: Q; d: V3 } => {
+    if (w.rise) return part(w.qUp, w.up, k);
+    const u = 1 - (1 - k) ** 2;
+    return { q: qSlerp(Q1, w.qUp, u), d: lerp3(zero, w.up, u) };
+  };
   if (ago >= 0 && ago < w.tHit + w.tBack) {
     // 掲げた所（溜めずに撃った時は、構えに近い所）から振り下ろし、戻る。溜めずに撃った時は、振りも小さい
-    const qFrom = qSlerp(Q1, w.qUp, lift),
-      dFrom = lerp3(zero, w.up, lift),
+    // （rise のある杖は、放つ前に描いていた姿 raised(lift) から）
+    const from = w.rise ? raised(lift) : null,
+      qFrom = from ? from.q : qSlerp(Q1, w.qUp, lift),
+      dFrom = from ? from.d : lerp3(zero, w.up, lift),
       s = Math.max(0.35, lift),
-      qTo = qSlerp(Q1, w.qHit, s),
-      dTo = lerp3(zero, w.hit, s);
+      to = w.rise ? part(w.qHit, w.hit, s) : null,
+      qTo = to ? to.q : qSlerp(Q1, w.qHit, s),
+      dTo = to ? to.d : lerp3(zero, w.hit, s);
     if (ago < w.tHit) {
       const u = 1 - (1 - ago / w.tHit) ** 2;
       return { q: qSlerp(qFrom, qTo, u), d: lerp3(dFrom, dTo, u) };
     }
-    const u = 1 - (1 - (ago - w.tHit) / w.tBack) ** 2;
-    return { q: qSlerp(qTo, qSlerp(Q1, w.qUp, e), u), d: lerp3(dTo, lerp3(zero, w.up, e), u) };
+    const u = 1 - (1 - (ago - w.tHit) / w.tBack) ** 2,
+      now = raised(c);
+    return { q: qSlerp(qTo, now.q, u), d: lerp3(dTo, now.d, u) };
   }
-  return { q: qSlerp(Q1, w.qUp, e), d: lerp3(zero, w.up, e) };
+  return raised(c);
 }
 /** 籠手の姿：手首のまわりの回り q・手首を動かす量 d・指を開いた割合 open。溜まり具合 k（0 から 1）と、光線を撃ち始めてからの秒 ago（撃っていなければ負）で決まる。
  *  溜めは初めが速く終わりで遅く、指は溜めの半ばで開く。撃ち始めに手が少し押し返されて戻り、撃っている間は、光線を撃ち直すたび（0.15 秒ごと）に小さく跳ねて、細かく震える */
@@ -265,12 +288,6 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
         Q = [0, 1, 2].map((k) => (1 - t) * (1 - t) * nth(A, k) + 2 * (1 - t) * t * nth(C, k) + t * t * nth(B, k));
       stroke(o, P, Q, part, sz, g);
       P = Q;
-    }
-  };
-  const ring = (o: Pt[], c: V, R: number, a0: number, a1: number, n: number, part: string, sz?: number, g?: string): void => {
-    for (let i = 0; i < n; i++) {
-      const a = a0 + ((a1 - a0) * i) / Math.max(1, n - 1);
-      o.push([nth(c, 0) + Math.cos(a) * R, nth(c, 1) + Math.sin(a) * R, nth(c, 2), g || 'o', part, (sz || SZ) * K]);
     }
   };
   // a fist: a few large glyphs, the forearm leaving the view downward (gap: the spacing of the forearm's glyphs.
@@ -804,13 +821,81 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
       cracks,
     };
   }
+  // the full-moon staff (two hands): only the top of a long dark-wood shaft, a silver collar, and on top a crescent cradle with its horns up,
+  // cradling a moon of light (drawn by src/lib/held.ts from the chant: a thin moon at rest, half, full, swelling while the full chant is held).
+  // Chanting raises the staff upright toward the middle (the moon right of the crosshair and below it, left of the minimap);
+  // releasing pushes the staff forward (the moon leaves the cradle and flies), and it comes back. The left hand's light shot only lifts it a little (lowL)
   {
     const o: Pt[] = [],
-      h = S(0.36, -0.25, 0.92);
-    stroke(o, S(0.5, -1.5, 0.5), [h[0] - 0.01, h[1] - 0.1, h[2]], 'wood', 0.036);
-    ring(o, h, 0.15, 1.15, 5.13, 11, 'head', 0.05, '(');
-    ring(o, [h[0] - 0.03, h[1], h[2]], 0.11, 1.5, 4.78, 7, 'glow', 0.034, '(');
-    M['mstaff'] = { kind: 'staff', two: true, pivot: S(0.44, -0.8, 0.6), tip: h, pts: o };
+      F = S(0.62, -1.55, 0.6),
+      Hr = S(0.44, -0.5, 0.8),
+      R = 0.13,
+      L = Math.hypot(Hr[0] - F[0], Hr[1] - F[1], Hr[2] - F[2]),
+      A = unit([Hr[0] - F[0], Hr[1] - F[1], Hr[2] - F[2]]),
+      wd = side(A),
+      at = (t: number, w = 0): V3 => [F[0] + A[0] * t + wd[0] * w, F[1] + A[1] * t + wd[1] * w, F[2] + A[2] * t + wd[2] * w];
+    // the shaft: a dark core between thin rims, from below the view up to the collar
+    const base = L - R * 1.0;
+    stroke(o, at(0.1), at(base - 0.02), 'bark', 0.036, null, 0.7);
+    for (const k of [-1, 1]) stroke(o, at(0.1, k * 0.022), at(base - 0.02, k * 0.017), 'woodedge', 0.026);
+    stroke(o, at(base - 0.012, -0.03), at(base - 0.012, 0.03), 'silver', 0.032, '=');
+    // the cradle: an outer arc through the bottom, horns up, and an inner arc a little higher, so it is thick below and sharp at the horns.
+    // One glyph on each edge, chosen by its slant on screen
+    // (the cradle faces the eye: its up is the shaft's axis with most of the depth taken out, or it would be squashed flat on screen)
+    const Hc = at(L),
+      U = unit([A[0], A[1], A[2] * 0.2]),
+      on = (v: number, w: number): V3 => [Hc[0] + U[0] * v + wd[0] * w, Hc[1] + U[1] * v + wd[1] * w, Hc[2] + U[2] * v + wd[2] * w];
+    const arc = (cv: number, r: number, a0: number, a1: number, n: number): void => {
+      const p = (i: number): V3 => {
+        const a = ((a0 + ((a1 - a0) * i) / n) * Math.PI) / 180;
+        return on(cv + Math.sin(a) * r, Math.cos(a) * r);
+      };
+      for (let i = 0; i < n; i++) {
+        const a = p(i),
+          b = p(i + 1);
+        o.push([
+          (a[0] + b[0]) / 2,
+          (a[1] + b[1]) / 2,
+          (a[2] + b[2]) / 2,
+          vmGlyphS(a, b),
+          'silver',
+          0.036 * K,
+          [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+        ]);
+      }
+    };
+    arc(0, R, 150, 390, 13);
+    arc(0.03, R * 0.8, 195, 345, 6);
+    for (const a of [150, 30]) {
+      const r = (a * Math.PI) / 180;
+      o.push([...on(Math.sin(r) * R + 0.012, Math.cos(r) * R), "'", 'silver', 0.034 * K]);
+    }
+    // raised: the head right of the crosshair and below it; pushed: further forward and toward the middle (same axis)
+    const Hf = S(0.18, -0.2, 0.85),
+      F1 = S(0.5, -1.55, 0.62),
+      A1 = unit([Hf[0] - F1[0], Hf[1] - F1[1], Hf[2] - F1[2]]),
+      Hp = S(0.12, -0.1, 1.02),
+      moonC = on(0.01, 0),
+      q1 = qFrames(A, wd, A1, side(A1)),
+      from = (H: V3): V3 => [H[0] - A1[0] * L - F[0], H[1] - A1[1] * L - F[1], H[2] - A1[2] * L - F[2]];
+    M['mstaff'] = {
+      kind: 'wand',
+      two: true,
+      pivot: F,
+      axis: A,
+      tip: moonC,
+      orb: moonC,
+      qUp: q1,
+      up: from(Hf),
+      qHit: q1,
+      hit: from(Hp),
+      tHit: 0.08,
+      tBack: 0.4,
+      pts: o,
+      moon: 0.1 * K,
+      lowL: 0.3,
+      rise: 2,
+    };
   }
   // bare hands: an open hand of a few large glyphs, fingers up
   {
@@ -867,6 +952,13 @@ export const VM_PART: Record<string, Color> = {
   ironedge: [0.5, 0.5, 0.56],
   leather: [0.45, 0.3, 0.2],
   crack: [1, 0.72, 0.42],
+  silver: [0.74, 0.77, 0.86],
+  moon: [0.98, 0.94, 0.78],
+};
+/** 武器 weapon を左手で溜めて放った時の、掲げていた割合（両手の杖の lowL。ほかは 1） */
+export const vmLowL = (weapon: string | undefined): number => {
+  const M = weapon ? VM_MODELS[weapon] : undefined;
+  return M && M.kind === 'wand' ? (M.lowL ?? 1) : 1;
 };
 /** 部位ごとの明るさ */
 export const VM_BRIGHT: Record<string, number> = {
@@ -896,14 +988,25 @@ export const VM_BRIGHT: Record<string, number> = {
   ironedge: 0.9,
   leather: 0.8,
   crack: 0.9,
+  silver: 0.95,
+  moon: 0.95,
 };
 // at rest the weapons in hand are dimmed, so they do not outshine the creatures in front: the bright parts (a staff's head and glow, a blade's edge) to VM_REST_HOT,
 // the rest to VM_REST. Chanting, holding a full chant, a swing and the kick of a shot bring them back up to full
 export const VM_REST = 0.75,
   VM_REST_HOT = 0.65;
 /** 性質の色に染める割合（部位ごと） */
-export const VM_TINT: Record<string, number> = { edge: 0.7, head: 0.85, glow: 0.85, fill: 0.25, gem: 0.7, gemglow: 0.85, crack: 0.8 };
+export const VM_TINT: Record<string, number> = {
+  edge: 0.7,
+  head: 0.85,
+  glow: 0.85,
+  fill: 0.25,
+  gem: 0.7,
+  gemglow: 0.85,
+  crack: 0.8,
+  moon: 0.6,
+};
 /** 光る部位（溜めると明るく膨らみ、構えでは VM_REST_HOT まで暗くする） */
-export const VM_HOT = new Set(['head', 'glow', 'gem', 'gemglow', 'crack']);
+export const VM_HOT = new Set(['head', 'glow', 'gem', 'gemglow', 'crack', 'moon']);
 /** 前腕の部位（剣を振る・籠手を上げる間も回さず、拳・手首と肩の間に張る） */
 export const VM_ARM = new Set(['arm', 'armplate', 'armedge', 'armrivet']);
