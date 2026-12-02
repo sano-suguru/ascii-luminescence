@@ -173,8 +173,8 @@ export interface VmOther extends VmBase {
 }
 /** 武器の種類ごとの形 */
 export type VmModel = VmBow | VmWand | VmGaunt | VmXbow | VmOther;
-/** 連弩で続けて撃つ矢の間の秒（src/lib/combat.ts の castRapid と、手元の連弩の動き vmXbowPose） */
-export const VOLLEY_GAP = 0.07;
+/** 連弩で続けて撃つ矢の間の秒（src/lib/combat.ts の castRapid と、手元の連弩の動き vmXbowPose）。短すぎると、続けて撃っても、いっぺんに撃ったように見える */
+export const VOLLEY_GAP = 0.12;
 
 /** 剣を振る間、腕を拳から肩へ張る長さ（拳からこれだけ離れた腕の文字は、拳と一緒に動かない） */
 export const VM_ARM_L = 0.45;
