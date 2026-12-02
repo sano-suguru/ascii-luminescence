@@ -6,7 +6,7 @@ import { must, nth } from './array.ts';
 import { G } from './glyphs.ts';
 import { dyn } from './particles.ts';
 import { clamp } from './rng.ts';
-import { VM_MODELS, vmGauntPose, vmWandAt, vmWandPose } from './hands.ts';
+import { VM_MODELS, vmGauntPose, vmLowL, vmWandAt, vmWandPose } from './hands.ts';
 import { seekable } from './monsters.ts';
 import { type Mob, type Monster, clock, fight, gfx, here, player, ui, vmKick, vmKickLift, vmWandK } from './state.ts';
 import { CELL, MH, MW, NCELL, TW, TX } from './world.ts';
@@ -81,7 +81,10 @@ export function centerPoint(): V3 {
 /** 詠唱の円の位置：手の前で生まれ、溜まる（k が 0 から 1）につれて照準の前へ寄る。
  *  小杖（手 h の武器 weapon）は先の玉、籠手は甲の水晶のまわり（wandPoint・gauntPoint。溜めが切れて戻る途中に溜め直した時も、描いた姿の溜まり具合 vmWandK に合わせる） */
 export function castPoint(h: string, k: number, weapon?: string): V3 {
-  const kk = h === 'L' ? Math.max(k, vmWandK.L.k) : Math.max(k, vmWandK.R.k),
+  // 両手持ちの杖は、右手の側に描いた溜まり具合を読む（左手で溜めた時は、wandPoint が lowL を掛けるので、その分を割っておく）
+  const M = weapon ? VM_MODELS[weapon] : undefined,
+    drawn = h === 'L' && !M?.two ? vmWandK.L.k : vmWandK.R.k,
+    kk = Math.max(k, Math.min(1, drawn / (h === 'L' ? vmLowL(weapon) : 1))),
     w = wandPoint(h, weapon, kk) ?? gauntPoint(h, weapon, kk, 'gem');
   if (w) return w;
   const a = handPoint(h),

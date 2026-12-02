@@ -124,8 +124,9 @@ export function drawViewWeapons(): void {
       dz += g.d[2];
       if (M.moon) {
         // 満ち月の長杖：受けの月が、溜まるほど満ちる（細い月 → 半月 → 満月）。溜めきって右手で溜め続ける間は、膨らんで脈打つ。
-        // 光の月を放つと（右手で溜めて放った時。vmKickLift が 1）、月は受けから離れて飛び、杖が戻る間の後半に細い月がまた出る。光の弾では月は残る
-        const back = ago >= 0 && ago < M.tHit + M.tBack && vmKickLift[h] >= 1 ? ago : -1,
+        // 光の月を放つと（右手で撃った時。左手の光の弾は vmKick の L と R の両方に同じ時刻を入れるので、R の方が新しい時が右手）、
+        // 月は受けから離れて飛び、杖が戻る間の後半に細い月がまた出る。光の弾では月は残る
+        const back = ago >= 0 && ago < M.tHit + M.tBack && vmKick.R !== vmKick.L ? ago : -1,
           ph = back < 0 ? 0.2 + 0.8 * rec.k : Math.max(0, (0.4 * (back - M.tHit)) / M.tBack - 0.2),
           grow = gear.castSt && gear.castSt.h === 'R' ? hold : 0;
         if (ph > 0.02)

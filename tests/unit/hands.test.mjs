@@ -27,7 +27,7 @@ describe('たくさんの場合', () => {
 
 // 火花が出る所と、描いた文字の一番近い物との距離（世界の中の長さ。目から 0.5 から 1 ほどの所に描く。文字の間は 0.03 ほど）。
 // 武器の種類ごとに、右手・左手（左右を入れ替えた絵）・両手持ち、剣は振っている途中も測る。
-// opt.cast：その手（'L'・'R'）で溜めきった姿で描く。opt.kickAgo：右手で、その秒だけ前に放った（放った時の溜まり具合 opt.lift。既定 1）姿で描く。
+// opt.cast：その手（'L'・'R'）で溜めきった姿で描く。opt.kickAgo：右手で、その秒だけ前に放った（放った時の溜まり具合 opt.lift。既定 1。opt.kickL なら、両手持ちの左手で放った）姿で描く。
 // opt.beamAgo：手 opt.beamH（既定 'R'）が、その秒だけ前に光線を撃ち始めた（撃ち続けている）姿で描く。
 // opt.wandK：描く前の、右手の小杖・籠手の描いた溜まり具合（放たずに溜めが切れて戻る途中。書いた時刻は 0.1 秒前）。opt.at：描いた後、描いた文字の位置の一覧を渡して呼ぶ（そのほかの状態も描いた時のまま）
 const sparkGap = (L, R, opt = {}) => {
@@ -57,6 +57,8 @@ const sparkGap = (L, R, opt = {}) => {
     vmKick.L = vmKick.R = -9;
     if (opt.kickAgo !== undefined) {
       vmKick.R = clock.time - opt.kickAgo;
+      // 両手持ちの武器を左手で撃った時は、castNow が L と R の両方に入れる
+      if (opt.kickL) vmKick.L = vmKick.R;
       vmKickLift.R = opt.lift ?? 1;
     }
     vmWandK.L = { k: 0, t: -9 };
@@ -292,9 +294,9 @@ describe('満ち月の長杖の月と、光の月・光の弾が出る所', () =
     ['R', { cast: 'R' }, 1],
     ['L', { cast: 'L' }, 1],
     // 光の弾を放った後（左手で溜めて放った時の掲げた割合は 0.3。月は受けに残る）
-    ['L', { kickAgo: 0, lift: 0.3 }, 0],
-    ['L', { kickAgo: 0.05, lift: 0.3 }, 0],
-    ['L', { kickAgo: 0.3, lift: 0.3 }, 0],
+    ['L', { kickAgo: 0, lift: 0.3, kickL: true }, 0],
+    ['L', { kickAgo: 0.05, lift: 0.3, kickL: true }, 0],
+    ['L', { kickAgo: 0.3, lift: 0.3, kickL: true }, 0],
     // 光の月を放った後、戻る間の終わりに、受けにまた細い月が出る
     ['R', { kickAgo: 0.45, lift: 1 }, 0],
   ])('%s 手で撃つ（%o）', (h, opt, k) => {
@@ -302,12 +304,47 @@ describe('満ち月の長杖の月と、光の月・光の弾が出る所', () =
     sparkGap(staff, staff, {
       ...opt,
       at: (glyphs) => {
-        if (opt.kickAgo !== undefined) vmKick.L = vmKick.R;
         const p = wandPoint(h, 'mstaff', k);
         gap = Math.min(...glyphs.map((g) => Math.hypot(g[0] - p[0], g[1] - p[1], g[2] - p[2])));
       },
     });
     expect(gap).toBeLessThan(0.005);
+  });
+  // 右手で撃った光の月（発動で溜めずに撃った時も）は受けから離れるので、振っている間は受けに月を描かない。左手の光の弾では残る
+  it.each([
+    [false, 0.15, false],
+    [false, 1, false],
+    [true, 0.3, true],
+  ])('両手の左手で撃った %s・放った時の溜まり具合 %s：月が受けに残る %s', (kickL, lift, kept) => {
+    let gap = Infinity;
+    sparkGap(staff, staff, {
+      kickAgo: 0.03,
+      lift,
+      kickL,
+      at: (glyphs) => {
+        const p = wandPoint('R', 'mstaff', 0);
+        gap = Math.min(...glyphs.map((g) => Math.hypot(g[0] - p[0], g[1] - p[1], g[2] - p[2])));
+      },
+    });
+    expect(gap < 0.005).toBe(kept);
+  });
+  // 詠唱の円（castPoint）は、両手の長杖では右手の側に描いた溜まり具合を読む（前に左手で持っていた小杖の溜まり具合が残っていても読まない）
+  it('左手で溜め始めた時の詠唱の円は、描いた月の所', () => {
+    const keep = { L: { ...vmWandK.L }, R: { ...vmWandK.R } };
+    try {
+      vmWandK.L = { k: 1, t: clock.time };
+      vmWandK.R = { k: 0, t: clock.time };
+      const a = castPoint('L', 0, 'mstaff'),
+        b = wandPoint('L', 'mstaff', 0);
+      expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])).toBeLessThan(1e-9);
+      // 右手で溜めた後に戻る途中（描いた溜まり具合 0.15）なら、左手の円もその姿の月の所
+      vmWandK.R = { k: 0.15, t: clock.time };
+      const c = castPoint('L', 0, 'mstaff'),
+        d = wandPoint('R', 'mstaff', 0.15);
+      expect(Math.hypot(c[0] - d[0], c[1] - d[1], c[2] - d[2])).toBeLessThan(1e-9);
+    } finally {
+      Object.assign(vmWandK, keep);
+    }
   });
   // 溜めきった姿で描いた月の文字と、放った時（src/lib/combat.ts の castNow）に飛び出す光の月・光の弾の初めの所が、同じ所か
   it.each(['R', 'L'])('%s 手で溜めきって放つ', (h) => {
