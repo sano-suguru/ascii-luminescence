@@ -228,6 +228,7 @@ export function initIntro(): void {
       const n = Number(sv) >>> 0;
       if (n !== adv.runSeed) {
         adv.runSeed = n;
+        adv.shotN = 0;
         regen = true;
       }
     }

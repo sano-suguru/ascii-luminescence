@@ -137,6 +137,7 @@ export async function stepCases(F, seeds, page) {
       SND.hitT = SND.tickT = -1;
       const place = pick(PLACES);
       adv.runSeed = (r() * 4294967296) >>> 0;
+      adv.shotN = 0;
       Object.assign(here, {
         depth: place.depth,
         branch: place.branch ? { ...place.branch } : null,

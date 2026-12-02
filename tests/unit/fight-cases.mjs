@@ -412,6 +412,7 @@ export async function fightCases(F, seeds, page) {
       msgs.length = 0;
       const place = pick(PLACES);
       adv.runSeed = (r() * 4294967296) >>> 0;
+      adv.shotN = 0;
       Object.assign(here, {
         depth: place.depth,
         branch: place.branch ? { ...place.branch } : null,

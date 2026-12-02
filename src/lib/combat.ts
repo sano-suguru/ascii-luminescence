@@ -52,7 +52,7 @@ import { mCenter, turnDir } from './math.ts';
 import { LEGEND_KINDS, mname } from './names.ts';
 import { dyn, spawn } from './particles.ts';
 import { expNeed, expOf } from './progress.ts';
-import { look, mpick, mr, roll } from './random.ts';
+import { keyedRand, look, mpick, mr, roll } from './random.ts';
 import { RALLY_FROM, RUNE_DEF, TL, TRAIT_V, elemCol, tv, RES, SLEEP_MULT } from './runes.ts';
 import { sEnv } from './sound.ts';
 import {
@@ -109,10 +109,15 @@ export function startRain(sp: Spec, x: number, z: number, again?: boolean): void
   fight.rains.push({ x, z, r, n, left: n, iv: span / n, tick: again ? 0 : 0.45, sp, follow: false, elemK: 0.25, again: !!again });
   fight.marks.push({ x, z, r, t: (again ? 0 : 0.45) + span, c: must(elemCol(sp.elem)) });
 }
-/** 連射（VOLLEY_GAP 秒ごとに矢を撃つ。手元の連弩の矢じりから、opt.dir があればその向きへ、ほかは照準へ。少しばらつく） */
+/**
+ * 連射（VOLLEY_GAP 秒ごとに矢を撃つ。手元の連弩の矢じりから、opt.dir があればその向きへ、ほかは照準へ。少しばらつく）。
+ * ばらつきは当たり外れを変えるので、撃った時に、撃った回数の鍵の乱数（keyedRand('rapid'…)）で全部の矢の分を決めておく
+ */
 export function castRapid(h: Side, sp: Spec, opt: { dir?: V3 | null | undefined; auto?: boolean | undefined }): void {
   const ac = TL(sp, 'accuracy'),
-    n = 3 + (sp.aff.count || 0);
+    n = 3 + (sp.aff.count || 0),
+    r = keyedRand('rapid', adv.runSeed, ++adv.shotN),
+    jit = Array.from({ length: n }, () => r() - 0.5);
   for (let k = 0; k < n; k++)
     later(k * VOLLEY_GAP, () => {
       if (adv.dead) return;
@@ -122,7 +127,7 @@ export function castRapid(h: Side, sp: Spec, opt: { dir?: V3 | null | undefined;
         // 発動で勝手に撃つ時は溜めていないので、上げていない姿（描く姿と同じ）の矢じりから
         HP = xbowPoint(h, held, opt.auto ? 0 : 1, 'shot', n) ?? (opt.dir ? handPoint(h) : fr.o),
         spread = 0.045 * (1 - 0.16 * ac),
-        d = turnDir(base, (mr() - 0.5) * spread * 2);
+        d = turnDir(base, nth(jit, k) * spread * 2);
       fight.projs.push({
         kind: 'bolt',
         auto: !!opt.auto,
@@ -728,8 +733,7 @@ export function castNow(h: Side, opt?: CastOpt): void {
     if (sp.atk === 'rain') startRain(sp, tp[0], tp[1]);
     else {
       castStar(sp, tp[0], tp[1]);
-      // 隕鉄の小杖は、先の欠片から火花が1つ空へ上がる（見た目だけ）。マウスやタッチで離した時は段の外で撃つので、look は今の並びのまま引く。
-      // そのため、柱の位置を決める castStar の後で引く
+      // 隕鉄の小杖は、先の欠片から火花が1つ空へ上がる（見た目だけ）。マウスやタッチで離した時は段の外で撃つので、look は今の並びのまま引く
       const p = wandPoint(h, held, opt.chanted ? 1 : 0),
         c = must(elemCol(sp.elem));
       if (p)
@@ -920,15 +924,19 @@ export function dashCuts(): void {
     }
   }
 }
-/** 星を落とす（床に目印を出し、少し遅れて落ちて弾ける。数の分だけまわりにも。引き寄せの特性で、落ちる前に生き物を寄せる） */
+/**
+ * 星を落とす（床に目印を出し、少し遅れて落ちて弾ける。数の分だけまわりにも。引き寄せの特性で、落ちる前に生き物を寄せる）。
+ * まわりの柱の位置は、撃った回数の鍵の乱数（keyedRand('star'…)）で決める
+ */
 export function castStar(sp: Spec, x: number, z: number): void {
   const pl = TL(sp, 'pull'),
     sz = tv(sp, 'size'),
     delay = 0.6 * (tv(sp, 'fall') ?? NaN),
-    pts: [number, number][] = [[x, z]];
+    pts: [number, number][] = [[x, z]],
+    r = keyedRand('star', adv.runSeed, ++adv.shotN);
   const extra = sp.aff.count || 0;
   for (let i = 0; i < extra; i++) {
-    const a = mr() * 6.28;
+    const a = r() * 6.28;
     pts.push([x + Math.cos(a) * 1.6, z + Math.sin(a) * 1.6]);
   }
   pts.forEach(([px, pz], i) => {
