@@ -302,6 +302,8 @@ export interface Ui {
   /** メニューの「タイトルへ」「新しい探索」の、もう一度押して確かめる待ちが終わる時刻（待っていなければ 0） */
   titleArm: number;
   newRunArm: number;
+  /** タイトルの［迷宮に入る］の、もう一度押して確かめる待ちが終わる時刻（保存してある探索がある時。待っていなければ 0） */
+  enterArm: number;
   /** デバッグの画面（F2） */
   dbgOpen: boolean;
   /** 年代記の画面 */
@@ -401,6 +403,7 @@ export const ui: Ui = {
   crossKey: '',
   titleArm: 0,
   newRunArm: 0,
+  enterArm: 0,
   dbgOpen: false,
   chronOn: false,
   bookOn: false,
@@ -461,6 +464,8 @@ export interface RunState {
   lordsDone: Set<string>;
   /** 開いた体の枠の数（0 から 2） */
   bodyOpen?: number;
+  /** 倒した、階の初めからいた生き物（階のシードと、何体目か m.seq）。同じ階を作り直しても、もう出ない（src/lib/levels.ts の newLevel） */
+  slain?: Set<string>;
   /** 枠を選ぶ祭壇の組（選ばなかった枠を、離れた時に開ける。src/lib/levels.ts の settleSlotPick） */
   slotPend?: string | null;
 }
@@ -1232,6 +1237,8 @@ export interface Here {
   brimMsg: boolean;
   /** その階で作った生き物の数（src/lib/monsters.ts の makeMonster が、生き物ごとの見た目の乱数の鍵にする。src/lib/levels.ts の newLevel が階ごとに 0 に戻す） */
   mobSeq: number;
+  /** その階の初めからいる生き物の数（何体目か m.seq がこれより小さい物が、初めからいる物。倒した物を、探索の記録 slain に残す） */
+  spawnN: number;
   /** 着いた時に立っていた階段や門のマス（離れるまで、踏んでも階を移らない。離れたら -1） */
   lockCell: number;
   /** その階で入った部屋（初めて入った時に部屋の伝言を出す）と、下り階段を見つけた伝言を出したか */
@@ -1314,6 +1321,7 @@ export const here: Here = {
   repairMsg: false,
   brimMsg: false,
   mobSeq: 0,
+  spawnN: 0,
   lockCell: -1,
   visitedRooms: new Set(),
   stairsSeen: false,
@@ -1337,11 +1345,17 @@ export interface Legend {
   have: Set<string>;
 }
 /** 保存する記録（localStorage）：伝承・解放・墓・試練 META、魔導書に記した反応 BOOK、見たルーン RSEEN、見た生き物 SEEN、開発用モード DEVALL、
- * それと今の探索の伝説の物 LEGEND（これは保存しない）。
+ * 探索の途中の保存の様子（RUN_ON など。書くのは src/lib/runsave.ts）、それと今の探索の伝説の物 LEGEND（手にした物は、探索の途中の保存に入る）。
  * 本当の初めの値は、localStorage から読んでその場で入れる（META・DEVALL は src/lib/intro.ts の initIntro、BOOK・SEEN・RSEEN は src/lib/boot.ts の boot）。
  * ここの値は仮 */
 export interface Saved {
   META: Meta;
+  /** 探索の途中を保存するか（src/lib/boot.ts の boot が入れる。テスト用モードでは、URL に save=1 がある時だけ。boot を通らない単体テストでは保存しない） */
+  RUN_ON: boolean;
+  /** 今の探索の番号（初めて保存する時に作る。新しい探索を始めると空に戻す）と、最後に書いた保存の中身（時間を除く）・書いたゲームの時刻 */
+  RUN_ID: string;
+  RUN_KEY: string;
+  RUN_T: number;
   BOOK: Set<string>;
   RSEEN: Set<string>;
   SEEN: Set<string>;
@@ -1350,6 +1364,10 @@ export interface Saved {
 }
 export const saved: Saved = {
   META: { ...META_DEF, unl: [], trials: [] },
+  RUN_ON: false,
+  RUN_ID: '',
+  RUN_KEY: '',
+  RUN_T: 0,
   BOOK: new Set(),
   RSEEN: new Set(),
   SEEN: new Set(),

@@ -160,6 +160,8 @@ export function boot(): void {
   ui.errEl = document.getElementById('err');
   // 自動で試す間は、ゲームの保存を書かない（src/lib/auto.ts）
   autoGuard();
+  // 探索の途中を保存するか（テスト用モードでは、URL に save=1 がある時だけ。src/lib/runsave.ts）
+  saved.RUN_ON = !TEST || new URLSearchParams(location.search).get('save') === '1';
   buildLogo();
   if (!initRenderer()) return;
   // 表 MTYPES に見た目を書き足す

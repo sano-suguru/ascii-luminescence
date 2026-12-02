@@ -12,7 +12,7 @@ import { NAMES, panelCases, panelDom, panelText } from './panels-cases.mjs';
 import { swapGlobals } from './ui-cases.mjs';
 import { caseOut } from './case-out.mjs';
 
-// ここで確かめない重い処理は、呼んだ時の記録だけ取る（新しい階・新しい探索・装備の画面の開け閉め）
+// ここで確かめない重い処理は、呼んだ時の記録だけ取る（新しい階・新しい探索・装備の画面の開け閉め・タイトルの描き直し）
 const mocked = vi.hoisted(() => []);
 vi.mock('../../src/lib/levels.ts', async (orig) => {
   const { here, adv, ui: u } = await import('../../src/lib/state.ts');
@@ -22,6 +22,10 @@ vi.mock('../../src/lib/levels.ts', async (orig) => {
     newRun: () => mocked.push(['newRun', here.depth, u.started]),
   };
 });
+vi.mock('../../src/lib/intro.ts', async (orig) => ({
+  ...(await orig()),
+  redrawIntroLater: () => mocked.push(['redrawIntroLater']),
+}));
 vi.mock('../../src/lib/inventory.ts', async (orig) => {
   const { ui: u } = await import('../../src/lib/state.ts');
   return { ...(await orig()), setInv: (on) => (mocked.push(['setInv', on]), (u.invOpen = on)) };
@@ -45,7 +49,7 @@ describe('指紋', () => {
       body = panelText(all),
       calls = all.flatMap((c) => c.calls);
     caseOut('panels', body);
-    expect([fnv(body), body.length]).toEqual(['4b99d03f', 1527960]);
+    expect([fnv(body), body.length]).toEqual(['0a414dbf', 1527960]);
     // 場合が中身を通っているか：確かめる関数が全部呼ばれ、どれも止まらず、待たせた処理も止まらない
     expect(new Set(calls.map((c) => c.name).filter((n) => NAMES.includes(n)))).toEqual(new Set(NAMES));
     expect(calls.filter((c) => c.threw).map((c) => [c.name, c.threw])).toEqual([]);

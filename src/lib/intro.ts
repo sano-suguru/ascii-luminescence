@@ -7,12 +7,14 @@ import { openBestiary, openRange } from './gallery.ts';
 import { resetRunes } from './gear.ts';
 import { initFitIntro } from './layout.ts';
 import { newLevel, showStratum } from './levels.ts';
+import { renderHotbar } from './hotbar.ts';
 import { msg } from './log.ts';
 import { type Meta, META_DEF, UNLOCKS } from './progress.ts';
+import { type RunSave, applyRun, dropRun, loadRun, runLabel } from './runsave.ts';
 import { readRec, saveMeta } from './save.ts';
 import { tryLock, updateResume } from './screens.ts';
-import { adv, clock, fight, gfx, here, player, saved, ui } from './state.ts';
-import { setHelp } from './status.ts';
+import { adv, clock, fight, gfx, here, placeMem, player, saved, ui } from './state.ts';
+import { renderStatus, setHelp } from './status.ts';
 import { STRATA } from './strata.ts';
 import { boxText, padTo, visW } from './text.ts';
 import { took } from './took.ts';
@@ -72,7 +74,9 @@ export function buildIntroPanel(): void {
   // 自動で試している間は、どちらも出さない（開発用モードを変えると、台本の中身が変わるため）
   if (devOn) ui.devSeen = true;
   const devBtn = (ui.devSeen || ui.owner) && !autoSt.on,
-    autoBtn = canOfferAuto();
+    autoBtn = canOfferAuto(),
+    // 保存してある探索（あれば［続きから］を出し、［迷宮に入る］はもう一度押して確かめる）
+    run = saved.RUN_ON ? loadRun() : null;
   const el = document.getElementById('intropanel');
   if (!el) return;
   const f = (t: string) => `<span class="f">${t}</span>`;
@@ -144,7 +148,14 @@ export function buildIntroPanel(): void {
       : []),
     `${f('|')} 伝承 <b style="color:#ffe3a0">${loreLeft()}</b> <span class="lab">（累計 ${saved.META.lore || 0}）</span>  <button class="sl" id="unlockB" type="button">[ 解放 ]</button>`,
     f('|'),
-    `${f('|')}               <button id="enter" type="button">[ 迷宮に入る ]</button>`,
+    ...(run
+      ? [
+          `${f('|')}               <button id="cont" type="button">[ 続きから ]</button> <span class="lab">${runLabel(run)}</span>`,
+          ui.enterArm > performance.now()
+            ? `${f('|')}               <button id="enter" type="button">[ 今の探索を捨てて入る？ ]</button>`
+            : `${f('|')}               <button id="enter" class="sub" type="button">[ 迷宮に入る ]</button>`,
+        ]
+      : [`${f('|')}               <button id="enter" type="button">[ 迷宮に入る ]</button>`]),
     f('|'),
     galRow + (devBtn ? `<button class="sl" id="galDev" type="button">[開発用モード：${devOn ? 'オン' : 'オフ'}]</button>` : ''),
     // ［自動で試す］は［開発用モード］の真下に並べる
@@ -215,7 +226,29 @@ export function initIntro(): void {
   // the title panel can be rebuilt, so its [迷宮に入る] is caught on the panel itself
   must(document.getElementById('intropanel'), 'タイトルの枠 #intropanel').addEventListener('click', (e) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- 押された所は画面の部品
-    if (!(e.target && (e.target as Element).closest && (e.target as Element).closest('#enter'))) return;
+    const tg = e.target as Element | null,
+      hit = (sel: string): boolean => !!(tg && tg.closest && tg.closest(sel));
+    if (hit('#cont')) {
+      const s = saved.RUN_ON ? loadRun() : null;
+      if (s) resumeRun(s);
+      else buildIntroPanel();
+      return;
+    }
+    if (!hit('#enter')) return;
+    // 保存してある探索がある時は、もう一度押して確かめる（4秒）。確かめたら、保存を消して新しく入る
+    if (saved.RUN_ON && !(ui.enterArm > performance.now()) && loadRun()) {
+      ui.enterArm = performance.now() + 4000;
+      redrawIntroLater();
+      setTimeout(() => {
+        if (ui.enterArm && ui.enterArm <= performance.now() && !ui.started) {
+          ui.enterArm = 0;
+          redrawIntroLater();
+        }
+      }, 4100);
+      return;
+    }
+    ui.enterArm = 0;
+    dropRun();
     const t0 = performance.now();
     sndInit();
     // oxlint-disable-next-line typescript/consistent-type-assertions -- シードの欄は buildIntroPanel が <input> で作る
@@ -254,16 +287,49 @@ export function initIntro(): void {
     adv.runStats = { kills: 0, t0: clock.time, maxDepth: here.depth, book0: saved.BOOK.size, beastsNew: 0 };
     resetRunes();
     if (regen) newLevel();
-    ui.started = true;
-    document.body.classList.add('started');
-    if (here.D) showStratum(here.D.stratum);
-    firstTip();
-    must(ui.introEl, 'タイトルの画面 #intro').classList.add('gone');
-    must(gfx.canvas, '描く画面 gfx.canvas').focus();
-    tryLock();
-    updateResume();
+    beginPlay();
     took('start', t0);
   });
+}
+/** タイトルを閉じて、迷宮で遊び始める（新しく入る時と、続きから遊ぶ時） */
+function beginPlay(): void {
+  ui.started = true;
+  document.body.classList.add('started');
+  if (here.D) showStratum(here.D.stratum);
+  firstTip();
+  must(ui.introEl, 'タイトルの画面 #intro').classList.add('gone');
+  must(gfx.canvas, '描く画面 gfx.canvas').focus();
+  tryLock();
+  updateResume();
+}
+/**
+ * 保存してある探索 s の続きから遊ぶ：探索の始めの手に戻してから、保存した状態を入れ、今いる場所の階を入り口から作り、体力を保存した値に戻す
+ * （階を作る処理は、階段を降りた時の回復をしない。まだ遊び始めていないため）
+ */
+function resumeRun(s: RunSave): void {
+  const t0 = performance.now();
+  sndInit();
+  fight.rains = [];
+  fight.marks = [];
+  fight.zones = [];
+  fight.laters = [];
+  {
+    const de = document.getElementById('death');
+    if (de) de.classList.remove('show', 'won');
+  }
+  resetRunes();
+  placeMem.clear();
+  here.arrive = null;
+  here.trans = null;
+  here.lastStratum = null;
+  player.fall = false;
+  applyRun(s);
+  newLevel();
+  player.hp = s.hp;
+  renderHotbar();
+  renderStatus();
+  beginPlay();
+  took('resume', t0);
 }
 // その遊び方で初めて迷宮に入った時だけ、始めの案内を出す（記録 META の mouseTip・touchTip で、遊び方ごとに1回だけ。後からは ? キーとメニューの「操作の案内」で見る）。
 // マウスで遊ぶ時は、操作の案内を25秒（ゲームの時間）出す。指で遊ぶ時は、操作の案内（キーボードの説明）を出さず、左下の伝言に一言を出す

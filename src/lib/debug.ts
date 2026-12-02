@@ -42,6 +42,8 @@ function dbgEnter(): void {
     keepD = here.depth;
   if (!ui.started) {
     ui.startDepth = keepD;
+    // 保存してある探索があっても、確かめずに新しく入る（もう一度押して確かめる待ちを、済んだ事にする）
+    ui.enterArm = performance.now() + 4000;
     must(document.getElementById('enter'), '［迷宮に入る］').click();
   }
   here.branch = keepB;

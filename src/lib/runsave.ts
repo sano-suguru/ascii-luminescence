@@ -1,0 +1,286 @@
+// 探索の途中の保存（localStorage の al_run。化かして書く）。続きから遊ぶと、今いる階の入り口から、保存した時の体力・レベル・持ち物で始まる。
+// 階そのものは保存しない：階は探索のシードと場所から作り直せて、取った物（runState.taken）・倒した主（lordsDone）・倒した生き物（slain）は、作り直す時に除くため。
+// 書くのは毎フレームの終わり（flushRun。src/lib/loop.ts の frame）：保存の形を作り、時間を除いた中身が前に書いた物と違う時（と、15秒ごと）だけ書く。
+// なので、傷を受けた・拾った・選んだ・倒した、のどれも、その場で書かれる（危なくなってから閉じても、体力は戻らない）。
+// 消すのは、倒れた時・勝った時・新しい探索を始めた時（dropRun）。形を変えたら RUN_VER を上げる（前の形の保存は読まずに捨てる）。
+// 遊ぶ人ごとの番号（al_pid。そのままの文字）と、探索ごとの番号（rid）も入れる。今はどこにも送らない（後でオンラインの要素に使う）。
+import { lookup } from './array.ts';
+import { makeHistory } from './history.ts';
+import { getLegend } from './legend.ts';
+import type { Rune } from './runes.ts';
+import { dropRec, readRec, writeRec } from './save.ts';
+import { type Build, type Hands, TEST, adv, clock, gear, here, player, saved, ui } from './state.ts';
+import type { BranchPlace, InterPlace, RealmPlace } from './generate.ts';
+import { SPECIALS } from './strata.ts';
+import { BRANCHES, REALMS } from './world.ts';
+
+/** 保存の形の版（形を変えたら上げる） */
+export const RUN_VER = 1;
+/** 時間だけが変わった時に、書き直すまでのゲームの秒 */
+const TIME_EVERY = 15;
+
+/** 探索の途中の保存 */
+export interface RunSave {
+  v: number;
+  /** 遊ぶ人の番号・探索の番号 */
+  pid: string;
+  rid: string;
+  seed: number;
+  place: { depth: number; branch: BranchPlace | null; realm: RealmPlace | null; inter: InterPlace | null };
+  hp: number;
+  max: number;
+  lvl: { n: number; exp: number; pending: number; bless: Record<string, number>; strata: string[]; firstDone: boolean };
+  /** 倒した数・探索の初めからの秒・届いた一番深い深さ・始めに魔導書に記してあった数・新しく記した忘れられた獣の数 */
+  stats: { kills: number; secs: number; maxDepth: number; book0: number; beastsNew: number };
+  rs: {
+    startChosen: boolean;
+    altar1: boolean;
+    taken: string[];
+    lordsDone: string[];
+    slain: string[];
+    bodyOpen: number;
+    slotPend: string | null;
+  };
+  trials: string[];
+  slotPickN: number;
+  shotN: number;
+  hands: Hands;
+  bag: Rune[];
+  builds: (Build | null)[];
+  buildIdx: number;
+  runeUid: number;
+  /** 手にした伝説の物（伝説の物をまだ作っていなければ空） */
+  legend: string[];
+}
+
+/** 番号を作る（テスト用モードでは、決まった文字） */
+function newId(tag: string): string {
+  if (TEST) return `test-${tag}-${clock.frame}`;
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return `${Date.now().toString(36)}-${tag}`;
+  }
+}
+/** 遊ぶ人の番号（無ければ作って保存する。保存が使えない時は、その場だけの番号） */
+export function playerId(): string {
+  try {
+    const v = localStorage.getItem('al_pid');
+    if (v) return v;
+    const id = newId('pid');
+    localStorage.setItem('al_pid', id);
+    return id;
+  } catch {
+    return newId('pid');
+  }
+}
+
+/** 今の状態から、保存の形を作る（時間 secs も入れる。遊ぶ人の番号 pid は、書く時に入れる） */
+export function snapRun(pid = ''): RunSave {
+  const rs = adv.runState,
+    st = adv.runStats,
+    L = saved.LEGEND;
+  if (!saved.RUN_ID) saved.RUN_ID = newId(String(adv.runSeed));
+  return {
+    v: RUN_VER,
+    pid,
+    rid: saved.RUN_ID,
+    seed: adv.runSeed,
+    place: { depth: here.depth, branch: here.branch, realm: here.realm, inter: here.inter },
+    hp: player.hp,
+    max: adv.PLAYER_MAX,
+    lvl: {
+      n: adv.lvl.n,
+      exp: adv.lvl.exp,
+      pending: adv.lvl.pending,
+      bless: adv.lvl.bless,
+      strata: [...adv.lvl.strata],
+      firstDone: !!adv.lvl.firstDone,
+    },
+    stats: {
+      kills: st.kills,
+      secs: clock.time - st.t0,
+      maxDepth: st.maxDepth ?? here.depth,
+      book0: st.book0 ?? 0,
+      beastsNew: st.beastsNew ?? 0,
+    },
+    rs: {
+      startChosen: rs.startChosen,
+      altar1: rs.altar1,
+      taken: [...rs.taken],
+      lordsDone: [...rs.lordsDone],
+      slain: [...(rs.slain ?? [])],
+      bodyOpen: rs.bodyOpen ?? 0,
+      slotPend: rs.slotPend ?? null,
+    },
+    trials: adv.runTrials,
+    slotPickN: adv.slotPickN,
+    shotN: adv.shotN,
+    hands: gear.hands ?? { L: emptyHand(), R: emptyHand(), B: { b0: null, b1: null } },
+    bag: gear.bag,
+    builds: gear.builds,
+    buildIdx: gear.buildIdx,
+    runeUid: gear.runeUid,
+    legend: L && L.seed === adv.runSeed ? [...L.have] : [],
+  };
+}
+const emptyHand = (): Hands['L'] => ({ atk: null, slots: [], slotN: 0, turn: 0, elem: null, trig: null });
+
+const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
+const isStrs = (x: unknown): boolean => Array.isArray(x) && x.every((v) => typeof v === 'string');
+/**
+ * 読んだ値 x が、今の版の保存の形か（版と、主な欄の型を見る。中のルーンの形までは見ない：自分で書いた物を、版で見分けて読むため）
+ */
+export function isRunSave(x: unknown): x is RunSave {
+  if (!isObj(x) || x['v'] !== RUN_VER || typeof x['seed'] !== 'number' || typeof x['hp'] !== 'number') return false;
+  const p = x['place'],
+    l = x['lvl'],
+    s = x['stats'],
+    rs = x['rs'],
+    h = x['hands'];
+  return (
+    isObj(p) &&
+    typeof p['depth'] === 'number' &&
+    isObj(l) &&
+    typeof l['n'] === 'number' &&
+    isStrs(l['strata']) &&
+    isObj(s) &&
+    typeof s['secs'] === 'number' &&
+    isObj(rs) &&
+    isStrs(rs['taken']) &&
+    isStrs(rs['lordsDone']) &&
+    isStrs(rs['slain']) &&
+    isObj(h) &&
+    isObj(h['L']) &&
+    isObj(h['R']) &&
+    Array.isArray(x['bag']) &&
+    Array.isArray(x['builds']) &&
+    isStrs(x['legend']) &&
+    isStrs(x['trials'])
+  );
+}
+
+/**
+ * 読み直したルーンを、番号 uid ごとに1つの物にそろえる（JSON にすると、手の枠・次に放つ性質・袋で同じルーンを指していた所が、別々の写しになるため）
+ */
+function relink(hands: Hands, bag: Rune[]): void {
+  const one = new Map<number, Rune>();
+  const fix = <T extends Rune | null | undefined>(r: T): T | Rune => {
+    if (!r) return r;
+    const o = one.get(r.uid);
+    if (o) return o;
+    one.set(r.uid, r);
+    return r;
+  };
+  for (const s of ['L', 'R'] as const) {
+    const H = hands[s];
+    H.atk = fix(H.atk);
+    H.slots = H.slots.map((r) => fix(r));
+  }
+  hands.B.b0 = fix(hands.B.b0);
+  hands.B.b1 = fix(hands.B.b1);
+  for (let i = 0; i < bag.length; i++) {
+    const r = bag[i];
+    if (r) bag[i] = fix(r);
+  }
+  for (const s of ['L', 'R'] as const) {
+    const H = hands[s];
+    H.elem = fix(H.elem);
+    H.trig = fix(H.trig);
+  }
+}
+
+/**
+ * 保存 s を、今の状態に入れる（階は作らない。呼ぶ側が、この後に階を作り、体力を s.hp に戻す）。
+ * 伝説の物は、階を作る前に年代記から作って、手にした物を入れておく（階を作る時に、手にした物を床に置かないため）
+ */
+export function applyRun(s: RunSave): void {
+  adv.runSeed = s.seed;
+  adv.dead = false;
+  adv.won = false;
+  here.depth = s.place.depth;
+  here.branch = s.place.branch;
+  here.realm = s.place.realm;
+  here.inter = s.place.inter;
+  adv.PLAYER_MAX = s.max;
+  player.hp = s.hp;
+  adv.lvl = {
+    n: s.lvl.n,
+    exp: s.lvl.exp,
+    pending: s.lvl.pending,
+    bless: s.lvl.bless,
+    strata: new Set(s.lvl.strata),
+    firstDone: s.lvl.firstDone,
+  };
+  adv.runStats = {
+    kills: s.stats.kills,
+    t0: clock.time - s.stats.secs,
+    maxDepth: s.stats.maxDepth,
+    book0: s.stats.book0,
+    beastsNew: s.stats.beastsNew,
+  };
+  adv.runState = {
+    startChosen: s.rs.startChosen,
+    altar1: s.rs.altar1,
+    taken: new Set(s.rs.taken),
+    lordsDone: new Set(s.rs.lordsDone),
+    slain: new Set(s.rs.slain),
+    bodyOpen: s.rs.bodyOpen,
+    slotPend: s.rs.slotPend,
+  };
+  adv.runTrials = s.trials;
+  adv.slotPickN = s.slotPickN;
+  adv.shotN = s.shotN;
+  relink(s.hands, s.bag);
+  gear.hands = s.hands;
+  gear.bag = s.bag;
+  gear.builds = s.builds;
+  gear.buildIdx = s.buildIdx;
+  gear.runeUid = s.runeUid;
+  adv.HIST = makeHistory(adv.runSeed);
+  adv.HIST_SEED = adv.runSeed;
+  saved.LEGEND = null;
+  const L = getLegend();
+  if (L) for (const k of s.legend) L.have.add(k);
+  saved.RUN_ID = s.rid;
+  saved.RUN_KEY = '';
+}
+
+/** 保存してある探索を読む（無い・版が違う・読めない時は null） */
+export function loadRun(): RunSave | null {
+  const v = readRec('al_run');
+  return isRunSave(v) ? v : null;
+}
+/** 保存してある探索を消す（倒れた・勝った・新しい探索を始めた時）。次の探索の番号も作り直す */
+export function dropRun(): void {
+  saved.RUN_ID = '';
+  saved.RUN_KEY = '';
+  if (saved.RUN_ON) dropRec('al_run');
+}
+/**
+ * 毎フレームの終わりに呼ぶ：探索の途中なら、保存の形を作り、時間を除いた中身が前に書いた物と違う時と、TIME_EVERY 秒ごとに書く。
+ * 書かない時：保存しない設定・タイトル・図鑑・倒れた後・勝った後・階を移る途中・階が無い時
+ */
+export function flushRun(): void {
+  if (!saved.RUN_ON || !ui.started || ui.gallery || adv.dead || adv.won || here.trans || !here.D) return;
+  const s = snapRun(),
+    key = JSON.stringify({ ...s, stats: { ...s.stats, secs: 0 } });
+  if (key === saved.RUN_KEY && clock.time - saved.RUN_T < TIME_EVERY) return;
+  saved.RUN_KEY = key;
+  saved.RUN_T = clock.time;
+  writeRec('al_run', { ...s, pid: playerId() });
+}
+
+/** 保存した探索の、タイトルに出す一言（場所とレベル。場所の名前が表に無ければ、深さ） */
+export function runLabel(s: RunSave): string {
+  const p = s.place;
+  let where = `深度${p.depth}`;
+  try {
+    if (p.inter) where = lookup(SPECIALS, p.inter.key).name;
+    else if (p.realm) where = lookup(REALMS, p.realm.key).name;
+    else if (p.branch) where = `${lookup(BRANCHES, p.branch.key).name} ${p.branch.lvl}/${p.branch.len}`;
+  } catch {
+    // 表に無い名前（形の古い保存）は、深さのまま
+  }
+  return `${where}・Lv${s.lvl.n}`;
+}

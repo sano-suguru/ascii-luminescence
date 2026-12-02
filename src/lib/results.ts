@@ -10,6 +10,7 @@ import { type Rune, serRune, thingLabel } from './runes.ts';
 import { saveMeta } from './save.ts';
 import { clamp } from './rng.ts';
 import { adv, gear, here, keys, clock, player, saved, ui } from './state.ts';
+import { dropRun } from './runsave.ts';
 import { placeLabel } from './status.ts';
 import { STRATA } from './strata.ts';
 import { boxText, clipHtml, padTo } from './text.ts';
@@ -136,6 +137,7 @@ export function victory(): void {
   if (adv.won) return;
   adv.won = true;
   adv.dead = true;
+  dropRun();
   keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = false;
   const el = document.getElementById('death');
   if (!el) return;

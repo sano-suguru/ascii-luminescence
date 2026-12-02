@@ -1,0 +1,123 @@
+#!/usr/bin/env node
+// 探索の途中の保存（src/lib/runsave.ts）のテスト。テスト用モードに save=1 を付けて開く（付けないと保存しない）。
+// 1. 迷宮に入ると保存が書かれる。傷を受け・初めからいた生き物を1体倒すと、保存に書かれる。
+// 2. メニューの［中断してタイトルへ］で、確かめずにタイトルへ戻り、保存は残り、タイトルに［続きから］と保存した場所が出る。
+//    ページを読み直しても［続きから］が出て、押すと、同じ探索・同じ場所で、体力は減ったまま・倒した生き物はいない・倒した数はそのまま・階の入り口から始まる。
+// 3. 保存がある時の［迷宮に入る］は、1回目は確かめるだけ（保存は残る）。もう一度押すと新しい探索になり、前の保存は消える（探索の番号が変わる）。
+// 4. 倒れると、保存は消え、読み直しても［続きから］は出ない。
+// 保存の中身は、Node で decode して読む。ページのエラーも確かめる。
+// 初めは seed=202&depth=1 で開く（depth があると、シードどおりに階を作り直して、そのまま迷宮に入る。seed だけでは、タイトルの裏の階は起動時のシードのまま）。
+// 読み直す時は save=1 だけで開く（depth があると、また新しく入ってしまう）。
+import { decode } from '../src/lib/save.ts';
+import { withBrowser, newPage, openTest, advance } from './lib.mjs';
+
+const errs = [];
+const Q0 = 'save=1&seed=202&depth=1',
+  Q = 'save=1';
+/** ページの保存してある探索（無ければ null） */
+const runOf = async (pg) => {
+  const v = decode(await pg.evaluate(() => localStorage.getItem('al_run')));
+  return v && typeof v === 'object' ? v : null;
+};
+const click = (pg, id) => pg.evaluate((id) => document.getElementById(id)?.click(), id);
+const has = (pg, id) => pg.evaluate((id) => !!document.getElementById(id), id);
+const st = (pg) => pg.evaluate(() => __test.state());
+
+await withBrowser(async ({ browser, base }) => {
+  const pg = await newPage(browser, errs);
+  await openTest(pg, base, Q);
+  if (await has(pg, 'cont')) errs.push('1：保存が無いのに、タイトルに［続きから］が出た');
+  await openTest(pg, base, Q0);
+  await advance(pg, 2);
+  const s0 = await st(pg),
+    r0 = await runOf(pg);
+  if (!s0.started) errs.push('1：迷宮に入らない（テストの前提が崩れた）');
+  if (!r0) errs.push('1：迷宮に入っても、保存が書かれない');
+  // 傷を受け、初めからいた生き物を1体倒し、入り口から離れる
+  const n0 = s0.monsters.length;
+  await pg.evaluate(() => {
+    dbg.god(false);
+    dbg.hurt(7);
+    dbg.kill('near');
+  });
+  await advance(pg, 0.5);
+  await pg.evaluate(() => dbg.step(__test.state().pos[0] + 2, __test.state().pos[1]));
+  await advance(pg, 0.5);
+  const s1 = await st(pg),
+    r1 = await runOf(pg);
+  if (s1.monsters.length !== n0 - 1) errs.push(`1：生き物を1体倒せていない（${n0} → ${s1.monsters.length}。テストの前提が崩れた）`);
+  if (!r1 || Math.abs(r1.hp - s1.hp) > 1e-6) errs.push(`1：傷を受けた後の体力が、保存に書かれない（体力 ${s1.hp}・保存 ${r1?.hp}）`);
+  if (!r1 || r1.rs.slain.length !== 1) errs.push(`1：倒した生き物が、保存に書かれない（${JSON.stringify(r1?.rs.slain)}）`);
+
+  // 2. 中断してタイトルへ
+  await pg.keyboard.press('Escape');
+  await advance(pg, 0.1);
+  const label = await pg.evaluate(() => document.querySelector('#menu button[data-k="title"]')?.textContent ?? '');
+  if (!label.includes('中断してタイトルへ')) errs.push(`2：メニューに［中断してタイトルへ］が無い（${label}）`);
+  await pg.evaluate(() => document.querySelector('#menu button[data-k="title"]')?.click());
+  await advance(pg, 0.5);
+  const s3 = await st(pg),
+    r3 = await runOf(pg);
+  if (s3.started) errs.push('2：［中断してタイトルへ］を1回押しても、タイトルへ戻らない');
+  if (!r3 || r3.rid !== r1?.rid) errs.push('2：中断したら、保存が消えた');
+  if (!(await has(pg, 'cont'))) errs.push('2：中断した後のタイトルに［続きから］が出ない');
+  const where = await pg.evaluate(() => document.getElementById('cont')?.nextElementSibling?.textContent ?? '');
+  if (!where.includes('深度1')) errs.push(`2：［続きから］の横に、保存した場所が出ない（${where}）`);
+
+  // 読み直して、続きから
+  await openTest(pg, base, Q);
+  if (!(await has(pg, 'cont'))) errs.push('2：読み直しても、タイトルに［続きから］が出ない');
+  await click(pg, 'cont');
+  await advance(pg, 2);
+  const s2 = await st(pg),
+    r2 = await runOf(pg);
+  if (!s2.started) errs.push('2：［続きから］で始まらない');
+  if (s2.seed !== s1.seed || s2.depth !== s1.depth)
+    errs.push(`1：続きの探索が違う（シード ${s1.seed} → ${s2.seed}・深さ ${s1.depth} → ${s2.depth}）`);
+  if (Math.abs(s2.hp - s1.hp) > 1e-6) errs.push(`1：続きから遊ぶと、体力が戻った（${s1.hp} → ${s2.hp}）`);
+  if (s2.monsters.length !== s1.monsters.length)
+    errs.push(`1：倒した生き物が、続きの階にまたいる（生き物 ${s1.monsters.length} → ${s2.monsters.length}）`);
+  if (JSON.stringify(s2.pos) !== JSON.stringify(s0.pos))
+    errs.push(`1：続きから遊ぶと、階の入り口に戻らない（入り口 ${s0.pos}・続き ${s2.pos}）`);
+  if (!r2 || r2.stats.kills !== r1?.stats.kills || r2.rid !== r1?.rid)
+    errs.push(
+      `1：続きから遊ぶと、倒した数か探索の番号が変わった（${JSON.stringify([r1?.stats.kills, r1?.rid])} → ${JSON.stringify([r2?.stats.kills, r2?.rid])}）`,
+    );
+
+  // 3. 保存がある時の［迷宮に入る］（もう一度中断して、タイトルから）
+  await pg.keyboard.press('Escape');
+  await advance(pg, 0.1);
+  await pg.evaluate(() => document.querySelector('#menu button[data-k="title"]')?.click());
+  await advance(pg, 0.5);
+  await click(pg, 'enter');
+  await advance(pg, 0.1);
+  const armed = await pg.evaluate(() => document.getElementById('enter')?.textContent ?? '');
+  if ((await st(pg)).started) errs.push('3：保存がある時に［迷宮に入る］を1回押しただけで、始まった');
+  if (!armed.includes('捨てて')) errs.push(`3：1回押した後に、確かめる言葉が出ない（${armed}）`);
+  if (!(await runOf(pg))) errs.push('3：1回押しただけで、保存が消えた');
+  await click(pg, 'enter');
+  await advance(pg, 1);
+  const s4 = await st(pg),
+    r4 = await runOf(pg);
+  if (!s4.started) errs.push('3：もう一度押しても、始まらない');
+  if (!r4 || r4.rid === r2?.rid) errs.push(`3：新しい探索なのに、前の保存が残っている（番号 ${r2?.rid} → ${r4?.rid}）`);
+
+  // 4. 倒れると、保存が消える
+  await pg.evaluate(() => {
+    dbg.god(false);
+    dbg.hurt(999);
+  });
+  await advance(pg, 0.5);
+  if (!(await st(pg)).dead) errs.push('4：倒れない（テストの前提が崩れた）');
+  if (await runOf(pg)) errs.push('4：倒れても、保存が消えない');
+  await openTest(pg, base, Q);
+  if (await has(pg, 'cont')) errs.push('4：倒れた後に読み直すと、［続きから］が出た');
+  await pg.close();
+});
+
+if (errs.length) {
+  console.error('失敗：\n' + errs.join('\n'));
+  process.exit(1);
+}
+console.log('page errors: none');
+console.log('続きから・中断・新しく入る時の確かめ・倒れた時に消す：OK');

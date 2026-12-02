@@ -336,6 +336,8 @@ export const AUTO_STEPS: Step[] = [
       if (ui.started) return '';
       const seed = document.querySelector<HTMLInputElement>('#seedIn');
       if (seed && autoSt.lap === 1) seed.value = String(AUTO_SEED);
+      // 保存してある探索があっても、確かめずに入る（自動で試す間は保存を書かないので、遊ぶ人の保存は消えない）
+      ui.enterArm = performance.now() + 4000;
       tap('#enter');
       if (!(await until(() => ui.started, 30))) return '迷宮に入れない';
       ui.godMode = true;
