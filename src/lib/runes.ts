@@ -348,7 +348,7 @@ export const RUNE_DEF: Record<string, RuneDef> = {
   star: {
     cat: 'atk',
     ch: '/',
-    name: '星降りの杖',
+    name: '隕鉄の小杖',
     wk: '杖',
     chant: 0.7,
     dmg: [6, 9],

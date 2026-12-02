@@ -74,6 +74,6 @@ describe('指紋', () => {
       count(/ERR/),
     ]).toEqual([400, 400, 380, 343, 400, 187, 0]);
     caseOut('altars', all);
-    expect([fnv(all), all.length]).toEqual(['70472381', 1666596]);
+    expect([fnv(all), all.length]).toEqual(['c0a0a68d', 1666596]);
   }, 30000);
 });

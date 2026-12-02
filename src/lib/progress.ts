@@ -50,7 +50,7 @@ export interface Unlock {
   desc: string;
 }
 export const UNLOCKS: Unlock[] = [
-  { id: 'w_star', kind: 'weapon', t: 'star', name: '星降りの杖', cost: 15, desc: '狙った所に、遅れて光の柱が降る杖' },
+  { id: 'w_star', kind: 'weapon', t: 'star', name: '隕鉄の小杖', cost: 15, desc: '狙った所に、遅れて光の柱が降る小杖' },
   { id: 'w_rain', kind: 'weapon', t: 'rain', name: '雨降らしの長弓', cost: 20, desc: '両手で持つ長弓。狙った所に、矢の雨を降らせる' },
   { id: 'w_gsword', kind: 'weapon', t: 'gsword', name: '遠鳴りの両手剣', cost: 25, desc: '両手で持つ大剣。広い斬撃と、溜めた大きな斬撃' },
   { id: 'w_mstaff', kind: 'weapon', t: 'mstaff', name: '満ち月の長杖', cost: 25, desc: '両手で持つ長杖。溜めるほど育つ光の月' },

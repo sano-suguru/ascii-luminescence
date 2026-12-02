@@ -10,7 +10,9 @@ import { NCELL, TF } from '../../src/lib/world.ts';
 import { drawViewWeapons } from '../../src/lib/held.ts';
 import * as H from '../../src/lib/hands.ts';
 import * as W from '../../src/lib/held.ts';
-import { gauntPoint, wandPoint } from '../../src/lib/aim.ts';
+import { castPoint, gauntPoint, wandPoint } from '../../src/lib/aim.ts';
+import * as CF from '../../src/lib/chantfx.ts';
+import { castNow } from '../../src/lib/combat.ts';
 import { handsCases } from './hands-cases.mjs';
 
 describe('たくさんの場合', () => {
@@ -73,7 +75,7 @@ const sparkGap = (L, R, opt = {}) => {
     // 見た目の乱数が 0 なら、火花は必ず出る（手ごとに1つ）
     withVisualRand(
       () => 0,
-      () => drawViewWeapons(10),
+      () => drawViewWeapons(),
     );
     const glyphs = Array.from({ length: buf.dn }, (_, i) => [dPos[i * 3], dPos[i * 3 + 1], dPos[i * 3 + 2]]);
     if (opt.at) opt.at(glyphs);
@@ -253,5 +255,91 @@ describe('線の向きの文字 vmGlyph', () => {
     expect(H.vmGlyphS([0.1, 0.2, 0.5], [0.2, 0.4, 1])).toBe('-');
     expect(H.vmGlyphS([0, 0, 1], [0, 1, 2])).toBe('|');
     expect(H.vmGlyphS([0, 0, 1], [-1, 1, 1])).toBe('\\');
+  });
+});
+
+describe('隕鉄の小杖の欠片と、詠唱の円', () => {
+  // 詠唱の円は、描いた欠片の真ん中（いつも光る、初めの割れ目の文字）のまわりに出る（src/lib/aim.ts の castPoint）。構え・溜めきり・放った後で、右手・左手を測る
+  it.each([
+    ['R', null, undefined],
+    ['R', 'R', undefined],
+    ['L', 'L', undefined],
+    ['R', null, 0.03],
+    ['R', null, 0.2],
+  ])('%s 手（溜めた手 %s・放って %s 秒）', (h, cast, ago) => {
+    const star = { uid: 1, type: 'star' },
+      blade = { uid: 2, type: 'blade' };
+    let gap = Infinity;
+    sparkGap(h === 'L' ? star : blade, h === 'L' ? blade : star, {
+      cast,
+      kickAgo: ago,
+      at: (glyphs) => {
+        const p = castPoint(h, cast ? 1 : 0, 'star');
+        gap = Math.min(...glyphs.map((g) => Math.hypot(g[0] - p[0], g[1] - p[1], g[2] - p[2])));
+      },
+    });
+    expect(gap).toBeLessThan(0.005);
+  });
+});
+
+describe('隕鉄の小杖の道の見え方と、柱が降る所', () => {
+  // 溜めている間の輪の真ん中の印（src/lib/chantfx.ts の drawCastFx が最後に置く x）が、放った時に柱が降る所（src/lib/combat.ts の castNow が castStar に渡す所）と同じか。
+  // 上を向いた時（照準の線は遠くの床に着く）と、下を向いた時
+  it.each([0.25, -0.2, -0.6])('見下ろす角 %s', (pitch) => {
+    const keep = {
+      D: here.D,
+      hands: gear.hands,
+      castSt: gear.castSt,
+      player: { ...player },
+      cam: gfx.camera,
+      marks: fight.marks.slice(),
+      mons: here.monsters,
+      laters: fight.laters.slice(),
+      kick: { ...vmKick },
+      lift: { ...vmKickLift },
+      wandK: { L: { ...vmWandK.L }, R: { ...vmWandK.R } },
+    };
+    try {
+      here.D = {
+        tile: new Uint8Array(NCELL).fill(TF),
+        ceil: new Float32Array(NCELL).fill(9),
+        doorAt: new Int16Array(NCELL).fill(-1),
+        doors: [],
+      };
+      here.monsters = [];
+      Object.assign(player, { x: 50, z: 50, yaw: 0.4, pitch, eye: 1.6, vx: 0, vz: 0, recover: 0 });
+      gfx.camera = { position: { x: 50, y: 1.6, z: 50, set: () => undefined }, rotation: { set: () => undefined }, aspect: 16 / 9 };
+      const hand = (w) => ({ atk: w, slots: [null, null], slotN: 2, turn: 0, elem: null, trig: null });
+      gear.hands = { L: hand({ uid: 2, type: 'blade' }), R: hand({ uid: 1, type: 'star' }), B: { b0: null, b1: null } };
+      gear.castSt = { h: 'R', t: 1, need: 1, full: true, hold: 0 };
+      buf.dn = 0;
+      buf.pN = 0;
+      withVisualRand(
+        () => 0,
+        () => CF.drawCastFx(clock.time),
+      );
+      const i = buf.dn - 1,
+        ring = [dPos[i * 3], dPos[i * 3 + 2]];
+      fight.marks.length = 0;
+      gear.castSt = null;
+      withVisualRand(
+        () => 0,
+        () => castNow('R', { chanted: true }),
+      );
+      const m = fight.marks[0];
+      expect(Math.hypot(m.x - ring[0], m.z - ring[1])).toBeLessThan(1e-3);
+    } finally {
+      Object.assign(here, { D: keep.D, monsters: keep.mons });
+      Object.assign(gear, { hands: keep.hands, castSt: keep.castSt });
+      Object.assign(player, keep.player);
+      gfx.camera = keep.cam;
+      fight.marks.length = 0;
+      fight.marks.push(...keep.marks);
+      fight.laters.length = 0;
+      fight.laters.push(...keep.laters);
+      Object.assign(vmKick, keep.kick);
+      Object.assign(vmKickLift, keep.lift);
+      Object.assign(vmWandK, keep.wandK);
+    }
   });
 });

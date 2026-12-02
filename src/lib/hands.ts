@@ -79,11 +79,8 @@ interface VmBase {
   two?: boolean;
   /** 突く剣（振らずに前へ出す） */
   thrust?: boolean;
-  /** 杖の頭（星の杖は、ここを光が回る） */
-  head?: V3;
   /** 性質の火花が出る所（武器の先） */
   tip: V;
-  orbit?: boolean;
   /** 剣を振る動き */
   swing?: VmSwing;
 }
@@ -121,6 +118,8 @@ export interface VmWand extends VmBase {
   hit: V3;
   tHit: number;
   tBack: number;
+  /** 光る割れ目（隕鉄の小杖。並べた順に、溜まるほど多く描く。明るさは上げない） */
+  cracks?: Pt[];
 }
 /** 籠手：手首（pivot）から先の手を、手首のまわりに回す。形の点は構えの姿（握った拳。甲がこちら）で持つ。
  *  pts は、いつも描く所（前腕の筒・手首の帯・甲の板と水晶）。拳 fist は握った指、open は開いた指で、溜まり具合で入れ替える。
@@ -144,8 +143,6 @@ export type VmModel = VmBow | VmWand | VmGaunt | VmOther;
 
 /** 剣を振る間、腕を拳から肩へ張る長さ（拳からこれだけ離れた腕の文字は、拳と一緒に動かない） */
 export const VM_ARM_L = 0.45;
-/** 手元の武器の文字の大きさ */
-export const VM_ST = 0.022;
 /** 剣の姿（振る動きの1つの時）：拳のまわりの回り q・拳を動かす量 d（目から見た 右・上・前）・振り抜く瞬間の光り flash（0 から 1）・
  *  振り抜いている途中か cut・動いている強さ on（振りかぶりと振り抜きは 1、戻る間に 0 へ。構えの暗さへ戻すのに使う） */
 export interface VmPose {
@@ -341,6 +338,11 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     nth(a, 2) * nth(b, 0) - nth(a, 0) * nth(b, 2),
     nth(a, 0) * nth(b, 1) - nth(a, 1) * nth(b, 0),
   ];
+  // the way across a stick along the axis a, level and to its right
+  const side = (a: V3): V3 => {
+    const l = Math.hypot(a[1], a[0]) || 1;
+    return [a[1] / l, -a[0] / l, 0];
+  };
   // the turn that takes the axis a0 (and its side w0) to the axis a1 (and its side w1): built from the two frames
   const qFrames = (a0: V3, w0: V3, a1: V3, w1: V3): Q => {
     const A = [a0, w0, cross(a0, w0)],
@@ -560,18 +562,6 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     o.push([...S(0.352, -0.61, 0.91), '>', 'glow', 0.034]);
     M['rapid'] = { kind: 'xbow', pivot: S(0.48, -0.85, 0.6), tip: S(0.352, -0.61, 0.91), pts: o };
   }
-  // staffs: only the upper shaft and the head come into view; the hands hold it below
-  const staff = (): VmOther => {
-    const o: Pt[] = [],
-      h = S(0.42, -0.42, 0.86);
-    stroke(o, S(0.6, -1.25, 0.56), [h[0], h[1] - 0.07, h[2]], 'wood', 0.034);
-    for (let i = 0; i < 5; i++) {
-      const a = Math.PI / 2 + (i * Math.PI * 2) / 5;
-      stroke(o, h, [h[0] + Math.cos(a) * 0.105, h[1] + Math.sin(a) * 0.105, h[2]], 'head', 0.026);
-    }
-    o.push([...h, '*', 'glow', 0.05 * K]);
-    return { kind: 'staff', pivot: S(0.52, -0.85, 0.6), head: h, tip: h, orbit: true, pts: o };
-  };
   // the oak wand (one hand): a short gnarled stick held in the fist, leaning a little toward the middle. Bark: a dark filled core between bright edges,
   // thick at the fist and thinner toward the tip, a knot, a twig with an oak leaf, and at the tip a fork whose two claws hold a small orb.
   // Chanting turns it up round the fist and raises the fist (qUp, up): the orb comes up to the right of the aim. Releasing snaps it down
@@ -580,10 +570,6 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     const o: Pt[] = [],
       F = S(0.55, -0.88, 0.5),
       A = unit([-0.16, 0.58, 0.8]),
-      side = (a: V3): V3 => {
-        const l = Math.hypot(a[1], a[0]) || 1;
-        return [a[1] / l, -a[0] / l, 0];
-      },
       wd = side(A),
       at = (t: number, w = 0): V3 => [F[0] + A[0] * t + wd[0] * w, F[1] + A[1] * t + wd[1] * w, F[2] + A[2] * t + wd[2] * w],
       dot = (P: V3, g: string, part: string, sz: number): void => {
@@ -726,14 +712,105 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
       pts: o,
     };
   }
-  M['star'] = staff();
+  // the meteor-iron wand (one hand): a short rod of black rough iron, a leather wrap above the fist, and at the tip an uncut angular lump of iron
+  // whose cracks glow faintly. Held more upright than the oak wand. Chanting lifts it nearly straight up, high, the fist toward the middle;
+  // the more it gathers, the more cracks glow (cracks: drawn in order, more as the chant fills; never brighter). Releasing stabs the tip down
+  // at the floor in front, the fist pushed forward (qHit, hit), and it comes back. The chant circle is round the lump (src/lib/aim.ts wandPoint)
+  {
+    const o: Pt[] = [],
+      cracks: Pt[] = [],
+      F = S(0.56, -0.9, 0.5),
+      A = unit([-0.08, 0.72, 0.68]),
+      wd = side(A),
+      nd = cross(wd, A),
+      at = (t: number, w = 0, h = 0): V3 => [
+        F[0] + A[0] * t + wd[0] * w + nd[0] * h,
+        F[1] + A[1] * t + wd[1] * w + nd[1] * h,
+        F[2] + A[2] * t + wd[2] * w + nd[2] * h,
+      ],
+      dot = (to: Pt[], P: V3, g: string, part: string, sz: number): void => {
+        to.push([...P, g, part, sz * K]);
+      };
+    dot(o, at(-0.05), 'o', 'iron', 0.03);
+    // the forearm is dense: raising the wand takes the fist far from the shoulder, and a sparse forearm would fall apart
+    fist(o, F, 0.09, 0.3);
+    for (const t of [0.04, 0.062]) stroke(o, at(t, -0.022), at(t, 0.022), 'leather', 0.026, '=');
+    // the rod: a dark core between dark rims (thin lines, so it does not melt into the walls' # glyphs, nor shine like a blade's edges)
+    stroke(o, at(0.08), at(0.2), 'iron', 0.026, '#', 0.8);
+    for (const k of [-1, 1]) stroke(o, at(0.075, k * 0.018), at(0.205, k * 0.016), 'iron', 0.022);
+    // the lump: an uneven ring of corners round c (t along the rod, w across), one glyph on each edge chosen by its slant on screen
+    const c = 0.255,
+      P: [number, number][] = [
+        [-0.04, -0.03],
+        [-0.005, -0.058],
+        [0.035, -0.04],
+        [0.058, 0.0],
+        [0.03, 0.05],
+        [-0.012, 0.055],
+        [-0.042, 0.022],
+      ];
+    for (let i = 0; i < P.length; i++) {
+      const p = nth(P, i),
+        q = nth(P, (i + 1) % P.length),
+        a = at(c + p[0], p[1]),
+        b = at(c + q[0], q[1]);
+      o.push([
+        (a[0] + b[0]) / 2,
+        (a[1] + b[1]) / 2,
+        (a[2] + b[2]) / 2,
+        vmGlyphS(a, b),
+        'ironedge',
+        0.028 * K,
+        [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+      ]);
+    }
+    // the face of the lump: dark rough iron (h: toward the eye is negative), the cracks in front of it
+    for (const [t, w] of [
+      [0.012, -0.018],
+      [0.012, 0.022],
+      [-0.018, 0.0],
+      [0.035, 0.0],
+    ] as const)
+      dot(o, at(c + t, w, -0.002), '#', 'iron', 0.028);
+    // the cracks, from the middle outward (the first glows even at rest)
+    for (const [t, w, g] of [
+      [0.0, 0.0, "'"],
+      [-0.016, 0.02, ','],
+      [0.022, -0.02, "'"],
+      [-0.02, -0.022, ','],
+      [0.026, 0.026, "'"],
+      [0.004, -0.04, ','],
+    ] as const)
+      dot(cracks, at(c + t, w, -0.008), g, 'crack', 0.03);
+    // the middle of the lump's face, on the first crack (the chant circle is round it)
+    const tip = at(c, 0, -0.008),
+      up: V3 = [-0.25, 0.14, 0.04],
+      A1 = unit([-0.04, 1, 0.12]),
+      hit: V3 = [-0.1, 0.16, 0.12],
+      A3 = unit([-0.05, -1, 0.3]);
+    M['star'] = {
+      kind: 'wand',
+      pivot: F,
+      axis: A,
+      tip,
+      orb: tip,
+      qUp: qFrames(A, wd, A1, side(A1)),
+      up,
+      qHit: qFrames(A, wd, A3, side(A3)),
+      hit,
+      tHit: 0.07,
+      tBack: 0.34,
+      pts: o,
+      cracks,
+    };
+  }
   {
     const o: Pt[] = [],
       h = S(0.36, -0.25, 0.92);
     stroke(o, S(0.5, -1.5, 0.5), [h[0] - 0.01, h[1] - 0.1, h[2]], 'wood', 0.036);
     ring(o, h, 0.15, 1.15, 5.13, 11, 'head', 0.05, '(');
     ring(o, [h[0] - 0.03, h[1], h[2]], 0.11, 1.5, 4.78, 7, 'glow', 0.034, '(');
-    M['mstaff'] = { kind: 'staff', two: true, pivot: S(0.44, -0.8, 0.6), head: h, tip: h, pts: o };
+    M['mstaff'] = { kind: 'staff', two: true, pivot: S(0.44, -0.8, 0.6), tip: h, pts: o };
   }
   // bare hands: an open hand of a few large glyphs, fingers up
   {
@@ -786,6 +863,10 @@ export const VM_PART: Record<string, Color> = {
   glow: [1, 0.95, 0.82],
   string: [0.7, 0.66, 0.58],
   fletch: [0.78, 0.74, 0.66],
+  iron: [0.26, 0.26, 0.3],
+  ironedge: [0.5, 0.5, 0.56],
+  leather: [0.45, 0.3, 0.2],
+  crack: [1, 0.72, 0.42],
 };
 /** 部位ごとの明るさ */
 export const VM_BRIGHT: Record<string, number> = {
@@ -811,14 +892,18 @@ export const VM_BRIGHT: Record<string, number> = {
   glow: 1.3,
   string: 0.6,
   fletch: 0.75,
+  iron: 0.85,
+  ironedge: 0.9,
+  leather: 0.8,
+  crack: 0.9,
 };
 // at rest the weapons in hand are dimmed, so they do not outshine the creatures in front: the bright parts (a staff's head and glow, a blade's edge) to VM_REST_HOT,
 // the rest to VM_REST. Chanting, holding a full chant, a swing and the kick of a shot bring them back up to full
 export const VM_REST = 0.75,
   VM_REST_HOT = 0.65;
 /** 性質の色に染める割合（部位ごと） */
-export const VM_TINT: Record<string, number> = { edge: 0.7, head: 0.85, glow: 0.85, fill: 0.25, gem: 0.7, gemglow: 0.85 };
+export const VM_TINT: Record<string, number> = { edge: 0.7, head: 0.85, glow: 0.85, fill: 0.25, gem: 0.7, gemglow: 0.85, crack: 0.8 };
 /** 光る部位（溜めると明るく膨らみ、構えでは VM_REST_HOT まで暗くする） */
-export const VM_HOT = new Set(['head', 'glow', 'gem', 'gemglow']);
+export const VM_HOT = new Set(['head', 'glow', 'gem', 'gemglow', 'crack']);
 /** 前腕の部位（剣を振る・籠手を上げる間も回さず、拳・手首と肩の間に張る） */
 export const VM_ARM = new Set(['arm', 'armplate', 'armedge', 'armrivet']);
