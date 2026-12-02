@@ -10,7 +10,7 @@ import { NCELL, TF } from '../../src/lib/world.ts';
 import { drawViewWeapons } from '../../src/lib/held.ts';
 import * as H from '../../src/lib/hands.ts';
 import * as W from '../../src/lib/held.ts';
-import { castPoint, gauntPoint, wandPoint } from '../../src/lib/aim.ts';
+import { castPoint, gauntPoint, wandPoint, xbowPoint } from '../../src/lib/aim.ts';
 import * as CF from '../../src/lib/chantfx.ts';
 import { castNow } from '../../src/lib/combat.ts';
 import { handsCases } from './hands-cases.mjs';
@@ -182,6 +182,29 @@ describe('小杖の玉と、玉が飛び出す所', () => {
     expect(k).toBeLessThan(0.6);
     sparkGap({ uid: 2, type: 'blade' }, { uid: 1, type: 'orb' }, { wandK: 0.15, at: () => (k = vmWandK.R.k) });
     expect(k).toBe(0);
+  });
+});
+
+describe('連弩の矢じりと、矢が出る所', () => {
+  // 矢は、描いた連弩の台座に乗せた矢じり（溜めきった姿。続けて撃つ間は跳ねる弩の矢じり）から飛ぶ（src/lib/aim.ts の xbowPoint）。
+  // 撃つ所と、描いた文字の一番近い物（矢じりの文字）との距離を、右手・左手（左右を入れ替えた絵）で、溜めきり・1本目を撃って弦を戻した後で測る
+  it.each([
+    ['R', null],
+    ['R', 0.06],
+    ['L', null],
+  ])('%s 手の連弩（撃って %s 秒）', (h, ago) => {
+    const rapid = { uid: 1, type: 'rapid' },
+      blade = { uid: 2, type: 'blade' };
+    let gap = Infinity;
+    sparkGap(h === 'L' ? rapid : blade, h === 'L' ? blade : rapid, {
+      cast: ago === null ? h : undefined,
+      kickAgo: ago ?? undefined,
+      at: (glyphs) => {
+        const p = xbowPoint(h, 'rapid', ago === null ? 1 : 0, 'shot');
+        gap = Math.min(...glyphs.map((g) => Math.hypot(g[0] - p[0], g[1] - p[1], g[2] - p[2])));
+      },
+    });
+    expect(gap).toBeLessThan(0.005);
   });
 });
 

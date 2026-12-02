@@ -5,6 +5,7 @@ import { lookup, must, nth } from './array.ts';
 import {
   bowShotPoint,
   wandPoint,
+  xbowPoint,
   handPoint,
   losClear,
   shotFrame,
@@ -42,7 +43,7 @@ import { RIPPLE_SPEED, WATER_ZAP_Y, addBolt, addRipple, shockRise, sparkCrown } 
 import { parryShots } from './foeshots.ts';
 import { type Spec, bodyN, type Side, atkType, heldWeapon, isTwo, specOf, turnElem } from './gear.ts';
 import { G } from './glyphs.ts';
-import { vmLowL } from './hands.ts';
+import { VOLLEY_GAP, vmLowL } from './hands.ts';
 import { chillArea, chillMob, ignite } from './ground.ts';
 import { getLegend, legendOfBranch } from './legend.ts';
 import { msg } from './log.ts';
@@ -107,16 +108,18 @@ export function startRain(sp: Spec, x: number, z: number, again?: boolean): void
   fight.rains.push({ x, z, r, n, left: n, iv: span / n, tick: again ? 0 : 0.45, sp, follow: false, elemK: 0.25, again: !!again });
   fight.marks.push({ x, z, r, t: (again ? 0 : 0.45) + span, c: must(elemCol(sp.elem)) });
 }
-/** 連射（0.07 秒ごとに矢を撃つ。opt.dir があればその向きへ、ほかは照準へ。少しばらつく） */
-export function castRapid(h: string, sp: Spec, opt: { dir?: V3 | null | undefined; auto?: boolean | undefined }): void {
+/** 連射（VOLLEY_GAP 秒ごとに矢を撃つ。手元の連弩の矢じりから、opt.dir があればその向きへ、ほかは照準へ。少しばらつく） */
+export function castRapid(h: Side, sp: Spec, opt: { dir?: V3 | null | undefined; auto?: boolean | undefined }): void {
   const ac = TL(sp, 'accuracy'),
     n = 3 + (sp.aff.count || 0);
   for (let k = 0; k < n; k++)
-    later(k * 0.07, () => {
+    later(k * VOLLEY_GAP, () => {
       if (adv.dead) return;
-      const fr = shotFrame(h, false, 'bolt'),
+      const held = heldWeapon(h),
+        fr = shotFrame(h, false, 'bolt', held, n),
         base = opt.dir || fr.d,
-        HP = opt.dir ? handPoint(h) : fr.o,
+        // 発動で勝手に撃つ時は溜めていないので、上げていない姿（描く姿と同じ）の矢じりから
+        HP = xbowPoint(h, held, opt.auto ? 0 : 1, 'shot', n) ?? (opt.dir ? handPoint(h) : fr.o),
         spread = 0.045 * (1 - 0.16 * ac),
         d = turnDir(base, (mr() - 0.5) * spread * 2);
       fight.projs.push({

@@ -6,11 +6,12 @@
 // 弓は、引き具合（詠唱の進み）で、弓の面の回り（構えの yaw から正面へ）・傾き cant・持ち上げ raise と弦の真ん中を動かし、弦と矢はその時に描く。放った後は vmKick から数えて弦を震わせる。
 // 小杖は、溜まり具合と、放ってから（vmKick）の秒で、拳のまわりの回りと拳の動きを決める（src/lib/hands.ts の vmWandPose。剣の振りと同じく、腕は回さず、拳は立てたまま）。
 // 満ち月の長杖も小杖の形（両手持ちなので右手の側に1本）で動かし、受けの月の満ち欠けと膨らみを、溜まり具合と放ってからの秒で決めて描く。
+// 連弩は、溜まり具合と、撃ち始めてから（vmKick）の秒と撃つ本数で、拳のまわりの回りと動き・弦の引き具合・灯った矢筈の数・台座の矢を決め（src/lib/hands.ts の vmXbowPose）、弦と矢筈と矢はその時に描く。
 // 籠手は、溜まり具合と、光線を撃ち始めてから（fight.beamRun.at）の秒で、手首のまわりの回りと手首の動きと、握った指・開いた指のどちらを描くかを決める（vmGauntPose）。前腕は回さず、手首と肩の間に張る。
 import { must, nth } from './array.ts';
 import { aimOrigin, handUp, vmScale } from './aim.ts';
 import type { Color } from './color.ts';
-import { type Side, isTwo } from './gear.ts';
+import { type Side, isTwo, specOf } from './gear.ts';
 import { G } from './glyphs.ts';
 import {
   type Pt,
@@ -32,6 +33,8 @@ import {
   qMul,
   qRot,
   vmGauntPose,
+  vmXbowPose,
+  VOLLEY_GAP,
   vmGlyphS,
   vmSwingPose,
   vmWandPose,
@@ -74,7 +77,8 @@ export function drawViewWeapons(): void {
       dz = 0,
       glow = 1,
       swell = 1,
-      extra: readonly Pt[] = [];
+      extra: readonly Pt[] = [],
+      xb: { cock: number; lit: number; bolt: boolean; n: number } | null = null;
     // 籠手で光線を撃ち続けている間も、動いている扱い（構えの暗さに戻さない）
     const beaming = M.kind === 'gaunt' && !!fight.beamRun && !fight.beamRun.auto && fight.beamRun.h === h ? 1 : 0,
       act = Math.max(chant, hold, sw ? sw.on : 0, kick, beaming),
@@ -102,9 +106,22 @@ export function drawViewWeapons(): void {
       dy += M.raise[1] * lift;
       dz += M.raise[2] * lift + kick * 0.02;
     } else if (M.kind === 'xbow') {
-      dx -= 0.05 * chant;
-      dy += 0.03 * chant;
-      dz -= kick * 0.04;
+      // 溜める間は弦を留め金まで引き、箱の上の矢筈を1本ずつ灯して、照準の方へ向ける。撃つと1本ごとに弦が前へ跳ね、弩が跳ね上がり、矢筈が1つ消える（vmXbowPose）。
+      // 放たずに溜めが切れた時は、描いた溜まり具合（vmWandK）を 0.2 秒で 0 へ戻す
+      const ago = clock.time - (vmKick[h] || -9),
+        rec = vmWandK[h],
+        fall = Math.max(0, clock.time - rec.t) / 0.2,
+        n = 3 + (specOf(h).aff.count || 0),
+        firing = ago >= 0 && ago < (n - 1) * VOLLEY_GAP + 0.04 + M.tBack;
+      rec.k = chant >= rec.k || firing ? chant : Math.max(chant, rec.k - fall);
+      rec.t = clock.time;
+      const g = vmXbowPose(M, rec.k, ago, vmKickLift[h], n);
+      rq = g.q;
+      hand = g.d;
+      dx += g.d[0];
+      dy += g.d[1];
+      dz += g.d[2];
+      xb = { cock: g.cock, lit: g.lit, bolt: g.bolt, n };
     } else if (M.kind === 'wand') {
       // 溜める間は先を立てて掲げ、放つと照準へ振り下ろして戻る（vmWandPose）。溜まり具合は、玉の光と膨らみで見せる（白く飛ばさない）。溜めきった後は、玉が脈打つ。
       // 放たずに溜めが切れた時は、描いた溜まり具合（vmWandK）を 0.2 秒で 0 へ戻す（放った時は、振り下ろしから戻るので、そのまま 0 にする）
@@ -217,8 +234,7 @@ export function drawViewWeapons(): void {
     };
     // 剣と小杖は回し、弓は傾けるので、線の文字（向き dir のある文字）を、回した後の画面での傾きで選び直す
     const put = (x: number, y: number, z: number, g: string, part: string, sz: number, bri?: number, dir?: V): V3 => {
-      if (dir && (M.kind === 'sword' || M.kind === 'bow' || M.kind === 'wand' || M.kind === 'gaunt'))
-        g = vmGlyphS(local(x, y, z, part), local(x + nth(dir, 0), y + nth(dir, 1), z + nth(dir, 2), part));
+      if (dir && M.kind !== 'bare') g = vmGlyphS(local(x, y, z, part), local(x + nth(dir, 0), y + nth(dir, 1), z + nth(dir, 2), part));
       if (mirror) g = VM_MIRROR[g] || g;
       const base: Color = VM_PART[part] || [0.8, 0.8, 0.8],
         tk = el ? VM_TINT[part] || 0 : 0,
@@ -260,6 +276,30 @@ export function drawViewWeapons(): void {
     }
     for (const p of M.pts) put(p[0], p[1], p[2], p[3], p[4], p[5], undefined, p[6]);
     for (const p of extra) put(p[0], p[1], p[2], p[3], p[4], p[5], undefined, p[6]);
+    // 線の文字は、回して動かした後の位置での傾きで選ぶ
+    const lineGlyph = (A: V3, B: V3): string => vmGlyphS(local(A[0], A[1], A[2]), local(B[0], B[1], B[2])),
+      // A から B への線の i 番目（from から n - skip まで）に、画面の上で等しい間（gap。奥行きで割った長さ）で文字を置く。
+      // 間と奥行きは、回して動かした後の点（local）で測る。目に近い所でも大きくならないように、文字の大きさ sz は奥行きに比べる
+      line = (A: V3, B: V3, g: (i: number, n: number) => [string, string, number], gap: number, from: number, skip: number): void => {
+        const a = local(A[0], A[1], A[2]),
+          b = local(B[0], B[1], B[2]),
+          sl = Math.hypot(b[0] / b[2] - a[0] / a[2], b[1] / b[2] - a[1] / a[2]),
+          n = Math.max(3, Math.round(sl / gap));
+        for (let i = from; i <= n - skip; i++) {
+          const u = i / n,
+            k = (u * a[2]) / (u * a[2] + (1 - u) * b[2]),
+            z = a[2] + (b[2] - a[2]) * k,
+            [ch, part, sz] = g(i, n);
+          put(
+            A[0] + (B[0] - A[0]) * k,
+            A[1] + (B[1] - A[1]) * k,
+            A[2] + (B[2] - A[2]) * k,
+            ch,
+            part,
+            sz * Math.max(0.4, Math.min(1, z / 0.6)),
+          );
+        }
+      };
     if (M.kind === 'bow') {
       // 放った後 0.3 秒、弦の真ん中が前と後ろへ震えて収まる
       const pull = chant,
@@ -269,31 +309,7 @@ export function drawViewWeapons(): void {
           M.rest[0] + (M.draw[0] - M.rest[0]) * pull,
           M.rest[1] + (M.draw[1] - M.rest[1]) * pull,
           M.rest[2] + (M.draw[2] - M.rest[2]) * pull + twang,
-        ],
-        // 線の文字は、傾けて持ち上げた後の位置での傾きで選ぶ
-        lineGlyph = (A: V3, B: V3): string => vmGlyphS(local(A[0], A[1], A[2]), local(B[0], B[1], B[2])),
-        // A から B への線の i 番目（from から n - skip まで）に、画面の上で等しい間（gap。奥行きで割った長さ）で文字を置く。
-        // 間と奥行きは、回して動かした後の点（local）で測る。目に近い所でも大きくならないように、文字の大きさ sz は奥行きに比べる
-        line = (A: V3, B: V3, g: (i: number, n: number) => [string, string, number], gap: number, from: number, skip: number): void => {
-          const a = local(A[0], A[1], A[2]),
-            b = local(B[0], B[1], B[2]),
-            sl = Math.hypot(b[0] / b[2] - a[0] / a[2], b[1] / b[2] - a[1] / a[2]),
-            n = Math.max(3, Math.round(sl / gap));
-          for (let i = from; i <= n - skip; i++) {
-            const u = i / n,
-              k = (u * a[2]) / (u * a[2] + (1 - u) * b[2]),
-              z = a[2] + (b[2] - a[2]) * k,
-              [ch, part, sz] = g(i, n);
-            put(
-              A[0] + (B[0] - A[0]) * k,
-              A[1] + (B[1] - A[1]) * k,
-              A[2] + (B[2] - A[2]) * k,
-              ch,
-              part,
-              sz * Math.max(0.4, Math.min(1, z / 0.6)),
-            );
-          }
-        };
+        ];
       for (const end of [M.top, M.bot]) {
         const ch = lineGlyph(end, mid);
         // 弦の両端と真ん中（筈）には置かない（筈には矢羽を置き、上と下の弦が同じ所に重ねない）
@@ -318,8 +334,36 @@ export function drawViewWeapons(): void {
         );
       }
     }
+    if (M.kind === 'xbow' && xb) {
+      // 連弩の弦（弓の両端から、引き具合の所の真ん中へ）・箱の上の灯った矢筈・台座に乗せた矢
+      const c = xb.cock,
+        mid: V3 = [
+          M.loose[0] + (M.latch[0] - M.loose[0]) * c,
+          M.loose[1] + (M.latch[1] - M.loose[1]) * c,
+          M.loose[2] + (M.latch[2] - M.loose[2]) * c,
+        ];
+      for (const end of M.ends) {
+        const ch = lineGlyph(end, mid);
+        line(end, mid, () => [ch, 'string', 0.04], 0.05, 1, 0);
+      }
+      for (let i = 0; i < xb.lit; i++) {
+        const u = xb.n > 1 ? i / (xb.n - 1) : 0.5;
+        put(
+          M.nockA[0] + (M.nockB[0] - M.nockA[0]) * u,
+          M.nockA[1] + (M.nockB[1] - M.nockA[1]) * u,
+          M.nockA[2] + (M.nockB[2] - M.nockA[2]) * u,
+          'v',
+          'nock',
+          0.05,
+        );
+      }
+      if (xb.bolt) {
+        const ch = lineGlyph(M.bolt, M.shot);
+        line(M.bolt, M.shot, (i, n) => (i === n ? ['^', 'edge', 0.08] : [ch, 'woodedge', 0.04]), 0.04, 0, 0);
+      }
+    }
     if (el && mr() < 0.08 * (1 + chant * 3)) {
-      // 火花は、武器の先（剣の刃先・弓の握り・弩の矢の先・杖の頭・素手の指先）から、文字と同じ回りと動きで出す
+      // 火花は、武器の先（剣の刃先・弓の握り・弩の弓の真ん中・杖の頭・素手の指先）から、文字と同じ回りと動きで出す
       const p = place(nth(M.tip, 0), nth(M.tip, 1), nth(M.tip, 2)),
         g2 = el === 'fire' ? '^' : el === 'ice' ? '*' : el === 'thunder' ? '/' : '%';
       spawn(

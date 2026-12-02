@@ -6,7 +6,7 @@ import { must, nth } from './array.ts';
 import { G } from './glyphs.ts';
 import { dyn } from './particles.ts';
 import { clamp } from './rng.ts';
-import { VM_MODELS, vmGauntPose, vmLowL, vmWandAt, vmWandPose } from './hands.ts';
+import { VM_MODELS, vmGauntPose, vmLowL, vmWandAt, vmWandPose, vmXbowPose } from './hands.ts';
 import { seekable } from './monsters.ts';
 import { type Mob, type Monster, clock, fight, gfx, here, player, ui, vmKick, vmKickLift, vmWandK } from './state.ts';
 import { CELL, MH, MW, NCELL, TW, TX } from './world.ts';
@@ -79,13 +79,13 @@ export function centerPoint(): V3 {
 }
 // the chant circle: born at the hand, drawn to the crosshair as the chant fills
 /** 詠唱の円の位置：手の前で生まれ、溜まる（k が 0 から 1）につれて照準の前へ寄る。
- *  小杖（手 h の武器 weapon）は先の玉、籠手は甲の水晶のまわり（wandPoint・gauntPoint。溜めが切れて戻る途中に溜め直した時も、描いた姿の溜まり具合 vmWandK に合わせる） */
+ *  小杖（手 h の武器 weapon）は先の玉、籠手は甲の水晶、連弩は箱の上のまわり（wandPoint・gauntPoint・xbowPoint。溜めが切れて戻る途中に溜め直した時も、描いた姿の溜まり具合 vmWandK に合わせる） */
 export function castPoint(h: string, k: number, weapon?: string): V3 {
   // 両手持ちの杖は、右手の側に描いた溜まり具合を読む（左手で溜めた時は、wandPoint が lowL を掛けるので、その分を割っておく）
   const M = weapon ? VM_MODELS[weapon] : undefined,
     drawn = h === 'L' && !M?.two ? vmWandK.L.k : vmWandK.R.k,
     kk = Math.max(k, Math.min(1, drawn / (h === 'L' ? vmLowL(weapon) : 1))),
-    w = wandPoint(h, weapon, kk) ?? gauntPoint(h, weapon, kk, 'gem');
+    w = wandPoint(h, weapon, kk) ?? gauntPoint(h, weapon, kk, 'gem') ?? xbowPoint(h, weapon, kk, 'box');
   if (w) return w;
   const a = handPoint(h),
     b = centerPoint(),
@@ -311,6 +311,15 @@ export function wandPoint(h: string, weapon: string | undefined, k: number): V3 
     kk = M.lowL && h === 'L' ? k * M.lowL : k;
   return heldPoint(vmWandAt(M, vmWandPose(M, kk, clock.time - (vmKick[s] || -9), vmKickLift[s]), M.orb), s === 'L');
 }
+/** 連弩（手 h の、手元の形が xbow の武器 weapon）を溜まり具合 k まで向けた時の、台座に乗せた矢じり（at が 'shot'。矢はここから飛ぶ）か
+ *  箱の上（'box'。詠唱の円はここのまわり）の、世界の中の点。連弩でなければ null。
+ *  描く姿と同じく、続けて n 本撃つ間（src/lib/combat.ts の castNow が入れる vmKick から）は、跳ねる弩の点 */
+export function xbowPoint(h: string, weapon: string | undefined, k: number, at: 'shot' | 'box', n = 3): V3 | null {
+  const M = weapon ? VM_MODELS[weapon] : undefined;
+  if (!M || M.kind !== 'xbow') return null;
+  const s: 'L' | 'R' = h === 'L' ? 'L' : 'R';
+  return heldPoint(vmWandAt(M, vmXbowPose(M, k, clock.time - (vmKick[s] || -9), vmKickLift[s], n), M[at]), s === 'L');
+}
 /** 籠手（手 h の、手元の形が gaunt の武器 weapon）を溜まり具合 k まで上げた時の、手のひら（光線が出る所）か甲の水晶 at の、世界の中の点。籠手でなければ null。
  *  手 h が光線を撃っている間（fight.beamRun。発動で撃つ物は除く）は、撃っている姿（開いた手。撃ち始めの押し返しと震えも、描く姿と同じ）。
  *  小杖・弓と同じく、描いた武器に合わせる点なので、壁の近さ（vmScale）と画面の横の比で動く（光線の出る所と向きも、それにつれて少し変わる） */
@@ -322,13 +331,15 @@ export function gauntPoint(h: string, weapon: string | undefined, k: number, at:
   return heldPoint(vmWandAt(M, vmGauntPose(M, firing ? 1 : k, firing && br ? clock.time - br.at : -1), M[at]), h === 'L');
 }
 /**
- * 撃つ所 o と向き d（長さ1）：弓（weapon）は構えた矢じりから、小杖は先の玉（wandPoint。詠唱した時は掲げた所）から、ほかは、詠唱した時は詠唱の円の少し下から、詠唱しない時は手の前から。
+ * 撃つ所 o と向き d（長さ1）：弓（weapon）は構えた矢じりから、小杖は先の玉（wandPoint。詠唱した時は掲げた所）から、連弩は溜めきった姿の台座の矢じり（xbowPoint。続けて撃つ本数 n）から、
+ * ほかは、詠唱した時は詠唱の円の少し下から、詠唱しない時は手の前から。
  * 狙いを助ける点か照準の先の点へ向ける（近すぎる時は見ている向き）
  */
-export function shotFrame(h: string, chanted: boolean, kind: string | undefined, weapon?: string): { o: V3; d: V3 } {
+export function shotFrame(h: string, chanted: boolean, kind: string | undefined, weapon?: string, n?: number): { o: V3; d: V3 } {
   const o: V3 =
       bowShotPoint(weapon) ??
       wandPoint(h, weapon, chanted ? 1 : 0) ??
+      xbowPoint(h, weapon, 1, 'shot', n) ??
       (chanted
         ? (() => {
             const c = castPoint(h, 1),
