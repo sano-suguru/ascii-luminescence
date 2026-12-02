@@ -45,7 +45,7 @@ import {
 import { dyn, spawn } from './particles.ts';
 import { mr } from './random.ts';
 import { elemCol } from './runes.ts';
-import { adv, clock, fight, gear, gfx, here, player, ui, vmKick, vmKickLift, vmSwing, vmWandK } from './state.ts';
+import { adv, clock, fight, gear, gfx, here, player, ui, vmKick, vmKickLift, vmPunchEl, vmSwing, vmWandK } from './state.ts';
 
 /** 手元の武器を描く（1人称で、探索中だけ） */
 export function drawViewWeapons(): void {
@@ -236,14 +236,18 @@ export function drawViewWeapons(): void {
     const put = (x: number, y: number, z: number, g: string, part: string, sz: number, bri?: number, dir?: V): V3 => {
       if (dir && M.kind !== 'bare') g = vmGlyphS(local(x, y, z, part), local(x + nth(dir, 0), y + nth(dir, 1), z + nth(dir, 2), part));
       if (mirror) g = VM_MIRROR[g] || g;
-      const base: Color = VM_PART[part] || [0.8, 0.8, 0.8],
-        tk = el ? VM_TINT[part] || 0 : 0,
+      // 衝撃波の輪は、殴った時の性質で染める（殴った後に、手の性質は次へ回っている）
+      const pe = part === 'burst' ? vmPunchEl[h] : el,
+        pc = part === 'burst' ? must(elemCol(pe), '性質の色') : ec,
+        base: Color = VM_PART[part] || [0.8, 0.8, 0.8],
+        tk = pe ? VM_TINT[part] || 0 : 0,
         bb =
           (VM_BRIGHT[part] || 1) *
           (bri || 1) *
           (VM_HOT.has(part) ? glow : 1) *
           (part === 'edge' && sw ? 1 + 0.8 * sw.flash : 1) *
-          (VM_HOT.has(part) || part === 'edge' ? calmHot : calm);
+          // 衝撃波の輪は、自分の薄れ方だけで薄れる（突きから戻る間に、構えの暗さへ重ねて暗くしない）
+          (part === 'burst' ? 1 : VM_HOT.has(part) || part === 'edge' ? calmHot : calm);
       const p = place(x, y, z, part);
       dyn(
         p[0],
@@ -251,9 +255,9 @@ export function drawViewWeapons(): void {
         p[2],
         G(g),
         sz * q * (VM_HOT.has(part) ? swell : 1),
-        (base[0] * (1 - tk) + nth(ec, 0) * tk) * bb,
-        (base[1] * (1 - tk) + nth(ec, 1) * tk) * bb,
-        (base[2] * (1 - tk) + nth(ec, 2) * tk) * bb,
+        (base[0] * (1 - tk) + nth(pc, 0) * tk) * bb,
+        (base[1] * (1 - tk) + nth(pc, 1) * tk) * bb,
+        (base[2] * (1 - tk) + nth(pc, 2) * tk) * bb,
       );
       return p;
     };
@@ -293,7 +297,8 @@ export function drawViewWeapons(): void {
           fade = 1 - p * p;
         for (let i = 0; i < 8; i++) {
           const a = (i * Math.PI) / 4;
-          put(cx + Math.cos(a) * r, cy + Math.sin(a) * r, cz, vmGlyph(-Math.sin(a), Math.cos(a)), 'burst', 0.03 * VM_K, fade);
+          // 文字は輪に沿った向き（16:9 より細い画面では、輪は横に縮んで描かれるので、向きも横を縮めて選ぶ）
+          put(cx + Math.cos(a) * r, cy + Math.sin(a) * r, cz, vmGlyph(-Math.sin(a) * kx, Math.cos(a)), 'burst', 0.03 * VM_K, fade);
         }
       }
     }
@@ -385,7 +390,7 @@ export function drawViewWeapons(): void {
       }
     }
     if (el && mr() < 0.08 * (1 + chant * 3)) {
-      // 火花は、武器の先（剣の刃先・弓の握り・弩の弓の真ん中・杖の頭・素手の指先）から、文字と同じ回りと動きで出す
+      // 火花は、武器の先（剣の刃先・弓の握り・弩の弓の真ん中・杖の頭・素手の拳頭）から、文字と同じ回りと動きで出す
       const p = place(nth(M.tip, 0), nth(M.tip, 1), nth(M.tip, 2)),
         g2 = el === 'fire' ? '^' : el === 'ice' ? '*' : el === 'thunder' ? '/' : '%';
       spawn(
