@@ -141,11 +141,38 @@ export interface VmGaunt extends VmBase {
   qUp: Q;
   up: V3;
 }
+/** 連弩：拳（pivot）で握り、台座の上に矢を入れる箱を載せた弩。形の点は構えの姿（弦を張っていない）で持つ。
+ *  溜める間は、溜まり具合で弦を留め金まで引き、箱の上の矢筈を1本ずつ灯し、拳のまわりに回り qAim・拳を aim だけ動かして照準の方へ向ける。
+ *  撃つと、1本ごとに弦が前へ跳ね、弩が跳ね上がり（qKick・kick）、矢筈が1つ消える（vmXbowPose） */
+export interface VmXbow extends VmBase {
+  kind: 'xbow';
+  /** 弓の両端（弦の端。左・右） */
+  ends: readonly [V3, V3];
+  /** 弦の真ん中：張っていない時 loose・留め金に掛けた時 latch */
+  loose: V3;
+  latch: V3;
+  /** 箱の上の矢筈の列の両端（撃つ本数の分を、この間に並べる） */
+  nockA: V3;
+  nockB: V3;
+  /** 箱の上の真ん中（詠唱の円は、ここのまわり） */
+  box: V3;
+  /** 台座に乗せた矢：箱から出た所 bolt と矢じり shot（構えの姿。矢はここから飛ぶ：src/lib/aim.ts xbowShotPoint） */
+  bolt: V3;
+  shot: V3;
+  qAim: Q;
+  aim: V3;
+  qKick: Q;
+  kick: V3;
+  /** 撃ち終わってから構えへ戻る秒 */
+  tBack: number;
+}
 export interface VmOther extends VmBase {
-  kind: 'sword' | 'xbow' | 'bare';
+  kind: 'sword' | 'bare';
 }
 /** 武器の種類ごとの形 */
-export type VmModel = VmBow | VmWand | VmGaunt | VmOther;
+export type VmModel = VmBow | VmWand | VmGaunt | VmXbow | VmOther;
+/** 連弩で続けて撃つ矢の間の秒（src/lib/combat.ts の castRapid と、手元の連弩の動き vmXbowPose） */
+export const VOLLEY_GAP = 0.07;
 
 /** 剣を振る間、腕を拳から肩へ張る長さ（拳からこれだけ離れた腕の文字は、拳と一緒に動かない） */
 export const VM_ARM_L = 0.45;
@@ -237,6 +264,44 @@ export function vmGauntPose(w: VmGaunt, k: number, ago: number): { q: Q; d: V3; 
     d[2] += -0.04 * push - 0.008 * tick;
   }
   return { q: qSlerp(Q1, w.qUp, e), d, open: Math.min(1, Math.max(0, (c - 0.5) / 0.3)) };
+}
+/** 連弩の姿：拳のまわりの回り q と拳の動き d・弦の引き具合 cock（0 は張っていない、1 は留め金）・灯った矢筈の数 lit・台座に矢が乗っているか bolt。
+ *  溜まり具合 chant（0 から 1）と、撃ち始めてからの秒 ago・撃ち始めた時の溜まり具合 lift（発動で撃った時は小さい）・続けて撃つ本数 n で決まる。
+ *  撃つ間は、1本ごと（VOLLEY_GAP 秒ごと）に、弦が前へ跳ねて弩が跳ね上がり、次の矢があれば弦がすぐ留め金へ戻る。最後の矢の後、弦は前のまま構えへ戻る */
+export function vmXbowPose(
+  w: VmXbow,
+  chant: number,
+  ago: number,
+  lift: number,
+  n: number,
+): { q: Q; d: V3; cock: number; lit: number; bolt: boolean } {
+  const c = Math.min(1, Math.max(0, chant)),
+    last = (n - 1) * VOLLEY_GAP,
+    firing = ago >= 0 && ago < last + 0.04 + w.tBack;
+  let k = c,
+    p = 0,
+    cock = c,
+    lit = Math.floor(c * n + 1e-6),
+    bolt = c >= 1;
+  if (firing) {
+    const i = Math.min(n - 1, Math.floor(ago / VOLLEY_GAP)),
+      s = ago - i * VOLLEY_GAP,
+      back = Math.min(1, Math.max(0, (ago - last - 0.04) / w.tBack));
+    // 跳ね：撃った瞬間から 0.02 秒で上がりきり、0.05 秒で戻る（矢は跳ねる前の所から出る）
+    p = s < 0.02 ? s / 0.02 : Math.max(0, 1 - (s - 0.02) / 0.05);
+    k = Math.max(c, lift * (1 - (1 - (1 - back) ** 2)));
+    cock = i < n - 1 ? Math.min(1, Math.max(0, (s - 0.025) / 0.03)) : c;
+    lit = Math.max(n - 1 - i, Math.floor(c * n + 1e-6));
+    bolt = cock >= 1;
+  }
+  const e = 1 - (1 - k) ** 2;
+  return {
+    q: qMul(qSlerp(Q1, w.qKick, p), qSlerp(Q1, w.qAim, e)),
+    d: [w.aim[0] * e + w.kick[0] * p, w.aim[1] * e + w.kick[1] * p, w.aim[2] * e + w.kick[2] * p],
+    cock,
+    lit,
+    bolt,
+  };
 }
 /** 小杖・籠手の点 p（構えの姿）を、姿 g（拳・手首のまわりの回りと動き）に動かした点 */
 export const vmWandAt = (w: VmBase, g: { q: Q; d: V3 }, p: V): V3 => {
@@ -567,17 +632,81 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
   };
   M['bolt'] = bow(false);
   M['rain'] = bow(true);
-  // the crossbow (one hand): level, low and to the right, a glowing bolt along its top
+  // the repeating crossbow (one hand): a wooden stock from the lower right toward the middle, gripped in the fist, a box for the bolts on top of it,
+  // a steel bow across its front whose tips bend back toward you, and a string from the tips. The top of the crossbow is turned partly toward the eye,
+  // so the bow and the string open into a wide shape instead of a flat bar. At rest the string is loose (at the bow); chanting draws it back to the latch,
+  // lights the nocks on the box one by one and turns the crossbow toward the aim. Each shot snaps the string forward and kicks the crossbow up (vmXbowPose)
   {
-    const o: Pt[] = [];
-    fist(o, S(0.56, -1.05, 0.5));
-    stroke(o, S(0.6, -1.25, 0.44), S(0.36, -0.68, 0.85), 'wood', 0.034);
-    curve(o, S(0.14, -0.68, 0.8), S(0.36, -0.6, 0.84), S(0.6, -0.72, 0.78), 'metal', 0.03, '=');
-    stroke(o, S(0.14, -0.69, 0.79), S(0.38, -0.75, 0.64), 'string', 0.022);
-    stroke(o, S(0.6, -0.73, 0.78), S(0.38, -0.75, 0.64), 'string', 0.022);
-    stroke(o, S(0.385, -0.7, 0.64), S(0.355, -0.62, 0.9), 'glow', 0.028);
-    o.push([...S(0.352, -0.61, 0.91), '>', 'glow', 0.034]);
-    M['rapid'] = { kind: 'xbow', pivot: S(0.48, -0.85, 0.6), tip: S(0.352, -0.61, 0.91), pts: o };
+    const o: Pt[] = [],
+      B0 = S(0.6, -1.2, 0.38),
+      F1 = S(0.3, -0.45, 0.78),
+      A = unit([F1[0] - B0[0], F1[1] - B0[1], F1[2] - B0[2]]),
+      L = Math.hypot(F1[0] - B0[0], F1[1] - B0[1], F1[2] - B0[2]),
+      // the top of the crossbow: up, square to the stock (the stock rises toward the front, so the top leans back toward the eye
+      // and the string opens into a V below the bow)
+      U = unit([-A[0] * A[1], 1 - A[1] * A[1], -A[2] * A[1]]),
+      Wd = cross(U, A),
+      // the crossbow's frame: t along the stock from its back end, w across it (to the right), h up from it
+      at = (t: number, w = 0, h = 0): V3 => [
+        B0[0] + A[0] * t + Wd[0] * w + U[0] * h,
+        B0[1] + A[1] * t + Wd[1] * w + U[1] * h,
+        B0[2] + A[2] * t + Wd[2] * w + U[2] * h,
+      ];
+    // the stock: a dark core between bright edges above and below
+    // the box: its back face framed and filled, its top running forward. The stock is hidden under it
+    const m0 = 0.23,
+      m1 = 0.36,
+      mh = 0.14,
+      mw = 0.075;
+    for (const [t0, t1] of [
+      [0.04, m0],
+      [m1 + 0.04, L],
+    ] as const) {
+      for (const k of [-1, 1]) stroke(o, at(t0, 0, k * 0.024), at(t1, 0, k * 0.018), 'woodedge', 0.026);
+      stroke(o, at(t0 + 0.02, 0), at(t1, 0), 'wood', 0.026, '#', 0.9);
+    }
+    const G0 = at(0.13, 0.01, -0.07);
+    fist(o, G0, 0.09, 0.55);
+    for (const k of [-1, 1]) stroke(o, at(m0, k * mw, 0.02), at(m0, k * mw, mh), 'woodedge', 0.03, '|');
+    stroke(o, at(m0, -mw, mh), at(m0, mw, mh), 'woodedge', 0.03, '=');
+    stroke(o, at(m0, -mw, 0.02), at(m0, mw, 0.02), 'woodedge', 0.03, '=');
+    for (const w of [-0.028, 0.028]) stroke(o, at(m0, w, 0.045), at(m0, w, mh - 0.03), 'wood', 0.03, '#', 0.8);
+    // the bow: from the front of the stock out to each side, the tips bending back
+    const pw = 0.26,
+      ends: [V3, V3] = [at(L - 0.08, -pw, 0), at(L - 0.08, pw, 0)];
+    for (const [k, E] of [
+      [-1, ends[0]],
+      [1, ends[1]],
+    ] as const)
+      for (const h of [0, -0.014])
+        curve(o, at(L - 0.02, 0, 0.01 + h), at(L + 0.04, k * pw * 0.7, 0.01 + h), [E[0], E[1] + h, E[2]], 'metal', 0.036);
+    const shot = at(L + 0.06, 0, 0.05);
+    // chanting: turned halfway toward the aim and raised a little toward the middle
+    const aim: V3 = [-0.04, 0.035, 0.02],
+      far = S(0, 0, 40),
+      Fa: V3 = [F1[0] + aim[0], F1[1] + aim[1], F1[2] + aim[2]],
+      T = unit([far[0] - Fa[0], far[1] - Fa[1], far[2] - Fa[2]]),
+      A1 = unit([(A[0] + T[0]) / 2, (A[1] + T[1]) / 2, (A[2] + T[2]) / 2]),
+      W1 = unit(cross(U, A1));
+    M['rapid'] = {
+      kind: 'xbow',
+      pivot: G0,
+      tip: at(L - 0.02, 0, 0.01),
+      ends,
+      loose: at(L - 0.06, 0, 0.012),
+      latch: at(0.15, 0, 0.025),
+      nockA: at(m1 - 0.03, -mw * 0.8, mh + 0.03),
+      nockB: at(m1 - 0.03, mw * 0.8, mh + 0.03),
+      box: at((m0 + m1) / 2, 0, mh + 0.04),
+      bolt: at(m1 + 0.02, 0, 0.05),
+      shot,
+      qAim: qFrames(A, Wd, A1, W1),
+      aim,
+      qKick: qAxis(Wd, -0.14),
+      kick: [0, 0.012, -0.035],
+      tBack: 0.25,
+      pts: o,
+    };
   }
   // the oak wand (one hand): a short gnarled stick held in the fist, leaning a little toward the middle. Bark: a dark filled core between bright edges,
   // thick at the fist and thinner toward the tip, a knot, a twig with an oak leaf, and at the tip a fork whose two claws hold a small orb.
@@ -948,6 +1077,7 @@ export const VM_PART: Record<string, Color> = {
   glow: [1, 0.95, 0.82],
   string: [0.7, 0.66, 0.58],
   fletch: [0.78, 0.74, 0.66],
+  nock: [0.95, 0.86, 0.62],
   iron: [0.26, 0.26, 0.3],
   ironedge: [0.5, 0.5, 0.56],
   leather: [0.45, 0.3, 0.2],
@@ -984,6 +1114,7 @@ export const VM_BRIGHT: Record<string, number> = {
   glow: 1.3,
   string: 0.6,
   fletch: 0.75,
+  nock: 1.0,
   iron: 0.85,
   ironedge: 0.9,
   leather: 0.8,
@@ -1005,6 +1136,7 @@ export const VM_TINT: Record<string, number> = {
   gemglow: 0.85,
   crack: 0.8,
   moon: 0.6,
+  nock: 0.7,
 };
 /** 光る部位（溜めると明るく膨らみ、構えでは VM_REST_HOT まで暗くする） */
 export const VM_HOT = new Set(['head', 'glow', 'gem', 'gemglow', 'crack', 'moon']);
