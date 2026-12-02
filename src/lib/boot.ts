@@ -142,6 +142,17 @@ function start(): void {
   }
 }
 
+/** 保存が使えるか（試しに書いて読み、消す。自動で試す間は al_ の名前を書かないので、使えない扱いになる） */
+function canStore(): boolean {
+  try {
+    localStorage.setItem('al_probe', '1');
+    const ok = localStorage.getItem('al_probe') === '1';
+    localStorage.removeItem('al_probe');
+    return ok;
+  } catch {
+    return false;
+  }
+}
 /** id の要素が canvas なら返す（無ければ null。canvas でない要素なら止まる） */
 function canvasById(id: string): HTMLCanvasElement | null {
   const el = document.getElementById(id);
@@ -161,7 +172,8 @@ export function boot(): void {
   // 自動で試す間は、ゲームの保存を書かない（src/lib/auto.ts）
   autoGuard();
   // 探索の途中を保存するか（テスト用モードでは、URL に save=1 がある時だけ。src/lib/runsave.ts）
-  saved.RUN_ON = !TEST || new URLSearchParams(location.search).get('save') === '1';
+  // 保存が使えない所（サンドボックスの iframe・保存を止めたブラウザ・容量が一杯）では保存しない。メニューは［中断してタイトルへ］でなく、確かめてから終わる形のまま
+  saved.RUN_ON = (!TEST || new URLSearchParams(location.search).get('save') === '1') && canStore();
   buildLogo();
   if (!initRenderer()) return;
   // 表 MTYPES に見た目を書き足す

@@ -1239,6 +1239,8 @@ export interface Here {
   mobSeq: number;
   /** その階の初めからいる生き物の数（何体目か m.seq がこれより小さい物が、初めからいる物。倒した物を、探索の記録 slain に残す） */
   spawnN: number;
+  /** 階を作った時の物の数（これより後ろの物は、遊んでいる間に増えた物：主が落とした物・枠を選ぶ祭壇など。探索の途中の保存に入れる） */
+  itemsN: number;
   /** 着いた時に立っていた階段や門のマス（離れるまで、踏んでも階を移らない。離れたら -1） */
   lockCell: number;
   /** その階で入った部屋（初めて入った時に部屋の伝言を出す）と、下り階段を見つけた伝言を出したか */
@@ -1322,6 +1324,7 @@ export const here: Here = {
   brimMsg: false,
   mobSeq: 0,
   spawnN: 0,
+  itemsN: 0,
   lockCell: -1,
   visitedRooms: new Set(),
   stairsSeen: false,

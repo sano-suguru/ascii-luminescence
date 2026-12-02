@@ -10,7 +10,7 @@ import { newLevel, showStratum } from './levels.ts';
 import { renderHotbar } from './hotbar.ts';
 import { msg } from './log.ts';
 import { type Meta, META_DEF, UNLOCKS } from './progress.ts';
-import { type RunSave, applyRun, dropRun, loadRun, runLabel } from './runsave.ts';
+import { type RunSave, applyRun, dropRun, loadRun, restoreExtra, runLabel } from './runsave.ts';
 import { readRec, saveMeta } from './save.ts';
 import { tryLock, updateResume } from './screens.ts';
 import { adv, clock, fight, gfx, here, placeMem, player, saved, ui } from './state.ts';
@@ -324,7 +324,10 @@ function resumeRun(s: RunSave): void {
   here.lastStratum = null;
   player.fall = false;
   applyRun(s);
+  // タイトルの裏の階を外してから作る（階を作る初めに、選んでいない枠の選択を、今の階で片付ける処理があり、タイトルの裏の階で片付けると枠を失うため）
+  here.D = null;
   newLevel();
+  restoreExtra(s);
   player.hp = s.hp;
   renderHotbar();
   renderStatus();

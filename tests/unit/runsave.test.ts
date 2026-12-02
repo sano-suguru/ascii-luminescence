@@ -86,6 +86,12 @@ describe('探索の途中の保存', () => {
     applyRun(s);
     expect([...(getLegend()?.have ?? [])]).toEqual(['candle']);
   });
+  it('初めてのレベルアップを選ぶ画面を開いたまま保存すると、選び終えていない事にする（続きで、同じ選択肢が出るように）', () => {
+    adv.lvl = { n: 2, exp: 0, pending: 1, bless: {}, strata: new Set(), firstDone: true };
+    expect(snapRun().lvl.firstDone).toBe(false);
+    adv.lvl.pending = 0;
+    expect(snapRun().lvl.firstDone).toBe(true);
+  });
   it('版が違う・欄が足りない物は、保存の形と見なさない', () => {
     const s = snapRun();
     expect(isRunSave({ ...s, v: RUN_VER + 1 })).toBe(false);

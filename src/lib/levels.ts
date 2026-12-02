@@ -568,6 +568,7 @@ export function newLevel(seedOverride?: number): void {
   if (here.depth === FINAL_DEPTH && !here.branch && !here.realm) here.D.finalVault = true;
   blaze.frozen = new Map();
   placeRunesForLevel();
+  here.itemsN = level().items.length;
   fight.projs = [];
   fight.beamSegs = [];
   fight.clouds = [];

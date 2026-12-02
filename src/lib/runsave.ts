@@ -10,7 +10,7 @@ import { getLegend } from './legend.ts';
 import type { Rune } from './runes.ts';
 import { dropRec, readRec, writeRec } from './save.ts';
 import { type Build, type Hands, TEST, adv, clock, gear, here, player, saved, ui } from './state.ts';
-import type { BranchPlace, InterPlace, RealmPlace } from './generate.ts';
+import type { BranchPlace, InterPlace, Item, RealmPlace } from './generate.ts';
 import { SPECIALS } from './strata.ts';
 import { BRANCHES, REALMS } from './world.ts';
 
@@ -51,6 +51,8 @@ export interface RunSave {
   runeUid: number;
   /** 手にした伝説の物（伝説の物をまだ作っていなければ空） */
   legend: string[];
+  /** 今いる階で、遊んでいる間に増えた物（主が落とした祭壇・空の枠・伝説の物、枠を選ぶ祭壇など。取った物も、並びの番号を変えないために入れる） */
+  extra: Item[];
 }
 
 /** 番号を作る（テスト用モードでは、決まった文字） */
@@ -95,7 +97,8 @@ export function snapRun(pid = ''): RunSave {
       pending: adv.lvl.pending,
       bless: adv.lvl.bless,
       strata: [...adv.lvl.strata],
-      firstDone: !!adv.lvl.firstDone,
+      // 初めてのレベルアップを選び終えたか（選ぶ画面を開いた時に firstDone が立つので、開いたまま閉じた時に、続きで選択肢が変わらないよう、選んだ数から決める）
+      firstDone: adv.lvl.n - adv.lvl.pending >= 2,
     },
     stats: {
       kills: st.kills,
@@ -122,6 +125,7 @@ export function snapRun(pid = ''): RunSave {
     buildIdx: gear.buildIdx,
     runeUid: gear.runeUid,
     legend: L && L.seed === adv.runSeed ? [...L.have] : [],
+    extra: here.D ? here.D.items.slice(here.itemsN) : [],
   };
 }
 const emptyHand = (): Hands['L'] => ({ atk: null, slots: [], slotN: 0, turn: 0, elem: null, trig: null });
@@ -156,6 +160,7 @@ export function isRunSave(x: unknown): x is RunSave {
     Array.isArray(x['bag']) &&
     Array.isArray(x['builds']) &&
     isStrs(x['legend']) &&
+    Array.isArray(x['extra']) &&
     isStrs(x['trials'])
   );
 }
@@ -246,6 +251,15 @@ export function applyRun(s: RunSave): void {
   saved.RUN_KEY = '';
 }
 
+/**
+ * 階を作り直した後に、保存 s の、遊んでいる間に増えた物を、階の物の後ろに戻す（並びの番号は保存した時と同じになる）。
+ * 落ちた時刻 born は、すぐ拾えるように今より前にする（前のページの時計の時刻なので、そのままだと、しばらく拾えない）
+ */
+export function restoreExtra(s: RunSave): void {
+  const D = here.D;
+  if (!D) return;
+  for (const o of s.extra) D.items.push(o.born === undefined ? o : { ...o, born: clock.time - 10 });
+}
 /** 保存してある探索を読む（無い・版が違う・読めない時は null） */
 export function loadRun(): RunSave | null {
   const v = readRec('al_run');

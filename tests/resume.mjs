@@ -5,6 +5,7 @@
 //    ページを読み直しても［続きから］が出て、押すと、同じ探索・同じ場所で、体力は減ったまま・倒した生き物はいない・倒した数はそのまま・階の入り口から始まる。
 // 3. 保存がある時の［迷宮に入る］は、1回目は確かめるだけ（保存は残る）。もう一度押すと新しい探索になり、前の保存は消える（探索の番号が変わる）。
 // 4. 倒れると、保存は消え、読み直しても［続きから］は出ない。
+// 5. 主を倒して落とした物と、枠を選ぶ祭壇を拾わずに中断しても、続きから遊ぶと、階の物は同じ（拾っていない物が残る）。
 // 保存の中身は、Node で decode して読む。ページのエラーも確かめる。
 // 初めは seed=202&depth=1 で開く（depth があると、シードどおりに階を作り直して、そのまま迷宮に入る。seed だけでは、タイトルの裏の階は起動時のシードのまま）。
 // 読み直す時は save=1 だけで開く（depth があると、また新しく入ってしまう）。
@@ -113,6 +114,45 @@ await withBrowser(async ({ browser, base }) => {
   await openTest(pg, base, Q);
   if (await has(pg, 'cont')) errs.push('4：倒れた後に読み直すと、［続きから］が出た');
   await pg.close();
+
+  // 5. 遊んでいる間に増えた物（主が落とした祭壇・空の枠・伝説の物、枠を選ぶ祭壇）は、続きから遊んでも残る
+  const p5 = await newPage(browser, errs);
+  await openTest(p5, base, 'save=1&seed=202&depth=1');
+  await advance(p5, 2);
+  // 伝説の物を持つ主の支道を探す（どの支道に伝説の物があるかは、探索のシードで決まる）。倒して、空の枠を拾う
+  const br = await p5.evaluate(() => {
+    for (const k of ['crypt', 'lair', 'sunken', 'nest', 'snake']) {
+      dbg.branch(k, 2);
+      if (!dbg.info().lord) continue;
+      dbg.kill('lord');
+      if (dbg.items().some((o) => o.kind === 'legend')) {
+        dbg.give('slot');
+        return k;
+      }
+    }
+    return null;
+  });
+  if (!br) errs.push('5：伝説の物を落とす主が見つからない（テストの前提が崩れた）');
+  await advance(p5, 0.5);
+  const items0 = await p5.evaluate(() => JSON.stringify(dbg.items()));
+  for (const [what, ok] of [
+    ['伝説の物', items0.includes('"kind":"legend"')],
+    ['空の枠', items0.includes('"kind":"slot"')],
+    ['主の祭壇', items0.includes('"lord":true')],
+    ['枠を選ぶ祭壇', items0.includes('"opt":"open"')],
+  ])
+    if (!ok) errs.push(`5：主を倒して枠を拾っても、${what}が出ない（テストの前提が崩れた）`);
+  await p5.keyboard.press('Escape');
+  await advance(p5, 0.1);
+  await p5.evaluate(() => document.querySelector('#menu button[data-k="title"]')?.click());
+  await advance(p5, 0.5);
+  await openTest(p5, base, Q);
+  await click(p5, 'cont');
+  await advance(p5, 2);
+  const items1 = await p5.evaluate(() => JSON.stringify(dbg.items()));
+  if (items1 !== items0) errs.push(`5：続きから遊ぶと、階の物が変わった\n  前：${items0}\n  後：${items1}`);
+  if (await p5.evaluate(() => dbg.info().lord)) errs.push('5：倒した主が、続きの階にまたいる');
+  await p5.close();
 });
 
 if (errs.length) {
