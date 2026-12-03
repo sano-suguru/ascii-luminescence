@@ -353,12 +353,13 @@ export function strataGrowth(): void {
 }
 /**
  * 今の階で、遊んでいる間に増えた物（階を作った時の数 here.itemsN より後ろ）を、場所ごとに覚える（階を離れる時。advance）。
- * 取った物も、並びの番号を変えないために入れる。枠を選ぶ祭壇の組は、離れた後に settleSlotPick が片付けるので、取ったことにして入れる
+ * まだ取っていない物があれば、取った物も、並びの番号を変えないために入れる。枠を選ぶ祭壇の組は、離れた後に settleSlotPick が片付けるので、取ったことにして入れる
  */
 function stashExtra(): void {
   if (!here.D) return;
   const ex = here.D.items.slice(here.itemsN);
-  if (!ex.length) return;
+  // 全部取った後なら覚えない（取った印 runState.taken が当たるのは階を作った時の物だけなので、後で増えた物の番号がずれても構わない）
+  if (ex.every((o) => o.taken)) return;
   // 写しにする（元の物は取っていないままにして、この後の settleSlotPick が見つけて枠を開ける）
   (adv.runState.left ??= {})[placeKey()] = ex.map((o) => (o.grp?.startsWith('slotpick') && !o.taken ? { ...o, taken: true } : o));
 }

@@ -159,6 +159,7 @@ export function isRunSave(x: unknown): x is RunSave {
     isStrs(rs['lordsDone']) &&
     isStrs(rs['slain']) &&
     isObj(rs['left']) &&
+    Object.values(rs['left']).every((v) => Array.isArray(v)) &&
     isObj(h) &&
     isObj(h['L']) &&
     isObj(h['R']) &&
