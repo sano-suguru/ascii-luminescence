@@ -99,6 +99,7 @@ export const placeKey = (): string =>
  */
 export function advance(go?: string): void {
   if (here.D && here.explored) placeMem.set(placeKey(), { explored: here.explored.slice(), mem: here.mem.slice() });
+  stashExtra();
   here.arrive = null;
   if (go === 'up') {
     if (here.inter) {
@@ -350,6 +351,30 @@ export function strataGrowth(): void {
     msg('<b style="color:#ffd9a0">+</b>新しい層の空気が、体を強くした。最大体力 +4。');
   }, 2200);
 }
+/**
+ * 今の階で、遊んでいる間に増えた物（階を作った時の数 here.itemsN より後ろ）を、場所ごとに覚える（階を離れる時。advance）。
+ * まだ取っていない物があれば、取った物も、並びの番号を変えないために入れる。枠を選ぶ祭壇の組は、離れた後に settleSlotPick が片付けるので、取ったことにして入れる
+ */
+function stashExtra(): void {
+  if (!here.D) return;
+  const ex = here.D.items.slice(here.itemsN);
+  // 全部取った後なら覚えない（取った印 runState.taken が当たるのは階を作った時の物だけなので、後で増えた物の番号がずれても構わない）
+  if (ex.every((o) => o.taken)) return;
+  // 写しにする（元の物は取っていないままにして、この後の settleSlotPick が見つけて枠を開ける）
+  (adv.runState.left ??= {})[placeKey()] = ex.map((o) => (o.grp?.startsWith('slotpick') && !o.taken ? { ...o, taken: true } : o));
+}
+/**
+ * 今の場所で覚えた物があれば、階の物の後ろへ戻し、覚えからは消す（here.itemsN を決めた後に呼ぶ。続きから遊ぶ時の extra と重ならないように、今いる階の分は覚えに残さない）。
+ * 落ちた時刻 born は、すぐ拾えるように今より前にする（続きから遊んだ後なら、前のページの時計の時刻なので）
+ */
+function unstashExtra(): void {
+  const left = adv.runState.left,
+    k = placeKey(),
+    ex = left?.[k];
+  if (!left || !ex) return;
+  delete left[k];
+  for (const o of ex) level().items.push(o.born === undefined ? o : { ...o, born: clock.time - 10 });
+}
 /** 選ばれなかった空の枠の祭壇があれば、その枠を開ける（枠を選ぶ祭壇から離れた時） */
 export function settleSlotPick(): void {
   if (!adv.runState || !adv.runState.slotPend || !here.D) return;
@@ -569,6 +594,7 @@ export function newLevel(seedOverride?: number): void {
   blaze.frozen = new Map();
   placeRunesForLevel();
   here.itemsN = level().items.length;
+  unstashExtra();
   fight.projs = [];
   fight.beamSegs = [];
   fight.clouds = [];

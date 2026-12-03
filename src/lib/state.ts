@@ -1,7 +1,16 @@
 // ゲームの状態の入れ物。状態を、分野ごとに型の付いた入れ物にまとめる。
 // 各モジュールは入れ物を import して、vfx.shake のように欄で読み書きする（入れ物そのものは差し替えない）。
 import { type MonsterType } from './creatures.ts';
-import { type BranchPlace, type Fixture, type InterPlace, type Level, type LevelLight, type RealmPlace, type Web } from './generate.ts';
+import {
+  type BranchPlace,
+  type Fixture,
+  type InterPlace,
+  type Item,
+  type Level,
+  type LevelLight,
+  type RealmPlace,
+  type Web,
+} from './generate.ts';
 import { META_DEF, type Meta } from './progress.ts';
 import { type History } from './history.ts';
 import type { HandsSnap, Spec } from './gear.ts';
@@ -468,6 +477,11 @@ export interface RunState {
   slain?: Set<string>;
   /** 枠を選ぶ祭壇の組（選ばなかった枠を、離れた時に開ける。src/lib/levels.ts の settleSlotPick） */
   slotPend?: string | null;
+  /**
+   * 離れた階で、遊んでいる間に増えた物（場所の名前 placeKey → 物。主が落とした祭壇・空の枠・伝説の物など）。
+   * 階を離れる時に覚え、戻った時に階の物の後ろへ戻して消す（src/lib/levels.ts の stashExtra・unstashExtra）。今いる階の分は入らない
+   */
+  left?: Record<string, Item[]>;
 }
 /** 今の探索（シード・レベル・死んだか・勝ったか・記録・進み・試練・体力の上限・表示している体力） */
 export interface Adv {

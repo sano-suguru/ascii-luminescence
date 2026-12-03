@@ -114,6 +114,7 @@ export const dbg = {
       hubNear: here.D ? here.D.hubNear : null,
       stairGuard: here.D && here.D.stairGuard !== undefined ? stairsGuarded() : null,
       stairsPos: here.D && here.D.stairs >= 0 ? cpos(here.D.stairs).map((v) => +v.toFixed(1)) : null,
+      upPos: here.D && here.D.upstairs >= 0 ? cpos(here.D.upstairs).map((v) => +v.toFixed(1)) : null,
       guarded: new Set(
         (level().items || []).filter((o) => o.altar && !o.taken && o.guardG !== undefined && guardedNow(o)).map((o) => o.grp),
       ).size,
