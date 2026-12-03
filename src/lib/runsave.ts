@@ -1,5 +1,6 @@
 // 探索の途中の保存（localStorage の al_run。化かして書く）。続きから遊ぶと、今いる階の入り口から、保存した時の体力・レベル・持ち物で始まる。
 // 階そのものは保存しない：階は探索のシードと場所から作り直せて、取った物（runState.taken）・倒した主（lordsDone）・倒した生き物（slain）は、作り直す時に除くため。
+// 遊んでいる間に増えた物は、今いる階の分を extra に、離れた階の分を rs.left（src/lib/levels.ts の stashExtra）に入れる。
 // 書くのは毎フレームの終わり（flushRun。src/lib/loop.ts の frame）：保存の形を作り、時間を除いた中身が前に書いた物と違う時（と、15秒ごと）だけ書く。
 // なので、傷を受けた・拾った・選んだ・倒した、のどれも、その場で書かれる（危なくなってから閉じても、体力は戻らない）。
 // 消すのは、倒れた時・勝った時・新しい探索を始めた時（dropRun）。形を変えたら RUN_VER を上げる（前の形の保存は読まずに捨てる）。
@@ -15,7 +16,7 @@ import { SPECIALS } from './strata.ts';
 import { BRANCHES, REALMS } from './world.ts';
 
 /** 保存の形の版（形を変えたら上げる） */
-export const RUN_VER = 1;
+export const RUN_VER = 2;
 /** 時間だけが変わった時に、書き直すまでのゲームの秒 */
 const TIME_EVERY = 15;
 
@@ -40,6 +41,8 @@ export interface RunSave {
     slain: string[];
     bodyOpen: number;
     slotPend: string | null;
+    /** 離れた階で、遊んでいる間に増えた物（場所の名前 → 物。今いる階の分は extra） */
+    left: Record<string, Item[]>;
   };
   trials: string[];
   slotPickN: number;
@@ -115,6 +118,7 @@ export function snapRun(pid = ''): RunSave {
       slain: [...(rs.slain ?? [])],
       bodyOpen: rs.bodyOpen ?? 0,
       slotPend: rs.slotPend ?? null,
+      left: rs.left ?? {},
     },
     trials: adv.runTrials,
     slotPickN: adv.slotPickN,
@@ -154,6 +158,7 @@ export function isRunSave(x: unknown): x is RunSave {
     isStrs(rs['taken']) &&
     isStrs(rs['lordsDone']) &&
     isStrs(rs['slain']) &&
+    isObj(rs['left']) &&
     isObj(h) &&
     isObj(h['L']) &&
     isObj(h['R']) &&
@@ -232,6 +237,7 @@ export function applyRun(s: RunSave): void {
     slain: new Set(s.rs.slain),
     bodyOpen: s.rs.bodyOpen,
     slotPend: s.rs.slotPend,
+    left: s.rs.left,
   };
   adv.runTrials = s.trials;
   adv.slotPickN = s.slotPickN;

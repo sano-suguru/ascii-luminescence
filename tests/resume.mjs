@@ -6,6 +6,8 @@
 // 3. 保存がある時の［迷宮に入る］は、1回目は確かめるだけ（保存は残る）。もう一度押すと新しい探索になり、前の保存は消える（探索の番号が変わる）。
 // 4. 倒れると、保存は消え、読み直しても［続きから］は出ない。
 // 5. 主を倒して落とした物と、枠を選ぶ祭壇を拾わずに中断しても、続きから遊ぶと、階の物は同じ（拾っていない物が残る）。
+// 6. 5の続き：拾わずに上り階段で戻り、また降りても、階の物は同じ（枠を選ぶ祭壇だけは、離れた時に片付くので消える）。
+//    上の階で中断して続けてから降りても同じ（覚えた物が、探索の保存に入っている）。
 // 保存の中身は、Node で decode して読む。ページのエラーも確かめる。
 // 初めは seed=202&depth=1 で開く（depth があると、シードどおりに階を作り直して、そのまま迷宮に入る。seed だけでは、タイトルの裏の階は起動時のシードのまま）。
 // 読み直す時は save=1 だけで開く（depth があると、また新しく入ってしまう）。
@@ -152,6 +154,68 @@ await withBrowser(async ({ browser, base }) => {
   const items1 = await p5.evaluate(() => JSON.stringify(dbg.items()));
   if (items1 !== items0) errs.push(`5：続きから遊ぶと、階の物が変わった\n  前：${items0}\n  後：${items1}`);
   if (await p5.evaluate(() => dbg.info().lord)) errs.push('5：倒した主が、続きの階にまたいる');
+
+  // 6. 拾わずに上り階段で戻り、また降りる（枠を選ぶ祭壇は、離れた時に片付く）
+  const want6 = JSON.stringify(JSON.parse(items0).filter((o) => o.opt !== 'open'));
+  /** 上り階段（up）か下り階段を踏んで、次の階に着くまで進める（着いた場所の名前を返す。階段が無い・着かない時は null） */
+  const take = async (pg, up) => {
+    // 枠を選ぶ祭壇のそばでは、祭壇の画面が開いてゲームが止まるので、閉じてから
+    if (await pg.evaluate(() => !!document.getElementById('altarp')?.classList.contains('open'))) {
+      await pg.keyboard.press('Escape');
+      await advance(pg, 0.1);
+    }
+    return pg.evaluate((up) => {
+      dbg.god(true);
+      const from = __test.state().place,
+        p = up ? dbg.info().upPos : dbg.info().stairsPos;
+      if (!p) return null;
+      // 階段で着いた所では、その階段から一度離れるまで踏んでも進まないので、入り口へ離れてから
+      const s0 = dbg.info().startPos;
+      if (s0) dbg.step(s0[0], s0[1]);
+      __test.advance(0.2);
+      // 下り階段の番人がいると封じられて降りられないので、階段のそばの生き物を除く
+      if (!up) {
+        dbg.to('stairs');
+        dbg.clear();
+      }
+      dbg.step(p[0], p[1]);
+      for (let k = 0; k < 40 && __test.state().place === from; k++) __test.advance(0.2);
+      __test.advance(2);
+      return __test.state().place === from ? null : __test.state().place;
+    }, up);
+  };
+  const at6 = await p5.evaluate(() => __test.state().place);
+  /** 開いた枠の数（両手の枠と、体の枠） */
+  const opened = async (pg) => {
+    const r = await runOf(pg);
+    return r ? (r.hands.L.slotN || 2) + (r.hands.R.slotN || 2) + r.rs.bodyOpen : NaN;
+  };
+  const open0 = await opened(p5);
+  if (!(await take(p5, true))) errs.push('6：上り階段で戻れない（テストの前提が崩れた）');
+  else if ((await opened(p5)) !== open0 + 1) errs.push(`6：枠を選ぶ祭壇から離れても、枠が1つ開かない（${open0} → ${await opened(p5)}）`);
+  if (!(await take(p5, false))) errs.push('6：上り階段で戻った後に、また降りられない（テストの前提が崩れた）');
+  else {
+    if ((await p5.evaluate(() => __test.state().place)) !== at6)
+      errs.push('6：また降りた先が、主を倒した階ではない（テストの前提が崩れた）');
+    const items2 = await p5.evaluate(() => JSON.stringify(dbg.items()));
+    if (items2 !== want6) errs.push(`6：上り階段で戻ってまた降りると、階の物が変わった\n  前：${want6}\n  後：${items2}`);
+  }
+  // 上の階で中断して続けてから降りる
+  if (!(await take(p5, true))) errs.push('6：もう一度上り階段で戻れない（テストの前提が崩れた）');
+  else {
+    await p5.keyboard.press('Escape');
+    await advance(p5, 0.1);
+    await p5.evaluate(() => document.querySelector('#menu button[data-k="title"]')?.click());
+    await advance(p5, 0.5);
+    await openTest(p5, base, Q);
+    await click(p5, 'cont');
+    await advance(p5, 2);
+    if (!(await take(p5, false))) errs.push('6：続きから遊んだ後に、降りられない（テストの前提が崩れた）');
+    else {
+      const items3 = await p5.evaluate(() => JSON.stringify(dbg.items()));
+      if (items3 !== want6) errs.push(`6：上の階で中断して続けてから降りると、階の物が変わった\n  前：${want6}\n  後：${items3}`);
+    }
+  }
   await p5.close();
 });
 
