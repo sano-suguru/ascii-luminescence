@@ -475,7 +475,7 @@ export interface RunState {
   bodyOpen?: number;
   /** 倒した、階の初めからいた生き物（階のシードと、何体目か m.seq）。同じ階を作り直しても、もう出ない（src/lib/levels.ts の newLevel） */
   slain?: Set<string>;
-  /** 枠を選ぶ祭壇の組（選ばなかった枠を、離れた時に開ける。src/lib/levels.ts の settleSlotPick） */
+  /** 枠を選ぶ祭壇の組（選ばなかった枠を、離れた時か、もう1つ空の枠を拾った時に開ける。src/lib/levels.ts の settleSlotPick） */
   slotPend?: string | null;
   /**
    * 離れた階で、遊んでいる間に増えた物（場所の名前 placeKey → 物。主が落とした祭壇・空の枠・伝説の物など）。

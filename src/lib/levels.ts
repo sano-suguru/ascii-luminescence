@@ -375,10 +375,16 @@ function unstashExtra(): void {
   delete left[k];
   for (const o of ex) level().items.push(o.born === undefined ? o : { ...o, born: clock.time - 10 });
 }
-/** 選ばれなかった空の枠の祭壇があれば、その枠を開ける（枠を選ぶ祭壇から離れた時） */
+/**
+ * 選ばれなかった空の枠の祭壇があれば、最初の選択肢の枠を開け、組の物を取ったことにする（枠を選ぶ祭壇から離れた時と、選ばずに次の空の枠を拾った時。
+ * 組は1つしか残らないので、選択肢は置いた時のまま開けられる）。配列から消さないのは、並びの番号を変えないため
+ */
 export function settleSlotPick(): void {
   if (!adv.runState || !adv.runState.slotPend || !here.D) return;
-  const o = (here.D.items || []).find((x) => x.grp === adv.runState.slotPend && !x.taken);
+  const grp = adv.runState.slotPend,
+    left = (here.D.items || []).filter((x) => x.grp === grp && !x.taken),
+    o = left[0];
+  for (const x of left) x.taken = true;
   if (o) {
     applyOpen(must(o.target));
     msg(`<span class="lab">選ばれなかった空の枠は、${o.label}を開けた。</span>`);
