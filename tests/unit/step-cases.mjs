@@ -26,7 +26,7 @@ import { CELL, LQ_BOG, LQ_DEEP, LQ_LAVA, LQ_WATER, MW, NCELL, SF_BRIM, SF_DEAD, 
 import { fakeAudioClass } from './fake-audio.mjs';
 import { fakeCamera, fakeTimers, fakeUniforms, fnv, hashArr, text } from './fight-cases.mjs';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
-import { swapGlobals } from './ui-cases.mjs';
+import { plain, swapGlobals } from './ui-cases.mjs';
 import { VISUAL_KEYS, asPhase, stateFp } from './case-out.mjs';
 
 /** 確かめる関数の名前（場合が全部を呼ぶか、step.test.mjs が確かめる） */
@@ -101,7 +101,7 @@ export async function stepCases(F, seeds, page) {
     localStorage: {
       setItem: (k, v) => {
         if (noStore) throw new Error('no storage');
-        alog.push(['store', k, v]);
+        alog.push(['store', k, plain(v)]);
       },
       getItem: () => null,
     },

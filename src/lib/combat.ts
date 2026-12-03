@@ -82,6 +82,7 @@ import { clamp } from './rng.ts';
 import { die } from './levels.ts';
 import { crumble, scatter } from './debris.ts';
 import { victory } from './results.ts';
+import { saveBook } from './save.ts';
 
 /** 今の階 */
 const level = () => must(here.D, '今の階 here.D');
@@ -1519,9 +1520,7 @@ export function react(kind: string, m: Mob, sp: Spec, base: number): void {
   }
   if (!saved.BOOK.has(kind)) {
     saved.BOOK.add(kind);
-    try {
-      localStorage.setItem('al_book', JSON.stringify([...saved.BOOK]));
-    } catch {}
+    saveBook();
     setTimeout(() => sChime(player.x, player.z, 0.35), 120);
   }
 }

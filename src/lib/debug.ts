@@ -15,7 +15,7 @@ import { omenOf, stairsGuarded } from './omens.ts';
 import { openSlot } from './pickup.ts';
 import { clamp } from './rng.ts';
 import { RUNE_DEF, RUNE_TYPES } from './runes.ts';
-import { saveMeta } from './save.ts';
+import { decode, saveMeta } from './save.ts';
 import { tryLock } from './screens.ts';
 import { adv, clock, fight, gear, here, player, saved, TEST, ui } from './state.ts';
 import { isPaused, renderStatus } from './status.ts';
@@ -42,6 +42,8 @@ function dbgEnter(): void {
     keepD = here.depth;
   if (!ui.started) {
     ui.startDepth = keepD;
+    // 保存してある探索があっても、確かめずに新しく入る（もう一度押して確かめる待ちを、済んだ事にする）
+    ui.enterArm = performance.now() + 4000;
     must(document.getElementById('enter'), '［迷宮に入る］').click();
   }
   here.branch = keepB;
@@ -81,7 +83,7 @@ function dbgNear(cell: number | null | undefined): boolean {
 export const dbg = {
   help(): string {
     return (
-      'dbg.info() / go(深度) / branch(key,階) / realm(key) / to("stairs"|"branch"|"portal"|"lord"|"altar"|"vault") / god(on) / heal() / reveal() / give("slot"|"body"|"runes"|"legends") / kill("lord"|"near") / open() / step(x,z) / look(x,y,z) / items() / clear()   支道: ' +
+      'dbg.info() / go(深度) / branch(key,階) / realm(key) / to("stairs"|"branch"|"portal"|"lord"|"altar"|"vault") / god(on) / heal() / reveal() / give("slot"|"body"|"runes"|"legends") / kill("lord"|"near") / open() / step(x,z) / look(x,y,z) / items() / clear() / saves()   支道: ' +
       Object.keys(BRANCHES).join(',') +
       '   異界: ' +
       Object.keys(REALMS).join(',')
@@ -311,6 +313,21 @@ export const dbg = {
         pos: cpos(o.i).map((v) => +v.toFixed(2)),
         slot: o.slot,
       }));
+  },
+  /** 保存してある記録を、化かす前の値に戻して見る（名前 → 値。化かしていない設定は、そのままの文字） */
+  saves(): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k === null || !k.startsWith('al_')) continue;
+        const v = localStorage.getItem(k);
+        out[k] = decode(v) ?? v;
+      }
+    } catch {
+      // 保存が使えない時は、空のまま
+    }
+    return out;
   },
   clear() {
     const n0 = here.monsters.length;

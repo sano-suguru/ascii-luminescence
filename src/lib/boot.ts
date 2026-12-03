@@ -142,6 +142,17 @@ function start(): void {
   }
 }
 
+/** 保存が使えるか（試しに書いて読み、消す。自動で試す間は al_ の名前を書かないので、使えない扱いになる） */
+function canStore(): boolean {
+  try {
+    localStorage.setItem('al_probe', '1');
+    const ok = localStorage.getItem('al_probe') === '1';
+    localStorage.removeItem('al_probe');
+    return ok;
+  } catch {
+    return false;
+  }
+}
 /** id の要素が canvas なら返す（無ければ null。canvas でない要素なら止まる） */
 function canvasById(id: string): HTMLCanvasElement | null {
   const el = document.getElementById(id);
@@ -160,6 +171,9 @@ export function boot(): void {
   ui.errEl = document.getElementById('err');
   // 自動で試す間は、ゲームの保存を書かない（src/lib/auto.ts）
   autoGuard();
+  // 探索の途中を保存するか（テスト用モードでは、URL に save=1 がある時だけ。src/lib/runsave.ts）
+  // 保存が使えない所（サンドボックスの iframe・保存を止めたブラウザ・容量が一杯）では保存しない。メニューは［中断してタイトルへ］でなく、確かめてから終わる形のまま
+  saved.RUN_ON = (!TEST || new URLSearchParams(location.search).get('save') === '1') && canStore();
   buildLogo();
   if (!initRenderer()) return;
   // 表 MTYPES に見た目を書き足す
@@ -177,9 +191,7 @@ export function boot(): void {
   // 探索のシードの初めの値
   adv.runSeed = (Math.random() * 1e9) >>> 0;
   // 魔導書（記した反応）
-  try {
-    saved.BOOK = new Set(JSON.parse(localStorage.getItem('al_book') || '[]'));
-  } catch (e) {}
+  saved.BOOK = loadSet('al_book');
   // 方向の矢印のキャンバスと下の HUD。下の HUD の上の端（ui.hotbarTop）は、HUD か窓の大きさが変わるまで覚えておく
   // （状態の表示や伝言を書いた直後に読むと、ページを組み直させるため）。ResizeObserver が無ければ毎回読む
   ui.arrowCv = canvasById('arrows');

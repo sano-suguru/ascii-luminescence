@@ -19,7 +19,7 @@ import { T } from '../../src/lib/three.ts';
 import { MH, MW, NCELL } from '../../src/lib/world.ts';
 import { fakeAudioClass } from './fake-audio.mjs';
 import { fakeCamera, fakeTimers, fakeUniforms, hashArr } from './fight-cases.mjs';
-import { swapGlobals } from './ui-cases.mjs';
+import { plain, sealed, swapGlobals } from './ui-cases.mjs';
 import { VISUAL_KEYS, asPhase } from './case-out.mjs';
 
 /** 確かめる関数の名前（場合が全部を呼ぶか、gallery.test.mjs が確かめる） */
@@ -141,7 +141,7 @@ export async function galleryCases(F, seeds, page) {
   const restoreGlobals = swapGlobals({
     document: doc,
     window: { AudioContext: fakeAudioClass(alog, 'running') },
-    localStorage: { setItem: (k, v) => stored.push([k, v]), getItem: (k) => (k === 'al_beasts' ? beasts : null) },
+    localStorage: { setItem: (k, v) => stored.push([k, plain(v)]), getItem: (k) => (k === 'al_beasts' ? sealed(beasts) : null) },
     performance: { now: () => clock.time * 1000 },
     setTimeout: timers.setTimeout,
     clearTimeout: timers.clearTimeout,

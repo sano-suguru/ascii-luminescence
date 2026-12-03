@@ -48,6 +48,7 @@
 //  26. 動く鎧は、正面から受けた小剣の傷を減らし（弾いた伝言が出る）、背中からは減らさない。上から落ちる樫の小杖の弾は、正面からでも減らさない
 // 生き物は __test.clearAll() で全部消してから、要る物だけを __test.summon で置く（近くの生き物が扉を開けたり、火を消したりしないように）。
 import { PNG } from 'pngjs';
+import { decode } from '../src/lib/save.ts';
 import { withBrowser, newPage, openTest, advance, frames, aimAt, strike, waterScene, pickView, setView } from './lib.mjs';
 
 const errs = [];
@@ -821,7 +822,7 @@ async function trollShot(pg) {
 
 // 20：反応と火が重なった時の眩しさ（src/lib/lightmap.ts の LIT_MAX・src/lib/shaders.ts の火の明かり）
 async function reactFireGlareChecks(pg, base) {
-  // 蒸気の反応が本当に起きたかは、魔導書の記録（localStorage の al_book。初めて起きた反応を記す）で見る。前の確かめで記されていないよう、開く前に消す
+  // 蒸気の反応が本当に起きたかは、魔導書の記録（localStorage の al_book。化かしてあるので decode で戻す。初めて起きた反応を記す）で見る。前の確かめで記されていないよう、開く前に消す
   // （ページを読み直すと、魔導書はここから読み直される）
   await pg.evaluate(() => localStorage.removeItem('al_book')).catch(() => {});
   const set = await trollAhead(pg, base, 'ice', 'fire');
@@ -853,8 +854,8 @@ async function reactFireGlareChecks(pg, base) {
     errs.push(`20：炎の玉を当てても、燃えているマスが ${fire} 個（テストの前提が崩れた。4 個以上のはず）`);
     return;
   }
-  const book = await pg.evaluate(() => localStorage.getItem('al_book'));
-  if (!(book ?? '').includes('"steam"')) {
+  const book = JSON.stringify(decode(await pg.evaluate(() => localStorage.getItem('al_book'))) ?? null);
+  if (!book.includes('"steam"')) {
     errs.push(`20：凍えさせたトロルに炎を当てても、蒸気の反応が起きない（魔導書の記録 ${book}。テストの前提が崩れた）`);
     return;
   }

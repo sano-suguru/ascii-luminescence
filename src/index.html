@@ -167,8 +167,10 @@ body.paused #help{opacity:0;}
 #intropanel button.sl:hover{color:var(--ink);}
 #intropanel button.sl.on{color:#ffe9c8;text-shadow:0 0 8px rgba(255,170,80,.8);}
 #intropanel button:focus-visible{color:#9ff4ff;text-shadow:0 0 8px rgba(120,230,255,.8);}
-#intropanel #enter{font-weight:700;color:#ffe9c8;letter-spacing:0;}
-#intropanel #enter:hover,#intropanel #enter:focus-visible{color:#fff;text-shadow:0 0 12px rgba(255,190,100,1),0 0 36px rgba(255,140,60,.6);}
+#intropanel #enter,#intropanel #cont{font-weight:700;color:#ffe9c8;letter-spacing:0;}
+/* 続きから遊べる時の［迷宮に入る］は、控えめに（確かめる言葉を出している間は、目立たせる） */
+#intropanel #enter.sub{font-weight:400;color:inherit;text-shadow:none;}
+#intropanel #enter:hover,#intropanel #enter:focus-visible,#intropanel #cont:hover,#intropanel #cont:focus-visible{color:#fff;text-shadow:0 0 12px rgba(255,190,100,1),0 0 36px rgba(255,140,60,.6);}
 #intropanel input{font:inherit;width:10ch;background:none;border:0;padding:0;margin:0;color:#ffe9c8;outline:none;caret-color:#ffe9c8;}
 #intropanel input::placeholder{color:var(--shade);}
 @media (max-height:560px){ #intropanel{font-size:11px;line-height:1.55;} }
@@ -232,10 +234,10 @@ body:not(.started) #hud{opacity:0;}
 .seed input{font:inherit;font-size:13px;width:11ch;color:var(--ink);background:transparent;border:none;padding:2px 2px;text-align:center;}
 .seed input::placeholder{color:var(--shade);}
 .seed input:focus-visible{outline:1px solid var(--cyan);outline-offset:2px;}
-#enter{font:inherit;font-size:16px;font-weight:700;letter-spacing:.12em;color:#ffe9c8;cursor:pointer;background:none;border:none;padding:8px 14px;
+#enter,#cont{font:inherit;font-size:16px;font-weight:700;letter-spacing:.12em;color:#ffe9c8;cursor:pointer;background:none;border:none;padding:8px 14px;
   text-shadow:0 0 10px rgba(255,170,80,.85),0 0 28px rgba(255,120,40,.4);}
-#enter:hover{color:#fff;text-shadow:0 0 12px rgba(255,190,100,1),0 0 40px rgba(255,140,60,.6);}
-#enter:focus-visible{outline:1px solid var(--cyan);outline-offset:4px;}
+#enter:hover,#cont:hover{color:#fff;text-shadow:0 0 12px rgba(255,190,100,1),0 0 40px rgba(255,140,60,.6);}
+#enter:focus-visible,#cont:focus-visible{outline:1px solid var(--cyan);outline-offset:4px;}
 #err{color:#ff8a9a;font-size:13px;}
 </style>
 </head>

@@ -1,4 +1,4 @@
-// メニュー（Esc・[メニュー]）と、タイトルへ戻る処理。
+// メニュー（Esc・[メニュー]）と、タイトルへ戻る処理（探索の途中を保存している時は、保存を残して戻る「中断」）。
 // 指で遊ぶ時は、操作の案内・年代記・魔導書をメニューの中に開き、[戻る] で一覧に戻る（ui.menuPage）。マウスの時は案内の欄 #help に出す
 // （狭い画面では #help を出さず、出してもゲームの画面に重なるため）。
 import { must, nth } from './array.ts';
@@ -6,10 +6,11 @@ import { sTick } from './audio.ts';
 import { resetRunes } from './gear.ts';
 import { renderHotbar } from './hotbar.ts';
 import { setInv } from './inventory.ts';
+import { redrawIntroLater } from './intro.ts';
 import { newLevel, newRun } from './levels.ts';
 import { musicToggle, sndToggle, tryLock } from './screens.ts';
 import { SND_NAME } from './sound.ts';
-import { MUS, SND, adv, gear, here, placeMem, player, ui, vfx } from './state.ts';
+import { MUS, SND, adv, gear, here, placeMem, player, saved, ui, vfx } from './state.ts';
 import { bookRows, chronRows, cycleUi, helpRows, isPaused, renderBook, renderChron, renderStatus, setHelp } from './status.ts';
 import { boxText } from './text.ts';
 import { LOOK, cycleLook, lookLevel } from './touchpad.ts';
@@ -52,7 +53,13 @@ export function renderMenu(): void {
     ['new', ui.newRunArm > performance.now() ? '本当に最初からやり直す？（もう一度押す）' : '新しい探索を始める'],
     [
       'title',
-      ui.gallery ? 'タイトルに戻る' : ui.titleArm > performance.now() ? '本当にタイトルに戻る？（探索は終わる）' : 'タイトルに戻る',
+      ui.gallery
+        ? 'タイトルに戻る'
+        : saved.RUN_ON
+          ? '中断してタイトルへ'
+          : ui.titleArm > performance.now()
+            ? '本当にタイトルに戻る？（探索は終わる）'
+            : 'タイトルに戻る',
     ],
   ];
   el.innerHTML = boxText([
@@ -131,7 +138,8 @@ export function menuAct(k: string | undefined): void {
     renderStatus();
     renderMenu();
   } else if (k === 'title') {
-    if (ui.gallery || ui.titleArm > performance.now()) {
+    // 探索の途中を保存している時は、確かめずに戻る（保存は残り、タイトルの［続きから］で続けられる）
+    if (ui.gallery || saved.RUN_ON || ui.titleArm > performance.now()) {
       ui.titleArm = 0;
       returnToTitle();
     } else {
@@ -201,6 +209,8 @@ export function returnToTitle(): void {
   resetRunes();
   newLevel();
   must(ui.introEl, 'タイトルの画面 #intro').classList.remove('gone');
+  // タイトルの枠を描き直す（中断した探索の［続きから］を出すため）
+  redrawIntroLater();
   setHelp(false);
   const st = document.getElementById('stratum');
   if (st) st.classList.remove('show');

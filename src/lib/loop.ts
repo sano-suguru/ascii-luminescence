@@ -20,6 +20,7 @@ import { brimRecover, regrow, stepFire, stepGas, updateFrozen } from './ground.t
 import { drawViewWeapons } from './held.ts';
 import { drawLegendWorld } from './legend.ts';
 import { advance, checkEvents, computeFOV, levelSeed, newLevel, newRun, updateFinal } from './levels.ts';
+import { flushRun } from './runsave.ts';
 import { updateLights } from './lightmap.ts';
 import { look } from './look.ts';
 import { drawMap } from './minimap.ts';
@@ -113,12 +114,13 @@ export function testTick(draw: boolean): void {
   stepTick(TEST_STEP, draw);
 }
 // one step of the game. While the bestiary shows a creature, the visual random (mr) reads the creature's own sequence (showBeast in src/lib/gallery.ts)
-/** ゲームの一歩（図鑑で生き物を出している間は、その生き物の見た目の乱数の並びで包む） */
+/** ゲームの一歩（図鑑で生き物を出している間は、その生き物の見た目の乱数の並びで包む）。終わりに、探索の途中を保存する（変わっていれば） */
 export function stepTick(raw: number, draw: boolean): void {
   const g = ui.gallery,
     r = g && g.mode === 'beast' && g.m ? g.rnd : null;
   if (r) withVisualRand(r, () => tick(raw, draw));
   else tick(raw, draw);
+  flushRun();
 }
 // tick の段ごとの見た目の乱数：tick を段（プレイヤー・世界・灯り・描く物の種類ごと・粒子・火の広がり・飛ぶ物…）に分け、段ごとに、何の段か・探索のシード・
 // 何回目の tick か（clock.frame）を鍵にした新しい並びを読む（keyedRand）。生き物は1体ずつ、動きと描画を、階のシード・階で何体目か（m.seq）・何回目の tick か を鍵にした並びで読む。
@@ -240,7 +242,12 @@ export function tick(raw: number, draw: boolean): void {
         updateMonster(m, dt * monTimeK(m), t);
         wakeOf(m, w0);
       });
-  if (here.monsters.some((m) => m.dead)) here.monsters = here.monsters.filter((m) => !m.dead);
+  if (here.monsters.some((m) => m.dead)) {
+    // 階の初めからいた物が倒れたら、探索の記録に残す（同じ階を作り直しても、もう出ない。src/lib/levels.ts の newLevel）
+    for (const m of here.monsters)
+      if (m.dead && m.seq >= 0 && m.seq < here.spawnN) (adv.runState.slain ??= new Set()).add(levelSeed() + ':' + m.seq);
+    here.monsters = here.monsters.filter((m) => !m.dead);
+  }
   hudInfo.pfFrames++;
   hudInfo.pfT += raw;
   if (hudInfo.pfT >= 0.5) {

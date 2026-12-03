@@ -13,6 +13,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { decode } from '../src/lib/save.ts';
 import { withBrowser, newPage, openTest, advance, frames, waterScene, arg, OUT } from '../tests/lib.mjs';
 import { installPageLib } from './pv/page.mjs';
 import SCENES from './pv/scenes.mjs';
@@ -109,7 +110,7 @@ async function shoot(browser, base, S) {
   let frozenMax = 0;
   const away = {},
     held = new Set(),
-    book0 = await pg.evaluate(() => localStorage.getItem('al_book'));
+    book0 = JSON.stringify(decode(await pg.evaluate(() => localStorage.getItem('al_book'))) ?? null);
   for (let f = 0; f < n; f++) {
     const t = f / FPS;
     // 上から順に。前の物が起きるまで、後の物は待つ
@@ -200,8 +201,8 @@ async function shoot(browser, base, S) {
   for (const [h] of pending) fails.push(`手 ${h} の一撃が、場面の終わりまでに当たらない`);
   const X = S.expect ?? {};
   if (X.book) {
-    const b = await pg.evaluate(() => localStorage.getItem('al_book'));
-    if (!(b ?? '').includes(`"${X.book}"`)) fails.push(`反応 ${X.book} が起きていない（魔導書の記録 ${book0} → ${b}）`);
+    const b = JSON.stringify(decode(await pg.evaluate(() => localStorage.getItem('al_book'))) ?? null);
+    if (!b.includes(`"${X.book}"`)) fails.push(`反応 ${X.book} が起きていない（魔導書の記録 ${book0} → ${b}）`);
   }
   if (X.visible && !(mid && mid.glyphs > 0 && mid.cut < 0.5))
     fails.push(`半ばで的が写っていない（${JSON.stringify(mid && { glyphs: mid.glyphs, cut: mid.cut })}）`);

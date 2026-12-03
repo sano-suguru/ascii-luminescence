@@ -52,6 +52,7 @@ import { css } from './color.ts';
 import { G } from './glyphs.ts';
 import { transformShadow } from './bodies/auras.ts';
 import { shadowKingScale } from './bodies/lords.ts';
+import { dropRun } from './runsave.ts';
 
 /** 今の階 */
 const level = () => must(here.D, '今の階 here.D');
@@ -567,6 +568,7 @@ export function newLevel(seedOverride?: number): void {
   if (here.depth === FINAL_DEPTH && !here.branch && !here.realm) here.D.finalVault = true;
   blaze.frozen = new Map();
   placeRunesForLevel();
+  here.itemsN = level().items.length;
   fight.projs = [];
   fight.beamSegs = [];
   fight.clouds = [];
@@ -593,6 +595,7 @@ export function newLevel(seedOverride?: number): void {
   // 生き物ごとの見た目の乱数は、階のシードとその階で何体目か（here.mobSeq）から作る。map(makeMonster) にしない（番号を並びとして渡してしまう）
   here.mobSeq = 0;
   here.monsters = level().spawns.map((s) => makeMonster(s));
+  here.spawnN = here.monsters.length;
   if (here.branch && adv.runState.lordsDone && adv.runState.lordsDone.has(here.branch.key))
     here.monsters = here.monsters.filter((m) => m.key !== 'lord');
   here.finalSt = null;
@@ -605,6 +608,12 @@ export function newLevel(seedOverride?: number): void {
     const asleep = new Set();
     for (const m of here.monsters) if (m.isLead && (m.g ?? NaN) >= 0 && m.ty.form !== 'eel' && sr() < 0.1) asleep.add(m.g);
     for (const m of here.monsters) if (asleep.has(m.g)) m.sleep = true;
+  }
+  // 前に倒した物は除く（眠りを決めた後で除く。先に除くと、眠りを決める乱数を引く数が変わり、残った物の眠りが変わる）
+  {
+    const sl = adv.runState.slain,
+      ls = levelSeed();
+    if (sl && sl.size) here.monsters = here.monsters.filter((m) => !sl.has(ls + ':' + m.seq));
   }
   ui.noticeMsgT = {};
   stealth.hudKey = '';
@@ -714,6 +723,7 @@ export function die(cause: string): void {
   if (adv.won) return;
   const t0 = performance.now();
   adv.dead = true;
+  dropRun();
   keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = false;
   const el = document.getElementById('death');
   if (!el) return;
@@ -768,6 +778,7 @@ export function newRun(): void {
   document.body.classList.remove('over');
   const el = document.getElementById('death');
   if (el) el.classList.remove('show', 'won');
+  dropRun();
   adv.dead = false;
   adv.runSeed = (Math.random() * 1e9) >>> 0;
   adv.shotN = 0;

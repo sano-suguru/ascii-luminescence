@@ -23,7 +23,7 @@ import { SND, adv, blaze, clock, fight, gear, gfx, here, hudInfo, msgs, placeMem
 import { CELL, MW, NCELL, TF, cpos } from '../../src/lib/world.ts';
 import { fakeCamera, fakeUniforms, fnv, text } from './fight-cases.mjs';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
-import { swapGlobals } from './ui-cases.mjs';
+import { plain, swapGlobals } from './ui-cases.mjs';
 import { stateFp } from './case-out.mjs';
 
 /** 確かめる関数の名前（場合が全部を呼ぶか、panels.test.mjs が確かめる。ほかの関数は、これらの中から呼ばれる） */
@@ -220,7 +220,7 @@ export async function panelCases(makeF, seeds, page, mocked) {
   const restoreGlobals = swapGlobals({
     document: page.document,
     window: {},
-    localStorage: { setItem: (k, v) => stored.push(['store', k, v]), getItem: () => null },
+    localStorage: { setItem: (k, v) => stored.push(['store', k, plain(v)]), getItem: () => null },
     performance: { now: () => nowMs },
     setTimeout: timers.setTimeout,
     clearTimeout: timers.clearTimeout,

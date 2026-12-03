@@ -1,0 +1,107 @@
+// 探索の途中の保存（src/lib/runsave.ts）の単体テスト：作る → 化かして書く形にする → 読む → 戻す → もう一度作る、で同じになるか。
+import { beforeEach, describe, expect, it } from 'vitest';
+import { getLegend } from '../../src/lib/legend.ts';
+import type { Rune } from '../../src/lib/runes.ts';
+import { RUN_VER, applyRun, isRunSave, snapRun } from '../../src/lib/runsave.ts';
+import { decode, encode } from '../../src/lib/save.ts';
+import { adv, clock, gear, here, player, saved } from '../../src/lib/state.ts';
+
+const ru = (uid: number, type: string, extra: Partial<Rune> = {}): Rune => ({ uid, type, ...extra });
+
+beforeEach(() => {
+  // 両手持ちの短弓（左右で同じ物）・枠のルーン・次に放つ性質（枠と同じ物を指す）・体の護符・持ち物・ビルド
+  const bow = ru(1, 'bolt', { traits: [{ k: 'pierce', lv: 2 }] }),
+    fire = ru(2, 'fire');
+  gear.hands = {
+    L: { atk: bow, slots: [fire, ru(3, 'ice'), null, null], slotN: 2, turn: 1, elem: fire, trig: null },
+    R: { atk: bow, slots: [ru(4, 'dodge'), null, null, null], slotN: 2, turn: 0, elem: fire, trig: null },
+    B: { b0: ru(5, 'swift'), b1: null },
+  };
+  gear.bag = [ru(6, 'm_chain', { strong: true })];
+  gear.builds = [{ L: { atk: 1, slots: [2, 3] }, R: { atk: 1, slots: [4] }, label: '弓' }, null, null];
+  gear.buildIdx = 0;
+  gear.runeUid = 7;
+  adv.runSeed = 202;
+  adv.PLAYER_MAX = 44;
+  adv.lvl = { n: 4, exp: 3, pending: 1, bless: { tough: 1 }, strata: new Set(['cave']), firstDone: true };
+  adv.runState = {
+    startChosen: true,
+    altar1: true,
+    taken: new Set(['123:4:rune']),
+    lordsDone: new Set(['crypt']),
+    slain: new Set(['123:0', '123:5']),
+    bodyOpen: 1,
+    slotPend: null,
+  };
+  adv.runTrials = ['dim'];
+  adv.slotPickN = 2;
+  adv.shotN = 9;
+  clock.time = 500;
+  adv.runStats = { kills: 12, t0: 200, maxDepth: 3, book0: 1, beastsNew: 0 };
+  here.depth = 3;
+  here.branch = { key: 'crypt', lvl: 1, len: 2, ret: 4 };
+  here.realm = null;
+  here.inter = null;
+  player.hp = 17.5;
+  saved.LEGEND = null;
+  saved.RUN_ID = '';
+});
+
+describe('探索の途中の保存', () => {
+  it('作って、化かして、読んで、戻して、もう一度作ると、同じ形になる', () => {
+    const a = snapRun('p');
+    expect(a.v).toBe(RUN_VER);
+    expect(a.stats.secs).toBe(300);
+    const back = decode(encode(a));
+    expect(isRunSave(back)).toBe(true);
+    if (!isRunSave(back)) return;
+    // 戻す前に、ほかの値で上書きしておく
+    adv.runSeed = 1;
+    here.depth = 9;
+    player.hp = 1;
+    clock.time = 900;
+    gear.bag = [];
+    applyRun(back);
+    expect(adv.runStats.t0).toBe(600);
+    expect(snapRun('p')).toEqual(a);
+  });
+  it('同じルーンを指していた所は、戻した後も同じ1つの物を指す（両手の武器・枠と次に放つ性質）', () => {
+    const back = decode(encode(snapRun()));
+    if (!isRunSave(back)) throw new Error('読めない');
+    applyRun(back);
+    const H = gear.hands;
+    if (!H) throw new Error('手が無い');
+    expect(H.L.atk).toBe(H.R.atk);
+    expect(H.L.elem).toBe(H.L.slots[0]);
+    expect(H.R.elem).toBe(H.L.slots[0]);
+  });
+  it('手にした伝説の物を、戻した時に入れる（年代記から伝説の物を作り直して）', () => {
+    applyRun(snapRun());
+    const L0 = saved.LEGEND;
+    if (!L0) throw new Error('伝説の物が無い');
+    L0.have.add('candle');
+    const s = snapRun();
+    expect(s.legend).toEqual(['candle']);
+    saved.LEGEND = null;
+    applyRun(s);
+    expect([...(getLegend()?.have ?? [])]).toEqual(['candle']);
+  });
+  it('初めてのレベルアップを選ぶ画面を開いたまま保存すると、選び終えていない事にする（続きで、同じ選択肢が出るように）', () => {
+    adv.lvl = { n: 2, exp: 0, pending: 1, bless: {}, strata: new Set(), firstDone: true };
+    expect(snapRun().lvl.firstDone).toBe(false);
+    adv.lvl.pending = 0;
+    expect(snapRun().lvl.firstDone).toBe(true);
+  });
+  it('版が違う・欄が足りない物は、保存の形と見なさない', () => {
+    const s = snapRun();
+    expect(isRunSave({ ...s, v: RUN_VER + 1 })).toBe(false);
+    expect(isRunSave({ ...s, rs: { ...s.rs, slain: undefined } })).toBe(false);
+    expect(isRunSave(null)).toBe(false);
+    expect(isRunSave('x')).toBe(false);
+  });
+  it('探索の番号は、初めて作った時に決まり、新しい探索まで変わらない', () => {
+    const a = snapRun().rid;
+    expect(a).not.toBe('');
+    expect(snapRun().rid).toBe(a);
+  });
+});
