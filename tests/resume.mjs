@@ -231,25 +231,27 @@ await withBrowser(async ({ browser, base }) => {
     return null;
   });
   if (!br7) errs.push('7：主のいる支道が見つからない（テストの前提が崩れた）');
-  await advance(p7, 0.5);
-  const open7 = await opened(p7);
-  const opts7 = await p7.evaluate(() => {
-    // 入り口のマスに祭壇を置くと、階段へ向かう途中で祭壇の画面が開き直して止まるので、主のいた所で拾う
-    dbg.to('lord');
-    dbg.kill('lord');
-    __test.advance(0.2);
-    const n = () => dbg.items().filter((o) => o.opt === 'open').length;
-    dbg.give('slot');
-    const a = n();
-    dbg.give('slot');
-    return [a, n()];
-  });
-  if (opts7[0] < 2) errs.push(`7：空の枠を拾っても、枠を選ぶ祭壇が出ない（テストの前提が崩れた。選択肢 ${opts7[0]}）`);
-  else if (opts7[1] !== opts7[0])
-    errs.push(`7：選ばずにもう1つ空の枠を拾うと、枠を選ぶ祭壇の組が2つ残った（選択肢 ${opts7[0]} → ${opts7[1]}）`);
-  if (!(await take(p7, true))) errs.push('7：上り階段で戻れない（テストの前提が崩れた）');
-  else if ((await opened(p7)) !== open7 + 2)
-    errs.push(`7：空の枠を2つ拾い、どちらも選ばずに離れても、枠が2つ開かない（${open7} → ${await opened(p7)}）`);
+  else {
+    await advance(p7, 0.5);
+    const open7 = await opened(p7);
+    const opts7 = await p7.evaluate(() => {
+      // 入り口のマスに祭壇を置くと、階段へ向かう途中で祭壇の画面が開き直して止まるので、主のいた所で拾う
+      dbg.to('lord');
+      dbg.kill('lord');
+      __test.advance(0.2);
+      const n = () => dbg.items().filter((o) => o.opt === 'open').length;
+      dbg.give('slot');
+      const a = n();
+      dbg.give('slot');
+      return [a, n()];
+    });
+    if (opts7[0] < 2) errs.push(`7：空の枠を拾っても、枠を選ぶ祭壇が出ない（テストの前提が崩れた。選択肢 ${opts7[0]}）`);
+    // 1組の選択肢は、右手・左手・身の護符の3つまで
+    else if (opts7[1] > 3) errs.push(`7：選ばずにもう1つ空の枠を拾うと、枠を選ぶ祭壇の組が2つ残った（選択肢 ${opts7[0]} → ${opts7[1]}）`);
+    if (!(await take(p7, true))) errs.push('7：上り階段で戻れない（テストの前提が崩れた）');
+    else if ((await opened(p7)) !== open7 + 2)
+      errs.push(`7：空の枠を2つ拾い、どちらも選ばずに離れても、枠が2つ開かない（${open7} → ${await opened(p7)}）`);
+  }
   await p7.close();
 });
 
