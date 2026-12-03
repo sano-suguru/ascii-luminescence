@@ -12,7 +12,7 @@ import { G } from './glyphs.ts';
 import { renderHotbar } from './hotbar.ts';
 import { renderInv } from './inventory.ts';
 import { getLegend } from './legend.ts';
-import { levelSeed } from './levels.ts';
+import { levelSeed, settleSlotPick } from './levels.ts';
 import { msg } from './log.ts';
 import { makeMonster } from './monsters.ts';
 import { LEGEND_KINDS } from './names.ts';
@@ -307,9 +307,10 @@ export function grabItem(it: Item, k: number, x: number, z: number, dest?: unkno
 
 /**
  * 空の枠（マス cell）を拾った時：開けられる枠が無ければルーンに変わり、1つなら開け、2つ以上なら、その場に選ぶ祭壇を立てる
- * （選ばなかった枠は、離れた時に src/lib/levels.ts の settleSlotPick が開ける）
+ * （選ばなかった枠は、離れた時に src/lib/levels.ts の settleSlotPick が開ける。前の祭壇の組を選ばずにいれば、選択肢を数える前に片付ける）
  */
 export function openSlot(cell: number): void {
+  settleSlotPick();
   const opts: { target: string; label: string }[] = [];
   for (const h of ['R', 'L'] as const)
     if ((must(gear.hands)[h].slotN || 2) < SLOT_MAX)

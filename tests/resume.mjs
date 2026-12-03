@@ -8,6 +8,7 @@
 // 5. 主を倒して落とした物と、枠を選ぶ祭壇を拾わずに中断しても、続きから遊ぶと、階の物は同じ（拾っていない物が残る）。
 // 6. 5の続き：拾わずに上り階段で戻り、また降りても、階の物は同じ（枠を選ぶ祭壇だけは、離れた時に片付くので消える）。
 //    上の階で中断して続けてから降りても同じ（覚えた物が、探索の保存に入っている）。
+// 7. 枠を選ぶ祭壇を選ばずに、もう1つ空の枠を拾うと、前の組が片付いて枠が1つ開き、組は1つだけ残る。上り階段で離れると、残った組の枠も開く（合わせて2つ）。
 // 保存の中身は、Node で decode して読む。ページのエラーも確かめる。
 // 初めは seed=202&depth=1 で開く（depth があると、シードどおりに階を作り直して、そのまま迷宮に入る。seed だけでは、タイトルの裏の階は起動時のシードのまま）。
 // 読み直す時は save=1 だけで開く（depth があると、また新しく入ってしまう）。
@@ -217,6 +218,39 @@ await withBrowser(async ({ browser, base }) => {
     }
   }
   await p5.close();
+
+  // 7. 枠を選ぶ祭壇の組を選ばずに、もう1つ空の枠を拾ってから、上り階段で離れる
+  const p7 = await newPage(browser, errs);
+  await openTest(p7, base, Q0);
+  await advance(p7, 2);
+  const br7 = await p7.evaluate(() => {
+    for (const k of ['crypt', 'lair', 'sunken', 'nest', 'snake']) {
+      dbg.branch(k, 2);
+      if (dbg.info().lord) return k;
+    }
+    return null;
+  });
+  if (!br7) errs.push('7：主のいる支道が見つからない（テストの前提が崩れた）');
+  await advance(p7, 0.5);
+  const open7 = await opened(p7);
+  const opts7 = await p7.evaluate(() => {
+    // 入り口のマスに祭壇を置くと、階段へ向かう途中で祭壇の画面が開き直して止まるので、主のいた所で拾う
+    dbg.to('lord');
+    dbg.kill('lord');
+    __test.advance(0.2);
+    const n = () => dbg.items().filter((o) => o.opt === 'open').length;
+    dbg.give('slot');
+    const a = n();
+    dbg.give('slot');
+    return [a, n()];
+  });
+  if (opts7[0] < 2) errs.push(`7：空の枠を拾っても、枠を選ぶ祭壇が出ない（テストの前提が崩れた。選択肢 ${opts7[0]}）`);
+  else if (opts7[1] !== opts7[0])
+    errs.push(`7：選ばずにもう1つ空の枠を拾うと、枠を選ぶ祭壇の組が2つ残った（選択肢 ${opts7[0]} → ${opts7[1]}）`);
+  if (!(await take(p7, true))) errs.push('7：上り階段で戻れない（テストの前提が崩れた）');
+  else if ((await opened(p7)) !== open7 + 2)
+    errs.push(`7：空の枠を2つ拾い、どちらも選ばずに離れても、枠が2つ開かない（${open7} → ${await opened(p7)}）`);
+  await p7.close();
 });
 
 if (errs.length) {
