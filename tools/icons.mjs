@@ -1,9 +1,10 @@
-// ホーム画面のアイコン（src/icons/icon-192.png・icon-512.png）を作る：node tools/icons.mjs
+// ホーム画面とタブのアイコン（src/icons/icon-192.png・icon-512.png）と、SNS に貼った時の絵（ogp.jpg）を作る：node tools/icons.mjs [--q 'seed=11&depth=3']
 // タイトルのロゴ（src/index.html の #intro h1）と同じ、JetBrains Mono の太字の「A」を、暗い地に、ロゴと同じ紫の光り方で描く。
 // 絵を変えたい時だけ走らせ、できた PNG を git に入れる（組み立てはこの PNG を出すだけ。tools/vite-plugins.mjs の homeScreen）
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { advance, arg, frames, newPage, openTest, withBrowser } from '../tests/lib.mjs';
 
 const root = join(import.meta.dirname, '..');
 const font = readFileSync(join(root, 'node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-800-normal.woff2')).toString(
@@ -25,4 +26,17 @@ b{font-family:JB;font-weight:800;font-size:${132 * k}px;line-height:1;color:#f3e
   await pg.close();
 }
 await browser.close();
-console.log('src/icons/icon-192.png・icon-512.png を作った');
+
+// SNS に貼った時の絵（1200×630）：迷宮の1場面（既定は大洞窟）に、タイトルのロゴだけを重ねる
+await withBrowser(async ({ browser: br, base }) => {
+  const pg = await newPage(br, [], { width: 1200, height: 630, still: true });
+  await openTest(pg, base, `${arg('q', 'seed=11&depth=3')}&god=1`);
+  await advance(pg, 4);
+  await frames(pg, 2);
+  await pg.addStyleTag({
+    content:
+      'body>:not(#gl):not(#intro){visibility:hidden!important}#intropanel,#err{display:none!important}#intro{display:flex!important;opacity:1!important;visibility:visible!important;background:none!important;justify-content:flex-start!important}',
+  });
+  await pg.screenshot({ path: join(root, 'src/icons/ogp.jpg'), type: 'jpeg', quality: 86 });
+});
+console.log('src/icons/ の icon-192.png・icon-512.png・ogp.jpg を作った');

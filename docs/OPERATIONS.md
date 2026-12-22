@@ -12,7 +12,9 @@
 1. 変更を PR にして、CI（`pnpm check` とブラウザのテスト）が通ってからマージする。
 2. Cloudflare の Workers Builds が git の push を受けて、`pnpm build` で組み立て、`npx wrangler deploy` で dist/ を公開する。
    どの枝を公開するかは Cloudflare の設定で決まる（リポジトリには無い）。組み立ての結果は Cloudflare のダッシュボードの組み立ての記録で見る。
-3. Node と pnpm の版を Workers Builds に合わせる時の注意は、wrangler.jsonc の頭のコメント。
+3. SNS に貼った時の絵（og:image）は、絶対の URL でないと読まない所が多い。Workers Builds の変数 `AL_SITE` に公開先の URL（例 `https://example.com`）を入れておくと、
+   組み立ての時に絶対の URL にする（リポジトリには URL を書かない）。絵は `node tools/icons.mjs` で作り直す。
+4. Node と pnpm の版を Workers Builds に合わせる時の注意は、wrangler.jsonc の頭のコメント。
 
 手元から公開する時は `pnpm run deploy`（組み立ててから wrangler で公開する。Cloudflare へのログインが要る）。`pnpm deploy` は pnpm に組み込みの別のコマンドなので使わない。
 

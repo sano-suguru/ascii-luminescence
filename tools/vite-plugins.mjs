@@ -3,9 +3,13 @@
 //                    どのマシンでも同じ文字の形になる）。three.js とフォントは、公開用もテスト版も npm から組み立てに入れる
 //   privateMaps(dir) ソースマップを出力の外（.build/maps/）へ移す。公開物には入れない（tools/where.mjs とテストだけが読む）
 //   fontCss()        @fontsource の CSS を絞る：古い形式（woff）の候補を外し、BIZ UDGothic は補いの文字（BIZ_CHARS）を含む面だけ残す
-//   homeScreen()     公開用：ホーム画面に置けるようにする（Web アプリの宣言 manifest.webmanifest とアイコンを出し、HTML から読む）
+//   homeScreen()     公開用：ホーム画面に置けるようにする（Web アプリの宣言 manifest.webmanifest とアイコンを出し、HTML から読む）。
+//                    タブのアイコン・説明文・SNS に貼った時の絵と文（OGP）も入れる
+//   licenses()       フォントと three.js のライセンスの文を集めて licenses.txt に出す（タイトルの［ライセンス］から開く）
+//   version()        版の表示（コミットの日付と短いハッシュ）
 //   inlineAll()      Artifact 版：JS と CSS を index.html の中に書き込み、HTML 1つにする（フォントは vite.config.mjs が CSS の data URI にする）。
 //                    ARTIFACT_MAX を越えたら止める
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { BIZ_CHARS } from '../src/lib/text.ts';
@@ -135,6 +139,11 @@ export function testPage() {
 // display は standalone（iPhone は fullscreen が効かない。standalone ならアドレスバーが消える）。アイコンは src/icons/（tools/icons.mjs で作る）。
 // iPhone はホーム画面のアイコンを apple-touch-icon から取り、アドレスバーを消すかを apple-mobile-web-app-capable で決める
 export const HOME_ICONS = [192, 512];
+/** 検索の結果と、SNS に貼った時に出る説明 */
+export const ABOUT = 'すべてが光る文字でできた地下迷宮を、1人称で潜るローグライト。ブラウザですぐ遊べる無料の体験版。';
+// SNS の絵（og:image）は、絶対の URL でないと読まない所が多い。公開先の URL はリポジトリに無いので、組み立ての時の環境変数 AL_SITE（例 https://example.com）で渡す。
+// 無ければ相対のまま出す（docs/OPERATIONS.md の「Cloudflare に公開する」）
+const siteUrl = (path) => (process.env.AL_SITE ? new URL(path, `${process.env.AL_SITE.replace(/\/$/, '')}/`).href : `./${path}`);
 export function homeScreen() {
   const manifest = {
     name: 'ASCII LUMINESCENCE',
@@ -156,6 +165,18 @@ export function homeScreen() {
       handler(html) {
         if (!html.includes('</title>\n')) throw new Error('src/index.html に </title> が見つからない');
         const head = [
+          `<meta name="description" content="${ABOUT}">`,
+          '<link rel="icon" type="image/png" href="./icon-192.png">',
+          '<meta property="og:type" content="website">',
+          '<meta property="og:site_name" content="ASCII LUMINESCENCE">',
+          '<meta property="og:title" content="ASCII LUMINESCENCE（体験版）">',
+          `<meta property="og:description" content="${ABOUT}">`,
+          '<meta property="og:locale" content="ja_JP">',
+          ...(process.env.AL_SITE ? [`<meta property="og:url" content="${siteUrl('')}">`] : []),
+          `<meta property="og:image" content="${siteUrl('ogp.jpg')}">`,
+          '<meta property="og:image:width" content="1200">',
+          '<meta property="og:image:height" content="630">',
+          '<meta name="twitter:card" content="summary_large_image">',
           '<link rel="manifest" href="./manifest.webmanifest">',
           '<link rel="apple-touch-icon" href="./icon-192.png">',
           '<meta name="theme-color" content="#030209">',
@@ -169,6 +190,7 @@ export function homeScreen() {
     },
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: 'manifest.webmanifest', source: `${JSON.stringify(manifest, null, 2)}\n` });
+      this.emitFile({ type: 'asset', fileName: 'ogp.jpg', source: readFileSync(join(root, 'src/icons/ogp.jpg')) });
       for (const n of HOME_ICONS)
         this.emitFile({ type: 'asset', fileName: `icon-${n}.png`, source: readFileSync(join(root, `src/icons/icon-${n}.png`)) });
     },
@@ -252,4 +274,44 @@ export function inlineAll() {
       page.source = html;
     },
   };
+}
+
+// ---- ライセンスと版 ----
+/** ライセンスの文を一緒に配る物（node_modules の中の名前と、見出し） */
+const LICENSED = [
+  ['@fontsource/jetbrains-mono', 'フォント JetBrains Mono'],
+  ['@fontsource/m-plus-1-code', 'フォント M PLUS 1 Code'],
+  ['@fontsource/biz-udgothic', 'フォント BIZ UDGothic'],
+  ['@fontsource/noto-sans-runic', 'フォント Noto Sans Runic'],
+  ['three', 'three.js'],
+];
+export function licenses() {
+  return {
+    name: 'licenses',
+    apply: 'build',
+    generateBundle() {
+      const text = LICENSED.map(
+        ([pkg, title]) =>
+          `${'='.repeat(72)}\n${title}\n${'='.repeat(72)}\n\n${readFileSync(join(root, 'node_modules', pkg, 'LICENSE'), 'utf8').trim()}\n`,
+      );
+      // 頭の目印（BOM）が無いと、文字の種類を告げない配信では、日本語が化ける
+      this.emitFile({
+        type: 'asset',
+        fileName: 'licenses.txt',
+        source: `\uFEFFASCII LUMINESCENCE が使っている、フォントとプログラムのライセンス\n\n${text.join('\n')}`,
+      });
+    },
+  };
+}
+/** 版の表示：組み立てるコミットの日付と短いハッシュ。git で分からない時（履歴を持たない組み立てなど）は、組み立てた日 */
+export function version() {
+  try {
+    return execFileSync('git', ['log', '-1', '--format=%cs %h'], {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
 }

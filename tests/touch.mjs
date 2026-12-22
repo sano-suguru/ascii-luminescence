@@ -134,7 +134,19 @@ await withBrowser(async ({ browser, base }) => {
       return out;
     });
     if (r.length) errs.push(`${device}：探索中のボタンが重なる（${r.join('、')}）`);
-    // 左下の伝言と下の HUD も重ならない（伝言は、始めの伝言と、初めて指で入った時の一言）
+    // 始めの案内の一言も、ボタンとその他の表示に重ならない
+    const gh = await pg.evaluate(() => {
+      const a = document.getElementById('hint').getBoundingClientRect();
+      if (!document.getElementById('hint').innerText) return '出ていない';
+      return ['#touchbar', '#rollB', '#castR', '#castL', '#status', '#mapwrap', '#hotbar']
+        .filter((s) => {
+          const o = document.querySelector(s).getBoundingClientRect();
+          return a.left < o.right && o.left < a.right && a.top < o.bottom && o.top < a.bottom;
+        })
+        .join('、');
+    });
+    if (gh) errs.push(`${device}：始めの案内の一言が、ほかの表示と重なる（${gh}）`);
+    // 左下の伝言と下の HUD も重ならない
     const lh = await pg.evaluate(() => {
       const a = document.getElementById('log').getBoundingClientRect(),
         o = document.getElementById('hotbar').getBoundingClientRect();
@@ -572,7 +584,7 @@ await withBrowser(async ({ browser, base }) => {
     await reaches(pg, '#intropanel', 'タイトル');
     await tapEnter(pg);
     await advance(pg, 2);
-    if (!(await text('#log')).includes('左半分で動く')) errs.push('狭い画面：初めて指で入った時の一言が出ない');
+    if (!(await text('#hint')).includes('左半分を押して倒すと歩く')) errs.push('狭い画面：初めて指で入った時の一言が出ない');
 
     // メニューと、メニューの中に開く操作の案内（[戻る] で一覧に戻る）
     await tap('#menuB');

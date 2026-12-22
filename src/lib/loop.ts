@@ -18,6 +18,7 @@ import { drawDoors, drawFixtures, drawRunesWorld, drawTraps, drawWebs } from './
 import { drawBoltFx, drawFire, drawFrozen, wakeOf } from './fx.ts';
 import { drawGallery, trackSeen, updateGallery } from './gallery.ts';
 import { brimRecover, regrow, stepFire, stepGas, updateFrozen } from './ground.ts';
+import { updateGuide } from './guide.ts';
 import { drawViewWeapons } from './held.ts';
 import { drawLegendWorld } from './legend.ts';
 import { advance, checkEvents, computeFOV, levelSeed, newLevel, newRun, updateFinal } from './levels.ts';
@@ -56,7 +57,7 @@ import {
   ui,
   vfx,
 } from './state.ts';
-import { isPaused, renderStatus, setHelp, updateSearch, updateStealth } from './status.ts';
+import { isPaused, renderStatus, updateSearch, updateStealth } from './status.ts';
 import { took } from './took.ts';
 
 // ---------------------------------------------------------------- sizing
@@ -317,10 +318,7 @@ export function tick(raw: number, draw: boolean): void {
     clock.mapT = 0;
     if (ui.uiMode === 0) inPhase('map', () => drawMap());
   }
-  if (ui.helpT > 0) {
-    ui.helpT -= dt;
-    if (ui.helpT <= 0 && ui.helpOn) setHelp(false);
-  }
+  updateGuide(dt);
   must(must(gfx.finalPass, '後処理').uniforms['uTime']).value = t;
   must(must(gfx.finalPass, '後処理').uniforms['uFade']).value = clamp(here.fade, 0, 1);
   must(must(gfx.finalPass, '後処理').uniforms['uHurtDir']).value = { x: vfx.hurtX, y: vfx.hurtY };

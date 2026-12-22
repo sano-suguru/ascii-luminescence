@@ -99,13 +99,11 @@ export function menuAct(k: string | undefined): void {
   else if (ui.touch && (k === 'help' || k === 'chron' || k === 'book')) menuGo(k);
   else if (k === 'help') {
     setHelp(!ui.helpOn);
-    ui.helpT = 0;
     renderMenu();
   } else if (k === 'chron') {
     ui.chronOn = !ui.chronOn;
     ui.helpOn = false;
     ui.bookOn = false;
-    ui.helpT = 0;
     const el = document.getElementById('help');
     if (el) {
       if (ui.chronOn) renderChron();
@@ -116,7 +114,6 @@ export function menuAct(k: string | undefined): void {
     const el = document.getElementById('help');
     ui.chronOn = false;
     ui.helpOn = false;
-    ui.helpT = 0;
     ui.bookOn = !ui.bookOn;
     if (el) {
       if (ui.bookOn) renderBook();

@@ -153,7 +153,6 @@ function onKeyDown(e: KeyboardEvent): void {
     ui.chronOn = !ui.chronOn;
     ui.helpOn = false;
     ui.bookOn = false;
-    ui.helpT = 0;
     const el = document.getElementById('help');
     if (el) {
       if (ui.chronOn) renderChron();
@@ -162,7 +161,6 @@ function onKeyDown(e: KeyboardEvent): void {
   }
   if (ui.started && (e.key === '?' || e.code === 'Slash')) {
     setHelp(!ui.helpOn);
-    ui.helpT = 0;
   }
 }
 // 装備の画面を開け閉めする（Tab とタッチの [装備]）。祭壇の画面が開いていれば、閉じて装備の画面を開く
