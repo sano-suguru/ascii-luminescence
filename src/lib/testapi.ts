@@ -8,6 +8,7 @@ import { MTYPES } from './creatures.ts';
 import { crumble, debrisInfo } from './debris.ts';
 import { drawMonster, drawMonster0, drawTentacles } from './bodies/draw.ts';
 import { buildWorld } from './build.ts';
+import { EYES_GRID, eyesMap, eyesNow, eyesTurn } from './eyes.ts';
 import { openBestiary, showBeast } from './gallery.ts';
 import { applyOpen, canPutAt, equipWeapon, makeRune, slotSet, syncHands } from './gear.ts';
 import { chillArea, ignite, tallAt } from './ground.ts';
@@ -38,6 +39,7 @@ import {
   iceT,
   MUS,
   player,
+  saved,
   SND,
   skipPhases,
   TEST,
@@ -824,6 +826,15 @@ export function initTestApi(): void {
           mobs: here.monsters.map((m) => ({ key: m.key, exp: expOf(m) })),
           need: Array.from({ length: 30 }, (_, i) => expNeed(i + 1)),
         };
+      },
+      // 自動で遊ぶ役（tools/play.mjs）の目と手：画面と音から分かる事だけ（src/lib/eyes.ts）
+      eyes: eyesNow,
+      eyesMap,
+      eyesGrid: EYES_GRID,
+      turn: eyesTurn,
+      // 全部の解放を済んだ事にするか（テスト用モードは、はじめは済んだ事にしている）。false なら、初めて遊ぶ人の保存と同じ
+      unlockAll(on: boolean) {
+        saved.DEVALL = on;
       },
       // every place a run can visit, for generation checks
       places() {

@@ -7,7 +7,8 @@ import { makeRune, applyOpen, resetRunes } from './gear.ts';
 import { type Level, generateLevel } from './generate.ts';
 import { tallAt, initFire } from './ground.ts';
 import { makeHistory } from './history.ts';
-import { legendAll, descentSealed } from './legend.ts';
+import { descentSealed, getLegend, legendAll } from './legend.ts';
+import { computeVis } from './light.ts';
 import { msg } from './log.ts';
 import { mr, mpick, keyedRand, roll } from './random.ts';
 import { took } from './took.ts';
@@ -36,8 +37,8 @@ import {
 import { renderStatus, renderHelp, showHint } from './status.ts';
 import { SPECIALS } from './strata.ts';
 import { weaponPool, unlocked } from './unlocks.ts';
-import { BRANCHES, CELL, FINAL_DEPTH, MH, MW, NCELL, TF, TP, TW, LQ_DEEP, LQ_WATER, REALMS } from './world.ts';
-import { MACHINE_INFO } from './names.ts';
+import { BRANCHES, CELL, FINAL_DEPTH, MH, MW, NCELL, TF, TP, TW, LQ_DEEP, LQ_WATER, REALMS, NSL, cpos } from './world.ts';
+import { LEGEND_ORDER, MACHINE_INFO } from './names.ts';
 import { awardLore, graveCandidates, graveRows, loreRows, resultPlace, saveGrave, startNewRun } from './results.ts';
 import { boxText } from './text.ts';
 import { buildWorld, setFog, updateWater } from './build.ts';
@@ -149,13 +150,20 @@ export function advance(go?: string): void {
     return;
   }
   if (here.realm) {
-    here.depth = here.realm.ret;
+    here.depth = Math.min(FINAL_DEPTH, here.realm.ret);
     here.realm = null;
     return;
   }
   if (here.branch) {
     if (here.branch.lvl < here.branch.len) {
       here.branch.lvl++;
+      return;
+    }
+    // 最深部の手前から入った支道は、伝説の物がまだ足りなければ、入った所へ戻る（下りは封じられたまま）
+    if (here.branch.ret >= FINAL_DEPTH && !legendAll()) {
+      here.depth = here.branch.ret - 1;
+      here.branch = null;
+      here.arrive = 'bstairs';
       return;
     }
     here.depth = here.branch.ret;
@@ -204,6 +212,49 @@ export function generate(seed: number, depth: number): Level {
   if (r.lordType) MTYPES['lord'] = r.lordType;
   if (r.beastType) MTYPES['X'] = r.beastType;
   return r.level;
+}
+/**
+ * 最深部の手前で、伝説の物が足りずに下りが封じられている時、取り残した支道への口を階段のそばに開く（本道は下り一方なので、これが無いと行き止まりになる）。
+ * 支道を1つ済ませて戻ると、次に足りない支道の口になる。生成の乱数は引かない
+ */
+export function openLostBranch(): void {
+  const D = level(),
+    L = getLegend();
+  if (!L || !descentSealed() || here.inter || D.bstairs) return;
+  const key = LEGEND_ORDER.filter((k) => !L.have.has(k)).map((k) => lookup(L.items, k).branch)[0];
+  if (!key) return;
+  // 階段から歩いて近い順に調べる。口は踏むと下りてしまうので、通り道をふさがないように、まわりの4マスも歩ける所だけにする
+  const walk = (i: number): boolean => D.tile[i] === TF && !D.solid.has(i),
+    dirs = [1, -1, MW, -MW],
+    seen = new Set([D.stairs]),
+    line = [D.stairs];
+  let c = -1;
+  for (const i of line) {
+    const far = Math.hypot((i % MW) - (D.stairs % MW), ((i / MW) | 0) - ((D.stairs / MW) | 0)) >= 2.5;
+    if (far && !D.liquid[i] && !D.fixCell.has(i) && dirs.every((o) => walk(i + o)) && !D.items.some((o) => o.i === i)) {
+      c = i;
+      break;
+    }
+    for (const o of dirs) {
+      const j = i + o;
+      if (seen.has(j) || !walk(j)) continue;
+      seen.add(j);
+      line.push(j);
+    }
+  }
+  if (c < 0) return;
+  const col = lookup(BRANCHES, key).col,
+    [x, z] = cpos(c);
+  // 灯りは、階段の灯りの隣に足す（数がいっぱいなら、最後の灯りと入れ替えずに、階段の灯りを使う）
+  let li = D.fixtures.find((f) => f.type === 'stairs')?.li ?? 0;
+  if (D.lights.length < NSL) {
+    const L2 = { x, y: 1.7, z, col, int: 1.8, rad: 8.5, type: 'bstairs', ph: 0, f: 1 };
+    D.lights.push({ ...L2, vis: computeVis(L2, D.tile) });
+    li = D.lights.length - 1;
+  }
+  D.fixtures.push({ type: 'bstairs', x, z, col, li, acc: 0, ph: 0 });
+  D.fixCell.set(c, { ch: '>', col });
+  D.bstairs = { cell: c, key };
 }
 /**
  * 最深部の支度：天井の一番高い、まわりが開けた床（王の影が立つ所 c0）を探し、小さな生き物のほかを消して、最深部の状態を作る
@@ -557,6 +608,7 @@ export function checkEvents(first?: boolean): void {
         updatePlayer.sealT = clock.time;
         sDenied();
         msg('<b style="color:#a98cff">.</b>階段の先は、底の見えない闇に塞がれている。三つの窪みが、何かを待つように淡く光っている。');
+        if (level().bstairs) msg('<b style="color:#c9b8ff">&gt;</b>そばの床に、取り残した光のほうへ下る脇道が口を開けている。');
       }
     } else {
       here.trans = { phase: 'out', t: 0, regen: false };
@@ -597,6 +649,7 @@ export function newLevel(seedOverride?: number): void {
   here.D = generate(seedOverride !== undefined ? seedOverride : levelSeed(), here.depth);
   const tGen = performance.now();
   if (here.depth === FINAL_DEPTH && !here.branch && !here.realm) here.D.finalVault = true;
+  openLostBranch();
   blaze.frozen = new Map();
   placeRunesForLevel();
   here.itemsN = level().items.length;

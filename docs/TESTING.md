@@ -87,6 +87,7 @@
 | 迷宮の生成 | `node tests/levels.mjs --seed 番号` |
 | 手触り（見回す速さ・スティック） | `node tools/feel.mjs` |
 | 本道で入る経験と、着いた場所ごとのレベル（`docs/DESIGN.md` の神託所の集計など） | `node tools/pace.mjs` |
+| 難しさ・武器の釣り合い・退屈な時間（1周を通して、変える前と後で同じシードを比べる） | `pnpm play`（自動で遊ぶ役。人にできる操作だけで遊ぶ。腕前は2つ。中身と使い方は `tools/play.mjs` の頭） |
 | 場面の切り替えの重さ・スマホの遅さ | `node tools/transitions.mjs`・`node tools/auto-run.mjs`、記録は `node tools/diag-report.mjs` |
 | PV を撮る | `node tools/pv.mjs`（台本は `tools/pv/scenes.mjs`、決まりは `tools/pv/script.mjs` の頭） |
 | 組み立てた JS のエラーの場所 | `pnpm where ファイル:行:列` |

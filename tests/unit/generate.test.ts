@@ -2,6 +2,7 @@
 // 共通部分（全部の場所・gen）は gen-places.ts。歩いて行けるかは reach.test.ts（別のファイルにして、並べて走らせる）
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { GenEnv, GenResult } from '../../src/lib/generate.ts';
+import { FINAL_DEPTH } from '../../src/lib/world.ts';
 import { PLACES, type Place, gen as gen0, loadEnv } from './gen-places.ts';
 import { caseOut } from './case-out.mjs';
 
@@ -68,6 +69,11 @@ describe('迷宮の生成', () => {
       expect(level.stairs).toBeGreaterThanOrEqual(0);
     }
   });
+  it('最深部には、異界の門も支道への口も無い（その先の階へ抜けない）。手前の階には門がある物もある', () => {
+    const at = (depth: number) => Array.from({ length: 30 }, (_, q) => gen(q * 77 + 5, { depth }, q).level);
+    expect(at(FINAL_DEPTH).filter((L) => L.portal || L.bstairs)).toEqual([]);
+    expect(at(FINAL_DEPTH - 1).some((L) => L.portal)).toBe(true);
+  }, 60000);
   // 全部の場所の生成の指紋（日本語の文は除き、欄の並びによらない）。ブラウザ（Chromium）の __test.gen でも同じ値になる。
   // 生成を変えると変わる。意図して変えた時は、ブラウザでも同じ値になることを確かめてから作り直す
   it('今の迷宮と同じになる（全部の場所の指紋）', () => {
