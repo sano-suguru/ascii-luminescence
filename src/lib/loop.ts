@@ -323,6 +323,7 @@ export function tick(raw: number, draw: boolean): void {
   }
   must(must(gfx.finalPass, '後処理').uniforms['uTime']).value = t;
   must(must(gfx.finalPass, '後処理').uniforms['uFade']).value = clamp(here.fade, 0, 1);
+  must(must(gfx.finalPass, '後処理').uniforms['uHurtDir']).value = { x: vfx.hurtX, y: vfx.hurtY };
   must(must(gfx.finalPass, '後処理').uniforms['uHurt']).value =
     vfx.hurtFlash + (player.hp < adv.PLAYER_MAX * 0.25 && !adv.dead ? 0.18 + 0.08 * Math.sin(t * 4) : 0);
   inPhase('pickup', () => {

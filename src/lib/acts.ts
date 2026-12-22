@@ -49,6 +49,21 @@ const RUSH_SPEED = 15;
 /** 技の傷の後、同じ生き物が次の技を始めるまでの短い間 */
 const BREATH = 0.25;
 
+/** 当たる所 zn に、点 (x, z) が入っているか。すぐ外（0.3 まで）も中と見る（自動で遊ぶ役の目 src/lib/eyes.ts が使う） */
+export function zoneNear(mv: Move, zn: Zone, x: number, z: number): boolean {
+  const sh = mv.shape,
+    wet = playerWet();
+  if (!sh) return false;
+  for (const [ox, oz] of [
+    [0, 0],
+    [0.3, 0],
+    [-0.3, 0],
+    [0, 0.3],
+    [0, -0.3],
+  ] as const)
+    if (inShape(sh, zn.yaw, x + ox - zn.x, z + oz - zn.z, wet)) return true;
+  return false;
+}
 /** 生き物 m が使う技の並び（無ければ null） */
 export const movesOf = (m: { key?: string; ty: { boss?: boolean; sk?: string } }): readonly Move[] | null =>
   MOVES[m.ty.boss && m.ty.sk ? (m.ty.sk.startsWith('final') ? m.ty.sk : `lord:${m.ty.sk}`) : (m.key ?? '')] ?? null;
@@ -177,7 +192,7 @@ function strike(m: Mob, mv: Move): boolean {
     }
     return false;
   }
-  hurtPlayer(roll(mv.dmg[0], mv.dmg[1]), `${m.ty.name}の${mv.name}`);
+  hurtPlayer(roll(mv.dmg[0], mv.dmg[1]), `${m.ty.name}の${mv.name}`, m);
   if (mv.leave === 'ice') player.numbT = 2.2;
   return true;
 }
@@ -193,7 +208,7 @@ export function layWeb(i: number): void {
   blaze.fuel[i] = Math.max(nth(blaze.fuel, i), 0.9);
 }
 /** 当たる所 zn を放つ：中のプレイヤーに当て、残す物を残し、粒を散らす */
-function fire(m: Mob, mv: Move, zn: Zone): void {
+function strikeZone(m: Mob, mv: Move, zn: Zone): void {
   const s = must(mv.shape);
   if (!mv.rush) {
     if (
@@ -417,7 +432,7 @@ export function actStep(m: Mob, dt: number, dp: number): boolean {
     }
     if (zn.left > 0) {
       zn.left -= dt;
-      if (zn.left <= 0) fire(m, a.mv, zn);
+      if (zn.left <= 0) strikeZone(m, a.mv, zn);
     } else if (zn.fade > 0) zn.fade -= dt;
   });
   if (adv.dead) return true;

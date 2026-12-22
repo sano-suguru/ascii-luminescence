@@ -2,6 +2,7 @@
 // 目は、人が画面と音から分かる事だけを返す：見えている生き物（画面とミニマップ）、溜めの動き（見えなくても、こすれる音の向きで分かる）、飛んでくる矢、
 // 見た所のある地図、見た物、方向の矢印、開いている画面の選択肢、自分の体力と手と袋。見ていない部屋・隠れた罠・敵の体力の数は返さない。
 // 記録（rec）だけは、結果の表に書くための数で、遊ぶ役は判断に使わない。
+import { zoneNear } from './acts.ts';
 import { must, nth } from './array.ts';
 import { altarOpts, guardedNow } from './altars.ts';
 import { arrowTargets } from './arrows.ts';
@@ -130,6 +131,12 @@ export function eyesNow() {
         noticed: m.noticed,
         wind: Math.max(0, m.wind ?? 0),
         charge: Math.max(0, m.charge ?? 0),
+        // 床に出ている、技の当たる所（溜めの残りの秒と、その点が中か。体の幅の分だけ広く見る）
+        zones: (m.act?.zones ?? [])
+          .filter((zn) => zn.delay <= 0 && zn.left > 0)
+          .map((zn) => ({ left: zn.left, hit: (x: number, z: number): boolean => zoneNear(must(m.act).mv, zn, x, z) })),
+        // 技の後の隙（動けない残りの秒）
+        open: m.act?.phase === 'rest' ? m.act.left : 0,
         hit: (m.hitT ?? 0) > 0,
         boss: !!m.ty.boss,
         beast: !!m.ty.beast,

@@ -6,7 +6,7 @@
 // 階は Node で本物の迷宮を生成するので、迷宮の生成を変えると、この指紋も変わる（その時は generate.test.ts の指紋と一緒に作り直す）。
 // テストを .mjs で書くのは、偽の画面の部品を、本物の型に合わせられないため。
 import { describe, expect, it, vi } from 'vitest';
-import { ui } from '../../src/lib/state.ts';
+import { adv, here, ui } from '../../src/lib/state.ts';
 import { fnv } from './fight-cases.mjs';
 import { NAMES, panelCases, panelDom, panelText } from './panels-cases.mjs';
 import { swapGlobals } from './ui-cases.mjs';
@@ -54,6 +54,33 @@ describe('指紋', () => {
     expect(new Set(calls.map((c) => c.name).filter((n) => NAMES.includes(n)))).toEqual(new Set(NAMES));
     expect(calls.filter((c) => c.threw).map((c) => [c.name, c.threw])).toEqual([]);
     expect(all.every((c) => c.timers === 0)).toBe(true);
+  });
+});
+
+describe('階を移る間', () => {
+  it('裂け目や階段で階を移っている間は、レベルアップや祭壇の画面を開かず、着いてから開く', async () => {
+    const { updateAltarPanel } = await import('../../src/lib/panels.ts'),
+      restore = swapGlobals({ document: panelDom().document, performance: { now: () => 1000 } }),
+      old = { pending: adv.lvl.pending, dead: adv.dead, D: here.D };
+    try {
+      Object.assign(ui, { started: true, lvlOpen: false, altarOpen: false, invOpen: false, menuOpen: false, dbgOpen: false });
+      here.D = { items: [] };
+      adv.dead = false;
+      adv.lvl.pending = 1;
+      here.trans = { phase: 'out', t: 0, regen: false };
+      updateAltarPanel();
+      expect(ui.lvlOpen).toBe(false);
+      here.trans = null;
+      updateAltarPanel();
+      expect(ui.lvlOpen).toBe(true);
+    } finally {
+      Object.assign(ui, { started: false, lvlOpen: false });
+      adv.lvl.pending = old.pending;
+      adv.dead = old.dead;
+      here.D = old.D;
+      here.trans = null;
+      restore();
+    }
   });
 });
 
