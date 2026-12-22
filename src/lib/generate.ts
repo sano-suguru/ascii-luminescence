@@ -2447,7 +2447,8 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       const ks = Object.keys(REALMS).filter((k) => depth >= lookup(REALMS, k).minD),
         rk = nth(ks, Math.floor(rand() * ks.length)),
         c = pickSpot();
-      if (c >= 0) {
+      // 最深部には門を作らない（くぐると、王の影のいない、その先の階へ抜けて、終われなくなる）
+      if (c >= 0 && depth < FINAL_DEPTH) {
         addFix('portal', c, lookup(REALMS, rk).col, 1.6, 2.0, 9, '0');
         portal = { cell: c, key: rk };
       }
