@@ -114,7 +114,7 @@ describe('恩恵の選択肢', () => {
     gear.bag = [{ uid: 9, type: 'fire' }];
     expect([blessUseful('kindle'), blessUseful('momentum'), blessUseful('shatter')]).toEqual([true, true, false]);
     gear.bag = [];
-    nth(gear.hands.L.slots, 0) ?? (gear.hands.L.slots[0] = { uid: 8, type: 'ice' });
+    gear.hands.L.slots[0] = { uid: 8, type: 'ice' };
     expect(blessUseful('shatter')).toBe(true);
   });
 });
