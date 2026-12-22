@@ -864,7 +864,8 @@ export function installBrain(opt) {
     const hunt = !!e.branch && !e.rec.lordGone && spent < 400;
     const full = !hunt && spent > S.look * (visits.get(e.place) > 1 ? 0.6 : 1);
     // 見えていても、まだ道の分からない階段は、見つけた事にしない
-    const way = e.stairsSeen && near(e.stairs)[1] < 1e8;
+    const enter = (i) => flood(here, i).end >= 0; // 階を移る所へ、入れるか（角越しの隣まで行けるだけでは、入れない）
+    const way = e.stairsSeen && enter(e.stairs);
     if (!(full && (way || e.legendAll)) && !(e.legendAll && way)) {
       let b = null;
       for (let i = 0; i < map.length; i++) {
@@ -885,17 +886,11 @@ export function installBrain(opt) {
       }
     }
     // 封じられた最深部の手前の口は、取り残した伝説の物のある支道なので、一度行った所でも行く
-    if (
-      e.branchDoor &&
-      ((e.sealed && e.depth === 12) || !doneBranch.has(e.branchDoor.key)) &&
-      ok(e.branchDoor.i) &&
-      near(e.branchDoor.i)[1] < 1e8
-    )
+    if (e.branchDoor && ((e.sealed && e.depth === 12) || !doneBranch.has(e.branchDoor.key)) && ok(e.branchDoor.i) && enter(e.branchDoor.i))
       return { i: e.branchDoor.i, j: e.branchDoor.i, why: '支道', exact: true };
-    if (e.portal && !doneBranch.has(e.portal.key) && ok(e.portal.i) && low > 0.6 && near(e.portal.i)[1] < 1e8)
+    if (e.portal && !doneBranch.has(e.portal.key) && ok(e.portal.i) && low > 0.6 && enter(e.portal.i))
       return { i: e.portal.i, j: e.portal.i, why: '異界', exact: true };
-    if (!hunt && e.stairsSeen && ok(e.stairs) && near(e.stairs)[1] < 1e8 && !e.sealed)
-      return { i: e.stairs, j: e.stairs, why: '下り階段', exact: true };
+    if (!hunt && e.stairsSeen && ok(e.stairs) && way && !e.sealed) return { i: e.stairs, j: e.stairs, why: '下り階段', exact: true };
     // 封じられた階段のそばへ行く（番人がいる）・覚えている敵の所へ
     if (e.sealed && e.stairsSeen && ok(e.stairs)) {
       const [j, c] = near(e.stairs);

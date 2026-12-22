@@ -3786,6 +3786,36 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       });
     }
   }
+  // あふれる溶岩の順（部屋の裂け目と火口）から、道を切るマスを外す：選んだ後に置いた柱や置物も壁とみなし、全部が流れた後でも、
+  // 残りの床がどこも歩いて行けるようにする（外したマスの先で、流れのつながらないマスも外す）。乱数は引かない
+  {
+    const posts = [...solid.keys()].filter((i) => tile[i] === TF),
+      lava: number[] = [];
+    for (const i of posts) tile[i] = TP;
+    let lost = countTF() - flood(startI);
+    const trim = (src: number, order: number[]): number[] => {
+      const kept = new Set<number>();
+      for (const c of order) {
+        if (c !== src && !D4.some((d) => kept.has(c + d[0] + d[1] * W))) continue;
+        const was = nth(liquid, c);
+        liquid[c] = LQ_LAVA;
+        const now = countTF() - flood(startI);
+        if (now > lost) {
+          liquid[c] = was;
+          continue;
+        }
+        lost = now;
+        kept.add(c);
+        lava.push(c, was);
+      }
+      return [...kept];
+    };
+    for (const r of rooms)
+      if (r.mdata?.type === 'lavaflow' && r.mdata.order && r.mdata.src !== undefined) r.mdata.order = trim(r.mdata.src, r.mdata.order);
+    for (const e of erupts) e.order = trim(e.src, e.order);
+    for (let k = lava.length - 2; k >= 0; k -= 2) liquid[nth(lava, k)] = nth(lava, k + 1);
+    for (const i of posts) tile[i] = TF;
+  }
   // the deepest place: a high vault over the bottom, so the last shadow stands under its own dark sky
   if (depth === FINAL_DEPTH && !branch && !realm) {
     const sx0 = stI % W,

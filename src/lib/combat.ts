@@ -81,7 +81,7 @@ import {
 import { renderStatus, makeNoise, onNoticed } from './status.ts';
 import { D4, LQ_DEEP, LQ_WATER, MW, TF, CELL, MH, NCELL, TC, TW, TX } from './world.ts';
 import { clamp } from './rng.ts';
-import { die } from './levels.ts';
+import { die, openCell } from './levels.ts';
 import { crumble, scatter } from './debris.ts';
 import { victory } from './results.ts';
 import { saveBook } from './save.ts';
@@ -504,7 +504,7 @@ export function dropRune(m: Mob): void {
       at += d;
       break;
     }
-  placeAltar(at, 'lordaltar' + clock.time, { lord: true, born: clock.time });
+  placeAltar(openCell(at), 'lordaltar' + clock.time, { lord: true, born: clock.time });
   look(() => {
     for (let q = 0; q < 14; q++) {
       const a = mr() * 6.28;
@@ -523,12 +523,12 @@ export function lordFell(m: Mob): void {
         si += d;
         break;
       }
-    level().items.push({ i: si, kind: 'slot', taken: false, born: clock.time });
+    level().items.push({ i: openCell(si), kind: 'slot', taken: false, born: clock.time });
   }
   const k = legendOfBranch(here.branch.key),
     L = getLegend();
   if (k && L && !L.have.has(k)) {
-    level().items.push({ i: m.cz * MW + m.cx, kind: 'legend', legend: k, taken: false, born: clock.time });
+    level().items.push({ i: openCell(m.cz * MW + m.cx), kind: 'legend', legend: k, taken: false, born: clock.time });
     const c = lookup(LEGEND_KINDS, k).col;
     look(() => {
       for (let q = 0; q < 60; q++) {

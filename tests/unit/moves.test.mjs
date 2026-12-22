@@ -4,11 +4,12 @@
 // テストを .mjs で書くのは、偽の画面の部品を本物の型に合わせられないため。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { movesOf, startMove, webFell } from '../../src/lib/acts.ts';
-import { applyElem, boom, damageMonster, monsterStrike } from '../../src/lib/combat.ts';
+import { applyElem, boom, burstFire, damageMonster, monsterStrike, updateLife } from '../../src/lib/combat.ts';
 import { MTYPES } from '../../src/lib/creatures.ts';
 import { updateFoeShots } from '../../src/lib/foeshots.ts';
 import { initFire } from '../../src/lib/ground.ts';
-import { makeMonster, updateMonster } from '../../src/lib/monsters.ts';
+import { openCell } from '../../src/lib/levels.ts';
+import { bodyUnseen, makeMonster, updateMonster } from '../../src/lib/monsters.ts';
 import { MOVES, inShape, outline } from '../../src/lib/moves.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 import { HORDES, STRATA } from '../../src/lib/strata.ts';
@@ -268,10 +269,11 @@ describe('敵ごとの持ち味', () => {
     expect(here.D.webAt.get(here.D.webs[0].i)).toBe(here.D.webs[0]);
   });
   it('ピンクゼリー：打つと残りの体力を分け合って分かれ、火では分かれない', () => {
-    const m = put('J', 3);
+    const m = put('J', 3),
+      half = (m.hp - 10) / 2;
     damageMonster(m, 10, 'blade');
     expect(here.monsters.length).toBe(2);
-    expect(here.monsters.map((o) => o.hp)).toEqual([20, 20]);
+    expect(here.monsters.map((o) => o.hp)).toEqual([half, half]);
     expect(here.monsters[1].ty.scale).toBeLessThan(MTYPES.J.scale);
     here.monsters = [];
     const n = put('J', 3);
@@ -280,6 +282,55 @@ describe('敵ごとの持ち味', () => {
     // いくら打っても、6体より多くはならない
     for (let q = 0; q < 30; q++) for (const o of here.monsters.slice()) if (!o.dead && o.hp > 2) damageMonster(o, 1, 'blade');
     expect(here.monsters.filter((o) => !o.dead).length).toBeLessThanOrEqual(6);
+  });
+  it('ファントム：近づく間は見えず、襲う溜めの間と、傷を受けた後は、姿が現れる', () => {
+    const m = put('P', 1.2);
+    m.showT = 0;
+    m.wind = 0;
+    m.atkCd = 0;
+    expect(bodyUnseen(m, 1.2)).toBe(true);
+    monsterStrike(m, DT, 1.2);
+    expect(m.wind).toBeGreaterThan(0);
+    expect(bodyUnseen(m, 1.2)).toBe(false);
+    clock.time += 5;
+    expect(bodyUnseen(m, 1.2)).toBe(true);
+    damageMonster(m, 1, 'blade');
+    expect(bodyUnseen(m, 1.2)).toBe(false);
+  });
+  it('自分の火は、自分の立つマスとその隣には付かない（クモの巣には付く）', () => {
+    const c = at(20, 20);
+    Object.assign(player, { x: 41, z: 41 });
+    here.D.webAt = new Map([[c + 1, { i: c + 1, ax: 0, gone: false }]]);
+    burstFire(c, 3, 1);
+    expect(blaze.fire[c]).toBe(0);
+    expect(blaze.fire[c - 1]).toBe(0);
+    expect(blaze.fire[c + 1]).toBeGreaterThan(0);
+    expect(blaze.fire[c + 2]).toBeGreaterThan(0);
+  });
+  it('床の火：駆け抜ける間は傷を受けず、0.5 秒いるごとに 1 の傷を受ける', () => {
+    const c = at(20, 20);
+    Object.assign(player, { x: 41, z: 41, burnT: 0 });
+    blaze.fire[c] = 1;
+    for (let t = 0; t < 0.4; t += DT) updateLife(DT);
+    blaze.fire[c] = 0;
+    updateLife(DT);
+    blaze.fire[c] = 1;
+    for (let t = 0; t < 0.4; t += DT) updateLife(DT);
+    expect(player.hp).toBe(9999);
+    for (let t = 0; t < 0.2; t += DT) updateLife(DT);
+    expect(player.hp).toBe(9998);
+  });
+  it('主の落とす物は、像の中や壁の中ではなく、歩いて行ける一番近いマスに置く', () => {
+    here.D.start = at(10, 10);
+    expect(openCell(at(20, 20))).toBe(at(20, 20));
+    here.D.solid.set(at(20, 20), 1);
+    const near = openCell(at(20, 20));
+    expect(Math.hypot((near % MW) - 20, ((near / MW) | 0) - 20)).toBe(1);
+    // 壁で囲まれた部屋の中（23から29）は、外の一番近いマスになる
+    for (let z = 22; z <= 30; z++)
+      for (let x = 22; x <= 30; x++) if (z === 22 || z === 30 || x === 22 || x === 30) here.D.tile[at(x, z)] = TW;
+    const out = openCell(at(24, 26));
+    expect(out).toBe(at(21, 26));
   });
   it('大きい技の溜めは、弱い一撃では崩れず、最大体力の3割の一撃で崩れる', () => {
     const m = put('O', 1.6);

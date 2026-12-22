@@ -50,4 +50,24 @@ describe('歩いて行けるか', () => {
     expect(seen).toBeGreaterThan(50);
     expect(fails).toEqual([]);
   }, 60000);
+  it('溶岩があふれ切った後も、柱や置物をよけて、下り階段と置かれた物まで行ける（40 シード）', () => {
+    const fails: string[] = [];
+    let seen = 0;
+    for (let seed = 1; seed <= 40; seed++)
+      for (const pl of PLACES) {
+        const L = gen(env, seed, pl, seed).level,
+          flows = [
+            ...L.rooms.flatMap((r) => (r.mdata?.type === 'lavaflow' ? (r.mdata.order ?? []) : [])),
+            ...L.erupts.flatMap((e) => e.order),
+          ];
+        if (!flows.length) continue;
+        seen++;
+        const liquid = Uint8Array.from(L.liquid);
+        for (const c of [...flows, ...L.solid.keys()]) liquid[c] = 3;
+        const missing = reachProblems({ ...L, liquid }, isFinal(pl));
+        if (missing.length) fails.push(`シード ${seed} ${JSON.stringify(pl)}：${missing.join('、')}`);
+      }
+    expect(seen).toBeGreaterThan(40);
+    expect(fails).toEqual([]);
+  }, 90000);
 });
