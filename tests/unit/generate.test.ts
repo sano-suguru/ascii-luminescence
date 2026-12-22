@@ -68,6 +68,20 @@ describe('迷宮の生成', () => {
       expect(level.stairs).toBeGreaterThanOrEqual(0);
     }
   });
+  it('本道のどの階にも、見どころ（部屋の出来事・特別な部屋・脇の小部屋・泉・支道や異界の口）が2つ以上ある', () => {
+    const few: string[] = [];
+    for (let depth = 1; depth <= 12; depth++)
+      for (let q = 0; q < 12; q++) {
+        const { level } = gen(q * 101 + depth + 9000, { depth }, q);
+        const n =
+          level.rooms.filter((r) => r.machine || r.vault || r.rkind || r.sanct || r.kindMsg).length +
+          level.fixtures.filter((f) => f.type === 'spring').length +
+          (level.bstairs ? 1 : 0) +
+          (level.portal ? 1 : 0);
+        if (n < 2) few.push(`深度${depth} の ${q} 番目：${n}`);
+      }
+    expect(few).toEqual([]);
+  }, 60000);
   // 全部の場所の生成の指紋（日本語の文は除き、欄の並びによらない）。ブラウザ（Chromium）の __test.gen でも同じ値になる。
   // 生成を変えると変わる。意図して変えた時は、ブラウザでも同じ値になることを確かめてから作り直す
   it('今の迷宮と同じになる（全部の場所の指紋）', () => {
