@@ -1034,8 +1034,11 @@ export function installBrain(opt) {
     if (e.won) return finish('勝ち');
     if (e.dead) return finish('倒れた', e.rec.cause);
     if (now() > opt.maxMin * 60) return finish('時間切れ', '');
-    if (e.moving) allUp();
-    else if (!panels()) {
+    // 選ぶ画面が開いていれば、それが先（開いている間はゲームが止まるので、階を移る途中でも先に選ぶ）
+    if (panels()) {
+      // 選んでいる
+    } else if (e.moving) allUp();
+    else {
       const foes = e.mobs.filter((m) => {
         const d = Math.hypot(m.x - e.x, m.z - e.z);
         if (!m.foe || !m.hostile || (skipMob.get(m.id) ?? 0) > now()) return false;

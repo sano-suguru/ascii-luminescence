@@ -278,12 +278,13 @@ export function closeAltar(dismiss: boolean): void {
 }
 /**
  * 毎フレーム：上がったレベルがあれば、レベルアップの画面を開く。祭壇の画面が開いていれば、階が無い・死んだ・選択肢が無い時に閉じる。
- * 閉じていれば、灯った祭壇の真ん中の台から1.5より近い時に開く（プレイヤーが閉じた祭壇は、離れるまで開かない）
+ * 閉じていれば、灯った祭壇の真ん中の台から1.5より近い時に開く（プレイヤーが閉じた祭壇は、離れるまで開かない）。
+ * 階を移っている間は、どちらも開かない（裂け目へ飛び降りた後に開くと、落ちる途中で止まる）
  */
 export function updateAltarPanel(): void {
   const el = document.getElementById('altarp');
   if (!el) return;
-  if (ui.lvlOpen) return;
+  if (ui.lvlOpen || (here.trans && !ui.altarOpen)) return;
   if (adv.lvl.pending > 0 && ui.started && !adv.dead && !isPaused()) {
     openLevelUp();
     return;
