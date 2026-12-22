@@ -505,8 +505,19 @@ export function installBrain(opt) {
     let worst = null;
     for (const m of e.mobs) {
       const d = Math.hypot(m.x - e.x, m.z - e.z);
-      if (m.wind > 0 && d < reachOf(m) + 0.5 && now() >= (dodge.get(m.id) ?? Infinity) && (!worst || m.wind < worst.wind)) worst = m;
+      if (
+        m.wind > 0 &&
+        !m.zones.length &&
+        d < reachOf(m) + 0.5 &&
+        now() >= (dodge.get(m.id) ?? Infinity) &&
+        (!worst || m.wind < worst.wind)
+      )
+        worst = m;
     }
+    // 床に出た当たる所：気づいた物のうち、今いる所に当たる物の、一番早い残り
+    zones = e.mobs.filter((m) => m.zones.length && now() >= (dodge.get(m.id) ?? Infinity)).flatMap((m) => m.zones);
+    let zone = 0;
+    for (const o of zones) if (o.hit(e.x, e.z) && (!zone || o.left < zone)) zone = o.left;
     let shot = null;
     for (const s of e.shots) {
       const dx = e.x - s.x,
@@ -520,9 +531,47 @@ export function installBrain(opt) {
       const k = Math.round(shot.vx * 100) + ':' + Math.round(shot.vz * 100);
       shotSeen.set(k, rnd() < S.see);
     }
-    return { worst, shot: shot && shotSeen.get(Math.round(shot.vx * 100) + ':' + Math.round(shot.vz * 100)) ? shot : null };
+    return { worst, zone, shot: shot && shotSeen.get(Math.round(shot.vx * 100) + ':' + Math.round(shot.vz * 100)) ? shot : null };
   };
   const shotSeen = new Map();
+  let zones = [];
+  /** 当たる所の外へ出る、一番近い向きと道のり（無ければ null） */
+  const wayOut = () => {
+    for (let d = 0.6; d <= 4.6; d += 0.5)
+      for (let k = 0; k < 16; k++) {
+        const a = e.yaw + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 8) + Math.PI / 2,
+          dx = -Math.sin(a),
+          dz = -Math.cos(a);
+        if (!zones.some((o) => o.hit(e.x + dx * d, e.z + dz * d)) && canGo(dx, dz, d)) return [dx, dz, d];
+      }
+    return null;
+  };
+  /** 床に出た当たる所から出る：歩いて間に合えば歩き、間に合わなければ、当たる寸前に転がる。動いたら true */
+  const leaveZone = (left) => {
+    const w = wayOut(),
+      late = opt.skill === 'expert' ? 0.26 : 0.4;
+    if (e.roll) return true;
+    if (w && w[2] / (e.cast ? 2.4 : 3) < left - 0.05) {
+      walk(w[0], w[1], !e.cast);
+      steer = [w[0], w[1]];
+      steerT = now() + 0.1;
+      return !e.cast;
+    }
+    if (left < late && e.rollCd <= 0) {
+      const out = w ?? evade({ x: e.x + Math.sin(e.yaw), z: e.z + Math.cos(e.yaw) });
+      if (out) {
+        letGo();
+        rollTo(out[0], out[1]);
+        return true;
+      }
+    }
+    if (w) {
+      letGo();
+      walk(w[0], w[1], true);
+      return true;
+    }
+    return false;
+  };
   /** (dx, dz) へ d 進んだ所まで歩けるか */
   const canGo = (dx, dz, d) => {
     for (let k = 0.5; k <= d + 0.01; k += 0.5) {
@@ -684,6 +733,7 @@ export function installBrain(opt) {
       rollTo((-s.vz / v) * side, (s.vx / v) * side);
       return;
     }
+    if (th.zone && leaveZone(th.zone)) return;
     if (th.worst && !e.roll) {
       const o = th.worst,
         out = evade(o);
@@ -868,7 +918,9 @@ export function installBrain(opt) {
     if (tidyBag()) return;
     if (flee()) return;
     // 狙うのをやめた相手の攻撃も、よける
-    const th = threats().worst;
+    const seen = threats(),
+      th = seen.worst;
+    if (seen.zone && leaveZone(seen.zone)) return;
     if (th && th.wind < 0.3 && e.rollCd <= 0 && !e.roll) {
       const out = evade(th);
       if (out) return rollTo(out[0], out[1]);
@@ -979,11 +1031,14 @@ export function installBrain(opt) {
       lord.seen = now();
       lord.sec = Math.round(now() - lord.t0);
     }
-    if (e.won) return finish('勝ち');
+    if (e.won || (opt.lord && rec.lords.some((l) => l.win))) return finish('勝ち');
     if (e.dead) return finish('倒れた', e.rec.cause);
     if (now() > opt.maxMin * 60) return finish('時間切れ', '');
-    if (e.moving) allUp();
-    else if (!panels()) {
+    // 選ぶ画面が開いていれば、それが先（開いている間はゲームが止まるので、階を移る途中でも先に選ぶ）
+    if (panels()) {
+      // 選んでいる
+    } else if (e.moving) allUp();
+    else {
       const foes = e.mobs.filter((m) => {
         const d = Math.hypot(m.x - e.x, m.z - e.z);
         if (!m.foe || !m.hostile || (skipMob.get(m.id) ?? 0) > now()) return false;

@@ -4,6 +4,7 @@
 // まわりの様子は、迷宮の生成を使わずに、ここで小さな地図（水・溶岩・沼・崖・水晶の塊と、洞窟の部屋）を作る（迷宮の生成を変えても、この指紋は変わらない）。
 // 音の乱数（sndRand）は場合ごとにシードで決める。音は見た目の乱数（Math.random）を引かないはずなので、Math.random を呼ぶと、記録に ['Math.random'] が残る。
 // 書き換えた状態（SND・player・here・blaze・MUS の主音と次の小節）と、setTimeout・Math.random・音の乱数・window は、終わったら元に戻す。
+import { nth } from '../../src/lib/array.ts';
 import { setSoundRand } from '../../src/lib/random.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 import { MUS, SND, blaze, here, player } from '../../src/lib/state.ts';
@@ -140,7 +141,7 @@ export function audioCases(F, seeds) {
     ['sSqueak', xz],
     ['sHowl', xz],
     ['sAlarm', xz],
-    ['sHit', xz],
+    ['sImpact', (r) => [nth(['cut', 'stab', 'blunt', 'burn', 'punch'], Math.floor(r() * 5)), r(), ...xz(r)]],
     ['sDull', xz],
     ['sXbow', () => []],
     ['sHurt', () => []],

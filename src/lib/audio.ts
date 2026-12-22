@@ -336,16 +336,37 @@ export function sSqueak(x: number | undefined, z: number | undefined): void {
 
 // ---------------------------------------------------------------- 手応えの音（当たる・傷を受ける・倒す・歩く・仕掛け・画面）
 // 小さなスピーカー（スマホ・ノートPC）は 200Hz から 400Hz より下をほとんど鳴らさないので、どの音も芯を 400Hz より上に置き、低い音は重ねるだけにする。
-/** 武器や術が当たった音（ふつうの効き）：叩く雑音と、短い胴鳴り。続けて当たっても、30ミリ秒より詰めて鳴らさない */
-export function sHit(x: number | undefined, z: number | undefined): void {
+/**
+ * 武器が当たった音（src/lib/feel.ts の表の当たり方と重さ 0 から 1）：切る（高い擦れ）・刺さる（短い打ち込み）・弾ける（鈍い胴鳴り）・焼く（小さなはぜ）・殴る（肉を打つ音）。
+ * 重いほど低く長く、重い物には 400Hz あたりの胴鳴りを重ねる。続けて当たっても、30ミリ秒より詰めて鳴らさない
+ */
+export function sImpact(bite: string, heft: number, x: number | undefined, z: number | undefined): void {
   if (!sndReady()) return;
   const t = actx().currentTime;
   if (t - SND.hitT < 0.03) return;
   SND.hitT = t;
-  const o = sOut(x, z, 0.5),
-    k = 0.9 + sndRand() * 0.2;
-  sEnv(sNoise(t, 0.08, 'bandpass', 1500 * k, 1.1, o), t, 0.002, 0.07);
-  sEnv(sTone(t, 'triangle', 330 * k, 140 * k, 0.1, o), t, 0.003, 0.09, 0.8);
+  const o = sOut(x, z, 0.34 + 0.3 * heft),
+    k = (0.92 + sndRand() * 0.16) * (1.25 - 0.45 * heft),
+    len = 0.06 + 0.12 * heft;
+  if (bite === 'cut') {
+    sEnv(sNoise(t, len + 0.04, 'bandpass', 3600 * k, 1.4, o, 1500 * k), t, 0.002, len);
+    sEnv(sTone(t, 'triangle', 420 * k, 170 * k, len, o), t, 0.003, len, 0.6);
+  } else if (bite === 'stab') {
+    sEnv(sNoise(t, 0.05, 'bandpass', 2300 * k, 1.8, o), t, 0.001, 0.04, 1.2);
+    sEnv(sTone(t, 'triangle', 620 * k, 240 * k, len, o), t, 0.002, len, 0.8);
+  } else if (bite === 'burn') {
+    sEnv(sNoise(t, 0.04, 'highpass', 3000 * k, 0.8, o), t, 0.001, 0.03, 0.5);
+  } else if (bite === 'punch') {
+    sEnv(sNoise(t, 0.07, 'bandpass', 900 * k, 1, o), t, 0.002, 0.06);
+    sEnv(sTone(t, 'triangle', 360 * k, 150 * k, 0.09, o), t, 0.002, 0.08);
+  } else {
+    sEnv(sNoise(t, len + 0.05, 'bandpass', 1300 * k, 0.9, o, 500 * k), t, 0.002, len + 0.03);
+    sEnv(sTone(t, 'triangle', 380 * k, 120 * k, len + 0.06, o), t, 0.003, len + 0.05, 0.9);
+  }
+  if (heft >= 0.8) {
+    sEnv(sTone(t, 'sine', 150, 52, 0.26, o), t, 0.004, 0.24, 1);
+    sEnv(sTone(t, 'square', 430, 210, 0.1, o), t, 0.003, 0.09, 0.22);
+  }
 }
 /** 連弩が矢を1本撃つ音（弦が鳴る短い音。続けて撃つと、1本ずつ聞き分けられるように） */
 export function sXbow(): void {
