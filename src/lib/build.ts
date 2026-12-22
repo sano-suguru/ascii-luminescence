@@ -9,7 +9,7 @@ import { topLights } from './light.ts';
 import { levelSeed } from './levels.ts';
 import { flowW, sstep } from './math.ts';
 import { setNoiseSeed, vnoise } from './noise.ts';
-import { R, RI, keyedRand, pick, rand, withVisualRand } from './random.ts';
+import { R, RI, keyedRand, pick, rand, randAt, withRandAt, withVisualRand } from './random.ts';
 import { clamp } from './rng.ts';
 import { gfx, here, hudInfo, SLP } from './state.ts';
 import { T, fogCol } from './three.ts';
@@ -206,7 +206,7 @@ export function resetGlyphWork(cap: number): void {
 const SENT = new Float32Array(0);
 /**
  * 区切りの頂点の値。GPU に送った後は、JS の側の配列を捨てる（頂点4つ分の値は大きいので、JS と GPU の両方に持つとメモリが倍になる。
- * three.js は、送った後は配列を読まない（型と数は送る前に覚える）。ゲームは描画が止まった時に作り直さないので、また送ることもない）
+ * three.js は、送った後は配列を読まない（型と数は送る前に覚える）。描く画面が落ちて戻った時は、送り直す元が無いので、rebuildWorld で組み立て直す）
  */
 function sentAttr(a: Float32Array | Uint16Array | Uint32Array, size: number) {
   const b = new T.BufferAttribute(a, size);
@@ -215,11 +215,19 @@ function sentAttr(a: Float32Array | Uint16Array | Uint32Array, size: number) {
   });
   return b;
 }
+/** 最後の buildWorld を始めた時の、迷宮の乱数の所 */
+let builtFrom: number | null = null;
+/** 今の階を、組み立てた時と同じ乱数で、もう一度組み立てる（迷宮の乱数は進めない。描く画面が落ちて戻った時に使う。src/lib/lost.ts） */
+export function rebuildWorld(): void {
+  if (builtFrom === null) buildWorld();
+  else withRandAt(builtFrom, buildWorld);
+}
 /**
  * 階の文字を組み立てる（壁の面・洞窟の岩肌と天井・床と液体・橋・茂み・結晶・大きな茸・部屋の仕掛け・宝物庫・柱）。文字は区切りごとに1つの
  * three.js の Mesh にまとめて場面に入れ（gfx.chunks）、壁の向こうを隠す板も作る（gfx.occMesh）。前の階の物は捨てる
  */
 export function buildWorld(): void {
+  builtFrom = randAt();
   for (const c of gfx.chunks) {
     must(gfx.scene).remove(c.mesh);
     c.mesh.geometry.dispose();

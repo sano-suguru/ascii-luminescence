@@ -10,7 +10,9 @@ import { initInput, initPointer } from './input.ts';
 import { initIntro, redrawIntroLater } from './intro.ts';
 import { newLevel } from './levels.ts';
 import { renderLog } from './log.ts';
+import { loadLookset } from './lookset.ts';
 import { applySize, frame } from './loop.ts';
+import { initLost } from './lost.ts';
 import { sizeMap } from './minimap.ts';
 import { summon } from './monsters.ts';
 import { buildAtlas, initRenderer, makeWater } from './render.ts';
@@ -216,8 +218,11 @@ export function boot(): void {
   saved.RSEEN = loadSet('al_runes');
   // 試しの間の的の種類
   addDummyKinds();
-  // 残した音量の段
+  // 描く画面が落ちた時の立て直し
+  initLost();
+  // 残した音量の段と、見回し方の設定
   loadSndLevel();
+  loadLookset();
   // 見た時の説明を出す所
   ui.lookEl = document.getElementById('look');
   window.addEventListener('resize', () => {

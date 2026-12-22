@@ -7,8 +7,8 @@
 import { lookup, must, nth } from './array.ts';
 import type { Color } from './color.ts';
 import { type Light, computeVis, topLights } from './light.ts';
-import { R, RI, pick, rand, setRand, shuffle } from './random.ts';
-import { clamp, mulberry32 } from './rng.ts';
+import { R, RI, pick, rand, seedRand, shuffle } from './random.ts';
+import { clamp } from './rng.ts';
 import { RUNE_TYPES } from './runes.ts';
 import { setNoiseSeed, vnoise } from './noise.ts';
 import { VAULTS, makeCave, vaultCells } from './vaults.ts';
@@ -368,7 +368,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     { MTYPES, makeRune, rollTraits } = env;
   let lordType: LordType | null = null,
     beastType: ReturnType<typeof makeBeastType> | null = null;
-  setRand(mulberry32(seed));
+  seedRand(seed);
   const W = MW,
     H = MH,
     N = NCELL;
