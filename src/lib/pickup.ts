@@ -2,7 +2,7 @@
 // 状態の入れ物 here（今の階の物 items と生き物）・player・adv（探索の記録）・gear（手）・fight（落石 rockfall）・saved（墓と伝説の物）に頼る。
 // 呼ぶのは src/lib/loop.ts の tick（pickupItems と、落石だけの段で updateRockfall）、src/lib/panels.ts の祭壇の画面（grabItem）、src/lib/debug.ts（openSlot）
 import { lookup, must, nth } from './array.ts';
-import { guardedNow, placeChosen, takeRune, vaultArea } from './altars.ts';
+import { guardedNow, placeChosen, takeRune, vaultArea, healed } from './altars.ts';
 import { sChime, sChoose, sHeal, sPickup, sRumble } from './audio.ts';
 import { css } from './color.ts';
 import { damageMonster, hurtPlayer } from './combat.ts';
@@ -289,7 +289,7 @@ export function grabItem(it: Item, k: number, x: number, z: number, dest?: unkno
     return;
   }
   if (it.opt === 'heal') {
-    player.hp = Math.min(adv.PLAYER_MAX, player.hp + adv.PLAYER_MAX * 0.7);
+    player.hp = healed();
     renderStatus();
     msg('<b style="color:#ff9aa8">+</b>温かな光が、傷を塞いでいく。');
     sHeal(x, z);

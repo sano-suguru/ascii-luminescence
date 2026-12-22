@@ -369,7 +369,7 @@ export function coldSnap(x: number, z: number, r: number): void {
   });
 }
 /** 立ち直りで、当てた傷のうち、体力に戻る割合 */
-const RALLY = 0.4;
+const RALLY = 0.3;
 /**
  * 立ち直り：受けた傷の取り戻せる分（player.rally）を、当てた傷の RALLY 倍だけ取り戻す（倒せば多く）。少し前に自分が当てた生き物だけ。
  * 取り戻した分は、生き物の体から手元へ飛ぶ光の粒（fight.rallyMotes）になる
