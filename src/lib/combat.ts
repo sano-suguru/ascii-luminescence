@@ -1319,8 +1319,7 @@ export function applyHit(m: Mob, dmg: number, sp: Spec, quiet?: boolean): void {
   if (n > 0) {
     damageMonster(m, n, el === 'fire' ? 'fire' : el || 'magic');
     if (mult > 0.25) impact(m, sp.atk, el ? must(elemCol(el)) : [1, 0.68, 0.28]);
-  }
-  else if (!m.noticed && hostile(m)) {
+  } else if (!m.noticed && hostile(m)) {
     m.sleep = false;
     m.aware = 1.25;
     onNoticed(m);

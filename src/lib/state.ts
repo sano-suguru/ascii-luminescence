@@ -124,7 +124,19 @@ export interface Vfx {
   ambK: number;
   slowFx: number;
 }
-export const vfx: Vfx = { shake: 0, flash: 0, hurtFlash: 0, hurtX: 0, hurtY: 0, hpFlash: 0, zapFlash: null, expo: 1.1, expoT: 1.1, ambK: 1, slowFx: 0 };
+export const vfx: Vfx = {
+  shake: 0,
+  flash: 0,
+  hurtFlash: 0,
+  hurtX: 0,
+  hurtY: 0,
+  hpFlash: 0,
+  zapFlash: null,
+  expo: 1.1,
+  expoT: 1.1,
+  ambK: 1,
+  slowFx: 0,
+};
 
 /** 図鑑の一覧の1つ（鍵と種類。忘れられた獣・主・王の影は、図鑑のために作った種類） */
 export interface GalleryEntry {

@@ -659,7 +659,18 @@ export function drawMonster0(m: Mon, t: number): void {
       jz = fj ? (mr() - 0.5) * fj : 0;
     // のけぞり：足元は残り、上ほど大きく押される
     const lk = lurchX || lurchZ ? clamp((wy - m.y) / Math.max(0.5, sc), 0.15, 1.6) : 0;
-    dyn(wx + jx + lurchX * lk, wy + jy, wz + jz + lurchZ * lk, g, p.s * sc * sb, cc[0] * k + lit[0] * litK, cc[1] * k + lit[1] * litK, cc[2] * k + lit[2] * litK, 0, 0);
+    dyn(
+      wx + jx + lurchX * lk,
+      wy + jy,
+      wz + jz + lurchZ * lk,
+      g,
+      p.s * sc * sb,
+      cc[0] * k + lit[0] * litK,
+      cc[1] * k + lit[1] * litK,
+      cc[2] * k + lit[2] * litK,
+      0,
+      0,
+    );
   }
   if (!gfx.drawBodyOnly) drawMark(m, t, dp);
   // 霊剣：切っ先を上にした小さな剣（刃・鍔・柄・柄頭）。鍔は、剣が回る向きに張る
