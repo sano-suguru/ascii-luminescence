@@ -24,7 +24,6 @@ import {
   sDull,
   sFell,
   sHeal,
-  sHit,
   sHurt,
   sLevelUp,
   sNoise,
@@ -52,6 +51,7 @@ import { foe, BL, hostile, seekable, shapeShift, statOf } from './monsters.ts';
 import { mCenter, turnDir } from './math.ts';
 import { LEGEND_KINDS, mname } from './names.ts';
 import { dyn, spawn } from './particles.ts';
+import { feltFrom, impact } from './feel.ts';
 import { expNeed, expOf } from './progress.ts';
 import { keyedRand, look, mpick, mr, roll } from './random.ts';
 import { RALLY_FROM, RUNE_DEF, TL, TRAIT_V, elemCol, tv, RES, SLEEP_MULT } from './runes.ts';
@@ -257,21 +257,33 @@ export function hitFeedback(m: Mob, mult: number, el: string | null | undefined,
       }
     });
   }
-  if (mult < 1.5 && !quiet) sHit(m.x, m.z);
 }
-/** 当たった生き物のひるみと吹き飛び（主・住む所のある物・きのこ・深みの主は吹き飛ばない）。溜めを崩し、強い当たりならヒットストップ */
+/** 攻撃の種類ごとの、押し返す強さ（表に無い物は 0.6） */
+const PUSH: Partial<Record<string, number>> = {
+  blade: 1.0,
+  gsweep: 1.5,
+  gwave: 1.5,
+  bolt: 0.45,
+  rapid: 0.35,
+  rshot: 0.7,
+  bpower: 1.2,
+  rain: 0.15,
+  orb: 0.75,
+  star: 1.0,
+  mmoon: 0.9,
+  beam: 0.12,
+  bare: 0.6,
+};
+/** 当たった生き物のひるみと吹き飛び（主・住む所のある物・きのこ・深みの主は吹き飛ばない）。溜めを崩す（当たりの間と火花は src/lib/feel.ts の impact） */
 export function hitReact(m: Mob, n: number): void {
   const ty = m.ty,
-    boss = ty.boss || m.key === 'lord' || m.key === 'final',
-    now = performance.now();
+    boss = ty.boss || m.key === 'lord' || m.key === 'final';
   m.flinchUntil = clock.time + Math.min(0.26, 0.08 + n * 0.015);
   if (!boss && !ty.habitat && !['shroom', 'kraken', 'deepkraken'].includes(ty.form)) {
     const heavy = ['O', 'T', 'Y', 'B', 'D', 'X'].includes(m.key) || ty.beast || ty.heavy ? 2.5 : 1,
       w = Math.max(0.3, (ty.scale || 1) * (ty.scale || 1) * heavy),
       v = Math.min(6, (n * 0.9) / w);
-    const ak =
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- 表に無い攻撃（undefined も）は 0.6 にする（表を文字の鍵で引くための型だけ）
-        ({ blade: 1.0, bolt: 0.45, orb: 0.75, beam: 0.12, bare: 0.6 } as Partial<Record<string, number>>)[m.lastAtk as string] || 0.6,
+    const ak = PUSH[m.lastAtk ?? ''] ?? 0.6,
       vv = v * 0.5 * ak * (m.lastKnock || 1),
       src = m.lastAtk === 'orb' && fight.hitSrcPoint ? fight.hitSrcPoint : [player.x, player.z];
     if (vv > 0.3) {
@@ -295,8 +307,6 @@ export function hitReact(m: Mob, n: number): void {
       }
     });
   }
-  const strong = (m.hp ?? NaN) <= 0 || n >= 8 || n >= (m.maxHp || 99) * 0.25;
-  if (strong && now > fight.hitStopUntil + 90) fight.hitStopUntil = now + ((m.hp ?? NaN) <= 0 ? 65 : 45);
 }
 /** 生き物が水（浅い・深い）の中にいるか */
 export const inWater = (m: Mob): boolean => {
@@ -404,6 +414,7 @@ export function updateLife(dt: number): void {
     renderStatus();
   }
   vfx.hurtFlash = Math.max(0, vfx.hurtFlash - dt * 1.6);
+  if (vfx.hurtFlash <= 0) vfx.hurtX = vfx.hurtY = 0;
   // fire hurts whoever stands in it
   const pc = Math.floor(player.z / CELL) * MW + Math.floor(player.x / CELL);
   player.fireT = (player.fireT || 0) + dt;
@@ -1248,7 +1259,7 @@ export function boom(i: number): void {
   }
   vfx.flash = Math.max(vfx.flash, clamp(1 - dd / 26, 0, 1));
   vfx.shake = Math.max(vfx.shake, clamp(1 - dd / 22, 0, 1) * 0.6);
-  if (dd < 3.6) hurtPlayer(Math.round(12 * (1 - dd / 3.6)) + 2, '爆発');
+  if (dd < 3.6) hurtPlayer(Math.round(12 * (1 - dd / 3.6)) + 2, '爆発', { x, z });
   for (const m of here.monsters) {
     if (m.dead || m.ty.critter) continue;
     const dm = Math.hypot(m.x - x, m.z - z);
@@ -1305,8 +1316,10 @@ export function applyHit(m: Mob, dmg: number, sp: Spec, quiet?: boolean): void {
     }
   }
   const n = Math.round(dmg * mult);
-  if (n > 0) damageMonster(m, n, el === 'fire' ? 'fire' : el || 'magic');
-  else if (!m.noticed && hostile(m)) {
+  if (n > 0) {
+    damageMonster(m, n, el === 'fire' ? 'fire' : el || 'magic');
+    if (mult > 0.25) impact(m, sp.atk, el ? must(elemCol(el)) : [1, 0.68, 0.28]);
+  } else if (!m.noticed && hostile(m)) {
     m.sleep = false;
     m.aware = 1.25;
     onNoticed(m);
@@ -1482,7 +1495,7 @@ export function react(kind: string, m: Mob, sp: Spec, base: number): void {
     burst(['*', '#', '%', "'"], [3.4, 1.8, 0.5], 50, 3.4);
     burstFire(m.cz * MW + m.cx, 1.3 * areaK, 1.0);
     around(2.6 * areaK, (o) => damageMonster(o, roll(5, 9), 'fire'));
-    if (Math.hypot(player.x - cx, player.z - cz) < 2.0 * areaK) hurtPlayer(roll(1, 3), '爆炎');
+    if (Math.hypot(player.x - cx, player.z - cz) < 2.0 * areaK) hurtPlayer(roll(1, 3), '爆炎', { x: cx, z: cz });
     sBoom(0.4);
     vfx.flash = Math.max(vfx.flash, 0.35);
     vfx.shake = Math.max(vfx.shake, 0.25);
@@ -1792,10 +1805,10 @@ function collapse(m: Mob): void {
   msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}が崩れ落ちた。骨はまだ、かすかに震えている。`);
 }
 /**
- * プレイヤーが傷を受ける（加護と護符で増減。受けた分の一部は取り戻せる。体が赤く光って揺れ、音と伝言（同じ原因は 0.8 秒あける）。
+ * プレイヤーが傷を受ける（from は傷の来た所。あれば、画面のその向きの縁が赤く光る。加護と護符で増減。受けた分の一部は取り戻せる。体が赤く光って揺れ、音と伝言（同じ原因は 0.8 秒あける）。
  * 体力が尽きたら死ぬ）
  */
-export function hurtPlayer(n: number, cause: string): void {
+export function hurtPlayer(n: number, cause: string, from?: { x: number; z: number } | null): void {
   if (ui.godMode) return;
   if (BL('reckless')) n *= BL('reckless') >= 2 ? 1.35 : 1.25;
   n *= Math.max(0.4, 1 - 0.15 * bodyN('ward'));
@@ -1807,6 +1820,8 @@ export function hurtPlayer(n: number, cause: string): void {
     player.rally = Math.min(Math.max(0, adv.PLAYER_MAX - player.hp), (player.rally || 0) + n * 0.6);
     player.rallyRate = player.rally / Math.max(1, 4 * (1 + 0.5 * mn) - 0.6);
   }
+  vfx.hurtX = vfx.hurtY = 0;
+  if (from) feltFrom(from.x, from.z, n);
   vfx.hurtFlash = Math.min(1.2, vfx.hurtFlash + 0.35 + n * 0.05);
   vfx.shake = Math.max(vfx.shake, Math.min(0.5, 0.12 + n * 0.03));
   sHurt();
@@ -1894,7 +1909,7 @@ export function monsterStrike(m: Mob, dt: number, dp: number): void {
             monsterStrike.mt = clock.time;
             msg(`<b style="color:#9fe0ff">~</b>転がって${mname(m)}の攻撃をかわした！`);
           }
-        } else hurtPlayer(roll(nth(st, 1), nth(st, 2)), m.ty.name);
+        } else hurtPlayer(roll(nth(st, 1), nth(st, 2)), m.ty.name, m);
       }
     }
   } else if (dp < reach && m.atkCd <= 0 && nth(st, 2) > 0) {

@@ -113,6 +113,9 @@ export interface Vfx {
   shake: number;
   flash: number;
   hurtFlash: number;
+  /** 傷がどちらから来たか（画面の右 x・前 y。大きさ 0 から 1。向きの無い傷は 0。src/lib/feel.ts の feltFrom） */
+  hurtX: number;
+  hurtY: number;
   hpFlash: number;
   zapFlash: ZapFlash | null;
   expo: number;
@@ -121,7 +124,19 @@ export interface Vfx {
   ambK: number;
   slowFx: number;
 }
-export const vfx: Vfx = { shake: 0, flash: 0, hurtFlash: 0, hpFlash: 0, zapFlash: null, expo: 1.1, expoT: 1.1, ambK: 1, slowFx: 0 };
+export const vfx: Vfx = {
+  shake: 0,
+  flash: 0,
+  hurtFlash: 0,
+  hurtX: 0,
+  hurtY: 0,
+  hpFlash: 0,
+  zapFlash: null,
+  expo: 1.1,
+  expoT: 1.1,
+  ambK: 1,
+  slowFx: 0,
+};
 
 /** 図鑑の一覧の1つ（鍵と種類。忘れられた獣・主・王の影は、図鑑のために作った種類） */
 export interface GalleryEntry {
@@ -1094,6 +1109,8 @@ export interface Monster {
   drawHide?: boolean;
   /** __test.hold：その場に止める（歩かず・攻撃せず、向きは yaw へ回る。walk なら足踏みする）。null か無ければ、ふだんどおり動く */
   hold?: { yaw?: number; walk?: boolean } | null;
+  /** 当たってのけぞる向き・重さ・当たったゲームの時刻（src/lib/feel.ts の impact が入れ、描く時に体をずらす） */
+  lurch?: { x: number; z: number; k: number; t: number };
   /** 当たってひるむのが終わるゲームの時刻（それまで体が震える） */
   flinchUntil?: number;
   /** 眠っている姿（竜と忘れられた獣。初めて描く時に作る）と、前に描いた時に眠っていたか、今描く姿（眠っている時は眠っている姿、ほかは null） */
@@ -1435,7 +1452,7 @@ export interface SoundState {
   noise: AudioBuffer | null;
   /** 鳴り続ける音（地鳴り・水・火・風・低い音）。src/lib/audio.ts の sndPrep か sndInit が作る */
   L: SoundLoops;
-  /** 最後に当たりの音（src/lib/audio.ts の sHit）を鳴らした、音の時計の時刻（続けて当たった時に詰めて鳴らさない） */
+  /** 最後に当たりの音（src/lib/audio.ts の sImpact）を鳴らした、音の時計の時刻（続けて当たった時に詰めて鳴らさない） */
   hitT: number;
   /** 最後に画面の音（sTick）を鳴らした、音の時計の時刻（1つの操作で続けて鳴らさない） */
   tickT: number;
