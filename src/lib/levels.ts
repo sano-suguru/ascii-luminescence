@@ -150,7 +150,7 @@ export function advance(go?: string): void {
     return;
   }
   if (here.realm) {
-    here.depth = here.realm.ret;
+    here.depth = Math.min(FINAL_DEPTH, here.realm.ret);
     here.realm = null;
     return;
   }
