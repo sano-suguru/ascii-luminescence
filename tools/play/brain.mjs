@@ -447,6 +447,7 @@ export function installBrain(opt) {
     if (e.hp < lastHp - 0.4) {
       const c = e.rec.hurtBy || '?';
       rec.hurt[c] = Math.round(((rec.hurt[c] ?? 0) + lastHp - e.hp) * 10) / 10;
+      place.hurt = Math.round(((place.hurt ?? 0) + lastHp - e.hp) * 10) / 10;
       if (lord) lord.hurt += lastHp - e.hp;
       if (opt.skill === 'expert' && (c === '爆発' || c === '炎'))
         for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) hot.add(cells() + dx + dz * MW);
@@ -862,7 +863,9 @@ export function installBrain(opt) {
     // 支道の一番下の主が残っている間は、見失っても、階を出ずに探す（長くても 400 秒）
     const hunt = !!e.branch && !e.rec.lordGone && spent < 400;
     const full = !hunt && spent > S.look * (visits.get(e.place) > 1 ? 0.6 : 1);
-    if (!(full && (e.stairsSeen || e.legendAll)) && !(e.legendAll && e.stairsSeen)) {
+    // 見えていても、まだ道の分からない階段は、見つけた事にしない
+    const way = e.stairsSeen && near(e.stairs)[1] < 1e8;
+    if (!(full && (way || e.legendAll)) && !(e.legendAll && way)) {
       let b = null;
       for (let i = 0; i < map.length; i++) {
         const c = r.cost[i];

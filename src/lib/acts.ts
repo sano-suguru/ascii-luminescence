@@ -182,10 +182,6 @@ function puff(m: Mob, mv: Move): void {
     }
   });
 }
-/** 主でない生き物の技の傷にかける数。技はどれも見てからかわせるので、かわさない人には重くする（かわす人の傷は、ほとんど変わらない） */
-const MOVE_K = 3.2;
-/** 生き物 m の技 mv の傷 */
-const moveDmg = (m: Mob, mv: Move): number => Math.round(roll(mv.dmg[0], mv.dmg[1]) * (m.ty.boss ? 1 : MOVE_K));
 /** 生き物 m の技がプレイヤーに届いた：転がっていればかわした扱い、そうでなければ傷を受ける。当たったか */
 function strike(m: Mob, mv: Move): boolean {
   if (player.roll) {
@@ -196,7 +192,7 @@ function strike(m: Mob, mv: Move): boolean {
     }
     return false;
   }
-  hurtPlayer(moveDmg(m, mv), `${m.ty.name}の${mv.name}`, m);
+  hurtPlayer(roll(mv.dmg[0], mv.dmg[1]), `${m.ty.name}の${mv.name}`, m);
   if (mv.leave === 'ice') player.numbT = 2.2;
   return true;
 }
@@ -302,7 +298,7 @@ function letFly(m: Mob, a: Act): void {
         vy: vy,
         vz: Math.cos(an) * mv.shots.sp,
         t: 0,
-        dmg: moveDmg(m, mv),
+        dmg: roll(mv.dmg[0], mv.dmg[1]),
         src: m,
         dodged: false,
         name: mv.name,
