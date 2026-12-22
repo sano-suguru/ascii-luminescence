@@ -184,7 +184,7 @@ await withBrowser(
     // 8. 探索の中で、起きている竜を初めて見た時の伝言は、起きている時の文（眠っている時の文ではない）
     console.log('■ 8');
     const dr = await newPage(browser, errs);
-    await openTest(dr, base, 'seed=202&depth=9&god=1');
+    await openTest(dr, base, 'seed=203&depth=9&god=1');
     await advance(dr, 2);
     const placed = await dr.evaluate(() => {
       __test.clearAll();
