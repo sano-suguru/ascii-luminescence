@@ -17,7 +17,7 @@ export type Shape =
 
 /** 技1つ */
 export interface Move {
-  /** 傷の原因に出す名前（「○○の」の後ろに付く） */
+  /** 傷の原因に出す名前（「（敵の名前）の」の後ろに付く） */
   name: string;
   /** 使う間合い（プレイヤーまでの距離） */
   near: number;
@@ -42,7 +42,7 @@ export interface Move {
   crash?: number;
   /** 放つ時に、プレイヤーの背中側へ移る（溜める前に消えて現れる） */
   blink?: boolean;
-  /** 飛び道具：数・開く角度（全体。2π なら全方向）・速さ */
+  /** 飛び道具：数・開く角度（全体。360度 なら全方向）・速さ */
   shots?: { n: number; fan: number; sp: number };
   /** 当たった所に残す物 */
   leave?: 'fire' | 'web' | 'ice' | 'gas';
