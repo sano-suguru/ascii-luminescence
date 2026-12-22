@@ -1,6 +1,7 @@
 // src/lib/generate.ts（迷宮の生成）の単体テスト。Node で動くので、ブラウザの「全部の階」のテストより速い。
 // 共通部分（全部の場所・gen）は gen-places.ts。歩いて行けるかは reach.test.ts（別のファイルにして、並べて走らせる）
 import { beforeAll, describe, expect, it } from 'vitest';
+import { must } from '../../src/lib/array.ts';
 import type { GenEnv, GenResult } from '../../src/lib/generate.ts';
 import { FINAL_DEPTH } from '../../src/lib/world.ts';
 import { PLACES, type Place, gen as gen0, loadEnv } from './gen-places.ts';
@@ -90,10 +91,20 @@ describe('迷宮の生成', () => {
   }, 60000);
   // 全部の場所の生成の指紋（日本語の文は除き、欄の並びによらない）。ブラウザ（Chromium）の __test.gen でも同じ値になる。
   // 生成を変えると変わる。意図して変えた時は、ブラウザでも同じ値になることを確かめてから作り直す
+  it('支道の一番下の階には、落とし戸の罠が無い（落ちて、主と伝説の物を逃さない）', () => {
+    let up = 0;
+    for (const pl of PLACES.filter((p) => p.branch))
+      for (let seed = 1; seed <= 12; seed++) {
+        const n = gen(seed, pl).level.traps.filter((t) => t.type === 'trapdoor').length;
+        if (must(pl.branch).lvl === must(pl.branch).len) expect(n).toBe(0);
+        else up += n;
+      }
+    expect(up).toBeGreaterThan(0);
+  });
   it('今の迷宮と同じになる（全部の場所の指紋）', () => {
     let all = '';
     for (const pl of PLACES) all += text(gen(202, pl));
     caseOut('generate', all);
-    expect([fnv(all), all.length]).toEqual(['6eba3977', 20021439]);
+    expect([fnv(all), all.length]).toEqual(['b3d6786b', 20021419]);
   }, 30000);
 });

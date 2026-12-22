@@ -3705,7 +3705,9 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       cand.push(i);
     }
     for (const i of spread(cand, nT)) {
-      const type = nth(types, Math.floor(rand() * types.length)),
+      const drawn = nth(types, Math.floor(rand() * types.length)),
+        // 支道の一番下の階では、落とし戸の代わりに網にする（落ちると支道の外へ出てしまい、主と伝説の物を逃す）
+        type = drawn === 'trapdoor' && branch && branch.lvl === branch.len ? 'net' : drawn,
         t: Trap = { i, type, hidden: true, used: false };
       if (type === 'flood') {
         const order: number[] = [],
