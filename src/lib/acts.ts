@@ -208,7 +208,7 @@ export function layWeb(i: number): void {
   blaze.fuel[i] = Math.max(nth(blaze.fuel, i), 0.9);
 }
 /** 当たる所 zn を放つ：中のプレイヤーに当て、残す物を残し、粒を散らす */
-function fire(m: Mob, mv: Move, zn: Zone): void {
+function strikeZone(m: Mob, mv: Move, zn: Zone): void {
   const s = must(mv.shape);
   if (!mv.rush) {
     if (
@@ -376,7 +376,7 @@ export function actStep(m: Mob, dt: number, dp: number): boolean {
     }
     if (zn.left > 0) {
       zn.left -= dt;
-      if (zn.left <= 0) fire(m, a.mv, zn);
+      if (zn.left <= 0) strikeZone(m, a.mv, zn);
     } else if (zn.fade > 0) zn.fade -= dt;
   });
   if (adv.dead) return true;
