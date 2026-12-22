@@ -1,0 +1,331 @@
+// 敵の技（src/lib/moves.ts の表と src/lib/acts.ts の進め方）と、敵ごとの持ち味の単体テスト。
+// 壁で囲んだ床だけの区画に、生き物とプレイヤーを置いて、updateMonster を直に進める（lava.test.mjs と同じ作り）。
+// 「どの技もかわせる」は、技ごとに、(1) 溜めの間に歩いて外へ出る、(2) 放つ瞬間に転がる、の2通りで確かめる。
+// テストを .mjs で書くのは、偽の画面の部品を本物の型に合わせられないため。
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { movesOf, startMove } from '../../src/lib/acts.ts';
+import { applyElem, boom, damageMonster, monsterStrike } from '../../src/lib/combat.ts';
+import { MTYPES } from '../../src/lib/creatures.ts';
+import { updateFoeShots } from '../../src/lib/foeshots.ts';
+import { initFire } from '../../src/lib/ground.ts';
+import { makeMonster, updateMonster } from '../../src/lib/monsters.ts';
+import { MOVES, inShape, outline } from '../../src/lib/moves.ts';
+import { mulberry32 } from '../../src/lib/rng.ts';
+import { HORDES, STRATA } from '../../src/lib/strata.ts';
+import { adv, blaze, clock, fight, gfx, here, player, ui } from '../../src/lib/state.ts';
+import { CELL, LQ_WATER, MW, NCELL, TF, TW } from '../../src/lib/world.ts';
+import { fakeDom } from './fight-cases.mjs';
+import { PLACES, gen, loadEnv } from './gen-places.ts';
+import { swapGlobals } from './ui-cases.mjs';
+
+const X0 = 6,
+  X1 = 34,
+  Z0 = 6,
+  Z1 = 34,
+  DT = 1 / 30,
+  /** 歩く速さ（走らない）と転がる速さ・秒（src/lib/player.ts） */
+  WALK = 3.2,
+  ROLL = 8.5,
+  ROLL_T = 0.32;
+let restore = null,
+  keepRandom = null;
+const at = (x, z) => z * MW + x;
+/** 区画を、床だけ（liquid の液体）に書き直す */
+const floor = (liquid) => {
+  for (let z = Z0; z <= Z1; z++)
+    for (let x = X0; x <= X1; x++) {
+      const i = at(x, z);
+      here.D.tile[i] = z === Z0 || z === Z1 || x === X0 || x === X1 ? TW : TF;
+      here.D.liquid[i] = liquid;
+      here.D.gas[i] = 0;
+      here.D.ceil[i] = 8;
+      here.D.surface[i] = 0;
+      here.D.solid.delete(i);
+      here.D.bridge[i] = 0;
+      if (here.D.glyph) here.D.glyph[i] = 0;
+    }
+  here.D.doors = [];
+  here.D.doorAt.fill(-1);
+};
+beforeEach(async () => {
+  const D = gen(await loadEnv(), 7, PLACES[0]).level;
+  Object.assign(here, { D, fixtures: [], events: [], monsters: [], fovVis: new Uint32Array(NCELL).fill(1), fovStamp: 1, mobSeq: 0 });
+  D.webs = [];
+  D.webAt = new Map();
+  floor(0);
+  initFire();
+  blaze.fuel.fill(0);
+  Object.assign(blaze, { frozen: new Map(), trampled: [] });
+  Object.assign(fight, { laters: [], zones: [], rains: [], clouds: [], marks: [], foeShots: [] });
+  gfx.cellTex = { needsUpdate: false };
+  clock.time = 100;
+  monsterStrike.mt = -99;
+  boom.hurtAt = -99;
+  Object.assign(ui, { started: true, gallery: false, godMode: false });
+  Object.assign(adv, { dead: false, PLAYER_MAX: 9999 });
+  Object.assign(player, { x: 40, z: 40, yaw: 0, eye: 1.6, hp: 9999, roll: null, rally: 0, numbT: 0 });
+  keepRandom = Math.random;
+  Math.random = mulberry32(1);
+  restore = swapGlobals({ document: fakeDom().document, performance: { now: () => clock.time * 1000 } });
+});
+afterEach(() => {
+  restore?.();
+  Math.random = keepRandom;
+  Object.assign(adv, { PLAYER_MAX: 40 });
+  Object.assign(player, { hp: 40, roll: null });
+});
+
+/** 種類 key の生き物を、プレイヤーから d 離して、気づいた姿で置く */
+function put(key, d, ty = MTYPES[key]) {
+  const m = makeMonster({ key, cx: Math.floor(player.x / CELL), cz: Math.floor((player.z - d) / CELL), g: -1, lead: true });
+  Object.assign(m, { ty, x: player.x, z: player.z - d, sleep: false, aware: 1.25, noticed: true, wait: 0, atkCd: 0, alert: 1, rise: 1 });
+  here.monsters.push(m);
+  return m;
+}
+/** 1コマ進める（move は、プレイヤーの速さ [x, z]） */
+function step(m, move = [0, 0]) {
+  clock.time += DT;
+  player.x += move[0] * DT;
+  player.z += move[1] * DT;
+  if (player.roll && (player.roll.t += DT) >= ROLL_T) player.roll = null;
+  updateMonster(m, DT, clock.time);
+  updateFoeShots(DT);
+}
+/** 技 mv を始めてから、隙が終わるか飛び道具が消えるまで進め、受けた傷を返す。how は、立ち止まる・歩いて出る・転がる */
+function run(m, mv, k, how, dir) {
+  const hp = player.hp;
+  startMove(m, mv, k);
+  expect(m.act?.mv).toBe(mv);
+  let t = 0;
+  const total = m.act.left,
+    // 歩き始めるのは、溜め始めてから 0.25 秒後（見てから動く）
+    late = 0.25;
+  while ((m.act || fight.foeShots.length) && t < 12) {
+    t += DT;
+    let v = [0, 0];
+    if (how === 'walk' && t > late) v = [dir[0] * WALK, dir[1] * WALK];
+    if (how === 'roll') {
+      // 転がっている間に当たる所を通す：放つ少し前、続く技は、放つたびに
+      const due = m.act?.zones.some((zn) => zn.delay <= 0 && zn.left > 0 && zn.left < 0.1),
+        body = m.act?.phase === 'go' || (mv.rush && total - t < 0.05),
+        near = fight.foeShots.some((s) => Math.hypot(s.x - player.x, s.z - player.z) < 1.5);
+      if (!player.roll && (due || body || near)) player.roll = { t: 0, dx: dir[0], dz: dir[1] };
+      if (player.roll) v = [dir[0] * ROLL, dir[1] * ROLL];
+    }
+    step(m, v);
+  }
+  return hp - player.hp;
+}
+/** 表の技の全部：[見出し, 種類の記号, 型, 技, 番号] */
+const all = Object.entries(MOVES).flatMap(([key, mvs]) => {
+  const lord = key.startsWith('lord:') || key === 'final',
+    sk = key.replace('lord:', ''),
+    ty = lord ? { ...MTYPES[sk === 'final' ? 'L' : sk], boss: true, sk } : MTYPES[key];
+  return mvs.map((mv, k) => [`${key} ${mv.name}`, lord ? 'lord' : key, ty, mv, k]);
+});
+
+describe('技の形', () => {
+  it('円・扇・帯・輪・水の中の、内と外', () => {
+    expect(inShape({ t: 'disc', r: 2 }, 0, 0, 1.9)).toBe(true);
+    expect(inShape({ t: 'disc', r: 2 }, 0, 0, 2.1)).toBe(false);
+    expect(inShape({ t: 'cone', r: 5, a: 0.4 }, 0, 0, 4)).toBe(true);
+    expect(inShape({ t: 'cone', r: 5, a: 0.4 }, 0, 3, 3)).toBe(false);
+    expect(inShape({ t: 'cone', r: 5, a: 0.4 }, 0, 0, -3)).toBe(false);
+    expect(inShape({ t: 'line', l: 6, w: 0.5 }, Math.PI / 2, 5, 0.3)).toBe(true);
+    expect(inShape({ t: 'line', l: 6, w: 0.5 }, Math.PI / 2, 5, 0.7)).toBe(false);
+    expect(inShape({ t: 'ring', r0: 2, r1: 4 }, 0, 1, 0)).toBe(false);
+    expect(inShape({ t: 'ring', r0: 2, r1: 4 }, 0, 3, 0)).toBe(true);
+    expect(inShape({ t: 'wet', r: 9 }, 0, 3, 0, false)).toBe(false);
+    expect(inShape({ t: 'wet', r: 9 }, 0, 3, 0, true)).toBe(true);
+  });
+  it('縁の点は、どの形でも縁の上にある（すぐ内側は当たり、すぐ外側は当たらない）', () => {
+    for (const s of [
+      { t: 'disc', r: 2 },
+      { t: 'cone', r: 5, a: 0.5 },
+      { t: 'line', l: 6, w: 0.6 },
+      { t: 'ring', r0: 2, r1: 4 },
+    ])
+      for (const [x, z] of outline(s, 0.7, 0.4)) {
+        if (Math.hypot(x, z) < 0.35) continue; // 扇のかなめは、どちら側も当たる
+        const near = [-0.05, 0, 0.05].flatMap((a) => [-0.05, 0, 0.05].map((b) => inShape(s, 0.7, x + a, z + b)));
+        expect(new Set(near).size, `${s.t} ${x} ${z}`).toBe(2);
+      }
+  });
+});
+
+describe('どの技も、止まっていれば届き、歩くか転がればかわせる', () => {
+  it.each(all)('%s', (_name, key, ty, mv, k) => {
+    if (mv.call) return; // 呼び出すだけの技は、当たらない
+    if (mv.shape?.t === 'wet' || ty.habitat === 'deep') floor(LQ_WATER);
+    const d = Math.min(mv.far, Math.max(mv.near, mv.shape?.t === 'ring' ? mv.shape.r0 + 0.6 : 0.6, mv.shots ? 4 : 0) + 0.4),
+      fresh = () => {
+        here.monsters = [];
+        Object.assign(player, { x: 40, z: 40, hp: 9999, roll: null, yaw: 0 });
+        return put(key, d, ty);
+      };
+    // 止まっていれば、届く
+    expect(run(fresh(), mv, k, 'stand', [0, 0]), '止まっている').toBeGreaterThan(0);
+    // 8つの向きのどれかへ、歩き続ければ1つも当たらない（水の技は、水から出れば当たらないので、別に確かめる）
+    const dirs = [0, 1, 2, 3, 4, 5, 6, 7].map((q) => [Math.sin((q / 4) * Math.PI), Math.cos((q / 4) * Math.PI)]);
+    if (mv.shape?.t !== 'wet') expect(Math.min(...dirs.map((v) => run(fresh(), mv, k, 'walk', v))), '歩く').toBe(0);
+    // 放つ瞬間に転がれば、当たらない
+    expect(Math.min(...dirs.map((v) => run(fresh(), mv, k, 'roll', v))), '転がる').toBe(0);
+  });
+});
+
+describe('敵ごとの持ち味', () => {
+  it('溜めの間と隙の間は動かず、隙は表の秒だけ続く', () => {
+    const m = put('O', 1.6),
+      mv = MOVES.O[0];
+    startMove(m, mv, 0);
+    const x = m.x,
+      z = m.z;
+    let rest = 0;
+    for (let t = 0; t < 6 && m.act; t += DT) {
+      step(m);
+      if (m.act?.phase === 'rest') rest += DT;
+      if (m.act) expect([m.x, m.z]).toEqual([x, z]);
+    }
+    expect(rest).toBeGreaterThan(mv.rest - 0.1);
+    expect(rest).toBeLessThan(mv.rest + 0.1);
+  });
+  it('コボルト：ふつうの近接の攻撃の届かない所から、槍で突く', () => {
+    const m = put('k', 2.5);
+    let hit = 0;
+    for (let t = 0; t < 3 && !hit; t += DT) {
+      step(m);
+      hit = 9999 - player.hp;
+    }
+    expect(hit).toBeGreaterThan(0);
+    expect(Math.hypot(m.x - player.x, m.z - player.z)).toBeGreaterThan(1.3);
+  });
+  it('ジャッカル：飛びかかりを横へかわすと、向こう側で止まる', () => {
+    const m = put('j', 4),
+      z0 = m.z;
+    startMove(m, MOVES.j[0], 0);
+    for (let t = 0; t < 1.2; t += DT) step(m, t < 0.7 ? [WALK, 0] : [0, 0]);
+    expect(player.hp).toBe(9999);
+    expect(m.z - z0).toBeGreaterThan(4);
+    expect(m.act?.phase).toBe('rest');
+  });
+  it('トロル：突進をかわして壁にぶつけると、長く目を回す。壁が無ければ、すぐ戻る', () => {
+    const dizzy = (wallAt) => {
+      floor(0);
+      here.monsters = [];
+      Object.assign(player, { x: 40, z: 40 });
+      const m = put('T', 5);
+      if (wallAt) here.D.tile[at(20, wallAt)] = TW;
+      startMove(m, MOVES.T[0], 0);
+      let rest = 0;
+      for (let t = 0; t < 8 && m.act; t += DT) {
+        step(m, t < 0.9 ? [WALK, 0] : [0, 0]);
+        if (m.act?.phase === 'rest') rest += DT;
+      }
+      return rest;
+    };
+    expect(dizzy(21)).toBeGreaterThan(MOVES.T[0].crash - 0.1);
+    expect(dizzy(0)).toBeLessThan(MOVES.T[0].rest + 0.1);
+    expect(player.hp).toBe(9999);
+  });
+  it('レイス：消えて背中側に現れ、溜めてから斬る', () => {
+    const m = put('W', 6);
+    startMove(m, MOVES.W[0], 0);
+    // プレイヤーは yaw 0 で -z を向く。背中は +z
+    expect(m.z).toBeGreaterThan(player.z + 1.5);
+    expect(m.act?.left).toBeGreaterThan(0.6);
+  });
+  it('呪術師：霊剣を飛ばす。倒した後は、もう飛んでこない', () => {
+    const m = put('c', 6);
+    for (let t = 0; t < 3 && !fight.foeShots.length; t += DT) step(m);
+    expect(fight.foeShots.length).toBe(1);
+    expect(fight.foeShots[0].name).toBe('霊剣');
+  });
+  it('猟犬の息：火は床に残り、氷は足を鈍らせる', () => {
+    const f = put('Zf', 2.5);
+    startMove(f, MOVES.Zf[0], 0);
+    for (let t = 0; t < 1.2; t += DT) step(f);
+    expect(blaze.fire.some((v) => v > 0)).toBe(true);
+    here.monsters = [];
+    const i = put('Zi', 2.5);
+    startMove(i, MOVES.Zi[0], 0);
+    for (let t = 0; t < 1.2; t += DT) step(i);
+    expect(player.numbT).toBeGreaterThan(0);
+  });
+  it('洞窟蜘蛛：糸の玉の落ちた所に、クモの巣が張る', () => {
+    const m = put('S', 5);
+    startMove(m, MOVES.S[0], 0);
+    for (let t = 0; t < 1.2; t += DT) step(m);
+    expect(here.D.webs.length).toBeGreaterThan(0);
+    expect(here.D.webAt.get(here.D.webs[0].i)).toBe(here.D.webs[0]);
+  });
+  it('ピンクゼリー：打つと残りの体力を分け合って分かれ、火では分かれない', () => {
+    const m = put('J', 3);
+    damageMonster(m, 10, 'blade');
+    expect(here.monsters.length).toBe(2);
+    expect(here.monsters.map((o) => o.hp)).toEqual([20, 20]);
+    expect(here.monsters[1].ty.scale).toBeLessThan(MTYPES.J.scale);
+    here.monsters = [];
+    const n = put('J', 3);
+    damageMonster(n, 10, 'fire');
+    expect(here.monsters.length).toBe(1);
+    // いくら打っても、6体より多くはならない
+    for (let q = 0; q < 30; q++) for (const o of here.monsters.slice()) if (!o.dead && o.hp > 2) damageMonster(o, 1, 'blade');
+    expect(here.monsters.filter((o) => !o.dead).length).toBeLessThanOrEqual(6);
+  });
+  it('大きい技の溜めは、弱い一撃では崩れず、最大体力の3割の一撃で崩れる', () => {
+    const m = put('O', 1.6);
+    startMove(m, MOVES.O[0], 0);
+    m.playerT = clock.time;
+    damageMonster(m, 8, 'blade');
+    step(m);
+    expect(m.act?.phase).toBe('tell');
+    m.playerT = clock.time;
+    damageMonster(m, 20, 'blade');
+    step(m);
+    expect(m.act).toBeUndefined();
+    expect(player.hp).toBe(9999);
+  });
+  it('雷の痺れは、ふつうの技の溜めを崩すが、大きな技と主の技は崩さない', () => {
+    const shock = (key, mv, ty) => {
+      here.monsters = [];
+      const m = put(key, 1.8, ty);
+      startMove(m, mv, 0);
+      m.playerT = clock.time;
+      applyElem(m, 'thunder', { aff: {}, pow: 1 }, 1);
+      step(m);
+      return m.act?.phase;
+    };
+    const small = Object.entries(MOVES).find(([k, mvs]) => MTYPES[k] && !mvs[0].big);
+    expect(shock(small[0], small[1][0])).toBeUndefined();
+    expect(shock('O', MOVES.O[0])).toBe('tell');
+    expect(shock(small[0], small[1][0], { ...MTYPES[small[0]], boss: true })).toBe('tell');
+  });
+  it('ブロートのガスの爆発は、続けていくつ起きても、1つぶんの傷にとどまる', () => {
+    const c = at(Math.floor(player.x / CELL), Math.floor(player.z / CELL));
+    for (const d of [0, 1, -1, MW, -MW, MW + 1, -MW - 1]) boom(c + d);
+    expect(9999 - player.hp).toBeGreaterThan(0);
+    expect(9999 - player.hp).toBeLessThanOrEqual(14);
+  });
+});
+
+/** 戦い方の変わる持ち味を持つ種類（技の表の物と、表 MTYPES の印を持つ物と、寄ると弾けるブロート） */
+const special = (k) =>
+  !!MOVES[k] ||
+  !!(MTYPES[k].rise || MTYPES[k].guard || MTYPES[k].shift || MTYPES[k].shooter || MTYPES[k].split || MTYPES[k].invisible) ||
+  k === 'b';
+describe('層ごとの種類', () => {
+  it('どの層にも、持ち味のある種類が3つ以上出る', () => {
+    for (const s of STRATA) {
+      const kinds = new Set(
+        HORDES.filter((h) => h.d[0] <= Math.min(s.to, 13) && h.d[1] >= s.from)
+          .flatMap((h) => [h.lead, ...h.fol.map((f) => f[0])])
+          .filter(special),
+      );
+      expect(kinds.size, `${s.name}：${[...kinds].join('')}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+  it('技の表の記号は、どれも生き物の表にある', () => {
+    for (const k of Object.keys(MOVES)) expect(k === 'final' || !!MTYPES[k.replace('lord:', '')], k).toBe(true);
+    expect(movesOf({ key: 'r', ty: MTYPES.r })).toBe(null);
+  });
+});

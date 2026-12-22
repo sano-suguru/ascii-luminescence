@@ -3,6 +3,7 @@
 // 状態の入れ物 adv（選んでいる試練・加護の段・年代記）・here（今の階と生き物）・blaze（火と匂い）・player・clock・ui（伝言の時刻）・stealth（忍び足）・vfx（揺れ）に頼る。
 // 見た目の乱数 mr() を引く順番を変えると、同じシードでも違う動きになるので、順番を変えないこと。
 import { lookup, must, nth } from './array.ts';
+import { actStep } from './acts.ts';
 import { hittable, losClear } from './aim.ts';
 import { sHowl, sBubble, sChime, sRumble, sSplash } from './audio.ts';
 import { buildForm } from './bodies/build.ts';
@@ -609,6 +610,8 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
     moving = 0;
   } else if (m.hold) {
     moving = m.hold.walk ? 1 : 0;
+  } else if (m.act) {
+    moving = m.act.phase === 'go' ? 1 : 0; // 技の間は歩かない（飛びかかり・突進は actStep が動かす）
   } else if (ty.flier) {
     // erratic flight: picks a new heading every fraction of a second; circles the player once it notices them
     m.flitT -= dt;
@@ -688,9 +691,11 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
     m.yaw,
     m.hold && m.hold.yaw !== undefined
       ? m.hold.yaw
-      : (m.alert > 0.3 || (ty.peaceful && dp < 4)) && !ty.flier && ty.form !== 'eel'
-        ? Math.atan2(dxp, dzp)
-        : m.dirYaw,
+      : m.act
+        ? m.act.yaw
+        : (m.alert > 0.3 || (ty.peaceful && dp < 4)) && !ty.flier && ty.form !== 'eel'
+          ? Math.atan2(dxp, dzp)
+          : m.dirYaw,
     1 - Math.exp(-dt * (ty.flier ? 8 : ty.guard ? 1.2 : 3)),
   );
   m.walk += dt * m.moving * ty.speed * 5.5;
@@ -811,7 +816,7 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
       msg(`<b style="color:${css(c)}">?</b>何かが、すぐ近くで空気を揺らしている……。`);
     }
   }
-  if (!m.hold) (ty.shooter ? shooterStep : monsterStrike)(m, dt, dp);
+  if (!m.hold && !actStep(m, dt, dp)) (ty.shooter ? shooterStep : monsterStrike)(m, dt, dp);
   if ((m.hitT ?? NaN) > 0) m.hitT = (m.hitT ?? NaN) - dt;
   if (ty.heavy && !m.sleep && m.moving > 0.4 && dp < 16) {
     m.stepT = (m.stepT || 0) + dt * m.moving * ty.speed * 1.6;

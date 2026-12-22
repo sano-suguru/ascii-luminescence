@@ -1,5 +1,6 @@
 // テスト用モードの道具 window.__test。テスト用モード（?test=1）の時だけ initTestApi が置く。
 // 使い方は docs/TESTING.md の「テスト用モード」。ゲームは自分では進まないので、advance（描かずに進める）か frames（描いて進める）で進める。
+import { movesOf, startMove } from './acts.ts';
 import { lookup, must, nth } from './array.ts';
 import { beginCast, releaseCast } from './chant.ts';
 import { rockAt } from './camera.ts';
@@ -280,6 +281,16 @@ export function initTestApi(): void {
         m.hold = o ? { ...(o.yaw !== undefined ? { yaw: o.yaw } : {}), walk: !!o.walk } : null;
         if (o) m.wind = 0;
         return true;
+      },
+      // n 番目の生き物に、技の表（src/lib/moves.ts）の k 番目の技を始めさせる（止めていれば放し、気づいた姿にする）。始めたら技の名前と溜めの秒、できなければわけの文
+      act(n: number, k: number) {
+        const m = here.monsters[n],
+          mv = m ? movesOf(m)?.[k] : undefined;
+        if (!m || !mv) return 'no such move';
+        m.hold = null;
+        Object.assign(m, { sleep: false, aware: 1.25, noticed: true, act: undefined });
+        startMove(m, mv, k);
+        return m.act ? { name: mv.name, tell: m.act.left } : 'could not start: ' + mv.name;
       },
       // 描く時のカメラを pos（[x,y,z]）に置いて at（[x,y,z]）を見る（ゲームの一歩は目のカメラのまま。上の testCam）。pos が岩の中（壁・地図の外・天井より上）か、
       // 横に 0.4 以内に壁がある時は置かず、わけの文を返す。置いたら {pos, at, clear}（clear は pos から at までの線が岩を通らないか）を返す。

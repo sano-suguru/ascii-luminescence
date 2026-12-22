@@ -1,0 +1,477 @@
+// 敵の技を進める（表は src/lib/moves.ts）：使える技を選んで溜め始め（startMove）、溜めの間は床に当たる所を文字で出し（drawActs）、
+// 溜め終わりに放って当て、隙の間は動かない（actStep）。
+// 当たる所は溜め始めに決まり、動かない。溜めている生き物が強い一撃で崩れると、技は消える（src/lib/combat.ts の hitReact が wind を 0 にする。主は崩れない）。
+// 状態の入れ物 here（生き物と階）・player・clock・blaze・fight（飛び道具）・vfx・adv に頼る。呼ぶのは src/lib/monsters.ts の updateMonster と src/lib/loop.ts の tick。
+// 乱数：進める処理は tick の段 'mob'（生き物ごと）の中で mr() だけを引く（見た目だけの粒は look で包む）。描く段 'acts draw' は乱数を引かない。
+import { must, nth } from './array.ts';
+import { aimOrigin, losClear } from './aim.ts';
+import { sBoom, sNoise, sOut, sRumble, sTone, sWhoosh, sWindup, sWindupCut, sndReady } from './audio.ts';
+import { css } from './color.ts';
+import { hurtPlayer, monsterStrike, onDodged } from './combat.ts';
+import { handOf } from './foeshots.ts';
+import { G } from './glyphs.ts';
+import { chillArea, ignite } from './ground.ts';
+import { msg } from './log.ts';
+import { canStep, hostile, summon } from './monsters.ts';
+import { MOVES, type Move, inShape, outline } from './moves.ts';
+import { mname } from './names.ts';
+import { dyn, spawn } from './particles.ts';
+import { look, mpick, mr, roll } from './random.ts';
+import { sEnv } from './sound.ts';
+import { type Mob, SND, adv, blaze, clock, fight, here, player, vfx } from './state.ts';
+import { CELL, LQ_DEEP, LQ_WATER, MW, NCELL, TF, cpos } from './world.ts';
+
+const level = () => must(here.D, '今の階 here.D');
+
+/** 当たる所1つ（元の点と向き、放つまでの残りの秒 left。負の delay は、まだ出ていない） */
+export interface Zone {
+  x: number;
+  z: number;
+  yaw: number;
+  left: number;
+  delay: number;
+  /** 放った後の、光が残る秒（0 になるまで描く） */
+  fade: number;
+}
+/** 今している技（溜め tell → 動く go（飛びかかり・突進だけ）→ 隙 rest） */
+export interface Act {
+  mv: Move;
+  phase: 'tell' | 'go' | 'rest';
+  /** 今の段の残りの秒 */
+  left: number;
+  yaw: number;
+  zones: Zone[];
+  /** 飛びかかり・突進：出た所・着く所・かかる秒・もう当てたか・壁に当たって止まるか */
+  go?: { x0: number; z0: number; x1: number; z1: number; dur: number; hit: boolean; wall: boolean };
+}
+/** 突進と飛びかかりの速さ */
+const RUSH_SPEED = 15;
+/** 技の傷の後、同じ生き物が次の技を始めるまでの短い間 */
+const BREATH = 0.25;
+
+/** 当たる所 zn に、点 (x, z) が入っているか。すぐ外（0.3 まで）も中と見る（自動で遊ぶ役の目 src/lib/eyes.ts が使う） */
+export function zoneNear(mv: Move, zn: Zone, x: number, z: number): boolean {
+  const sh = mv.shape,
+    wet = playerWet();
+  if (!sh) return false;
+  for (const [ox, oz] of [
+    [0, 0],
+    [0.3, 0],
+    [-0.3, 0],
+    [0, 0.3],
+    [0, -0.3],
+  ] as const)
+    if (inShape(sh, zn.yaw, x + ox - zn.x, z + oz - zn.z, wet)) return true;
+  return false;
+}
+/** 生き物 m が使う技の並び（無ければ null） */
+export const movesOf = (m: { key?: string; ty: { boss?: boolean; sk?: string } }): readonly Move[] | null =>
+  MOVES[m.ty.boss && m.ty.sk ? (m.ty.sk === 'final' ? 'final' : `lord:${m.ty.sk}`) : (m.key ?? '')] ?? null;
+/** ふつうの近接の攻撃をせず、技だけで戦うか（主と、間を置かずに使える技を持つ物） */
+const onlyMoves = (m: Mob, mvs: readonly Move[]): boolean => !!m.ty.boss || nth(mvs, 0).cd < 1;
+
+/** レイスが現れる所：プレイヤーの背中側の、歩けて見通せる所（無ければ null） */
+function behind(m: Mob): [number, number] | null {
+  for (const [a, r] of [
+    [0, 2.4],
+    [0.7, 2.4],
+    [-0.7, 2.4],
+    [0, 1.8],
+  ] as const) {
+    const x = player.x + Math.sin(player.yaw + a) * r,
+      z = player.z + Math.cos(player.yaw + a) * r,
+      i = Math.floor(z / CELL) * MW + Math.floor(x / CELL);
+    if (i >= 0 && i < NCELL && canStep(m, i) && losClear(x, 1, z, player.x, 1, player.z)) return [x, z];
+  }
+  return null;
+}
+/** プレイヤーが水に入っているか（橋の上は除く） */
+const playerWet = (): boolean => {
+  const i = Math.floor(player.z / CELL) * MW + Math.floor(player.x / CELL),
+    lq = level().liquid[i];
+  return !level().bridge[i] && (lq === LQ_WATER || lq === LQ_DEEP);
+};
+/** 技 mv を今使えるか */
+function usable(m: Mob, mv: Move, k: number, dp: number): boolean {
+  if (dp < mv.near || dp > mv.far || clock.time < (m.mvAt?.[k] ?? 0)) return false;
+  if (mv.half && !m.enraged) return false;
+  if (mv.call && here.monsters.filter((o) => !o.dead && o.key === mv.call?.key).length >= mv.call.max) return false;
+  if (mv.shape?.t === 'wet' && !playerWet()) return false;
+  if (mv.blink && !behind(m)) return false;
+  return losClear(m.x, 1, m.z, player.x, 1, player.z);
+}
+/** 当たる所を今の位置から決める（q は何番目か） */
+function place(m: Mob, mv: Move, zn: Zone, q: number): void {
+  const n = mv.n ?? 1,
+    sp = mv.spread ?? 0;
+  zn.yaw = Math.atan2(player.x - m.x, player.z - m.z);
+  zn.x = m.x;
+  zn.z = m.z;
+  if (mv.at === 'you') {
+    zn.x = player.x;
+    zn.z = player.z;
+    if (sp && q > 0) {
+      const a = mr() * 6.28;
+      zn.x += Math.cos(a) * sp * (0.5 + mr() * 0.5);
+      zn.z += Math.sin(a) * sp * (0.5 + mr() * 0.5);
+    }
+  } else zn.yaw += sp * (q - (n - 1) / 2);
+}
+/** 技 mv（並びの k 番目）を溜め始める */
+export function startMove(m: Mob, mv: Move, k: number): void {
+  if (mv.blink) {
+    const at = behind(m);
+    if (!at) return;
+    puff(m, mv);
+    m.x = at[0];
+    m.z = at[1];
+    m.cx = m.tx = Math.floor(m.x / CELL);
+    m.cz = m.tz = Math.floor(m.z / CELL);
+    puff(m, mv);
+    if (sndReady()) {
+      const t = must(SND.ctx).currentTime;
+      sEnv(sTone(t, 'sine', 700, 180, 0.4, sOut(m.x, m.z, 0.35)), t, 0.02, 0.4);
+    }
+  }
+  const zones: Zone[] = [];
+  if (mv.shape)
+    for (let q = 0; q < (mv.n ?? 1); q++) {
+      const zn = { x: 0, z: 0, yaw: 0, left: mv.tell, delay: q * (mv.gap ?? 0), fade: 0.22 };
+      place(m, mv, zn, q);
+      zones.push(zn);
+    }
+  const yaw = Math.atan2(player.x - m.x, player.z - m.z);
+  m.act = { mv, phase: 'tell', left: mv.tell + ((mv.n ?? 1) - 1) * (mv.gap ?? 0), yaw, zones };
+  m.wind = m.act.left;
+  (m.mvAt ??= [])[k] = clock.time + m.act.left + mv.rest + mv.cd;
+  sWindup(m);
+  if (mv.big) sRumble(0.2, mv.tell);
+}
+/** 技を選んで溜め始める（使える物が無ければ false） */
+function chooseMove(m: Mob, mvs: readonly Move[], dp: number): boolean {
+  if (clock.time < (m.actAt ?? 0)) return false;
+  const can = mvs.map((mv, k) => ({ mv, k })).filter((o) => usable(m, o.mv, o.k, dp));
+  if (!can.length) return false;
+  // 前と同じ技は、ほかに使える物があれば選ばない
+  const fresh = can.length > 1 ? can.filter((o) => o.k !== m.lastMv) : can,
+    c = nth(fresh, Math.floor(mr() * fresh.length));
+  m.lastMv = c.k;
+  startMove(m, c.mv, c.k);
+  return true;
+}
+/** 消える時・現れる時の、影のちぎれ */
+function puff(m: Mob, mv: Move): void {
+  look(() => {
+    for (let q = 0; q < 20; q++) {
+      const a = mr() * 6.28;
+      spawn(
+        m.x,
+        m.y + mr() * 1.6,
+        m.z,
+        Math.cos(a) * 1.4,
+        0.2 + mr() * 0.6,
+        Math.sin(a) * 1.4,
+        0.6,
+        G(mpick([mv.ch, '.', "'"])),
+        0.16,
+        nth(mv.col, 0) * 1.4,
+        nth(mv.col, 1) * 1.4,
+        nth(mv.col, 2) * 1.4,
+        0,
+      );
+    }
+  });
+}
+/** 生き物 m の技がプレイヤーに届いた：転がっていればかわした扱い、そうでなければ傷を受ける。当たったか */
+function strike(m: Mob, mv: Move): boolean {
+  if (player.roll) {
+    onDodged(m);
+    if (clock.time - (monsterStrike.mt || -9) > 2) {
+      monsterStrike.mt = clock.time;
+      msg(`<b style="color:#9fe0ff">~</b>転がって${mname(m)}の${mv.name}をかわした！`);
+    }
+    return false;
+  }
+  hurtPlayer(roll(mv.dmg[0], mv.dmg[1]), `${m.ty.name}の${mv.name}`, m);
+  if (mv.leave === 'ice') player.numbT = 2.2;
+  return true;
+}
+/** マス i にクモの巣を張る（床で、液体が無く、まだ巣の無い所だけ） */
+export function layWeb(i: number): void {
+  const D = level();
+  if (D.tile[i] !== TF || D.liquid[i] || D.solid.has(i)) return;
+  const old = D.webAt?.get(i);
+  if (old && !old.gone) return;
+  const w = { i, ax: mr() < 0.5 ? 0 : 1, gone: false };
+  D.webs.push(w);
+  (D.webAt ??= new Map()).set(i, w);
+  blaze.fuel[i] = Math.max(nth(blaze.fuel, i), 0.9);
+}
+/** 当たる所 zn を放つ：中のプレイヤーに当て、残す物を残し、粒を散らす */
+function strikeZone(m: Mob, mv: Move, zn: Zone): void {
+  const s = must(mv.shape);
+  if (!mv.rush) {
+    if (
+      inShape(s, zn.yaw, player.x - zn.x, player.z - zn.z, playerWet()) &&
+      (mv.at === 'you' || losClear(zn.x, 1, zn.z, player.x, 1, player.z))
+    )
+      strike(m, mv);
+    if (mv.big) {
+      const near = Math.max(0, 1 - Math.hypot(player.x - zn.x, player.z - zn.z) / 18);
+      vfx.shake = Math.max(vfx.shake, 0.35 * near);
+      sBoom(0.5 * near);
+    } else if (sndReady()) {
+      const t = must(SND.ctx).currentTime;
+      sEnv(sNoise(t, 0.3, 'bandpass', 900, 1.2, sOut(zn.x, zn.z, 0.4), 300), t, 0.01, 0.28);
+    }
+    // 残す物と粒は、形の中のマスごと
+    const R = s.t === 'line' ? s.l : s.t === 'ring' ? s.r1 : s.r,
+      c0 = Math.floor(zn.x / CELL),
+      c1 = Math.floor(zn.z / CELL),
+      k = Math.ceil(R / CELL);
+    let fires = 0;
+    for (let dz = -k; dz <= k; dz++)
+      for (let dx = -k; dx <= k; dx++) {
+        const i = (c1 + dz) * MW + c0 + dx;
+        if (i < 0 || i >= NCELL || level().tile[i] !== TF) continue;
+        const [x, z] = cpos(i);
+        if (!inShape(s, zn.yaw, x - zn.x, z - zn.z, true) && !(s.t === 'disc' && dx === 0 && dz === 0)) continue;
+        if (mv.leave === 'fire' && fires < 12 && !level().liquid[i] && (fires === 0 || mr() < 0.6)) {
+          fires++;
+          blaze.fuel[i] = Math.max(nth(blaze.fuel, i), 0.25);
+          ignite(i, 0.5, false);
+        }
+        if (mv.leave === 'web') layWeb(i);
+        look(() => {
+          for (let q = 0; q < 5; q++) {
+            const a = mr() * 6.28;
+            spawn(
+              x + (mr() - 0.5) * CELL,
+              0.1 + mr() * 0.3,
+              z + (mr() - 0.5) * CELL,
+              Math.cos(a) * 0.8,
+              1 + mr() * 2,
+              Math.sin(a) * 0.8,
+              0.5 + mr() * 0.3,
+              G(mpick([mv.ch, '*', '.'])),
+              0.2,
+              nth(mv.col, 0) * 2.2,
+              nth(mv.col, 1) * 2.2,
+              nth(mv.col, 2) * 2.2,
+              0,
+            );
+          }
+        });
+      }
+    if (mv.leave === 'ice') chillArea(zn.x + Math.sin(zn.yaw) * 2, zn.z + Math.cos(zn.yaw) * 2, 2);
+  }
+}
+/** 飛びかかり・突進の道：向き yaw へ、長さ l まで歩けるマスが続く所（途切れた所の手前で止まる） */
+function lane(m: Mob, yaw: number, l: number): { x: number; z: number; d: number; wall: boolean } {
+  const sx = Math.sin(yaw),
+    sz = Math.cos(yaw);
+  let d = 0;
+  for (let q = 0.25; q <= l; q += 0.25) {
+    const i = Math.floor((m.z + sz * (q + 0.5)) / CELL) * MW + Math.floor((m.x + sx * (q + 0.5)) / CELL);
+    if (i < 0 || i >= NCELL || !canStep(m, i)) return { x: m.x + sx * d, z: m.z + sz * d, d, wall: true };
+    d = q;
+  }
+  return { x: m.x + sx * d, z: m.z + sz * d, d, wall: false };
+}
+/** 溜め終わり：飛びかかり・飛び道具・呼び出しを始める */
+function letFly(m: Mob, a: Act): void {
+  const mv = a.mv;
+  if (mv.shots) {
+    const h = handOf(m),
+      [px, py, pz] = [player.x, player.eye - 0.45, player.z],
+      flat = Math.hypot(px - h[0], pz - h[2]) || 1,
+      base = Math.atan2(px - h[0], pz - h[2]),
+      vy = ((py - h[1]) / flat) * mv.shots.sp;
+    for (let q = 0; q < mv.shots.n; q++) {
+      const full = mv.shots.fan >= 6.28,
+        an = base + (mv.shots.n > 1 ? mv.shots.fan * (q / (mv.shots.n - (full ? 0 : 1)) - (full ? 0 : 0.5)) : 0);
+      fight.foeShots.push({
+        x: h[0],
+        y: h[1],
+        z: h[2],
+        vx: Math.sin(an) * mv.shots.sp,
+        vy: vy,
+        vz: Math.cos(an) * mv.shots.sp,
+        t: 0,
+        dmg: roll(mv.dmg[0], mv.dmg[1]),
+        src: m,
+        dodged: false,
+        name: mv.name,
+        col: [nth(mv.col, 0) * 1.6, nth(mv.col, 1) * 1.6, nth(mv.col, 2) * 1.6],
+        ch: mv.ch,
+      });
+    }
+    sWhoosh();
+  }
+  if (mv.call) {
+    const { key, n, max } = mv.call;
+    let left = Math.min(n, max - here.monsters.filter((o) => !o.dead && o.key === key).length);
+    for (let q = 0; q < 12 && left > 0; q++) {
+      const an = mr() * 6.28,
+        r = 2.5 + mr() * 2,
+        i = Math.floor((m.z + Math.sin(an) * r) / CELL) * MW + Math.floor((m.x + Math.cos(an) * r) / CELL);
+      if (i < 0 || i >= NCELL || level().tile[i] !== TF || level().liquid[i] || level().solid.has(i)) continue;
+      const s = summon(key, i);
+      s.sleep = false;
+      s.aware = 1.25;
+      s.noticed = true;
+      puff(s, mv);
+      left--;
+    }
+  }
+  if (mv.rush && mv.shape?.t === 'line') {
+    const p = lane(m, a.yaw, mv.shape.l);
+    a.phase = 'go';
+    a.left = Math.max(0.12, p.d / RUSH_SPEED);
+    a.go = { x0: m.x, z0: m.z, x1: p.x, z1: p.z, dur: a.left, hit: false, wall: p.wall };
+    sWhoosh();
+    return;
+  }
+  a.phase = 'rest';
+  a.left = mv.rest;
+}
+/** 技をやめる（崩された・相手がいなくなった） */
+export function dropAct(m: Mob): void {
+  m.act = undefined;
+  m.wind = 0;
+  sWindupCut(m);
+}
+/**
+ * 技を dt 秒進める。技をしている間（溜め・動き・隙）は true を返し、呼ぶ側はふつうの近接の攻撃をしない。
+ * 技が無い時は、使える技を選んで始める
+ */
+export function actStep(m: Mob, dt: number, dp: number): boolean {
+  const mvs = movesOf(m);
+  if (!mvs) return false;
+  if (!m.act) {
+    if (!hostile(m) || !m.noticed || m.sleep || adv.dead || m.down !== undefined) return false;
+    if ((m.ty.habitat === 'deep' || m.ty.habitat === 'bog') && (m.rise || 0) < 0.5) return true;
+    if ((m.wind ?? 0) > 0) return false; // ふつうの攻撃を溜めている
+    if ((m.atkCd ?? 0) > 0) m.atkCd = (m.atkCd ?? 0) - dt;
+    if ((m.atkCd ?? 0) <= 0 && chooseMove(m, mvs, dp)) return true;
+    if ((m.atkCd ?? 0) > 0) m.atkCd = (m.atkCd ?? 0) + dt; // 減らすのは、この後の monsterStrike
+    return onlyMoves(m, mvs) ? ((m.atkCd = Math.max(0, (m.atkCd ?? 0) - dt)), true) : false;
+  }
+  const a = m.act;
+  if (a.phase === 'tell') {
+    // 強い一撃で崩された（hitReact が wind を 0 にする）
+    if (!((m.wind ?? 0) > 0)) {
+      dropAct(m);
+      m.actAt = clock.time + 1;
+      return true;
+    }
+    a.left -= dt;
+    m.wind = Math.max(0.001, a.left);
+  }
+  a.zones.forEach((zn, q) => {
+    if (zn.delay > 0) {
+      zn.delay -= dt;
+      if (zn.delay <= 0) place(m, a.mv, zn, q);
+      return;
+    }
+    if (zn.left > 0) {
+      zn.left -= dt;
+      if (zn.left <= 0) strikeZone(m, a.mv, zn);
+    } else if (zn.fade > 0) zn.fade -= dt;
+  });
+  if (adv.dead) return true;
+  if (a.phase === 'tell') {
+    if (a.left <= 0) {
+      m.wind = 0;
+      sWindupCut(m);
+      letFly(m, a);
+    }
+    return true;
+  }
+  if (a.phase === 'go') {
+    const g = must(a.go);
+    a.left -= dt;
+    const f = Math.min(1, 1 - a.left / g.dur),
+      ox = m.x,
+      oz = m.z;
+    m.x = g.x0 + (g.x1 - g.x0) * f;
+    m.z = g.z0 + (g.z1 - g.z0) * f;
+    m.cx = m.tx = Math.floor(m.x / CELL);
+    m.cz = m.tz = Math.floor(m.z / CELL);
+    const w = a.mv.shape?.t === 'line' ? a.mv.shape.w : 0.5;
+    if (!g.hit && nearLeg(player.x, player.z, ox, oz, m.x, m.z) < w) {
+      g.hit = true;
+      strike(m, a.mv);
+    }
+    if (a.left <= 0) {
+      a.phase = 'rest';
+      a.left = a.mv.rest;
+      if (g.wall && a.mv.crash && !g.hit) {
+        a.left = a.mv.crash;
+        m.dizzyT = a.mv.crash;
+        vfx.shake = Math.max(vfx.shake, 0.3);
+        sBoom(0.4);
+        msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}は壁にぶつかり、目を回している！`);
+      }
+    }
+    return true;
+  }
+  a.left -= dt;
+  if ((m.dizzyT ?? 0) > 0) m.dizzyT = (m.dizzyT ?? 0) - dt;
+  if (a.left <= 0) {
+    m.act = undefined;
+    m.actAt = clock.time + BREATH;
+  }
+  return true;
+}
+/** 点 (px, pz) から、線分 (ax, az)–(bx, bz) までの距離 */
+export function nearLeg(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
+  const dx = bx - ax,
+    dz = bz - az,
+    l2 = dx * dx + dz * dz,
+    f = l2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)) : 0;
+  return Math.hypot(px - ax - dx * f, pz - az - dz * f);
+}
+/** 技の当たる所を描く：縁に文字を並べ、放つ時が近いほど明るく。中を外へ広がる線が、縁に届いた時に放つ。目を回している敵の頭の上には、星が回る */
+export function drawActs(t: number): void {
+  const [ex, , ez] = aimOrigin();
+  for (const m of here.monsters) {
+    const a = m.act;
+    if (!a) continue;
+    if ((m.dizzyT ?? 0) > 0)
+      for (let q = 0; q < 4; q++) {
+        const an = t * 5 + (q / 4) * Math.PI * 2;
+        dyn(m.x + Math.cos(an) * 0.5, m.y + 1.9 * m.ty.scale, m.z + Math.sin(an) * 0.5, G('*'), 0.22, 2.6, 2.3, 0.8);
+      }
+    const s = a.mv.shape;
+    if (!s) continue;
+    for (const zn of a.zones) {
+      if (zn.delay > 0 || (zn.left <= 0 && (zn.fade <= 0 || a.mv.rush))) continue;
+      if (Math.hypot(zn.x - ex, zn.z - ez) > 26) continue;
+      const f = zn.left > 0 ? 1 - zn.left / a.mv.tell : 1,
+        hot = zn.left <= 0,
+        b = hot ? 1.8 : 0.35 + 0.65 * f + (zn.left < 0.25 ? 0.4 : 0),
+        put = (dx: number, dz: number, k: number, g: string, sz: number): void => {
+          const x = zn.x + dx,
+            z = zn.z + dz,
+            i = Math.floor(z / CELL) * MW + Math.floor(x / CELL);
+          if (i < 0 || i >= NCELL || level().tile[i] !== TF) return;
+          dyn(x, 0.12, z, G(g), sz, nth(a.mv.col, 0) * k, nth(a.mv.col, 1) * k, nth(a.mv.col, 2) * k);
+        };
+      for (const [dx, dz] of outline(s, zn.yaw, 0.42)) put(dx, dz, b, a.mv.ch, 0.26);
+      // 中で育つ線（輪は外へ、ほかは元から先へ）
+      const g = hot ? 1 : f,
+        inner =
+          s.t === 'disc'
+            ? outline({ t: 'disc', r: s.r * g }, zn.yaw, 0.5)
+            : s.t === 'wet'
+              ? outline({ t: 'disc', r: s.r * g }, zn.yaw, 0.7)
+              : s.t === 'ring'
+                ? outline({ t: 'disc', r: s.r0 + (s.r1 - s.r0) * g }, zn.yaw, 0.6)
+                : s.t === 'cone'
+                  ? outline({ t: 'cone', r: s.r * g, a: s.a }, zn.yaw, 0.5)
+                  : outline({ t: 'line', l: s.l * g, w: s.w * 0.45 }, zn.yaw, 0.6);
+      for (const [dx, dz] of inner) put(dx, dz, b * 0.6, hot ? '*' : '.', 0.16);
+    }
+  }
+}

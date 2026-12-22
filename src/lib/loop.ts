@@ -32,6 +32,7 @@ import { updateAltarPanel } from './panels.ts';
 import { pickupItems, updateRockfall } from './pickup.ts';
 import { updatePlayer } from './player.ts';
 import { cloudsMeetFire, monTimeK, updateProjs, updateStatuses } from './projs.ts';
+import { drawActs } from './acts.ts';
 import { drawFoeShots, updateFoeShots } from './foeshots.ts';
 import { holdQuality, QUALITY, type Quality, stepQuality } from './quality.ts';
 import { keyedRand, mr, withLookRand, withVisualRand } from './random.ts';
@@ -296,6 +297,7 @@ export function tick(raw: number, draw: boolean): void {
   for (const m of here.monsters) inMobPhase('mob draw', m, () => drawMonster(m, t));
   inPhase('debris', () => updateDebris(dt));
   inPhase('foeshots draw', () => drawFoeShots());
+  inPhase('acts draw', () => drawActs(t));
   flushDyn();
   inPhase('particles', () => updateParticles(dt, t));
   clock.fovT += dt;

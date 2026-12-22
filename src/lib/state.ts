@@ -16,6 +16,7 @@ import { type History } from './history.ts';
 import type { HandsSnap, Spec } from './gear.ts';
 import type { LoreResult } from './results.ts';
 import type { Debris } from './debris.ts';
+import type { Act } from './acts.ts';
 import type { FoeShot } from './foeshots.ts';
 import type { Body, Glyph } from './bodies/kit.ts';
 import { type Rune } from './runes.ts';
@@ -564,6 +565,8 @@ export interface Player {
   swingWave?: boolean;
   /** 網に掛かった残りの秒（src/lib/events.ts の罠） */
   netT?: number;
+  /** 凍る息を受けて、足が鈍っている残りの秒（src/lib/acts.ts の strike が入れる） */
+  numbT?: number;
   /** 最後に通れなかった物（'wall'・'chasm'・'lava'・'gate'・'xtal'。src/lib/player.ts の solidAt が入れる） */
   blockType: string;
   /** 取り戻せる体力が戻る速さ（1秒あたり） */
@@ -1226,6 +1229,14 @@ export interface Mob extends Monster {
   pile?: Debris | null;
   /** 撃つ生き物（天使）：撃つまでに溜める残りの秒（溜めていなければ 0 か無い） */
   charge?: number;
+  /** 今している技（src/lib/acts.ts）・技ごとの次に使えるゲームの時刻・次に技を始められるゲームの時刻・最後に使った技の番号・壁に当たって目を回している残りの秒 */
+  act?: Act | undefined;
+  mvAt?: number[];
+  actAt?: number;
+  lastMv?: number;
+  dizzyT?: number;
+  /** 主：体力が半分を切って、攻めが激しくなったか */
+  enraged?: boolean;
 }
 /** 生き物の状態異常（燃える burn・冷える chill・毒 poison・痺れ shock・動けない pin の残りの秒、
  * 次に動けなくなれるゲームの時刻 pinCd、焦がしの加護が効いたか scorched、毒と燃えの傷の溜め pt・bt） */
