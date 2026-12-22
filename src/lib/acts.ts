@@ -376,6 +376,10 @@ export function dropAct(m: Mob): void {
 export function actStep(m: Mob, dt: number, dp: number): boolean {
   const mvs = movesOf(m);
   if (!mvs) return false;
+  if (m.ty.boss && !m.enraged && m.noticed && !adv.dead && (m.hp ?? 0) < (m.maxHp ?? 0) / 2 && !m.ty.sk?.startsWith('final')) {
+    rage(m);
+    return true;
+  }
   if (!m.act) {
     if (!hostile(m) || !m.noticed || m.sleep || adv.dead || m.down !== undefined) return false;
     if ((m.ty.habitat === 'deep' || m.ty.habitat === 'bog') && (m.rise || 0) < 0.5) return true;
@@ -384,10 +388,6 @@ export function actStep(m: Mob, dt: number, dp: number): boolean {
     if ((m.atkCd ?? 0) <= 0 && chooseMove(m, mvs, dp)) return true;
     if ((m.atkCd ?? 0) > 0) m.atkCd = (m.atkCd ?? 0) + dt; // 減らすのは、この後の monsterStrike
     return onlyMoves(m, mvs) ? ((m.atkCd = Math.max(0, (m.atkCd ?? 0) - dt)), true) : false;
-  }
-  if (m.ty.boss && !m.enraged && m.noticed && (m.hp ?? 0) < (m.maxHp ?? 0) / 2 && !m.ty.sk?.startsWith('final')) {
-    rage(m);
-    return true;
   }
   const a = m.act;
   if (a.phase === 'tell') {
