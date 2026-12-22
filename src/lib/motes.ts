@@ -133,7 +133,8 @@ export function updateParticles(dt: number, t: number): void {
     P.y[i] = nth(P.y, i) + nth(P.vy, i) * dt;
     P.z[i] = nth(P.z, i) + nth(P.vz, i) * dt;
     const a = nth(P.age, i) / nth(P.life, i);
-    let k = Math.min(1, nth(P.age, i) * 5) * (1 - a);
+    // ふつうの粒は 0.2 秒かけて明るくなる。当たりの火花（種類 2）は、出た瞬間が一番明るい
+    let k = ty === 2 ? (1 - a) * (1 - a) : Math.min(1, nth(P.age, i) * 5) * (1 - a);
     if (ty === 1) k = k * (0.6 + 0.4 * Math.sin(t * 4 + ph));
     const j = P0 + i,
       j3 = j * 3;

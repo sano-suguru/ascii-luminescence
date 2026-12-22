@@ -4,6 +4,7 @@
 // 状態の入れ物 player・clock・ui（照準の先の生き物 aimMon）・gfx（カメラの位置。読むだけ。体だけを描くか drawBodyOnly）に頼る。
 // 呼ぶのは描画（src/lib/loop.ts の tick）と、テストの道具（__test.monsterView）。
 // 見た目の乱数 mr() を引く順番を変えると、同じシードでも違う見た目になるので、順番を変えないこと。
+import { lurchOf } from '../feel.ts';
 import { lookup, must, nth } from '../array.ts';
 import { G, SWAPSET } from '../glyphs.ts';
 import { MARK_H, markHeight } from '../hud.ts';
@@ -259,6 +260,7 @@ export function drawMonster1(m: Mon, t: number, hitK = 1): void {
  * 形の点ごとの部位の動き（クラーケンは水から出ている度合いで沈む）、見えない生き物の揺らぎ、ひるんだ時の震え、頭の上の印、剣を操る者の剣（44 より遠い物は体を描かない）
  */
 export function drawMonster0(m: Mon, t: number): void {
+  const [lurchX, lurchZ] = lurchOf(m);
   const fj = (m.flinchUntil || 0) > clock.time ? ((m.flinchUntil ?? NaN) - clock.time) * 0.9 * (m.ty.scale || 1) : 0;
   if ((m.ty.form === 'dragon' && !m.ty.boss) || m.ty.beast) {
     if (!m.formSleep) m.formSleep = withMobRand(m, () => (m.ty.beast ? beastSleep(m.form, m.ty) : dragonSleepForm(m.ty)));
@@ -655,7 +657,9 @@ export function drawMonster0(m: Mon, t: number): void {
     const jx = fj ? (mr() - 0.5) * fj : 0,
       jy = fj ? (mr() - 0.5) * fj : 0,
       jz = fj ? (mr() - 0.5) * fj : 0;
-    dyn(wx + jx, wy + jy, wz + jz, g, p.s * sc * sb, cc[0] * k + lit[0] * litK, cc[1] * k + lit[1] * litK, cc[2] * k + lit[2] * litK, 0, 0);
+    // のけぞり：足元は残り、上ほど大きく押される
+    const lk = lurchX || lurchZ ? clamp((wy - m.y) / Math.max(0.5, sc), 0.15, 1.6) : 0;
+    dyn(wx + jx + lurchX * lk, wy + jy, wz + jz + lurchZ * lk, g, p.s * sc * sb, cc[0] * k + lit[0] * litK, cc[1] * k + lit[1] * litK, cc[2] * k + lit[2] * litK, 0, 0);
   }
   if (!gfx.drawBodyOnly) drawMark(m, t, dp);
   // 霊剣：切っ先を上にした小さな剣（刃・鍔・柄・柄頭）。鍔は、剣が回る向きに張る
