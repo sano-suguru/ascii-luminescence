@@ -6,7 +6,7 @@
 //   音の乱数（sndRand）：音だけが使う、見た目の乱数とは別の並び。音を足したり変えたりしても、見た目の乱数の並びは変わらない
 //   音楽の乱数（musRand）：音楽（src/lib/music.ts）だけが使う、効果音の乱数ともまた別の並び
 import { nth } from './array.ts';
-import { mulberry32 } from './rng.ts';
+import { mulberry32, mulberryOn } from './rng.ts';
 
 // 今の見た目の乱数。ふだんは Math.random を呼ぶ。呼んだ時の Math.random を使う（テスト用モードは、ゲームの最初に Math.random をシードで決まる物に入れ替える。
 // このモジュールはそれより先に読まれるので、読んだ時の Math.random を覚えておくと、入れ替える前の物を使ってしまう）
@@ -77,14 +77,36 @@ export const lookMr = (): number => {
 /** 配列から1つ選ぶ（mr を使う）。空の配列は渡さないこと */
 export const mpick = <T>(a: readonly T[]): T => nth(a, Math.floor(mr() * a.length));
 
-// 今の迷宮の乱数。初めは見た目の乱数と同じ（迷宮の生成が、階ごとに setRand で入れ替える）
+// 今の迷宮の乱数。初めは見た目の乱数と同じ（迷宮の生成が、階ごとに seedRand で入れ替える）
 let current: () => number = mr;
+// 今の迷宮の乱数が、シードからの並び（seedRand）なら、どこまで引いたか
+let seeded: { a: number } | null = null;
 
 /** 迷宮の乱数（0 以上 1 未満） */
 export const rand = (): number => current();
 /** 迷宮の乱数を入れ替える（例：setRand(mulberry32(seed))） */
 export const setRand = (f: () => number): void => {
   current = f;
+  seeded = null;
+};
+/** 迷宮の乱数を、シードからの並びにする（mulberry32 と同じ並び。今どこまで引いたかを randAt で読めて、withRandAt で戻れる） */
+export const seedRand = (seed: number): void => {
+  seeded = { a: seed };
+  current = mulberryOn(seeded);
+};
+/** 迷宮の乱数の、今の所（seedRand の並びでなければ null） */
+export const randAt = (): number | null => seeded && seeded.a;
+/** fn の間だけ、迷宮の乱数を at（randAt の値）の所から引く。終わったら、元の所に戻す */
+export const withRandAt = (at: number, fn: () => void): void => {
+  const f = current,
+    s = seeded;
+  seedRand(at);
+  try {
+    fn();
+  } finally {
+    current = f;
+    seeded = s;
+  }
 };
 /** a 以上 b 未満の数（迷宮の乱数） */
 export const R = (a: number, b: number): number => a + rand() * (b - a);
