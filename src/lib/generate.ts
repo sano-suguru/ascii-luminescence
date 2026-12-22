@@ -2092,6 +2092,14 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     if (okc) solid.set(i, rad);
     return okc;
   };
+  /** マス i を通れなくすると、まわりの歩けるマスどうしが（まわりの8マスだけでは）離れるか */
+  const blocksWay = (i: number): boolean => {
+    const ring = [-W, -W + 1, 1, W + 1, W, W - 1, -1, -W - 1].map((o) => walk(i + o) && !solid.has(i + o));
+    // 上下左右に歩けるマスのかたまりを、輪に沿って数える（角のマスだけのかたまりは、上下左右から入れないので数えない）
+    let n = 0;
+    for (let k = 0; k < 8; k += 2) if (ring[k] && !(ring[(k + 7) % 8] && ring[(k + 6) % 8])) n++;
+    return n > 1;
+  };
   const mlist = shuffle(
     ['camp', 'altar', 'library', 'crypt', 'statues', 'collapse', 'bloodwort', 'flood'].concat(
       depth >= 4 ? ['lavaflow'] : [],
@@ -2442,14 +2450,6 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       }
       return nth(cand, at);
     };
-    /** マス i を通れなくすると、まわりの歩けるマスどうしが（まわりの8マスだけでは）離れるか */
-    const blocksWay = (i: number): boolean => {
-      const ring = [-W, -W + 1, 1, W + 1, W, W - 1, -1, -W - 1].map((o) => walk(i + o) && !solid.has(i + o));
-      // 上下左右に歩けるマスのかたまりを、輪に沿って数える（角のマスだけのかたまりは、上下左右から入れないので数えない）
-      let n = 0;
-      for (let k = 0; k < 8; k += 2) if (ring[k] && !(ring[(k + 7) % 8] && ring[(k + 6) % 8])) n++;
-      return n > 1;
-    };
     const bk = branchAtDepth(depth, runSeed);
     if (bk) {
       const c = pickSpot();
@@ -2729,7 +2729,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     const rs = shuffle(rooms.map((_r, ri) => ri).filter((ri) => ri > 0 && nth(rooms, ri).cells.length > 12));
     for (let k = 0; k + 1 < rs.length && teles.length < 3; k += 2) {
       const pick2 = (ri: number): number => {
-        const c = nth(rooms, ri).cells.filter((i) => walk(i) && !liquid[i] && !used.has(i) && !solid.has(i) && i !== stI);
+        const c = nth(rooms, ri).cells.filter((i) => walk(i) && !liquid[i] && !used.has(i) && !solid.has(i) && i !== stI && !blocksWay(i));
         return c.length ? nth(c, Math.floor(rand() * c.length)) : -1;
       };
       const a = pick2(nth(rs, k)),

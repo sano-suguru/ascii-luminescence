@@ -368,14 +368,16 @@ export function coldSnap(x: number, z: number, r: number): void {
     }
   });
 }
+/** 立ち直りで、当てた傷のうち、体力に戻る割合 */
+const RALLY = 0.4;
 /**
- * 立ち直り：受けた傷の取り戻せる分（player.rally）を、当てた傷の半分だけ取り戻す（倒せば多く）。少し前に自分が当てた生き物だけ。
+ * 立ち直り：受けた傷の取り戻せる分（player.rally）を、当てた傷の RALLY 倍だけ取り戻す（倒せば多く）。少し前に自分が当てた生き物だけ。
  * 取り戻した分は、生き物の体から手元へ飛ぶ光の粒（fight.rallyMotes）になる
  */
 export function rallyOnHit(m: Mob, n: number, how: string): void {
   if (!((player.rally ?? NaN) > 0) || !RALLY_FROM.has(how) || m.ty.critter || !(clock.time - (m.playerT || -99) < 1.2)) return;
   const mn = bodyN('mend');
-  let gain = Math.min(must(player.rally), n * 0.5 * (1 + 0.5 * mn));
+  let gain = Math.min(must(player.rally), n * RALLY * (1 + 0.5 * mn));
   const kill = (m.hp ?? NaN) <= 0;
   if (kill) gain = Math.min(must(player.rally), gain + 3 + 2 * mn + 3 * BL('devour'));
   if (gain <= 0.05) return;

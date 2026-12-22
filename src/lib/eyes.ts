@@ -182,7 +182,10 @@ export function eyesNow() {
 export function eyesMap(): Uint8Array {
   const D = level(),
     out = new Uint8Array(NCELL),
-    traps = new Set(D.traps.filter((t) => !t.hidden && !t.used).map((t) => t.i)),
+    traps = new Set([
+      ...D.traps.filter((t) => !t.hidden && !t.used).map((t) => t.i),
+      ...here.events.flatMap((ev) => (ev.type === 'tele' ? [ev.a, ev.b] : [])), // 転移の陣も、踏むと飛ばされるので、人は罠と同じくよける
+    ]),
     webs = new Set(D.webs.filter((w) => !w.gone).map((w) => w.i)),
     exits = new Set([D.stairs, D.upstairs, D.bstairs?.cell ?? -1, D.portal?.cell ?? -1]);
   for (let i = 0; i < NCELL; i++) {
