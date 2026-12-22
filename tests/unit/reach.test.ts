@@ -33,4 +33,21 @@ describe('歩いて行けるか', () => {
       }
     expect(fails).toEqual([]);
   }, 30000);
+  it('異界の門と脇道の入口は、道をふさがない（踏まなくても、下り階段と置かれた物まで行ける。40 シード）', () => {
+    const fails: string[] = [];
+    let seen = 0;
+    for (let seed = 1; seed <= 40; seed++)
+      for (const pl of PLACES.filter((p) => !p.branch && !p.realm)) {
+        const L = gen(env, seed, pl, seed).level,
+          exits = [L.portal?.cell, L.bstairs?.cell].filter((c) => c !== undefined);
+        if (!exits.length) continue;
+        seen++;
+        const tile = Uint8Array.from(L.tile);
+        for (const c of exits) tile[c] = 0;
+        const missing = reachProblems({ ...L, tile }, isFinal(pl));
+        if (missing.length) fails.push(`シード ${seed} ${JSON.stringify(pl)}：${missing.join('、')}`);
+      }
+    expect(seen).toBeGreaterThan(50);
+    expect(fails).toEqual([]);
+  }, 60000);
 });

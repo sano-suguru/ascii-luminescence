@@ -166,7 +166,10 @@ export function installBrain(opt) {
         const j = i + dx + dz * MW;
         if (j < 0 || j >= map.length || !walkable(j)) continue;
         const tight = dx && dz && (!open1(i + dx) || !open1(i + dz * MW));
-        if (tight && (!gap(i + dx) || !gap(i + dz * MW))) continue;
+        // 角のすき間：置物どうしの間と、置物と壁の角の間は通れる（置物はマスの真ん中にあって細いので）。壁の角だけなら回り込む
+        const a = i + dx,
+          b = i + dz * MW;
+        if (tight && !(gap(a) && gap(b)) && map[a] !== 8 && map[b] !== 8) continue;
         if (map[j] === 6 && j !== to) continue;
         const add =
           (tight ? 5 : 0) +
@@ -194,7 +197,7 @@ export function installBrain(opt) {
     [-1, -1],
   ];
   const open1 = (i) => map[i] === 1 || map[i] === 3 || map[i] === 7;
-  const gap = (i) => open1(i) || map[i] === 8; // 角をすり抜けられるか（壁の角は通れない）
+  const gap = (i) => open1(i) || map[i] === 8; // 角をすり抜けられるか
   let avoid = new Set(), // 今、近づきたくない所（眠っている敵など）
     hot = new Set(); // 爆発や炎で傷を受けた所のまわり（慣れた人は、よけて通る）
   const pathTo = (r, end) => {

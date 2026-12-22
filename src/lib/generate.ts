@@ -2433,7 +2433,22 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         for (const i of r.cells)
           if (walk(i) && !liquid[i] && !used.has(i) && !solid.has(i) && cd(i, stI) > 36 && cd(i, startI) > 25) cand.push(i);
       });
-      return cand.length ? nth(cand, Math.floor(rand() * cand.length)) : -1;
+      if (!cand.length) return -1;
+      // 選んだマスが道をふさぐ（踏まずに奥へ行けない）時は、その後の、ふさがないマスにする
+      const at = Math.floor(rand() * cand.length);
+      for (let k = 0; k < cand.length; k++) {
+        const i = nth(cand, (at + k) % cand.length);
+        if (!blocksWay(i)) return i;
+      }
+      return nth(cand, at);
+    };
+    /** マス i を通れなくすると、まわりの歩けるマスどうしが（まわりの8マスだけでは）離れるか */
+    const blocksWay = (i: number): boolean => {
+      const ring = [-W, -W + 1, 1, W + 1, W, W - 1, -1, -W - 1].map((o) => walk(i + o) && !solid.has(i + o));
+      // 上下左右に歩けるマスのかたまりを、輪に沿って数える（角のマスだけのかたまりは、上下左右から入れないので数えない）
+      let n = 0;
+      for (let k = 0; k < 8; k += 2) if (ring[k] && !(ring[(k + 7) % 8] && ring[(k + 6) % 8])) n++;
+      return n > 1;
     };
     const bk = branchAtDepth(depth, runSeed);
     if (bk) {
