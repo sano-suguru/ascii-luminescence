@@ -227,7 +227,7 @@ export async function loopCases(F, seeds, page) {
       for (const k of ['bpPos', 'bpCol', 'bpSize', 'bpGly']) gfx[k] = { updateRange: { offset: 0, count: 0 }, needsUpdate: false };
       gfx.finalPass = {
         uniforms: Object.fromEntries(
-          ['uTime', 'uFade', 'uHurt', 'uExposure', 'uHeat', 'uSwim', 'uSlow']
+          ['uTime', 'uFade', 'uHurt', 'uHurtDir', 'uExposure', 'uHeat', 'uSwim', 'uSlow']
             .map((k) => [k, { value: 0 }])
             .concat([
               ['uRes', { value: v2() }],

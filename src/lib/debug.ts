@@ -276,10 +276,10 @@ export const dbg = {
     gainExp(n || 20);
     return { lvl: adv.lvl.n, exp: adv.lvl.exp, pending: adv.lvl.pending };
   },
-  hurt(n?: number) {
+  hurt(n?: number, from?: { x: number; z: number }) {
     const g = ui.godMode;
     ui.godMode = false;
-    hurtPlayer(n || 5, 'debug');
+    hurtPlayer(n || 5, 'debug', from);
     ui.godMode = g;
     return { hp: +player.hp.toFixed(1), rally: +(player.rally || 0).toFixed(1) };
   },

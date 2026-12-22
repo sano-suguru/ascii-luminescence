@@ -176,12 +176,13 @@ export function initRenderer(): boolean {
       uHeat: { value: 0 },
       uSwim: { value: 0 },
       uHurt: { value: 0 },
+      uHurtDir: { value: new T.Vector2(0, 0) },
       uSlow: { value: 0 },
       uTint: { value: new T.Vector3(1, 1, 1) },
     },
     vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
     fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float uTime; uniform vec2 uRes; uniform float uExposure; uniform float uFade; uniform float uHeat; uniform float uSwim; uniform float uHurt; uniform float uSlow; uniform vec3 uTint;
+    uniform sampler2D tDiffuse; uniform float uTime; uniform vec2 uRes; uniform float uExposure; uniform float uFade; uniform float uHeat; uniform float uSwim; uniform float uHurt; uniform vec2 uHurtDir; uniform float uSlow; uniform vec3 uTint;
     varying vec2 vUv;
     float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
     vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
@@ -201,7 +202,10 @@ export function initRenderer(): boolean {
       float vig=1.0-smoothstep(0.16,0.75,r2*1.3);
       col*=mix(0.32-0.12*uSlow,1.0,vig);
       col+=(hash(vUv*uRes+fract(uTime*7.31)*91.7)-0.5)*0.022;
-      col=mix(col,col*vec3(1.0,0.35,0.3)+vec3(0.18,0.0,0.0),clamp(uHurt,0.0,1.0)*(0.25+0.75*smoothstep(0.05,0.45,r2)));
+      float hd=length(uHurtDir),side=dot(normalize(c+vec2(1e-5)),uHurtDir/max(hd,1e-3));
+      float edge=smoothstep(0.03,0.3,max(abs(c.x),abs(c.y))*max(abs(c.x),abs(c.y)));
+      float hurt=mix(0.25+0.75*smoothstep(0.05,0.45,r2),0.12+1.9*edge*smoothstep(0.25,0.95,side),hd);
+      col=mix(col,col*vec3(1.0,0.35,0.3)+vec3(0.18+0.55*hd*edge,0.0,0.0),clamp(clamp(uHurt,0.0,1.0)*hurt,0.0,1.0));
       gl_FragColor=vec4(col*uFade,1.0);
     }`,
   };

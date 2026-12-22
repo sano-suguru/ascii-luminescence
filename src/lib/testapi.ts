@@ -218,9 +218,14 @@ export function initTestApi(): void {
         applyOpen(t);
         return t;
       },
-      // 手 h（'L'・'R'）に武器を持たせる（type は RUNE_DEF の武器の鍵。例：equip('L', 'bolt')）。traits で特性の段を付ける（例：{ parry: 3 }。
+      // 手 h（'L'・'R'）に武器を持たせる（type は RUNE_DEF の武器の鍵。例：equip('L', 'bolt')。'bare' なら素手）。traits で特性の段を付ける（例：{ parry: 3 }。
       // その武器の TRAITS にある名前と、1 から 5 の段だけ）。無い鍵・付かない特性なら、わけの文を返す
       equip(h: 'L' | 'R', type: string, traits?: Record<string, number>) {
+        if (type === 'bare') {
+          must(gear.hands, '手 hands')[h].atk = null;
+          renderHotbar();
+          return type;
+        }
         if (!RUNE_DEF[type] || RUNE_DEF[type].cat !== 'atk') return 'no such weapon: ' + type;
         const ru = makeRune(type);
         if (traits) {
