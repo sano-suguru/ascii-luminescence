@@ -261,7 +261,7 @@ function lane(m: Mob, yaw: number, l: number): { x: number; z: number; d: number
   return { x: m.x + sx * d, z: m.z + sz * d, d, wall: false };
 }
 /** 溜め終わり：飛びかかり・飛び道具・呼び出しを始める */
-function release(m: Mob, a: Act): void {
+function letFly(m: Mob, a: Act): void {
   const mv = a.mv;
   if (mv.shots) {
     const h = handOf(m),
@@ -366,7 +366,7 @@ export function actStep(m: Mob, dt: number, dp: number): boolean {
     if (a.left <= 0) {
       m.wind = 0;
       sWindupCut(m);
-      release(m, a);
+      letFly(m, a);
     }
     return true;
   }
