@@ -29,7 +29,7 @@
 | 9 | 探索のシード `adv.runSeed`、魔導書 `saved.BOOK` |
 | 10 | 方向の矢印・下の HUD・照準の要素 |
 | 11 | 開発用の命令 `initDbg` |
-| 12 | 見た物の記録 `saved.SEEN`・`saved.RSEEN` と試しの間の的の種類、音量と音楽の音量の段 `loadSndLevel` |
+| 12 | 見た物の記録 `saved.SEEN`・`saved.RSEEN` と試しの間の的の種類、音量と音楽の音量の段 `loadSndLevel`、見回し方の設定 `loadLookset` |
 | 13 | 見た時の説明を出す所 `ui.lookEl`、画面の大きさの変化を受ける |
 | 14 | `initTestApi`（テスト用モードの時だけ `window.__test` を置く） |
 | 15 | `start` → `init` |
@@ -50,7 +50,7 @@
 ## 保存データ（localStorage）
 探索をまたいで残る物。鍵の名前を変えると、遊んでいる人の記録が消える。
 遊びの記録（`al_meta`・`al_book`・`al_beasts`・`al_runes`・`al_seen`・`al_run`）は、文字を化かして書く（`src/lib/save.ts` の `encode`。頭の印 `REC_PRE` が違う物と読めない物は、無かった事にする）。
-設定（`al_look`・`al_snd`・`al_bgm`・`al_dev`）は、そのままの文字。化かした記録の中身は、開発用モードのコンソールで `dbg.saves()` を呼ぶと見られる。
+設定（`al_look`・`al_mouse`・`al_flip`・`al_snd`・`al_bgm`・`al_dev`）は、そのままの文字。化かした記録の中身は、開発用モードのコンソールで `dbg.saves()` を呼ぶと見られる。
 テストで記録を作る・読む時は、`encode`・`decode` を通す（単体テストは tests/unit/ui-cases.mjs の `sealed`・`plain`）。
 | 鍵 | 中身 |
 |---|---|
@@ -62,6 +62,8 @@
 | `al_run` | 探索の途中（`src/lib/runsave.ts`。毎フレームの終わりに、中身が変わっていれば書く。形の版 `RUN_VER` が違えば捨てる） |
 | `al_pid` | 遊ぶ人ごとの名無しの番号（そのままの文字。今はどこにも送らない） |
 | `al_look` | 指で遊ぶ時の見回す速さの段 |
+| `al_mouse` | マウスの見回す速さの段 |
+| `al_flip` | 上下の見回しを逆にするか（指でもマウスでも） |
 | `al_snd` | 音量の段 |
 | `al_bgm` | 音楽の音量の段 |
 | `al_dev` | 開発用モード（オンだと全部解放済みに見えるので、解放を確かめる時は `0` にする） |

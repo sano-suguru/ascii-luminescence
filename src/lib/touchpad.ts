@@ -8,15 +8,15 @@
 import { must, nth } from './array.ts';
 import { beginCast, fizzle, releaseCast, startRoll } from './chant.ts';
 import type { Side } from './gear.ts';
-import { clamp } from './rng.ts';
-import { adv, gear, keys, thumb, player, ui } from './state.ts';
+import { turnBy } from './lookset.ts';
+import { adv, gear, keys, thumb, ui } from './state.ts';
 import { isPaused } from './status.ts';
 
 /** スティック：これより近いと動かない（遊び）・これより遠いと走る・つまみが動ける半径（どれも画面の px） */
 export const STICK = { dead: 10, run: 46, max: 44 };
 /**
  * 試して合わせる値（テスト用モードの __test.touchTune で変えられる。手触りを比べる tools/feel.mjs が使う）。
- * look：見回す速さ（指が1px動くと、何ラジアン回るか。マウスのドラッグは 0.0045）。
+ * look：見回す速さ（指が1px動くと、何ラジアン回るか。マウスのドラッグは、ふつうの段で 0.0045）。
  * analog：true なら、スティックを倒し具合で動く（thumb.stick。倒し具合が速さになる）。false なら、倒した向きを WASD に置き換える（8方向、歩くか走るか）
  */
 export const TUNE = { look: 0.005, analog: false };
@@ -82,8 +82,7 @@ const canPlay = (): boolean => ui.started && !adv.dead && !isPaused();
 
 /** 向きを変える（マウスのドラッグと同じく、上下は ±1.35 まで） */
 function turn(dx: number, dy: number): void {
-  player.yaw -= dx * TUNE.look;
-  player.pitch = clamp(player.pitch - dy * TUNE.look, -1.35, 1.35);
+  turnBy(dx, dy, TUNE.look);
 }
 
 /** スティックの倒し方から、押すキーを決める（8方向。倒しの向きの成分が 0.38 を越えた向きを押す） */

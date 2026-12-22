@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 同じ結果になるかのテスト：同じシードで2回、同じ手順を踏み、ゲームの状態（__test.state）が一致するか。
 // 違うシードでは違う結果になることも確かめる（何も動いていないのに「一致」するのを防ぐ）。
+// もう1つ：シードだけの指定（seed=）で開いても、タイトルの裏の階と、そのまま入った階が、シードどおりか。
 // もう1つ：見た目の乱数（Math.random）を余分に進めても、遊びの中身（階に入った時に眠っている生き物・祭壇の中身・レベルアップの選択肢・
 // 開ける枠が無い時の代わりのルーン・宝物庫の番人の場所）と、生き物の形と初めの値（階の生き物・途中で呼び出した生き物・宝物庫の番人）は変わらないか。
 // これらは出来事ごとの乱数（keyedRand）や、生き物ごとの見た目の乱数の並び（makeMonster）で決めるので、粒子を1つ足すような見た目だけの変更では変わらないはず。
@@ -155,6 +156,19 @@ const [runs, looks, noise] = await withBrowser(async ({ browser, base }) => {
     await pv.close();
     looks.push(got);
   }
+  // シードだけの指定（seed=）でも、タイトルの裏の階が、そのシードの階になる（迷宮に入ると、depth=1 を付けた時と同じ階から始まる）
+  const starts = [];
+  for (const q of ['seed=202&depth=1', 'seed=202', 'seed=203']) {
+    const pg = await newPage(browser, errs, { width: 320, height: 180 });
+    await openTest(pg, base, q);
+    const title = await pg.evaluate(() => __test.mobLooks().join(' '));
+    if (!q.includes('depth')) await pg.evaluate(() => document.getElementById('enter').click());
+    starts.push({ title, pos: await pg.evaluate(() => JSON.stringify([__test.state().pos, __test.mobLooks()])) });
+    await pg.close();
+  }
+  if (starts[0].pos !== starts[1].pos) errs.push('seed= だけで開いて迷宮に入ると、depth=1 を付けた時と違う階になる');
+  if (starts[1].title !== starts[0].title) errs.push('seed= だけで開くと、タイトルの裏の階が、そのシードの階でない');
+  if (starts[1].title === starts[2].title) errs.push('seed= を変えても、タイトルの裏の階が同じ');
   // 3つは別のページで、互いに頼らないので、同時に走らせる
   const noise = await Promise.all([noisy(browser, base, 0, 0), noisy(browser, base, 3, 37), noisy(browser, base, 0, 0, SKIP)]);
   return [out, looks, noise];
