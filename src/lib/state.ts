@@ -279,8 +279,6 @@ export interface Ui {
   /** 装備の画面の袋の、種類ごとの今のページと、ページの数 */
   bagPage: Record<string, number>;
   bagPageN: Record<string, number>;
-  /** 操作の案内を出してからの秒（始まりに出し、しばらくすると消す） */
-  helpT: number;
   /** 群れ（'g' と群れの番号）か1体（'m' と並びの番号）ごとに、「気づいた」の伝言を出したゲームの時刻（同じ群れには12秒あける） */
   noticeMsgT: Record<string, number>;
   /** 画面の下の一言（同じ時は書き直さない） */
@@ -394,7 +392,6 @@ export const ui: Ui = {
   packClick: { u: 0, t: 0 },
   bagPage: { atk: 0, elem: 0, trig: 0 },
   bagPageN: { atk: 1, elem: 1, trig: 1 },
-  helpT: 0,
   noticeMsgT: {},
   hintHTML: '',
   hintSeq: 0,
@@ -651,6 +648,21 @@ export interface Build {
   R: { atk: number; slots: number[] };
   label: string;
 }
+/** 始めの案内（src/lib/guide.ts）の途中（出している一言 id と、出してからの秒 t・#hint の番号 n、次を出すまでの秒 gap、歩いた道のり walked・走った秒 ran・溜めた秒 cast・放ったか shot） */
+export interface Guide {
+  id: string;
+  t: number;
+  n: number;
+  gap: number;
+  walked: number;
+  ran: number;
+  cast: number;
+  shot: boolean;
+  x: number;
+  z: number;
+}
+export const guide: Guide = { id: '', t: 0, n: 0, gap: 1.2, walked: 0, ran: 0, cast: 0, shot: false, x: 0, z: 0 };
+
 /** 手と詠唱（両手・持ち物・詠唱の途中・持ち替えの途中・ビルドと、今どれか） */
 export interface Gear {
   /** 両手。探索が始まるまでは null */

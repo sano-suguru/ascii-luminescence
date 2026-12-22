@@ -8,7 +8,7 @@
 // ソースマップは、どの mode でも .build/maps/<mode>/ に置き、出力には残さない（公開しない）。
 import { join } from 'node:path';
 import { defineConfig } from 'vite';
-import { fontCss, homeScreen, inlineAll, privateMaps, testPage } from './tools/vite-plugins.mjs';
+import { fontCss, homeScreen, inlineAll, licenses, privateMaps, testPage, version } from './tools/vite-plugins.mjs';
 
 const root = import.meta.dirname;
 
@@ -19,7 +19,12 @@ export default defineConfig(({ mode }) => ({
   clearScreen: false,
   // Artifact 版だけ：環境変数 AL_PRESET（URL の指定の形。例 'dev=1&depth=1&hands=gsword&bag=dash'）を埋め込み、開いた時にその状態で始める
   // （プレビュー用。src/lib/debug.ts の dbgUrl。無ければ空で、今までと同じ）
-  define: mode === 'artifact' ? { __AL_PRESET__: JSON.stringify(process.env.AL_PRESET ?? '') } : {},
+  // 版の表示（タイトルの一番下）：コミットの日付と短いハッシュ。テスト版は、画面写真が変わらないように決まった文字
+  define: {
+    ...(mode === 'artifact' ? { __AL_PRESET__: JSON.stringify(process.env.AL_PRESET ?? '') } : {}),
+    __AL_VER__: JSON.stringify(mode === 'test' ? '0000-00-00 test' : version()),
+    __AL_LICENSES__: JSON.stringify(mode !== 'artifact'),
+  },
   // 依存を探す下調べはしない（仮のモジュールを読めずに警告が出る）。開発用サーバーは three.js（ES モジュール）を node_modules からそのまま読む
   optimizeDeps: { noDiscovery: true },
   build: {
@@ -38,6 +43,7 @@ export default defineConfig(({ mode }) => ({
   },
   plugins: [
     fontCss(),
+    mode !== 'artifact' && licenses(),
     mode === 'test' && testPage(),
     // 公開用（と、単体テストが公開用と同じ設定で試す mode）だけ。テスト版と Artifact 版には入れない
     mode !== 'test' && mode !== 'artifact' && homeScreen(),

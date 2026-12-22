@@ -58,6 +58,22 @@ describe('Vite の組み立て（公開用と同じ設定）', () => {
       expect(html).toContain('<link rel="apple-touch-icon" href="./icon-192.png">');
       expect(mf.display).toBe('standalone');
       for (const ic of mf.icons) expect(readFileSync(join(out, ic.src)).subarray(1, 4).toString()).toBe('PNG');
+      // 検索と SNS に出る説明と絵、版の表示、フォントと three.js のライセンス
+      expect(html).toContain('<meta name="description"');
+      expect(html).toContain('<meta property="og:image" content="./ogp.jpg">');
+      expect(readFileSync(join(out, 'ogp.jpg')).subarray(0, 2).toString('hex')).toBe('ffd8');
+      expect(code).toMatch(/"\d{4}-\d\d-\d\d( [0-9a-f]{7,})?"/);
+      const lic = readFileSync(join(out, 'licenses.txt'), 'utf8');
+      for (const w of [
+        'JetBrains Mono',
+        'M PLUS 1 Code',
+        'BIZ UDGothic',
+        'Noto Sans Runic',
+        'three.js',
+        'SIL OPEN FONT LICENSE',
+        'MIT License',
+      ])
+        expect(lic).toContain(w);
       const map = findMap(js, maps),
         lines = code.split('\n'),
         cache = {};

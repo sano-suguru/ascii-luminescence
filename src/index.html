@@ -164,9 +164,10 @@ body.paused #help{opacity:0;}
 #intropanel b{color:var(--ink);font-weight:600;}
 #intropanel .f{color:var(--shade);}
 #intropanel button{font:inherit;background:none;border:0;padding:0;margin:0;color:inherit;cursor:pointer;outline:none;}
-#intropanel button.sl:hover{color:var(--ink);}
+#intropanel a{color:inherit;text-decoration:none;outline:none;}
+#intropanel :is(button.sl,a):hover{color:var(--ink);}
 #intropanel button.sl.on{color:#ffe9c8;text-shadow:0 0 8px rgba(255,170,80,.8);}
-#intropanel button:focus-visible{color:#9ff4ff;text-shadow:0 0 8px rgba(120,230,255,.8);}
+#intropanel :is(button,a):focus-visible{color:#9ff4ff;text-shadow:0 0 8px rgba(120,230,255,.8);}
 #intropanel #enter,#intropanel #cont{font-weight:700;color:#ffe9c8;letter-spacing:0;}
 /* 続きから遊べる時の［迷宮に入る］は、控えめに（確かめる言葉を出している間は、目立たせる） */
 #intropanel #enter.sub{font-weight:400;color:inherit;text-shadow:none;}

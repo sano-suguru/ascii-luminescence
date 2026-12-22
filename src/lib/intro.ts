@@ -1,5 +1,5 @@
 // タイトルの画面：記録 META を読む loadMeta、解放の画面 buildUnlockPanel、タイトルの枠 buildIntroPanel（指で触る端末ではキーボードの操作の一覧を出さない）、
-// 後から描き直す redrawIntroLater、初めて迷宮に入った時の案内 firstTip と、タイトルの画面を用意する initIntro（記録を読み、タイトルを描き、[迷宮に入る] を受け取る）。
+// 後から描き直す redrawIntroLaterと、タイトルの画面を用意する initIntro（記録を読み、タイトルを描き、[迷宮に入る] を受け取る）。
 import { must, nth } from './array.ts';
 import { sChime, sndInit } from './audio.ts';
 import { autoSt, canOfferAuto, startAuto } from './auto.ts';
@@ -8,13 +8,12 @@ import { resetRunes } from './gear.ts';
 import { initFitIntro } from './layout.ts';
 import { newLevel, showStratum } from './levels.ts';
 import { renderHotbar } from './hotbar.ts';
-import { msg } from './log.ts';
 import { type Meta, META_DEF, UNLOCKS } from './progress.ts';
 import { type RunSave, applyRun, dropRun, loadRun, restoreExtra, runLabel } from './runsave.ts';
 import { readRec, saveMeta } from './save.ts';
 import { tryLock, updateResume } from './screens.ts';
 import { adv, clock, fight, gfx, here, placeMem, player, saved, ui } from './state.ts';
-import { renderStatus, setHelp } from './status.ts';
+import { renderStatus } from './status.ts';
 import { STRATA } from './strata.ts';
 import { boxText, padTo, visW } from './text.ts';
 import { took } from './took.ts';
@@ -63,6 +62,9 @@ export function buildUnlockPanel(): void {
       buildUnlockPanel();
     });
 }
+// 組み立て（vite.config.mjs の define）が埋め込む、版の表示と、licenses.txt を出したか。単体テストでは、どちらも無い
+declare const __AL_VER__: string | undefined;
+declare const __AL_LICENSES__: boolean | undefined;
 /** タイトルの枠（#intropanel）を描く。解放の画面を開いていれば、そちらを描く */
 export function buildIntroPanel(): void {
   const devOn = saved.DEVALL;
@@ -123,7 +125,7 @@ export function buildIntroPanel(): void {
       ]
     : [];
   el.innerHTML = boxText([
-    f('+-- 地下迷宮へ ---'),
+    f('+-- 地下迷宮へ（体験版） ---'),
     `${f('|')} 壁も床も天井も、そこに棲むものも、`,
     `${f('|')} すべてが光る文字でできた地下迷宮。`,
     `${f('|')} 深く潜るほど闇は濃く、溶岩の光が強くなる。`,
@@ -160,6 +162,8 @@ export function buildIntroPanel(): void {
     galRow + (devBtn ? `<button class="sl" id="galDev" type="button">[開発用モード：${devOn ? 'オン' : 'オフ'}]</button>` : ''),
     // ［自動で試す］は［開発用モード］の真下に並べる
     ...(autoBtn ? [`${f('|')}${' '.repeat(visW(galRow) - 1)}<button class="sl" id="autoB" type="button">[ 自動で試す ]</button>`] : []),
+    // 版（いつ・どのコミットを組み立てたか。不具合の知らせを受けた時に、どの版の話かを見分ける）と、フォントなどのライセンス（組み立てが出すファイル。Artifact 版には無い）
+    `${f('|')} <span class="lab">体験版 ${typeof __AL_VER__ === 'string' ? __AL_VER__ : ''}</span>${typeof __AL_LICENSES__ === 'boolean' && __AL_LICENSES__ ? `  <a class="sl" href="./licenses.txt" target="_blank" rel="noopener">[ ライセンス ]</a>` : ''}`,
     f('+---'),
   ]);
   must(document.getElementById('galB'), '［図鑑］').addEventListener('click', () => {
@@ -296,7 +300,6 @@ function beginPlay(): void {
   ui.started = true;
   document.body.classList.add('started');
   if (here.D) showStratum(here.D.stratum);
-  firstTip();
   must(ui.introEl, 'タイトルの画面 #intro').classList.add('gone');
   must(gfx.canvas, '描く画面 gfx.canvas').focus();
   tryLock();
@@ -333,19 +336,4 @@ function resumeRun(s: RunSave): void {
   renderStatus();
   beginPlay();
   took('resume', t0);
-}
-// その遊び方で初めて迷宮に入った時だけ、始めの案内を出す（記録 META の mouseTip・touchTip で、遊び方ごとに1回だけ。後からは ? キーとメニューの「操作の案内」で見る）。
-// マウスで遊ぶ時は、操作の案内を25秒（ゲームの時間）出す。指で遊ぶ時は、操作の案内（キーボードの説明）を出さず、左下の伝言に一言を出す
-// （階に入った時の伝言の後に出るよう、1.5秒待つ）
-function firstTip(): void {
-  const k = ui.touch ? 'touchTip' : 'mouseTip';
-  if (saved.META[k]) return;
-  saved.META[k] = true;
-  saveMeta();
-  if (ui.touch)
-    setTimeout(() => msg('<b style="color:#bfe4ff">?</b>左半分で動く・右半分で見回す。くわしくはメニューの「操作の案内」'), 1500);
-  else {
-    setHelp(true);
-    ui.helpT = 25;
-  }
 }
