@@ -3,7 +3,7 @@
 // 「どの技もかわせる」は、技ごとに、(1) 溜めの間に歩いて外へ出る、(2) 放つ瞬間に転がる、の2通りで確かめる。
 // テストを .mjs で書くのは、偽の画面の部品を本物の型に合わせられないため。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { movesOf, startMove } from '../../src/lib/acts.ts';
+import { movesOf, startMove, webFell } from '../../src/lib/acts.ts';
 import { applyElem, boom, damageMonster, monsterStrike } from '../../src/lib/combat.ts';
 import { MTYPES } from '../../src/lib/creatures.ts';
 import { updateFoeShots } from '../../src/lib/foeshots.ts';
@@ -314,6 +314,50 @@ describe('敵ごとの持ち味', () => {
     for (const d of [0, 1, -1, MW, -MW, MW + 1, -MW - 1]) boom(c + d);
     expect(9999 - player.hp).toBeGreaterThan(0);
     expect(9999 - player.hp).toBeLessThanOrEqual(14);
+  });
+});
+
+describe('主', () => {
+  /** 主の記号 sk の主を置く（体力は 200） */
+  const lord = (sk, d = 6) => {
+    const m = put(sk, d, { ...MTYPES[sk], boss: true, sk });
+    m.key = 'lord';
+    m.maxHp = m.hp = 200;
+    return m;
+  };
+  it('体力が半分を切ると、その間だけの技が加わり、技の間が短くなる', () => {
+    const m = lord('D');
+    const names = () => new Set(movesOf(m).map((mv) => mv.name)),
+      seen = new Set();
+    expect(names().size).toBeGreaterThanOrEqual(3);
+    for (let i = 0; i < 40 / DT && !m.enraged; i++) {
+      step(m);
+      if (m.act?.mv.name) seen.add(m.act.mv.name);
+      expect(m.act?.mv.half).not.toBe(true);
+    }
+    expect(m.enraged).not.toBe(true);
+    m.hp = 90;
+    step(m);
+    expect(m.enraged).toBe(true);
+    for (let i = 0; i < 60 / DT; i++) {
+      step(m);
+      if (m.act?.mv.half) seen.add(m.act.mv.name);
+    }
+    expect([...seen].some((n) => MOVES['lord:D'].find((mv) => mv.name === n)?.half)).toBe(true);
+  });
+  it('蜘蛛の女王は、そばの巣が燃え落ちると目を回して傷が増え、続けては効かない。ほかの主には効かない', () => {
+    const m = lord('S'),
+      d = lord('D');
+    webFell(m.x + 4, m.z);
+    expect(m.dizzyT).toBeGreaterThan(2);
+    expect(d.dizzyT ?? 0).toBe(0);
+    m.playerT = clock.time;
+    damageMonster(m, 10, 'blade');
+    expect(200 - m.hp).toBe(14);
+    for (let i = 0; i < 4 / DT; i++) step(m);
+    expect(m.dizzyT ?? 0).toBeLessThanOrEqual(0);
+    webFell(m.x + 1, m.z);
+    expect(m.dizzyT ?? 0).toBeLessThanOrEqual(0);
   });
 });
 

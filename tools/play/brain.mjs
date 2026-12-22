@@ -1031,7 +1031,7 @@ export function installBrain(opt) {
       lord.seen = now();
       lord.sec = Math.round(now() - lord.t0);
     }
-    if (e.won) return finish('勝ち');
+    if (e.won || (opt.lord && rec.lords.some((l) => l.win))) return finish('勝ち');
     if (e.dead) return finish('倒れた', e.rec.cause);
     if (now() > opt.maxMin * 60) return finish('時間切れ', '');
     if (e.moving) allUp();
