@@ -2433,7 +2433,22 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         for (const i of r.cells)
           if (walk(i) && !liquid[i] && !used.has(i) && !solid.has(i) && cd(i, stI) > 36 && cd(i, startI) > 25) cand.push(i);
       });
-      return cand.length ? nth(cand, Math.floor(rand() * cand.length)) : -1;
+      if (!cand.length) return -1;
+      // 選んだマスが道をふさぐ（踏まずに奥へ行けない）時は、その後の、ふさがないマスにする
+      const at = Math.floor(rand() * cand.length);
+      for (let k = 0; k < cand.length; k++) {
+        const i = nth(cand, (at + k) % cand.length);
+        if (!blocksWay(i)) return i;
+      }
+      return nth(cand, at);
+    };
+    /** マス i を通れなくすると、まわりの歩けるマスどうしが（まわりの8マスだけでは）離れるか */
+    const blocksWay = (i: number): boolean => {
+      const ring = [-W, -W + 1, 1, W + 1, W, W - 1, -1, -W - 1].map((o) => walk(i + o) && !solid.has(i + o));
+      // 上下左右に歩けるマスのかたまりを、輪に沿って数える（角のマスだけのかたまりは、上下左右から入れないので数えない）
+      let n = 0;
+      for (let k = 0; k < 8; k += 2) if (ring[k] && !(ring[(k + 7) % 8] && ring[(k + 6) % 8])) n++;
+      return n > 1;
     };
     const bk = branchAtDepth(depth, runSeed);
     if (bk) {
@@ -3050,7 +3065,10 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     nH = Math.max(
       2,
       Math.round(
-        areaK * (stratum.hordeMul || 1) * (6 + Math.min(depth, 6)) * (stratum.k === 'bigroom' ? 1.5 : stratum.k === 'town' ? 0.35 : 1),
+        areaK *
+          (stratum.hordeMul || 1) *
+          (depth < 3 ? 6 : depth < 9 ? 10.5 : 8) *
+          (stratum.k === 'bigroom' ? 1.5 : stratum.k === 'town' ? 0.35 : 1),
       ),
     );
   let gid = 0;
@@ -3744,14 +3762,15 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       )
         free.push(i);
     if (gate) {
-      const inside: number[] = [];
+      const inside: number[] = [],
+        shelf: number[] = []; // 遺品の台座のマス（1マスだけの壁龕では、宝も台座の上に置く）
       for (let i = 0; i < N; i++) {
         const rr = nth(roomOf, i);
         const km = rr >= 0 ? nth(rooms, rr).kindMsg : undefined;
-        if (km && km.includes('鉄格子の奥') && walk(i) && !used.has(i)) inside.push(i);
+        if (km && km.includes('鉄格子の奥') && walk(i)) (used.has(i) ? shelf : inside).push(i);
       }
       items.push({
-        i: inside.length ? nth(inside, Math.floor(rand() * inside.length)) : gate.cell,
+        i: inside.length ? nth(inside, Math.floor(rand() * inside.length)) : (shelf[0] ?? gate.cell),
         kind: 'rune',
         rune: (() => {
           if (rand() < 0.5) {
@@ -3766,6 +3785,36 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         vault: true,
       });
     }
+  }
+  // あふれる溶岩の順（部屋の裂け目と火口）から、道を切るマスを外す：選んだ後に置いた柱や置物も壁とみなし、全部が流れた後でも、
+  // 残りの床がどこも歩いて行けるようにする（外したマスの先で、流れのつながらないマスも外す）。乱数は引かない
+  {
+    const posts = [...solid.keys()].filter((i) => tile[i] === TF),
+      lava: number[] = [];
+    for (const i of posts) tile[i] = TP;
+    let lost = countTF() - flood(startI);
+    const trim = (src: number, order: number[]): number[] => {
+      const kept = new Set<number>();
+      for (const c of order) {
+        if (c !== src && !D4.some((d) => kept.has(c + d[0] + d[1] * W))) continue;
+        const was = nth(liquid, c);
+        liquid[c] = LQ_LAVA;
+        const now = countTF() - flood(startI);
+        if (now > lost) {
+          liquid[c] = was;
+          continue;
+        }
+        lost = now;
+        kept.add(c);
+        lava.push(c, was);
+      }
+      return [...kept];
+    };
+    for (const r of rooms)
+      if (r.mdata?.type === 'lavaflow' && r.mdata.order && r.mdata.src !== undefined) r.mdata.order = trim(r.mdata.src, r.mdata.order);
+    for (const e of erupts) e.order = trim(e.src, e.order);
+    for (let k = lava.length - 2; k >= 0; k -= 2) liquid[nth(lava, k)] = nth(lava, k + 1);
+    for (const i of posts) tile[i] = TF;
   }
   // the deepest place: a high vault over the bottom, so the last shadow stands under its own dark sky
   if (depth === FINAL_DEPTH && !branch && !realm) {

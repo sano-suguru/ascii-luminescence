@@ -1,6 +1,5 @@
 // 護符の、動きが戦いにつながる効き目（src/lib/charms.ts）と、恩恵の選択肢（src/lib/panels.ts の blessUseful）の単体テスト。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { nth } from '../../src/lib/array.ts';
 import { CHARM, chargeRun, charmMult, lampSlow, passAilment, rollBump, wardTake } from '../../src/lib/charms.ts';
 import { MTYPES } from '../../src/lib/creatures.ts';
 import { applyHit, wallSlam } from '../../src/lib/combat.ts';

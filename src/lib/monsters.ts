@@ -445,12 +445,12 @@ export function summon(key: string, cell: number): Mob {
   return m;
 }
 /**
- * 視界の中にいても、体が描かれない生き物か（プレイヤーまでの距離 dp）：見えない種類・水に潜ったうなぎ（顔を出して 0.08 を越えるまで）・
+ * 視界の中にいても、体が描かれない生き物か（プレイヤーまでの距離 dp）：見えない種類（襲う時と傷を受けた時は、姿が現れる。m.showT まで）・水に潜ったうなぎ（顔を出して 0.08 を越えるまで）・
  * 沼に沈んだ生き物（浮かび上がって 0.25 を越えるまで）・3 より遠い茂みの中の生き物。updateMonster の m.visible と、
  * 目の慣れ（src/lib/camera.ts の updateAtmosphere）が、近くの生き物を明るさに数えるかに使う
  */
 export const bodyUnseen = (m: Mob, dp: number): boolean =>
-  !!m.ty.invisible ||
+  (!!m.ty.invisible && !(clock.time < (m.showT ?? 0))) ||
   (m.ty.form === 'eel' && !(m.surf > 0.08)) ||
   (m.ty.habitat === 'bog' && !((m.rise || 0) > 0.25)) ||
   (tallAt(m.cz * MW + m.cx) && dp > 3);

@@ -355,7 +355,7 @@ export function updateSearch(dt: number): void {
  * 争わない生き物・見えていない生き物・見えない生き物と、22より遠い（dp はカメラからの距離）時は出さない。近いほど暗くする
  */
 export function drawMark(m: Monster, t: number, dp: number): void {
-  if (m.ty.peaceful || !m.visible || m.ty.invisible || dp > 22) return;
+  if (m.ty.peaceful || !m.visible || dp > 22) return;
   m.mark = (m.mark ?? NaN) + 1 / 60;
   const y = (m.y ?? NaN) + markHeight(m.ty),
     near = clamp(dp / 4, 0.5, 1);

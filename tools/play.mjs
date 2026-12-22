@@ -117,6 +117,11 @@ const count = (a) => {
   for (const x of a) m[x] = (m[x] ?? 0) + 1;
   return Object.entries(m).sort((x, y) => y[1] - x[1]);
 };
+/** 王と王の影の名は周ごとに変わるので、名前を除く（そのまま数えると、同じ死因が名前の数だけに分かれて、少なく見える） */
+const kind = (s) =>
+  String(s)
+    .replace(/^\S+王の影/, '王の影')
+    .replace(/^不死の王 (?:(?!の).)+/, '不死の王');
 /** 着いた一番深い所 */
 const deepest = (r) => Math.max(1, ...r.places.map((p) => p.depth));
 function summary(list) {
@@ -124,12 +129,12 @@ function summary(list) {
     win = list.filter((r) => r.result === '勝ち'),
     dead = list.filter((r) => r.result === '倒れた');
   const hurt = {};
-  for (const r of list) for (const [k, v] of Object.entries(r.hurt)) hurt[k] = (hurt[k] ?? 0) + v;
+  for (const r of list) for (const [k, v] of Object.entries(r.hurt)) hurt[kind(k)] = (hurt[kind(k)] ?? 0) + v;
   const total = Object.values(hurt).reduce((a, b) => a + b, 0),
     lords = {};
   for (const r of list)
     for (const l of r.lords) {
-      const o = (lords[l.name] ??= { n: 0, win: 0, sec: [] });
+      const o = (lords[kind(l.name)] ??= { n: 0, win: 0, sec: [] });
       o.n++;
       if (l.win) {
         o.win++;
@@ -143,7 +148,7 @@ function summary(list) {
       .sort((a, b) => a[0] - b[0])
       .map(([k, v]) => `${k}:${v}`)
       .join(' ')}｜深度3〜8で倒れた ${pct(dead.filter((r) => r.depth >= 3 && r.depth <= 8).length, list.length)}`,
-    `死因 ${count(dead.map((r) => r.cause))
+    `死因 ${count(dead.map((r) => kind(r.cause)))
       .map(([k, v]) => `${k} ${v}（${pct(v, dead.length)}）`)
       .join('、')}`,
     `受けた傷 ${Object.entries(hurt)

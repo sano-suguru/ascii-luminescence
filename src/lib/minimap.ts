@@ -333,7 +333,7 @@ export function drawMap(): void {
     mctx.fillText('%', MPAD + (c + 0.5) * MCW, MPAD + (r + 0.5) * MCH);
   }
   for (const m of here.monsters) {
-    const ghost = m.ty.invisible && Math.hypot(m.x - player.x, m.z - player.z) < 6;
+    const ghost = m.ty.invisible && !m.visible && Math.hypot(m.x - player.x, m.z - player.z) < 6;
     if (!m.visible && !ghost) continue;
     const c = m.cx - ox,
       r = m.cz - oy;

@@ -166,7 +166,10 @@ export function installBrain(opt) {
         const j = i + dx + dz * MW;
         if (j < 0 || j >= map.length || !walkable(j)) continue;
         const tight = dx && dz && (!open1(i + dx) || !open1(i + dz * MW));
-        if (tight && (!gap(i + dx) || !gap(i + dz * MW))) continue;
+        // 角のすき間：置物どうしの間と、置物と壁の角の間は通れる（置物はマスの真ん中にあって細いので）。壁の角だけなら回り込む
+        const a = i + dx,
+          b = i + dz * MW;
+        if (tight && !(gap(a) && gap(b)) && map[a] !== 8 && map[b] !== 8) continue;
         if (map[j] === 6 && j !== to) continue;
         const add =
           (tight ? 5 : 0) +
@@ -194,7 +197,7 @@ export function installBrain(opt) {
     [-1, -1],
   ];
   const open1 = (i) => map[i] === 1 || map[i] === 3 || map[i] === 7;
-  const gap = (i) => open1(i) || map[i] === 8; // 角をすり抜けられるか（壁の角は通れない）
+  const gap = (i) => open1(i) || map[i] === 8; // 角をすり抜けられるか
   let avoid = new Set(), // 今、近づきたくない所（眠っている敵など）
     hot = new Set(); // 爆発や炎で傷を受けた所のまわり（慣れた人は、よけて通る）
   const pathTo = (r, end) => {
@@ -444,6 +447,7 @@ export function installBrain(opt) {
     if (e.hp < lastHp - 0.4) {
       const c = e.rec.hurtBy || '?';
       rec.hurt[c] = Math.round(((rec.hurt[c] ?? 0) + lastHp - e.hp) * 10) / 10;
+      place.hurt = Math.round(((place.hurt ?? 0) + lastHp - e.hp) * 10) / 10;
       if (lord) lord.hurt += lastHp - e.hp;
       if (opt.skill === 'expert' && (c === '爆発' || c === '炎'))
         for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) hot.add(cells() + dx + dz * MW);
@@ -856,8 +860,13 @@ export function installBrain(opt) {
     const spent = now() - place.in;
     // 体力が少ない時は、見つけた泉へ（近くに無ければ、そのまま）
     // 見て回る：近い、まだ見ていない所の境
-    const full = spent > S.look * (visits.get(e.place) > 1 ? 0.6 : 1);
-    if (!(full && (e.stairsSeen || e.legendAll)) && !(e.legendAll && e.stairsSeen)) {
+    // 支道の一番下の主が残っている間は、見失っても、階を出ずに探す（長くても 400 秒）
+    const hunt = !!e.branch && !e.rec.lordGone && spent < 400;
+    const full = !hunt && spent > S.look * (visits.get(e.place) > 1 ? 0.6 : 1);
+    // 見えていても、まだ道の分からない階段は、見つけた事にしない
+    const enter = (i) => flood(here, i).end >= 0; // 階を移る所へ、入れるか（角越しの隣まで行けるだけでは、入れない）
+    const way = e.stairsSeen && enter(e.stairs);
+    if (!(full && (way || e.legendAll)) && !(e.legendAll && way)) {
       let b = null;
       for (let i = 0; i < map.length; i++) {
         const c = r.cost[i];
@@ -877,24 +886,18 @@ export function installBrain(opt) {
       }
     }
     // 封じられた最深部の手前の口は、取り残した伝説の物のある支道なので、一度行った所でも行く
-    if (
-      e.branchDoor &&
-      ((e.sealed && e.depth === 12) || !doneBranch.has(e.branchDoor.key)) &&
-      ok(e.branchDoor.i) &&
-      near(e.branchDoor.i)[1] < 1e8
-    )
+    if (e.branchDoor && ((e.sealed && e.depth === 12) || !doneBranch.has(e.branchDoor.key)) && ok(e.branchDoor.i) && enter(e.branchDoor.i))
       return { i: e.branchDoor.i, j: e.branchDoor.i, why: '支道', exact: true };
-    if (e.portal && !doneBranch.has(e.portal.key) && ok(e.portal.i) && low > 0.6 && near(e.portal.i)[1] < 1e8)
+    if (e.portal && !doneBranch.has(e.portal.key) && ok(e.portal.i) && low > 0.6 && enter(e.portal.i))
       return { i: e.portal.i, j: e.portal.i, why: '異界', exact: true };
-    if (e.stairsSeen && ok(e.stairs) && near(e.stairs)[1] < 1e8 && !e.sealed)
-      return { i: e.stairs, j: e.stairs, why: '下り階段', exact: true };
+    if (!hunt && e.stairsSeen && ok(e.stairs) && way && !e.sealed) return { i: e.stairs, j: e.stairs, why: '下り階段', exact: true };
     // 封じられた階段のそばへ行く（番人がいる）・覚えている敵の所へ
     if (e.sealed && e.stairsSeen && ok(e.stairs)) {
       const [j, c] = near(e.stairs);
       if (c < 1e8 && c > 2) return { i: e.stairs, j, why: '封の階段' };
     }
     // 崩れた穴（最深部には、その下が無い）
-    for (let i = 0; i < map.length && (e.depth < 13 || e.branch || e.realm); i++)
+    for (let i = 0; i < map.length && !hunt && (e.depth < 13 || e.branch || e.realm); i++)
       if (map[i] === 6 && i !== e.stairs && i !== e.up && i !== e.branchDoor?.i && i !== e.portal?.i && near(i)[1] < 1e8 && ok(i))
         return { i, j: i, why: '穴', exact: true };
     // どこへも行けない：禁じた所を許して、もう一度
@@ -978,8 +981,13 @@ export function installBrain(opt) {
           walk(0, 0);
           return;
         }
-        if (goal.exact) ban.set(goal.i, now() + 30); // 着いたのに何も起きない
-        else ban.set(goal.i, now() + 25);
+        if (goal.exact) {
+          // 着いたのに何も起きない。階を移る所に着いてすぐは、一度離れないと効かないので、少し離れる
+          ban.set(goal.i, now() + 30);
+          const a = rnd() * 6.283;
+          freeDir = [Math.cos(a), Math.sin(a)];
+          free = now() + 0.8 + rnd();
+        } else ban.set(goal.i, now() + 25);
         goal = null;
         return;
       }
