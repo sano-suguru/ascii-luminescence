@@ -146,6 +146,7 @@ await withBrowser(async ({ browser, base }) => {
     const [W, H] = sc.size || SIZE;
     const pg = await newPage(browser, errs, { width: W, height: H, still: true });
     await openTest(pg, base, sc.q);
+    await pg.evaluate(() => __test.skipGuide()); // 始めの案内の一言が、比べる景色にかからないように
     // 場面を作れなかった時（図鑑に生き物が無い、など）は、その場面だけ失敗にして、残りの場面を続ける
     try {
       await sc.go(pg);

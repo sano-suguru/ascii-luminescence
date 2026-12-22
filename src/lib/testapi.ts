@@ -10,6 +10,7 @@ import { crumble, debrisInfo } from './debris.ts';
 import { drawMonster, drawMonster0, drawTentacles } from './bodies/draw.ts';
 import { buildWorld } from './build.ts';
 import { EYES_GRID, eyesMap, eyesNow, eyesTurn } from './eyes.ts';
+import { LESSONS } from './guide.ts';
 import { openBestiary, showBeast } from './gallery.ts';
 import { applyOpen, canPutAt, equipWeapon, makeRune, slotSet, syncHands } from './gear.ts';
 import { chillArea, ignite, tallAt } from './ground.ts';
@@ -855,6 +856,10 @@ export function initTestApi(): void {
       // 全部の解放を済んだ事にするか（テスト用モードは、はじめは済んだ事にしている）。false なら、初めて遊ぶ人の保存と同じ
       unlockAll(on: boolean) {
         saved.DEVALL = on;
+      },
+      // 始めの案内（src/lib/guide.ts）を、全部見終えた事にする（ほかの一言や景色を見る時に、案内が割り込まないように。迷宮に入る前に呼ぶ）
+      skipGuide() {
+        saved.META.guide = LESSONS.map((l) => l.id);
       },
       // レベル lv まで経験を足し（選ぶ画面は、ふだんどおり開く）、最大体力を max にして全快する（深い所の戦いだけを試す時に、そこまで進んだ体にする）
       grow(lv: number, max: number) {

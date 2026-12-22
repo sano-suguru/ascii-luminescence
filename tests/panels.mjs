@@ -216,9 +216,10 @@ await withBrowser(async ({ browser, base }) => {
   await pg.close();
 
   // レベルアップ：全部の加護を1段目にしてから上げる（2段目の「II」の印が出る）
-  const open = async (q) => {
+  const open = async (q, seen = false) => {
     const p = await newPage(browser, errs, { width: 1280, height: 720, still: true });
     await openTest(p, base, q);
+    if (seen) await p.evaluate(() => __test.skipGuide()); // 始めの案内は、ほかの一言が消えた後に出るので、見終えた事にする
     await advance(p, 2);
     return p;
   };
@@ -251,7 +252,7 @@ await withBrowser(async ({ browser, base }) => {
   // 4. 十字の下の一言が消える時（立ったまま、行く手を塞がれていない間）
   {
     const n0 = errs.length;
-    p2 = await open('seed=202&depth=1&god=1');
+    p2 = await open('seed=202&depth=1&god=1', true);
     await p2.evaluate(() => __test.clearAll());
     const hint = () => p2.evaluate(() => document.getElementById('hint').textContent);
     // 今の一言に want が入っているか（want が '' なら、消えているか）
@@ -304,7 +305,7 @@ await withBrowser(async ({ browser, base }) => {
     await p2.close();
 
     // 行く手を塞がれた時：溶岩の隣のマスから、溶岩へ歩き続ける。離して 0.5 秒ではまだ出ていて、1.2 秒では消えている
-    p2 = await open('seed=7&realm=volcano&god=1');
+    p2 = await open('seed=7&realm=volcano&god=1', true);
     await p2.evaluate(() => __test.clearAll());
     // 火口の噴き上がりが流れるマス（とその隣）は、溶岩が引いたり広がったりするので選ばない
     const at = await p2.evaluate(() => {
