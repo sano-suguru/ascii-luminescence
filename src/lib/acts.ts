@@ -5,7 +5,7 @@
 // 乱数：進める処理は tick の段 'mob'（生き物ごと）の中で mr() だけを引く（見た目だけの粒は look で包む）。描く段 'acts draw' は乱数を引かない。
 import { must, nth } from './array.ts';
 import { aimOrigin, losClear } from './aim.ts';
-import { sBoom, sNoise, sOut, sRumble, sTone, sWhoosh, sWindup, sWindupCut, sndReady } from './audio.ts';
+import { sBoom, sNoise, sOut, sRoar, sRumble, sSqueak, sTone, sWhoosh, sWindup, sWindupCut, sndReady } from './audio.ts';
 import { css } from './color.ts';
 import { hurtPlayer, monsterStrike, onDodged } from './combat.ts';
 import { handOf } from './foeshots.ts';
@@ -51,7 +51,7 @@ const BREATH = 0.25;
 
 /** 生き物 m が使う技の並び（無ければ null） */
 export const movesOf = (m: { key?: string; ty: { boss?: boolean; sk?: string } }): readonly Move[] | null =>
-  MOVES[m.ty.boss && m.ty.sk ? (m.ty.sk === 'final' ? 'final' : `lord:${m.ty.sk}`) : (m.key ?? '')] ?? null;
+  MOVES[m.ty.boss && m.ty.sk ? (m.ty.sk.startsWith('final') ? m.ty.sk : `lord:${m.ty.sk}`) : (m.key ?? '')] ?? null;
 /** ふつうの近接の攻撃をせず、技だけで戦うか（主と、間を置かずに使える技を持つ物） */
 const onlyMoves = (m: Mob, mvs: readonly Move[]): boolean => !!m.ty.boss || nth(mvs, 0).cd < 1;
 
@@ -128,7 +128,7 @@ export function startMove(m: Mob, mv: Move, k: number): void {
   const yaw = Math.atan2(player.x - m.x, player.z - m.z);
   m.act = { mv, phase: 'tell', left: mv.tell + ((mv.n ?? 1) - 1) * (mv.gap ?? 0), yaw, zones };
   m.wind = m.act.left;
-  (m.mvAt ??= [])[k] = clock.time + m.act.left + mv.rest + mv.cd;
+  (m.mvAt ??= [])[k] = clock.time + m.act.left + mv.rest + mv.cd * (m.enraged ? 0.6 : 1);
   sWindup(m);
   if (mv.big) sRumble(0.2, mv.tell);
 }
@@ -317,6 +317,52 @@ function release(m: Mob, a: Act): void {
   a.phase = 'rest';
   a.left = mv.rest;
 }
+/** 主が、体力が半分を切って攻めを激しくする（half の技を使い始め、技の間が短くなる）。王の影は、代わりに姿を変える（src/lib/levels.ts の updateFinal） */
+function rage(m: Mob): void {
+  m.enraged = true;
+  m.lastMv = -1;
+  dropAct(m);
+  m.actAt = clock.time + 1.4;
+  vfx.shake = Math.max(vfx.shake, 0.5);
+  sRoar();
+  look(() => {
+    for (let q = 0; q < 50; q++) {
+      const a = mr() * 6.28;
+      spawn(
+        m.x,
+        m.y + 0.8 * m.ty.scale,
+        m.z,
+        Math.cos(a) * 4,
+        0.5 + mr() * 2.5,
+        Math.sin(a) * 4,
+        0.9,
+        G(mpick(['!', '*', m.ty.ch])),
+        0.22,
+        nth(m.ty.col, 0) * 2.4,
+        nth(m.ty.col, 1) * 2.4,
+        nth(m.ty.col, 2) * 2.4,
+        0,
+      );
+    }
+  });
+  msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}の目の色が変わった。攻めが激しくなる！`);
+}
+/** 生き物 m が sec 秒、目を回す（技をやめて動かない。その間は、受ける傷が増える。src/lib/combat.ts の damageMonster） */
+export function dizzy(m: Mob, sec: number, why: string): void {
+  if (m.act) dropAct(m);
+  m.act = { mv: { name: '', near: 0, far: 0, tell: 0, rest: sec, cd: 0, dmg: [0, 0], ch: '*', col: m.ty.col }, phase: 'rest', left: sec, yaw: m.yaw, zones: [] };
+  m.dizzyT = sec;
+  sSqueak(m.x, m.z);
+  msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${why}`);
+}
+/** クモの巣が (x, z) で燃え落ちた：近くの蜘蛛の女王は、糸を伝う火で目を回す（一度回すと、9秒は効かない。src/lib/fixtures.ts の drawWebs） */
+export function webFell(x: number, z: number): void {
+  for (const m of here.monsters) {
+    if (m.dead || !m.noticed || !m.ty.boss || m.ty.sk !== 'S' || Math.hypot(m.x - x, m.z - z) > 9 || clock.time < (m.burnAt ?? 0)) continue;
+    m.burnAt = clock.time + 9;
+    dizzy(m, 3, `糸を伝った火に巻かれて、${mname(m)}がもがいている！`);
+  }
+}
 /** 技をやめる（崩された・相手がいなくなった） */
 export function dropAct(m: Mob): void {
   m.act = undefined;
@@ -338,6 +384,10 @@ export function actStep(m: Mob, dt: number, dp: number): boolean {
     if ((m.atkCd ?? 0) <= 0 && chooseMove(m, mvs, dp)) return true;
     if ((m.atkCd ?? 0) > 0) m.atkCd = (m.atkCd ?? 0) + dt; // 減らすのは、この後の monsterStrike
     return onlyMoves(m, mvs) ? ((m.atkCd = Math.max(0, (m.atkCd ?? 0) - dt)), true) : false;
+  }
+  if (m.ty.boss && !m.enraged && m.noticed && (m.hp ?? 0) < (m.maxHp ?? 0) / 2 && !m.ty.sk?.startsWith('final')) {
+    rage(m);
+    return true;
   }
   const a = m.act;
   if (a.phase === 'tell') {

@@ -104,6 +104,11 @@ function run(m, mv, k, how, dir) {
     t += DT;
     let v = [0, 0];
     if (how === 'walk' && t > late) v = [dir[0] * WALK, dir[1] * WALK];
+    if (how === 'circle' && t > late) {
+      // 相手のまわりを回る（dir[0] が 1 か -1）
+      const a = Math.atan2(player.x - m.x, player.z - m.z);
+      v = [Math.cos(a) * dir[0] * WALK, -Math.sin(a) * dir[0] * WALK];
+    }
     if (how === 'roll') {
       // 転がっている間に当たる所を通す：放つ少し前、続く技は、放つたびに
       const due = m.act?.zones.some((zn) => zn.delay <= 0 && zn.left > 0 && zn.left < 0.1),
@@ -118,10 +123,10 @@ function run(m, mv, k, how, dir) {
 }
 /** 表の技の全部：[見出し, 種類の記号, 型, 技, 番号] */
 const all = Object.entries(MOVES).flatMap(([key, mvs]) => {
-  const lord = key.startsWith('lord:') || key === 'final',
+  const lord = key.startsWith('lord:') || key.startsWith('final'),
     sk = key.replace('lord:', ''),
-    ty = lord ? { ...MTYPES[sk === 'final' ? 'L' : sk], boss: true, sk } : MTYPES[key];
-  return mvs.map((mv, k) => [`${key} ${mv.name}`, lord ? 'lord' : key, ty, mv, k]);
+    ty = lord ? { ...MTYPES[sk.startsWith('final') ? 'L' : sk], boss: true, sk } : MTYPES[key];
+  return mvs.map((mv, k) => [`${key} ${mv.name}`, lord && !sk.startsWith('final') ? sk : lord ? 'L' : key, ty, mv, k]);
 });
 
 describe('技の形', () => {
@@ -165,9 +170,13 @@ describe('どの技も、止まっていれば届き、歩くか転がればか�
       };
     // 止まっていれば、届く
     expect(run(fresh(), mv, k, 'stand', [0, 0]), '止まっている').toBeGreaterThan(0);
-    // 8つの向きのどれかへ、歩き続ければ1つも当たらない（水の技は、水から出れば当たらないので、別に確かめる）
+    // 8つの向きのどれかへ歩き続けるか、相手のまわりを回れば1つも当たらない（水の技は、水から出れば当たらないので、別に確かめる）
     const dirs = [0, 1, 2, 3, 4, 5, 6, 7].map((q) => [Math.sin((q / 4) * Math.PI), Math.cos((q / 4) * Math.PI)]);
-    if (mv.shape?.t !== 'wet') expect(Math.min(...dirs.map((v) => run(fresh(), mv, k, 'walk', v))), '歩く').toBe(0);
+    if (mv.shape?.t !== 'wet')
+      expect(
+        Math.min(...dirs.map((v) => run(fresh(), mv, k, 'walk', v)), ...[1, -1].map((s) => run(fresh(), mv, k, 'circle', [s, 0]))),
+        '歩く',
+      ).toBe(0);
     // 放つ瞬間に転がれば、当たらない
     expect(Math.min(...dirs.map((v) => run(fresh(), mv, k, 'roll', v))), '転がる').toBe(0);
   });
@@ -307,7 +316,7 @@ describe('層ごとの種類', () => {
     }
   });
   it('技の表の記号は、どれも生き物の表にある', () => {
-    for (const k of Object.keys(MOVES)) expect(k === 'final' || !!MTYPES[k.replace('lord:', '')], k).toBe(true);
+    for (const k of Object.keys(MOVES)) expect(k.startsWith('final') || !!MTYPES[k.replace('lord:', '')], k).toBe(true);
     expect(movesOf({ key: 'r', ty: MTYPES.r })).toBe(null);
   });
 });
