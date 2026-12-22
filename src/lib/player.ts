@@ -286,7 +286,7 @@ export function updatePlayer(dt: number): void {
       (player.eye < 1 ? Math.sin(clock.time * 1.8) * 0.04 : 0),
     player.z,
   );
-  gfx.camera.rotation.set(player.pitch, player.yaw, Math.sin(player.bob) * 0.004 * spd);
+  gfx.camera.rotation.set(player.pitch, player.yaw, Math.sin(player.bob) * 0.004 * spd - vfx.hurtX * 0.05 * Math.min(1, vfx.hurtFlash));
 }
 // 型だけの declare namespace で、関数の欄の型を付ける（組み立てで消える）
 export declare namespace updatePlayer {

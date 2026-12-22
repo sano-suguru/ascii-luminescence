@@ -137,7 +137,7 @@ function newMonster(s: Spawn, rnd: () => number, seq: number): Mob {
 /** 生き物の体力（主は LORD_HP の値。無ければ元の 1.5 倍）と、近接の攻撃の間・溜めを初めの値にする */
 export function initMonsterLife(m: Mob): void {
   const st = statOf(m);
-  m.maxHp = m.ty.boss ? ((m.key === 'lord' && LORD_HP[m.ty.sk ?? '']) || Math.round(nth(st, 0) * 1.5)) : nth(st, 0);
+  m.maxHp = m.ty.boss ? (m.key === 'lord' && LORD_HP[m.ty.sk ?? '']) || Math.round(nth(st, 0) * 1.5) : nth(st, 0);
   m.hp = m.maxHp;
   m.atkCd = 0.5 + mr();
   m.wind = 0;
