@@ -257,7 +257,7 @@ export function updateFoeShots(dt: number): void {
           msg(`<b style="color:#9fe0ff">~</b>転がって${mname(s.src)}の光の矢をかわした！`);
         }
       } else {
-        hurtPlayer(s.dmg, `${s.src.ty.name}の光の矢`);
+        hurtPlayer(s.dmg, `${s.src.ty.name}の光の矢`, s.src);
         if (clock.time - ui.shotHitMsgT > 4) {
           ui.shotHitMsgT = clock.time;
           msg(
