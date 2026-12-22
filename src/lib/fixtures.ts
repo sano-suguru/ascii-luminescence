@@ -7,6 +7,7 @@
 // プレイヤーの動き（src/lib/player.ts の updatePlayer が webTouch）。
 // 見た目の乱数 mr() を引く順番を変えると、同じシードでも違う見た目になるので、順番を変えないこと。
 import { lookup, must, nth } from './array.ts';
+import { webFell } from './acts.ts';
 import { aimOrigin, viewDir } from './aim.ts';
 import { altarFill, guardedNow, vaultArea } from './altars.ts';
 import { sChime, sCreak, sHiss, sSqueak } from './audio.ts';
@@ -1350,6 +1351,7 @@ export function drawWebs(t: number): void {
     if (dd > 30) continue;
     if ((blaze.fire[w.i] ?? NaN) > 0.1) {
       w.gone = true;
+      webFell(x, z);
       for (let q = 0; q < 30; q++) {
         const a = mr() * 6.28;
         spawn(

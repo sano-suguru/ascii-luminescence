@@ -665,3 +665,8 @@ export const MSTAT: Partial<Record<string, readonly [number, number, number, num
   // 試しの間の的（体力 60 で、攻撃しない）
   ...Object.fromEntries(DUMMY_KINDS.map((d) => [d.k, [60, 0, 0, 99] as const])),
 };
+/**
+ * 主の体力（元の生き物の記号 sk → 値）。慣れた人が、そこまで進んだ体で30から90秒ほど戦う長さにする（はじめの技をひととおり見て、半分を切った後の技も見られる長さ。
+ * 測り方は node tools/play.mjs --lord all --weapon all）
+ */
+export const LORD_HP: Partial<Record<string, number>> = { L: 160, D: 270, K: 200, S: 160, N: 240 };

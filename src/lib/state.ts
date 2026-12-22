@@ -1223,8 +1223,9 @@ export interface Mob extends Monster {
   actAt?: number;
   lastMv?: number;
   dizzyT?: number;
-  /** 主：体力が半分を切って、攻めが激しくなったか */
+  /** 主：体力が半分を切って、攻めが激しくなったか。蜘蛛の女王が、次に糸の火で目を回せるゲームの時刻 */
   enraged?: boolean;
+  burnAt?: number;
 }
 /** 生き物の状態異常（燃える burn・冷える chill・毒 poison・痺れ shock・動けない pin の残りの秒、
  * 次に動けなくなれるゲームの時刻 pinCd、焦がしの加護が効いたか scorched、毒と燃えの傷の溜め pt・bt） */

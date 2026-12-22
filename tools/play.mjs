@@ -5,6 +5,8 @@
 //   node tools/play.mjs                              2つの腕前で20周ずつ
 //   node tools/play.mjs --runs 40 --seed 1000        シード 1000 から40周ずつ
 //   node tools/play.mjs --skill expert --weapon bolt 慣れた人だけ、武器を固定（鍵は src/lib/runes.ts。all なら全部の武器で --runs 周ずつ）
+//   node tools/play.mjs --lord all --weapon all --runs 2 --skill expert
+//              主との戦いだけを、そこまで進んだ体（下の LORDS のレベルと体力。性質は火と氷）で始める。勝つか倒れるまで。lair・crypt・nest・sunken・snake・final も書ける
 //   --jobs 4   同時に走らせる数        --max 150   1周の上限（遊ぶ人の時間の分）        --out 名前   記録の置き場 tests/out/play/<名前>.json
 // 慣れた人は全部の解放を済ませた保存、初めての人は保存の無い状態で始める。同じシード・腕前・武器なら、同じ周になる（--twice で確かめる）。
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -13,6 +15,21 @@ import { OUT, arg, newPage, openTest, withBrowser } from '../tests/lib.mjs';
 import { installBrain } from './play/brain.mjs';
 
 const WEAPONS = ['blade', 'dash', 'bolt', 'orb', 'beam', 'rapid', 'star', 'rain', 'gsword', 'mstaff'];
+/** 主との戦いだけを試す時の、始める所と、そこまで進んだ人のおよそのレベルと最大体力（通しの40周の記録から） */
+const LORDS = {
+  crypt: { q: 'branch=crypt:2', lvl: 4, max: 40 },
+  lair: { q: 'branch=lair:2', lvl: 7, max: 44 },
+  nest: { q: 'branch=nest:2', lvl: 8, max: 46 },
+  sunken: { q: 'branch=sunken:2', lvl: 10, max: 48 },
+  snake: { q: 'branch=snake:2', lvl: 11, max: 52 },
+  final: { q: 'depth=13&give=legends', lvl: 14, max: 56 },
+};
+const lordArg = arg('--lord', ''),
+  lords = lordArg === 'all' ? Object.keys(LORDS) : lordArg ? lordArg.split(',') : [null];
+if (lords.some((l) => l && !LORDS[l])) {
+  console.error('--lord は ' + Object.keys(LORDS).join('・') + '・all');
+  process.exit(2);
+}
 const runs = Number(arg('--runs', '20')),
   seed0 = Number(arg('--seed', '1')),
   skillArg = arg('--skill', 'both'),
@@ -38,16 +55,24 @@ async function play(browser, base, opt) {
     ctx = await browser.newContext({ viewport: { width: 480, height: 270 } }),
     pg = await newPage({ newPage: () => ctx.newPage() }, errs);
   try {
-    await openTest(pg, base, `seed=${opt.seed}`);
+    const L = opt.lord ? LORDS[opt.lord] : null;
+    await openTest(pg, base, `seed=${opt.seed}${L ? `&${L.q}&to=lord` : ''}`);
     await pg.evaluate(
-      ({ opt, skip }) => {
+      ({ opt, skip, L }) => {
         window.__test.unlockAll(opt.skill === 'expert');
-        document.querySelector('#seedIn').value = String(opt.seed);
-        document.querySelector('#enter').click();
+        if (!L) {
+          document.querySelector('#seedIn').value = String(opt.seed);
+          document.querySelector('#enter').click();
+        }
         if (opt.weapon) for (const h of ['L', 'R']) window.__test.equip(h, opt.weapon);
+        if (L) {
+          window.__test.elem('L', 'fire');
+          window.__test.elem('R', 'ice');
+          window.__test.grow(L.lvl, L.max);
+        }
         window.__test.skipPhase(skip);
       },
-      { opt, skip: draw ? [] : SKIP },
+      { opt, skip: draw ? [] : SKIP, L },
     );
     await pg.evaluate(installBrain, opt);
     for (;;) {
@@ -138,7 +163,9 @@ function summary(list) {
 
 const todo = [];
 for (const skill of skills)
-  for (const weapon of weapons) for (let k = 0; k < runs; k++) todo.push({ seed: seed0 + k, skill, weapon, maxMin });
+  for (const lord of lords)
+    for (const weapon of weapons)
+      for (let k = 0; k < runs; k++) todo.push({ seed: seed0 + k, skill, weapon, maxMin, ...(lord ? { lord } : {}) });
 const all = await withBrowser(async ({ browser, base }) => {
   const out = [];
   let next = 0;
@@ -153,9 +180,9 @@ const all = await withBrowser(async ({ browser, base }) => {
           const b = await play(browser, base, opt);
           console.log(JSON.stringify(r) === JSON.stringify(b) ? '  2回とも同じ' : '  ※ 2回の結果が違う');
         }
-        out[n] = r;
+        out[n] = opt.lord ? { ...r, lord: opt.lord } : r;
         console.log(
-          `${SKILL_NAME[opt.skill]} ${opt.seed}${opt.weapon ? ' ' + opt.weapon : ''}：${r.result} ${r.place ?? ''} ${r.cause ?? ''}｜Lv${r.lvl} ${Math.round((r.realSec ?? 0) / 60)}分 倒した${r.kills} 秘宝${r.legends ?? 0} 静か${r.quiet.sec}秒(${r.quiet.place ?? ''}) 動けない${r.stuck.length}｜${Math.round((Date.now() - t0) / 1000)}秒`,
+          `${SKILL_NAME[opt.skill]} ${opt.seed}${opt.lord ? ' ' + opt.lord : ''}${opt.weapon ? ' ' + opt.weapon : ''}：${r.result} ${r.place ?? ''} ${r.cause ?? ''}｜Lv${r.lvl} ${Math.round((r.realSec ?? 0) / 60)}分 倒した${r.kills} 秘宝${r.legends ?? 0} 静か${r.quiet.sec}秒(${r.quiet.place ?? ''}) 動けない${r.stuck.length}｜${Math.round((Date.now() - t0) / 1000)}秒`,
         );
       }
     }),
@@ -167,7 +194,18 @@ writeFileSync(join(OUT, 'play', `${name}.json`), JSON.stringify(all, null, 1));
 for (const skill of skills) {
   const mine = all.filter((r) => r.skill === skill);
   console.log(`\n■ ${SKILL_NAME[skill]}\n${summary(mine)}`);
-  if (weapons.length > 1) {
+  if (lords[0]) {
+    console.log('  主と武器ごとの、勝った数／戦った数（倒すまでの秒の真ん中・受けた傷の真ん中）');
+    for (const lord of lords)
+      for (const w of weapons) {
+        const l = mine.filter((r) => r.lord === lord && r.weapon === w),
+          win = l.filter((r) => r.result === '勝ち'),
+          f = l.map((r) => r.lords[0]).filter(Boolean);
+        console.log(
+          `    ${lord} ${w ?? 'おまかせ'}：${win.length}/${l.length}（${median(f.map((o) => o.sec))}秒・傷 ${Math.round(median(f.map((o) => o.hurt)))}）`,
+        );
+      }
+  } else if (weapons.length > 1) {
     const mid = median(mine.map(deepest));
     console.log(`  武器ごとの、着いた深さの真ん中（全体 ${mid}）`);
     for (const w of weapons) {

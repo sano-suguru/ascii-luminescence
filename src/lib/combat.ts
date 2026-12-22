@@ -1746,6 +1746,7 @@ export function damageMonster(m: Mob, n: number, how: string): void {
       sEnv(sTone(t, 'square', 180, 60, 0.18, sOut(m.x, m.z, 0.35)), t, 0.005, 0.25);
     }
   }
+  if ((m.dizzyT ?? 0) > 0 && how !== 'env') n *= DIZZY_MULT;
   if (m.ty.dummy) {
     m.dsum = (m.dsum || 0) + n;
     m.dT = 2;
@@ -1810,6 +1811,8 @@ export function damageMonster(m: Mob, n: number, how: string): void {
     msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}を倒した。${how === 'fire' ? '炎に巻かれて崩れ落ちた。' : ''}`);
   }
 }
+/** 目を回している敵が受ける傷の倍率 */
+const DIZZY_MULT = 1.4;
 /** 分かれる体力の下限（これより少なければ分かれない）と、階にいてよい同じ種類の数 */
 const SPLIT_MIN = 8,
   SPLIT_MAX = 6;

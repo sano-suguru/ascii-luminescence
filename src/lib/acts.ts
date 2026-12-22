@@ -5,7 +5,7 @@
 // 乱数：進める処理は tick の段 'mob'（生き物ごと）の中で mr() だけを引く（見た目だけの粒は look で包む）。描く段 'acts draw' は乱数を引かない。
 import { must, nth } from './array.ts';
 import { aimOrigin, losClear } from './aim.ts';
-import { sBoom, sNoise, sOut, sRumble, sTone, sWhoosh, sWindup, sWindupCut, sndReady } from './audio.ts';
+import { sBoom, sNoise, sOut, sRoar, sRumble, sSqueak, sTone, sWhoosh, sWindup, sWindupCut, sndReady } from './audio.ts';
 import { css } from './color.ts';
 import { hurtPlayer, monsterStrike, onDodged } from './combat.ts';
 import { handOf } from './foeshots.ts';
@@ -66,7 +66,7 @@ export function zoneNear(mv: Move, zn: Zone, x: number, z: number): boolean {
 }
 /** 生き物 m が使う技の並び（無ければ null） */
 export const movesOf = (m: { key?: string; ty: { boss?: boolean; sk?: string } }): readonly Move[] | null =>
-  MOVES[m.ty.boss && m.ty.sk ? (m.ty.sk === 'final' ? 'final' : `lord:${m.ty.sk}`) : (m.key ?? '')] ?? null;
+  MOVES[m.ty.boss && m.ty.sk ? (m.ty.sk.startsWith('final') ? m.ty.sk : `lord:${m.ty.sk}`) : (m.key ?? '')] ?? null;
 /** ふつうの近接の攻撃をせず、技だけで戦うか（主と、間を置かずに使える技を持つ物） */
 const onlyMoves = (m: Mob, mvs: readonly Move[]): boolean => !!m.ty.boss || nth(mvs, 0).cd < 1;
 
@@ -143,7 +143,7 @@ export function startMove(m: Mob, mv: Move, k: number): void {
   const yaw = Math.atan2(player.x - m.x, player.z - m.z);
   m.act = { mv, phase: 'tell', left: mv.tell + ((mv.n ?? 1) - 1) * (mv.gap ?? 0), yaw, zones };
   m.wind = m.act.left;
-  (m.mvAt ??= [])[k] = clock.time + m.act.left + mv.rest + mv.cd;
+  (m.mvAt ??= [])[k] = clock.time + m.act.left + mv.rest + mv.cd * (m.enraged ? 0.6 : 1);
   sWindup(m);
   if (mv.big) sRumble(0.2, mv.tell);
 }
@@ -335,6 +335,58 @@ function letFly(m: Mob, a: Act): void {
   a.phase = 'rest';
   a.left = mv.rest;
 }
+/** 主が、体力が半分を切って攻めを激しくする（half の技を使い始め、技の間が短くなる）。王の影は、代わりに姿を変える（src/lib/levels.ts の updateFinal） */
+function rage(m: Mob): void {
+  m.enraged = true;
+  m.lastMv = -1;
+  dropAct(m);
+  m.actAt = clock.time + 1.4;
+  vfx.shake = Math.max(vfx.shake, 0.5);
+  sRoar();
+  look(() => {
+    for (let q = 0; q < 50; q++) {
+      const a = mr() * 6.28;
+      spawn(
+        m.x,
+        m.y + 0.8 * m.ty.scale,
+        m.z,
+        Math.cos(a) * 4,
+        0.5 + mr() * 2.5,
+        Math.sin(a) * 4,
+        0.9,
+        G(mpick(['!', '*', m.ty.ch])),
+        0.22,
+        nth(m.ty.col, 0) * 2.4,
+        nth(m.ty.col, 1) * 2.4,
+        nth(m.ty.col, 2) * 2.4,
+        0,
+      );
+    }
+  });
+  msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}の目の色が変わった。攻めが激しくなる！`);
+}
+/** 生き物 m が sec 秒、目を回す（技をやめて動かない。その間は、受ける傷が増える。src/lib/combat.ts の damageMonster） */
+export function dizzy(m: Mob, sec: number, why: string): void {
+  if (m.act) dropAct(m);
+  m.act = {
+    mv: { name: '', near: 0, far: 0, tell: 0, rest: sec, cd: 0, dmg: [0, 0], ch: '*', col: m.ty.col },
+    phase: 'rest',
+    left: sec,
+    yaw: m.yaw,
+    zones: [],
+  };
+  m.dizzyT = sec;
+  sSqueak(m.x, m.z);
+  msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${why}`);
+}
+/** クモの巣が (x, z) で燃え落ちた：近くの蜘蛛の女王は、糸を伝う火で目を回す（一度回すと、9秒は効かない。src/lib/fixtures.ts の drawWebs） */
+export function webFell(x: number, z: number): void {
+  for (const m of here.monsters) {
+    if (m.dead || !m.noticed || !m.ty.boss || m.ty.sk !== 'S' || Math.hypot(m.x - x, m.z - z) > 9 || clock.time < (m.burnAt ?? 0)) continue;
+    m.burnAt = clock.time + 9;
+    dizzy(m, 3, `糸を伝った火に巻かれて、${mname(m)}がもがいている！`);
+  }
+}
 /** 技をやめる（崩された・相手がいなくなった） */
 export function dropAct(m: Mob): void {
   m.act = undefined;
@@ -348,6 +400,10 @@ export function dropAct(m: Mob): void {
 export function actStep(m: Mob, dt: number, dp: number): boolean {
   const mvs = movesOf(m);
   if (!mvs) return false;
+  if (m.ty.boss && !m.enraged && m.noticed && !adv.dead && (m.hp ?? 0) < (m.maxHp ?? 0) / 2 && !m.ty.sk?.startsWith('final')) {
+    rage(m);
+    return true;
+  }
   if (!m.act) {
     if (!hostile(m) || !m.noticed || m.sleep || adv.dead || m.down !== undefined) return false;
     if ((m.ty.habitat === 'deep' || m.ty.habitat === 'bog') && (m.rise || 0) < 0.5) return true;
@@ -448,17 +504,22 @@ export function drawActs(t: number): void {
     for (const zn of a.zones) {
       if (zn.delay > 0 || (zn.left <= 0 && (zn.fade <= 0 || a.mv.rush))) continue;
       if (Math.hypot(zn.x - ex, zn.z - ez) > 26) continue;
-      const f = zn.left > 0 ? 1 - zn.left / a.mv.tell : 1,
+      // 細い字（~・-・.）は床で見えにくいので、大きく明るくする
+      const thin = '~-.'.includes(a.mv.ch),
+        f = zn.left > 0 ? 1 - zn.left / a.mv.tell : 1,
         hot = zn.left <= 0,
-        b = hot ? 1.8 : 0.35 + 0.65 * f + (zn.left < 0.25 ? 0.4 : 0),
-        put = (dx: number, dz: number, k: number, g: string, sz: number): void => {
+        b = (hot ? 1.8 : 0.5 + 0.7 * f + (zn.left < 0.25 ? 0.5 : 0)) * (thin ? 1.5 : 1),
+        put = (dx: number, dz: number, k: number, g: string, sz: number, y = 0.12): void => {
           const x = zn.x + dx,
             z = zn.z + dz,
             i = Math.floor(z / CELL) * MW + Math.floor(x / CELL);
           if (i < 0 || i >= NCELL || level().tile[i] !== TF) return;
-          dyn(x, 0.12, z, G(g), sz, nth(a.mv.col, 0) * k, nth(a.mv.col, 1) * k, nth(a.mv.col, 2) * k);
+          dyn(x, y, z, G(g), sz, nth(a.mv.col, 0) * k, nth(a.mv.col, 1) * k, nth(a.mv.col, 2) * k);
         };
-      for (const [dx, dz] of outline(s, zn.yaw, 0.42)) put(dx, dz, b, a.mv.ch, 0.26);
+      for (const [dx, dz] of outline(s, zn.yaw, 0.42)) put(dx, dz, b, a.mv.ch, thin ? 0.44 : 0.3);
+      // 足元の小さい円は、敵を見上げていると画面の外になるので、中にいる間は、縁の字を目の高さの近くにも立てる
+      if (s.t === 'disc' && s.r < 2.6 && !hot && Math.hypot(zn.x - player.x, zn.z - player.z) < s.r)
+        for (const [dx, dz] of outline(s, zn.yaw, 0.55)) put(dx, dz, b * 1.3, a.mv.ch, 0.3, 0.55 + 0.6 * f);
       // 中で育つ線（輪は外へ、ほかは元から先へ）
       const g = hot ? 1 : f,
         inner =
@@ -471,7 +532,7 @@ export function drawActs(t: number): void {
                 : s.t === 'cone'
                   ? outline({ t: 'cone', r: s.r * g, a: s.a }, zn.yaw, 0.5)
                   : outline({ t: 'line', l: s.l * g, w: s.w * 0.45 }, zn.yaw, 0.6);
-      for (const [dx, dz] of inner) put(dx, dz, b * 0.6, hot ? '*' : '.', 0.16);
+      for (const [dx, dz] of inner) put(dx, dz, b * 0.6, hot ? '*' : a.mv.ch, thin ? 0.28 : 0.18);
     }
   }
 }
