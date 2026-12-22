@@ -49,7 +49,7 @@
 // 生き物は __test.clearAll() で全部消してから、要る物だけを __test.summon で置く（近くの生き物が扉を開けたり、火を消したりしないように）。
 import { PNG } from 'pngjs';
 import { decode } from '../src/lib/save.ts';
-import { withBrowser, newPage, openTest, advance, frames, aimAt, strike, waterScene, pickView, setView } from './lib.mjs';
+import { withBrowser, newPage, openTest, advance, frames, aimAt, lookAt, strike, waterScene, pickView, setView } from './lib.mjs';
 
 const errs = [];
 
@@ -437,8 +437,12 @@ async function dodgeChecks(pg, base) {
     const s = await pg.evaluate(() => __test.state()),
       wind = s.monsters[0]?.[5] ?? 0;
     if (wind > 0 && wind < 0.07) {
+      // 槍はまっすぐ突くので、横へ転がると筋から外れるだけになる。突いてくる方へ転がって、体をすり抜ける
+      await lookAt(pg, 'k');
+      await pg.keyboard.down('KeyW');
       await pg.keyboard.press('Space');
       await advance(pg, 0.1);
+      await pg.keyboard.up('KeyW');
       st = await pg.evaluate(() => __test.state());
       break;
     }
@@ -1367,7 +1371,8 @@ async function skeletonChecks(pg, base) {
   // 倒す → 骨の山 → 組み上がる → もう一度倒す
   await put();
   const r = await pg.evaluate(() => {
-    const hp0 = __test.state().hp;
+    const hp0 = __test.state().hp,
+      full = __test.mob(0).hp;
     __test.hurt(0, 999);
     const a = { mob: __test.mob(0), debris: __test.debris().length };
     // 骨の山の間（すぐ隣でも）攻撃しない
@@ -1377,7 +1382,7 @@ async function skeletonChecks(pg, base) {
     const c = { mob: __test.mob(0), debris: __test.debris().length };
     __test.hurt(0, 999);
     __test.advance(0.1);
-    return { a, b, c, d: __test.mob(0) };
+    return { full, a, b, c, d: __test.mob(0) };
   });
   if (!r.a.mob || r.a.mob.down === null) errs.push(`25：骸骨兵を倒しても、骨の山にならない（${JSON.stringify(r.a.mob)}）`);
   else {
@@ -1387,7 +1392,7 @@ async function skeletonChecks(pg, base) {
     if (!r.c.mob || r.c.mob.down !== null || !r.c.mob.risen)
       errs.push(`25：骸骨兵が、5.5秒たっても立ち上がらない（${JSON.stringify(r.c.mob)}）`);
     else {
-      if (r.c.mob.hp !== 8) errs.push(`25：立ち上がった骸骨兵の体力が、半分（8）でない（${r.c.mob.hp}）`);
+      if (r.c.mob.hp !== Math.ceil(r.full / 2)) errs.push(`25：立ち上がった骸骨兵の体力が、元の ${r.full} の半分でない（${r.c.mob.hp}）`);
       if (r.c.debris !== 0) errs.push(`25：立ち上がった後も、崩れた体が残る（${r.c.debris}）`);
     }
     if (r.d) errs.push(`25：一度立ち上がった骸骨兵を倒しても、また骨の山になる（${JSON.stringify(r.d)}）`);
@@ -1517,18 +1522,19 @@ async function wereChecks(pg, base) {
       p = __test.state().pos;
     __test.summon('U', Math.floor(p[1] / 2) * W + Math.floor(p[0] / 2) + 2);
     __test.advance(0.2);
-    const kind = () => __test.state().monsters[0]?.[0];
+    const kind = () => __test.state().monsters[0]?.[0],
+      full = __test.mob(0).hp;
     __test.hurt(0, 10);
     const a = { kind: kind(), hp: __test.mob(0).hp };
     __test.hurt(0, 15);
     const b = { kind: kind(), hp: __test.mob(0).hp, scale: __test.mob(0).scale };
     __test.advance(1);
-    return { a, b, log: document.getElementById('log').textContent };
+    return { full, a, b, log: document.getElementById('log').textContent };
   });
   if (r.a.kind !== 'U') errs.push(`27：体力が半分より多いのに、人狼が人の姿でない（${JSON.stringify(r.a)}）`);
   if (r.b.kind !== 'Uw') errs.push(`27：体力が半分を切っても、人狼が狼の姿に変わらない（${JSON.stringify(r.b)}）`);
   else {
-    if (r.b.hp !== 20) errs.push(`27：狼の姿に変わった時に、体力が変わった（45 - 25 = 20 のはずが ${r.b.hp}）`);
+    if (r.b.hp !== r.full - 25) errs.push(`27：狼の姿に変わった時に、体力が変わった（${r.full} - 25 = ${r.full - 25} のはずが ${r.b.hp}）`);
     if (!(r.b.scale > 1.2)) errs.push(`27：狼の姿の体が大きくならない（${r.b.scale}）`);
     if (!r.log.includes('狼の姿に変わった')) errs.push(`27：変わった時の伝言が出ない（${r.log.slice(-200)}）`);
   }

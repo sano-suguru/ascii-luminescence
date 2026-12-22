@@ -147,7 +147,7 @@ export const frames = (pg, n) => pg.evaluate((n) => __test.frames(n), n);
 // 描かずに進める（速い）
 export const advance = (pg, sec) => pg.evaluate((s) => __test.advance(s), sec);
 // 鍵 key の生き物の体の高さの真ん中を向く（dbg.look）。その生き物の体力を返す（いなければ Error）
-const lookAt = async (pg, key) => {
+export const lookAt = async (pg, key) => {
   const hp = await pg.evaluate((key) => {
     const m = __test.state().monsters.find((m) => m[0] === key);
     if (!m) return null;
