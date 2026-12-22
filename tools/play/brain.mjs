@@ -859,7 +859,9 @@ export function installBrain(opt) {
     const spent = now() - place.in;
     // 体力が少ない時は、見つけた泉へ（近くに無ければ、そのまま）
     // 見て回る：近い、まだ見ていない所の境
-    const full = spent > S.look * (visits.get(e.place) > 1 ? 0.6 : 1);
+    // 支道の一番下の主が残っている間は、見失っても、階を出ずに探す（長くても 400 秒）
+    const hunt = !!e.branch && !e.rec.lordGone && spent < 400;
+    const full = !hunt && spent > S.look * (visits.get(e.place) > 1 ? 0.6 : 1);
     if (!(full && (e.stairsSeen || e.legendAll)) && !(e.legendAll && e.stairsSeen)) {
       let b = null;
       for (let i = 0; i < map.length; i++) {
@@ -889,7 +891,7 @@ export function installBrain(opt) {
       return { i: e.branchDoor.i, j: e.branchDoor.i, why: '支道', exact: true };
     if (e.portal && !doneBranch.has(e.portal.key) && ok(e.portal.i) && low > 0.6 && near(e.portal.i)[1] < 1e8)
       return { i: e.portal.i, j: e.portal.i, why: '異界', exact: true };
-    if (e.stairsSeen && ok(e.stairs) && near(e.stairs)[1] < 1e8 && !e.sealed)
+    if (!hunt && e.stairsSeen && ok(e.stairs) && near(e.stairs)[1] < 1e8 && !e.sealed)
       return { i: e.stairs, j: e.stairs, why: '下り階段', exact: true };
     // 封じられた階段のそばへ行く（番人がいる）・覚えている敵の所へ
     if (e.sealed && e.stairsSeen && ok(e.stairs)) {
@@ -897,7 +899,7 @@ export function installBrain(opt) {
       if (c < 1e8 && c > 2) return { i: e.stairs, j, why: '封の階段' };
     }
     // 崩れた穴（最深部には、その下が無い）
-    for (let i = 0; i < map.length && (e.depth < 13 || e.branch || e.realm); i++)
+    for (let i = 0; i < map.length && !hunt && (e.depth < 13 || e.branch || e.realm); i++)
       if (map[i] === 6 && i !== e.stairs && i !== e.up && i !== e.branchDoor?.i && i !== e.portal?.i && near(i)[1] < 1e8 && ok(i))
         return { i, j: i, why: '穴', exact: true };
     // どこへも行けない：禁じた所を許して、もう一度
@@ -981,8 +983,13 @@ export function installBrain(opt) {
           walk(0, 0);
           return;
         }
-        if (goal.exact) ban.set(goal.i, now() + 30); // 着いたのに何も起きない
-        else ban.set(goal.i, now() + 25);
+        if (goal.exact) {
+          // 着いたのに何も起きない。階を移る所に着いてすぐは、一度離れないと効かないので、少し離れる
+          ban.set(goal.i, now() + 30);
+          const a = rnd() * 6.283;
+          freeDir = [Math.cos(a), Math.sin(a)];
+          free = now() + 0.8 + rnd();
+        } else ban.set(goal.i, now() + 25);
         goal = null;
         return;
       }

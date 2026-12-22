@@ -3065,7 +3065,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     nH = Math.max(
       2,
       Math.round(
-        areaK * (stratum.hordeMul || 1) * (5 + 0.75 * Math.min(depth, 6)) * (stratum.k === 'bigroom' ? 1.5 : stratum.k === 'town' ? 0.35 : 1),
+        areaK * (stratum.hordeMul || 1) * (5 + 0.55 * Math.min(depth, 6)) * (stratum.k === 'bigroom' ? 1.5 : stratum.k === 'town' ? 0.35 : 1),
       ),
     );
   let gid = 0;

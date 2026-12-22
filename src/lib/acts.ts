@@ -183,7 +183,7 @@ function puff(m: Mob, mv: Move): void {
   });
 }
 /** 主でない生き物の技の傷にかける数。技はどれも見てからかわせるので、かわさない人には重くする（かわす人の傷は、ほとんど変わらない） */
-const MOVE_K = 2.4;
+const MOVE_K = 3.2;
 /** 生き物 m の技 mv の傷 */
 const moveDmg = (m: Mob, mv: Move): number => Math.round(roll(mv.dmg[0], mv.dmg[1]) * (m.ty.boss ? 1 : MOVE_K));
 /** 生き物 m の技がプレイヤーに届いた：転がっていればかわした扱い、そうでなければ傷を受ける。当たったか */
