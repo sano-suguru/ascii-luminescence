@@ -192,7 +192,7 @@ function strike(m: Mob, mv: Move): boolean {
     }
     return false;
   }
-  hurtPlayer(roll(mv.dmg[0], mv.dmg[1]), `${m.ty.name}の${mv.name}`);
+  hurtPlayer(roll(mv.dmg[0], mv.dmg[1]), `${m.ty.name}の${mv.name}`, m);
   if (mv.leave === 'ice') player.numbT = 2.2;
   return true;
 }
