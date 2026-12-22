@@ -3067,7 +3067,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       Math.round(
         areaK *
           (stratum.hordeMul || 1) *
-          (depth < 3 ? 6 : depth < 9 ? 9.3 : 8) *
+          (depth < 3 ? 6 : depth < 9 ? 10.5 : 8) *
           (stratum.k === 'bigroom' ? 1.5 : stratum.k === 'town' ? 0.35 : 1),
       ),
     );
