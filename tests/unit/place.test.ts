@@ -80,6 +80,6 @@ describe('指紋', () => {
       count(/"taken":true/),
     ]).toEqual([300, 232, 17, 27, 153, 46, 52, 6, 4, 135, 37, 59]);
     caseOut('place-2', all);
-    expect([fnv(all), all.length]).toEqual(['ad36ed5f', 787522]);
+    expect([fnv(all), all.length]).toEqual(['8494e1ce', 787647]);
   }, 60000);
 });

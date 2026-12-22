@@ -1,0 +1,179 @@
+#!/usr/bin/env node
+// 自動で遊ぶ役：迷宮に入ってから、倒れるか勝つまで、人ができる操作だけで遊ばせ、周ごとの記録とまとめの表を出す。
+// 難しさ・武器の釣り合い・退屈な時間を、変える前と後で同じ条件で比べるための物（CI では走らせない）。
+// 人ではないので、出る数字は調整の向きを決める目安。頭（何を見て、どう決めるか）と2つの腕前は tools/play/brain.mjs、目は src/lib/eyes.ts。
+//   node tools/play.mjs                              2つの腕前で20周ずつ
+//   node tools/play.mjs --runs 40 --seed 1000        シード 1000 から40周ずつ
+//   node tools/play.mjs --skill expert --weapon bolt 慣れた人だけ、武器を固定（鍵は src/lib/runes.ts。all なら全部の武器で --runs 周ずつ）
+//   --jobs 4   同時に走らせる数        --max 150   1周の上限（遊ぶ人の時間の分）        --out 名前   記録の置き場 tests/out/play/<名前>.json
+// 慣れた人は全部の解放を済ませた保存、初めての人は保存の無い状態で始める。同じシード・腕前・武器なら、同じ周になる（--twice で確かめる）。
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { OUT, arg, newPage, openTest, withBrowser } from '../tests/lib.mjs';
+import { installBrain } from './play/brain.mjs';
+
+const WEAPONS = ['blade', 'dash', 'bolt', 'orb', 'beam', 'rapid', 'star', 'rain', 'gsword', 'mstaff'];
+const runs = Number(arg('--runs', '20')),
+  seed0 = Number(arg('--seed', '1')),
+  skillArg = arg('--skill', 'both'),
+  weaponArg = arg('--weapon', ''),
+  jobs = Number(arg('--jobs', '4')),
+  maxMin = Number(arg('--max', '150')),
+  name = arg('--out', 'play'),
+  twice = process.argv.includes('--twice'),
+  // 描くだけの段は飛ばして速くする（飛ばしても遊びの中身が変わらない事は、--draw を付けた結果と比べて確かめる）
+  draw = process.argv.includes('--draw');
+const SKIP = 'traps|swing|hands|omens|gallery|frozen|castfx|mob draw|debris|foeshots draw|map|cross|sound|seen|arrows'.split('|');
+const skills = skillArg === 'both' ? ['expert', 'novice'] : [skillArg],
+  weapons = weaponArg === 'all' ? WEAPONS : [weaponArg || null];
+if (skills.some((s) => !['expert', 'novice'].includes(s)) || weapons.some((w) => w && !WEAPONS.includes(w))) {
+  console.error('--skill は expert・novice・both、--weapon は ' + WEAPONS.join('・') + '・all');
+  process.exit(2);
+}
+const SKILL_NAME = { expert: '慣れた人', novice: '初めての人' };
+
+/** 1周 */
+async function play(browser, base, opt) {
+  const errs = [],
+    ctx = await browser.newContext({ viewport: { width: 480, height: 270 } }),
+    pg = await newPage({ newPage: () => ctx.newPage() }, errs);
+  try {
+    await openTest(pg, base, `seed=${opt.seed}`);
+    await pg.evaluate(
+      ({ opt, skip }) => {
+        window.__test.unlockAll(opt.skill === 'expert');
+        document.querySelector('#seedIn').value = String(opt.seed);
+        document.querySelector('#enter').click();
+        if (opt.weapon) for (const h of ['L', 'R']) window.__test.equip(h, opt.weapon);
+        window.__test.skipPhase(skip);
+      },
+      { opt, skip: draw ? [] : SKIP },
+    );
+    await pg.evaluate(installBrain, opt);
+    for (;;) {
+      const r = await pg.evaluate(() => window.__play.run(1500));
+      if (errs.length)
+        return { ...(r ?? (await pg.evaluate(() => window.__play.rec))), result: 'エラー', cause: errs[0], errors: errs.length };
+      if (r) return { ...r, errors: 0 };
+    }
+  } catch (e) {
+    return {
+      ...opt,
+      result: 'エラー',
+      cause: String(e).slice(0, 400),
+      errors: errs.length + 1,
+      places: [],
+      lords: [],
+      stuck: [],
+      casts: {},
+      hurt: {},
+      picks: [],
+      quiet: { sec: 0 },
+    };
+  } finally {
+    await ctx.close();
+  }
+}
+
+// ---- まとめ
+const median = (a) => {
+  const s = a.toSorted((x, y) => x - y);
+  return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : NaN;
+};
+const pct = (n, d) => (d ? Math.round((n / d) * 100) + '%' : '-');
+const count = (a) => {
+  const m = {};
+  for (const x of a) m[x] = (m[x] ?? 0) + 1;
+  return Object.entries(m).sort((x, y) => y[1] - x[1]);
+};
+/** 着いた一番深い所 */
+const deepest = (r) => Math.max(1, ...r.places.map((p) => p.depth));
+function summary(list) {
+  const ends = list.filter((r) => r.result === '勝ち' || r.result === '倒れた'),
+    win = list.filter((r) => r.result === '勝ち'),
+    dead = list.filter((r) => r.result === '倒れた');
+  const hurt = {};
+  for (const r of list) for (const [k, v] of Object.entries(r.hurt)) hurt[k] = (hurt[k] ?? 0) + v;
+  const total = Object.values(hurt).reduce((a, b) => a + b, 0),
+    lords = {};
+  for (const r of list)
+    for (const l of r.lords) {
+      const o = (lords[l.name] ??= { n: 0, win: 0, sec: [] });
+      o.n++;
+      if (l.win) {
+        o.win++;
+        o.sec.push(l.sec);
+      }
+    }
+  return [
+    `周 ${list.length}｜最後まで進んだ ${ends.length}｜途中で止まった ${list.length - ends.length}｜エラー ${list.reduce((n, r) => n + r.errors, 0)}`,
+    `勝ち ${win.length}（${pct(win.length, list.length)}）｜勝った周の時間の真ん中 ${win.length ? (median(win.map((r) => r.realSec)) / 60).toFixed(1) + '分' : '-'}｜全部の周の時間の真ん中 ${(median(list.map((r) => r.realSec)) / 60).toFixed(1)}分`,
+    `着いた深さの真ん中 ${median(list.map(deepest))}｜倒れた深さ ${count(dead.map((r) => r.depth))
+      .sort((a, b) => a[0] - b[0])
+      .map(([k, v]) => `${k}:${v}`)
+      .join(' ')}｜深度3〜8で倒れた ${pct(dead.filter((r) => r.depth >= 3 && r.depth <= 8).length, list.length)}`,
+    `死因 ${count(dead.map((r) => r.cause))
+      .map(([k, v]) => `${k} ${v}（${pct(v, dead.length)}）`)
+      .join('、')}`,
+    `受けた傷 ${Object.entries(hurt)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([k, v]) => `${k} ${pct(v, total)}`)
+      .join('、')}`,
+    `何も起きない時間が最長でも90秒の周 ${pct(list.filter((r) => r.quiet.sec <= 90).length, list.length)}｜最長の真ん中 ${median(list.map((r) => r.quiet.sec))}秒｜長かった所 ${count(
+      list.filter((r) => r.quiet.sec > 90).map((r) => r.quiet.place),
+    )
+      .slice(0, 5)
+      .map(([k, v]) => `${k}×${v}`)
+      .join('、')}`,
+    `動けなくなった所 ${list.reduce((n, r) => n + r.stuck.length, 0)}｜主 ${
+      Object.entries(lords)
+        .map(([k, o]) => `${k} ${o.win}/${o.n}${o.sec.length ? `（${median(o.sec)}秒）` : ''}`)
+        .join('、') || '-'
+    }`,
+  ]
+    .map((s) => '  ' + s)
+    .join('\n');
+}
+
+const todo = [];
+for (const skill of skills)
+  for (const weapon of weapons) for (let k = 0; k < runs; k++) todo.push({ seed: seed0 + k, skill, weapon, maxMin });
+const all = await withBrowser(async ({ browser, base }) => {
+  const out = [];
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(jobs, todo.length) }, async () => {
+      while (next < todo.length) {
+        const n = next++,
+          opt = todo[n],
+          t0 = Date.now(),
+          r = await play(browser, base, opt);
+        if (twice) {
+          const b = await play(browser, base, opt);
+          console.log(JSON.stringify(r) === JSON.stringify(b) ? '  2回とも同じ' : '  ※ 2回の結果が違う');
+        }
+        out[n] = r;
+        console.log(
+          `${SKILL_NAME[opt.skill]} ${opt.seed}${opt.weapon ? ' ' + opt.weapon : ''}：${r.result} ${r.place ?? ''} ${r.cause ?? ''}｜Lv${r.lvl} ${Math.round((r.realSec ?? 0) / 60)}分 倒した${r.kills} 秘宝${r.legends ?? 0} 静か${r.quiet.sec}秒(${r.quiet.place ?? ''}) 動けない${r.stuck.length}｜${Math.round((Date.now() - t0) / 1000)}秒`,
+        );
+      }
+    }),
+  );
+  return out;
+});
+mkdirSync(join(OUT, 'play'), { recursive: true });
+writeFileSync(join(OUT, 'play', `${name}.json`), JSON.stringify(all, null, 1));
+for (const skill of skills) {
+  const mine = all.filter((r) => r.skill === skill);
+  console.log(`\n■ ${SKILL_NAME[skill]}\n${summary(mine)}`);
+  if (weapons.length > 1) {
+    const mid = median(mine.map(deepest));
+    console.log(`  武器ごとの、着いた深さの真ん中（全体 ${mid}）`);
+    for (const w of weapons) {
+      const l = mine.filter((r) => r.weapon === w);
+      console.log(`    ${w}：${median(l.map(deepest))}（勝ち ${l.filter((r) => r.result === '勝ち').length}/${l.length}）`);
+    }
+  }
+}
+if (all.some((r) => r.errors || (r.result !== '勝ち' && r.result !== '倒れた'))) process.exitCode = 1;

@@ -282,9 +282,9 @@ export function tick(raw: number, draw: boolean): void {
   inPhase('runes', () => {
     drawRunesWorld(t);
     updateAltarPanel();
-    drawArrows();
     drawLegendWorld(t);
   });
+  inPhase('arrows', () => drawArrows());
   inPhase('rockfall', () => {
     if (!here.trans) updateRockfall(dt);
   }); // 階を移り始めたら、石は落ちず、当たらない（新しい階で newLevel が消す）
