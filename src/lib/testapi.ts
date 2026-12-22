@@ -340,6 +340,15 @@ export function initTestApi(): void {
         if (o.w !== undefined && !(Number.isInteger(o.w) && o.w > 0)) return 'w must be a positive integer';
         return measure(o.cells, o.parts, o.w);
       },
+      // 今の階の部屋：真ん中の座標と、出来事・特別な部屋・脇の小部屋の種類（見どころの画面写真を撮る時に）
+      rooms() {
+        return level().rooms.map((r) => ({
+          x: (r.cx + 0.5) * CELL,
+          z: (r.cy + 0.5) * CELL,
+          kind: r.machine ?? r.rkind ?? (r.vault ? 'vault' : r.sanct ? 'sanct' : ''),
+          nook: !!r.nook,
+        }));
+      },
       // 見る物の種類 kind（water・deep・river・lava・bog・ice・tall・light）のマスがまとまっている所を、大きい順に max 個。測る部品 parts と見る点の高さ lookY も返す
       find(kind: string, max?: number) {
         return findPatches(kind, max) ?? 'unknown kind: ' + kind + '（' + PATCH_KINDS.join('・') + '）';
