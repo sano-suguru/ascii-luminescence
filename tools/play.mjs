@@ -23,9 +23,7 @@ const runs = Number(arg('--runs', '20')),
   twice = process.argv.includes('--twice'),
   // 描くだけの段は飛ばして速くする（飛ばしても遊びの中身が変わらない事は、--draw を付けた結果と比べて確かめる）
   draw = process.argv.includes('--draw');
-const SKIP = 'traps|swing|hands|omens|gallery|frozen|castfx|mob draw|debris|foeshots draw|particles|map|cross|sound|seen|arrows'.split(
-  '|',
-);
+const SKIP = 'traps|swing|hands|omens|gallery|frozen|castfx|mob draw|debris|foeshots draw|particles|map|cross|sound|seen|arrows'.split('|');
 const skills = skillArg === 'both' ? ['expert', 'novice'] : [skillArg],
   weapons = weaponArg === 'all' ? WEAPONS : [weaponArg || null];
 if (skills.some((s) => !['expert', 'novice'].includes(s)) || weapons.some((w) => w && !WEAPONS.includes(w))) {

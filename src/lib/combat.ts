@@ -259,11 +259,14 @@ export function hitFeedback(m: Mob, mult: number, el: string | null | undefined,
     });
   }
 }
+<<<<<<< HEAD
 /** 溜めを崩すのに要る傷：ふつうは 6 か最大体力の2割の小さい方。大きい技（叩き潰し・突進・炎の息）は最大体力の3割 */
 const breakAt = (m: Mob): number => {
   const max = m.maxHp || 99;
   return m.act?.mv.big ? max * 0.3 : Math.min(6, max * 0.2);
 };
+=======
+>>>>>>> origin/main
 /** 攻撃の種類ごとの、押し返す強さ（表に無い物は 0.6） */
 const PUSH: Partial<Record<string, number>> = {
   blade: 1.0,
@@ -1269,6 +1272,7 @@ export function boom(i: number): void {
   }
   vfx.flash = Math.max(vfx.flash, clamp(1 - dd / 26, 0, 1));
   vfx.shake = Math.max(vfx.shake, clamp(1 - dd / 22, 0, 1) * 0.6);
+<<<<<<< HEAD
   if (dd < 3.6) {
     // ガスはマスごとに爆ぜるので、続けて起きた爆発は、合わせて一番強い1つぶんの傷にする（いくつ重なっても、満タンから一度に倒れない）
     if (clock.time - (boom.hurtAt ?? -9) > BOOM_ONE) {
@@ -1281,6 +1285,9 @@ export function boom(i: number): void {
       hurtPlayer(n, '爆発', { x, z });
     }
   }
+=======
+  if (dd < 3.6) hurtPlayer(Math.round(12 * (1 - dd / 3.6)) + 2, '爆発', { x, z });
+>>>>>>> origin/main
   for (const m of here.monsters) {
     if (m.dead || m.ty.critter || fireproof(m)) continue;
     const dm = Math.hypot(m.x - x, m.z - z);
