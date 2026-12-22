@@ -4,7 +4,7 @@
 // テストを .mjs で書くのは、偽の画面の部品を本物の型に合わせられないため。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { movesOf, startMove } from '../../src/lib/acts.ts';
-import { boom, damageMonster, monsterStrike } from '../../src/lib/combat.ts';
+import { applyElem, boom, damageMonster, monsterStrike } from '../../src/lib/combat.ts';
 import { MTYPES } from '../../src/lib/creatures.ts';
 import { updateFoeShots } from '../../src/lib/foeshots.ts';
 import { initFire } from '../../src/lib/ground.ts';
@@ -294,6 +294,21 @@ describe('敵ごとの持ち味', () => {
     expect(m.act).toBeUndefined();
     expect(player.hp).toBe(9999);
   });
+  it('雷の痺れは、ふつうの技の溜めを崩すが、大きな技と主の技は崩さない', () => {
+    const shock = (key, mv, ty) => {
+      here.monsters = [];
+      const m = put(key, 1.8, ty);
+      startMove(m, mv, 0);
+      m.playerT = clock.time;
+      applyElem(m, 'thunder', { aff: {}, pow: 1 }, 1);
+      step(m);
+      return m.act?.phase;
+    };
+    const small = Object.entries(MOVES).find(([k, mvs]) => MTYPES[k] && !mvs[0].big);
+    expect(shock(small[0], small[1][0])).toBeUndefined();
+    expect(shock('O', MOVES.O[0])).toBe('tell');
+    expect(shock(small[0], small[1][0], { ...MTYPES[small[0]], boss: true })).toBe('tell');
+  });
   it('ブロートのガスの爆発は、続けていくつ起きても、1つぶんの傷にとどまる', () => {
     const c = at(Math.floor(player.x / CELL), Math.floor(player.z / CELL));
     for (const d of [0, 1, -1, MW, -MW, MW + 1, -MW - 1]) boom(c + d);
@@ -303,7 +318,10 @@ describe('敵ごとの持ち味', () => {
 });
 
 /** 戦い方の変わる持ち味を持つ種類（技の表の物と、表 MTYPES の印を持つ物と、寄ると弾けるブロート） */
-const special = (k) => !!MOVES[k] || !!(MTYPES[k].rise || MTYPES[k].guard || MTYPES[k].shift || MTYPES[k].shooter || MTYPES[k].split || MTYPES[k].invisible) || k === 'b';
+const special = (k) =>
+  !!MOVES[k] ||
+  !!(MTYPES[k].rise || MTYPES[k].guard || MTYPES[k].shift || MTYPES[k].shooter || MTYPES[k].split || MTYPES[k].invisible) ||
+  k === 'b';
 describe('層ごとの種類', () => {
   it('どの層にも、持ち味のある種類が3つ以上出る', () => {
     for (const s of STRATA) {
