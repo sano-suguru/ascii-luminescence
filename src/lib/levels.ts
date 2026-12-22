@@ -726,7 +726,7 @@ export function newLevel(seedOverride?: number): void {
       player.hp = adv.PLAYER_MAX;
       setTimeout(() => msg('<b style="color:#ffd9a0">+</b>静かな場所だ。張りつめていた体が、すっかりほどけた。'), 1600);
     } else if (player.hp < adv.PLAYER_MAX) {
-      player.hp = Math.min(adv.PLAYER_MAX, player.hp + adv.PLAYER_MAX * 0.2);
+      player.hp = Math.min(adv.PLAYER_MAX, player.hp + adv.PLAYER_MAX * 0.1);
       setTimeout(() => msg('<span class="lab">階段を降りると、少し息が整った。</span>'), 1600);
     }
   }
