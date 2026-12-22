@@ -198,7 +198,11 @@ await withBrowser(async ({ browser, base }) => {
       );
     } else console.log(`✓ ${name}：${cs.length} 行の名前の列が揃っている`);
   };
+  await pg.keyboard.press('?');
+  await advance(pg, 0.2);
   await check('操作', 'help');
+  await pg.keyboard.press('?');
+  await advance(pg, 0.2);
   await pg.evaluate(() => {
     dbg.give('runes');
     dbg.give('slot');

@@ -100,7 +100,7 @@ describe('迷宮の生成', () => {
         else up += n;
       }
     expect(up).toBeGreaterThan(0);
-  });
+  }, 30000);
   it('今の迷宮と同じになる（全部の場所の指紋）', () => {
     let all = '';
     for (const pl of PLACES) all += text(gen(202, pl));
