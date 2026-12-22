@@ -637,7 +637,7 @@ export const MSTAT: Partial<Record<string, readonly [number, number, number, num
   v: [15, 7, 14, 0.8],
   O: [47, 17, 24, 1.8],
   w: [8, 7, 13, 1.6],
-  W: [42, 11, 24, 1.5],
+  W: [42, 10, 22, 1.5],
   P: [17, 7, 16, 1.4],
   x: [14, 8, 15, 1.2],
   M: [68, 12, 22, 1.8],
