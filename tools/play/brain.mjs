@@ -1042,7 +1042,7 @@ export function installBrain(opt) {
       const foes = e.mobs.filter((m) => {
         const d = Math.hypot(m.x - e.x, m.z - e.z);
         if (!m.foe || !m.hostile || (skipMob.get(m.id) ?? 0) > now()) return false;
-        if (m.sleep && (m.beast || m.s > 2)) return false; // 眠っている大物は起こさない
+        if (m.sleep && !m.boss && (m.beast || m.s > 2)) return false; // 眠っている大物は起こさない（主は、倒さないと伝説の物が揃わないので、眠っていても戦う）
         return d < (m.noticed ? 18 : 13) && (m.front || m.noticed);
       });
       avoid = new Set();

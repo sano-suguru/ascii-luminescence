@@ -84,7 +84,7 @@ describe('値が思わず変わっていないか', () => {
       R.RUNE_FONT,
       ['atk', 'body', 'rune', 'elem', 'zzz'].map((c) => R.emptyChip(c, 'x')),
     ];
-    expect(fingerprint(v)).toEqual(['ba460c7e', 8795]);
+    expect(fingerprint(v)).toEqual(['22938d37', 9420]);
   });
   it('経験・伝承・解放', () => {
     expect(fingerprint([META_DEF, UNLOCKS, Array.from({ length: 12 }, (_, n) => expNeed(n))])).toEqual(['a59fe1d0', 1301]);

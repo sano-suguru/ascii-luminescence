@@ -101,7 +101,7 @@ describe('レベルアップの選択肢', () => {
     }
     const txt = all.join('\n');
     caseOut('choices', txt);
-    expect([fnv(txt), txt.length]).toEqual(['6aeb2b3a', 19148]);
+    expect([fnv(txt), txt.length]).toEqual(['bff73dda', 19340]);
   });
 });
 

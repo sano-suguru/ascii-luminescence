@@ -54,6 +54,12 @@ async function play(browser, base, opt) {
   const errs = [],
     ctx = await browser.newContext({ viewport: { width: 480, height: 270 } }),
     pg = await newPage({ newPage: () => ctx.newPage() }, errs);
+  // 音は作らせない：テスト用モードでは音の時計が止まっていて、鳴り終わらない音が溜まり、長い周でメモリが足りなくなる（遊びの中身は変わらない）
+  if (!draw)
+    await ctx.addInitScript(() => {
+      window.AudioContext = undefined;
+      window.webkitAudioContext = undefined;
+    });
   try {
     const L = opt.lord ? LORDS[opt.lord] : null;
     await openTest(pg, base, `seed=${opt.seed}${L ? `&${L.q}&to=lord` : ''}`);
