@@ -118,7 +118,10 @@ const count = (a) => {
   return Object.entries(m).sort((x, y) => y[1] - x[1]);
 };
 /** 王と王の影の名は周ごとに変わるので、名前を除く（そのまま数えると、同じ死因が名前の数だけに分かれて、少なく見える） */
-const kind = (s) => String(s).replace(/^\S+王の影/, '王の影').replace(/^不死の王 (?:(?!の).)+/, '不死の王');
+const kind = (s) =>
+  String(s)
+    .replace(/^\S+王の影/, '王の影')
+    .replace(/^不死の王 (?:(?!の).)+/, '不死の王');
 /** 着いた一番深い所 */
 const deepest = (r) => Math.max(1, ...r.places.map((p) => p.depth));
 function summary(list) {
