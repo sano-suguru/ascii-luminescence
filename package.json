@@ -23,6 +23,7 @@
     "frost": "node tools/frost.mjs",
     "scene": "node tools/scene.mjs",
     "ailment": "node tools/ailment.mjs",
+    "play": "node tools/play.mjs",
     "verify": "pnpm check && pnpm test",
     "serve": "vite build && node tools/serve.mjs",
     "where": "node tools/where.mjs",
