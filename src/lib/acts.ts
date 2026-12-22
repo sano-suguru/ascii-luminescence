@@ -504,17 +504,22 @@ export function drawActs(t: number): void {
     for (const zn of a.zones) {
       if (zn.delay > 0 || (zn.left <= 0 && (zn.fade <= 0 || a.mv.rush))) continue;
       if (Math.hypot(zn.x - ex, zn.z - ez) > 26) continue;
-      const f = zn.left > 0 ? 1 - zn.left / a.mv.tell : 1,
+      // 細い字（~・-・.）は床で見えにくいので、大きく明るくする
+      const thin = '~-.'.includes(a.mv.ch),
+        f = zn.left > 0 ? 1 - zn.left / a.mv.tell : 1,
         hot = zn.left <= 0,
-        b = hot ? 1.8 : 0.35 + 0.65 * f + (zn.left < 0.25 ? 0.4 : 0),
-        put = (dx: number, dz: number, k: number, g: string, sz: number): void => {
+        b = (hot ? 1.8 : 0.5 + 0.7 * f + (zn.left < 0.25 ? 0.5 : 0)) * (thin ? 1.5 : 1),
+        put = (dx: number, dz: number, k: number, g: string, sz: number, y = 0.12): void => {
           const x = zn.x + dx,
             z = zn.z + dz,
             i = Math.floor(z / CELL) * MW + Math.floor(x / CELL);
           if (i < 0 || i >= NCELL || level().tile[i] !== TF) return;
-          dyn(x, 0.12, z, G(g), sz, nth(a.mv.col, 0) * k, nth(a.mv.col, 1) * k, nth(a.mv.col, 2) * k);
+          dyn(x, y, z, G(g), sz, nth(a.mv.col, 0) * k, nth(a.mv.col, 1) * k, nth(a.mv.col, 2) * k);
         };
-      for (const [dx, dz] of outline(s, zn.yaw, 0.42)) put(dx, dz, b, a.mv.ch, 0.26);
+      for (const [dx, dz] of outline(s, zn.yaw, 0.42)) put(dx, dz, b, a.mv.ch, thin ? 0.44 : 0.3);
+      // 足元の小さい円は、敵を見上げていると画面の外になるので、中にいる間は、縁の字を目の高さの近くにも立てる
+      if (s.t === 'disc' && s.r < 2.6 && !hot && Math.hypot(zn.x - player.x, zn.z - player.z) < s.r)
+        for (const [dx, dz] of outline(s, zn.yaw, 0.55)) put(dx, dz, b * 1.3, a.mv.ch, 0.3, 0.55 + 0.6 * f);
       // 中で育つ線（輪は外へ、ほかは元から先へ）
       const g = hot ? 1 : f,
         inner =
@@ -527,7 +532,7 @@ export function drawActs(t: number): void {
                 : s.t === 'cone'
                   ? outline({ t: 'cone', r: s.r * g, a: s.a }, zn.yaw, 0.5)
                   : outline({ t: 'line', l: s.l * g, w: s.w * 0.45 }, zn.yaw, 0.6);
-      for (const [dx, dz] of inner) put(dx, dz, b * 0.6, hot ? '*' : '.', 0.16);
+      for (const [dx, dz] of inner) put(dx, dz, b * 0.6, hot ? '*' : a.mv.ch, thin ? 0.28 : 0.18);
     }
   }
 }
