@@ -546,7 +546,13 @@ export interface Player {
   stillT: number;
   searchedAt: number;
   /** 転がり（経った秒 t と向き dx・dz。src/lib/chant.ts の startRoll が作り、終わると null） */
-  roll?: { t: number; dx: number; dz: number } | null;
+  /** 転がり（hit は、この転がりでもう体当たりした敵。身軽の護符。src/lib/charms.ts の rollBump） */
+  roll?: { t: number; dx: number; dz: number; hit?: Set<Mob> } | null;
+  /** 護符（src/lib/charms.ts）：走り続けた秒・勢いが消えるゲームの時刻・勢いの一撃が続くゲームの時刻・守りの輪が戻るゲームの時刻 */
+  runT?: number;
+  runEnd?: number;
+  runHit?: number;
+  wardAt?: number;
   /** 武器を振った残りの秒（0.22 から減る）と、振りの線の色（無ければ決まった色）、波を撃つ途中か（その間は振りの線を描かない） */
   swing?: number;
   swingCol?: readonly number[] | undefined;

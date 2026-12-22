@@ -447,6 +447,14 @@ export function sFall(): void {
   const t = actx().currentTime;
   sEnv(sNoise(t, 1.0, 'bandpass', 1800, 1.0, sOut(undefined, undefined, 0.4), 300), t, 0.1, 0.9);
 }
+/** 守りの護符の光の輪が、傷を受け止めて広がる音 */
+export function sWardRing(): void {
+  if (!sndReady()) return;
+  const t = actx().currentTime,
+    o = sOut(undefined, undefined, 0.3);
+  sEnv(sNoise(t, 0.3, 'bandpass', 700, 1.2, o, 2600), t, 0.004, 0.28);
+  sEnv(sTone(t, 'triangle', 330, 660, 0.25, o), t, 0.004, 0.25, 0.7);
+}
 /** 通れない・まだ早い時の音（低くうなる2つの音） */
 export function sDenied(): void {
   if (!sndReady()) return;

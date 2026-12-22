@@ -196,7 +196,10 @@ export function layWeb(i: number): void {
 function fire(m: Mob, mv: Move, zn: Zone): void {
   const s = must(mv.shape);
   if (!mv.rush) {
-    if (inShape(s, zn.yaw, player.x - zn.x, player.z - zn.z, playerWet()) && (mv.at === 'you' || losClear(zn.x, 1, zn.z, player.x, 1, player.z)))
+    if (
+      inShape(s, zn.yaw, player.x - zn.x, player.z - zn.z, playerWet()) &&
+      (mv.at === 'you' || losClear(zn.x, 1, zn.z, player.x, 1, player.z))
+    )
       strike(m, mv);
     if (mv.big) {
       const near = Math.max(0, 1 - Math.hypot(player.x - zn.x, player.z - zn.z) / 18);
@@ -350,7 +353,13 @@ function rage(m: Mob): void {
 /** 生き物 m が sec 秒、目を回す（技をやめて動かない。その間は、受ける傷が増える。src/lib/combat.ts の damageMonster） */
 export function dizzy(m: Mob, sec: number, why: string): void {
   if (m.act) dropAct(m);
-  m.act = { mv: { name: '', near: 0, far: 0, tell: 0, rest: sec, cd: 0, dmg: [0, 0], ch: '*', col: m.ty.col }, phase: 'rest', left: sec, yaw: m.yaw, zones: [] };
+  m.act = {
+    mv: { name: '', near: 0, far: 0, tell: 0, rest: sec, cd: 0, dmg: [0, 0], ch: '*', col: m.ty.col },
+    phase: 'rest',
+    left: sec,
+    yaw: m.yaw,
+    zones: [],
+  };
   m.dizzyT = sec;
   sSqueak(m.x, m.z);
   msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${why}`);

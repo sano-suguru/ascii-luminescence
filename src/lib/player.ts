@@ -5,6 +5,7 @@ import { sFall, sRumble, sSplash, sStep } from './audio.ts';
 import { dashCuts } from './combat.ts';
 import { webTouch } from './fixtures.ts';
 import { addWake } from './fx.ts';
+import { chargeRun, rollBump } from './charms.ts';
 import { bodyN } from './gear.ts';
 import { G } from './glyphs.ts';
 import { brimFlare, crackIce, tallAt, trample } from './ground.ts';
@@ -201,8 +202,10 @@ export function updatePlayer(dt: number): void {
       const rs = 8.5 * Math.min(1, wade + 0.25);
       player.vx = player.roll.dx * rs;
       player.vz = player.roll.dz * rs;
-      if (player.roll.t >= 0.32 * (1 + 0.35 * bodyN('roll'))) player.roll = null;
+      rollBump();
+      if (player.roll && player.roll.t >= 0.32 * (1 + 0.35 * bodyN('roll'))) player.roll = null;
     }
+    chargeRun(dt, len > 0 && !!(k['ShiftLeft'] || k['ShiftRight']) && !stealth.sneak && Math.hypot(player.vx, player.vz) > 3.5);
     player.rollCd = Math.max(0, (player.rollCd || 0) - dt);
     const ox = player.x,
       oz = player.z;

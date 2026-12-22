@@ -52,6 +52,7 @@ import { msg } from './log.ts';
 import { foe, BL, canStep, hostile, seekable, shapeShift, statOf, summon } from './monsters.ts';
 import { mCenter, turnDir } from './math.ts';
 import { LEGEND_KINDS, mname } from './names.ts';
+import { charmMult, passAilment, wardTake } from './charms.ts';
 import { dyn, spawn } from './particles.ts';
 import { expNeed, expOf } from './progress.ts';
 import { keyedRand, look, mpick, mr, roll } from './random.ts';
@@ -1319,6 +1320,7 @@ export function applyHit(m: Mob, dmg: number, sp: Spec, quiet?: boolean): void {
   if (clock.time < (player.ctrUntil || 0)) mult *= BL('counter') >= 2 ? 1.8 : 1.5;
   if (clock.time < (player.swapEdgeUntil || 0)) mult *= BL('swapedge') >= 2 ? 1.9 : 1.6;
   if (BL('reckless')) mult *= BL('reckless') >= 2 ? 1.4 : 1.25;
+  mult *= charmMult(m);
   if (sp.powK) mult *= sp.powK;
   if (el && clock.time < (player.momUntil || 0)) mult *= BL('momentum') >= 2 ? 1.4 : 1.25;
   if (m.st && (m.st.burn ?? NaN) > 0) {
@@ -1785,6 +1787,7 @@ export function damageMonster(m: Mob, n: number, how: string): void {
     }
     if (clock.time - (m.playerT || -99) < 6) gainExp(expOf(m));
     if (BL('momentum') && clock.time - (m.playerT || -99) < 1) player.momUntil = clock.time + 3;
+    passAilment(m);
     if (BL('shatter') && m.st && (m.st.chill ?? NaN) > 0 && clock.time - (m.playerT || -99) < 0.1)
       coldSnap(m.x, m.z, BL('shatter') >= 2 ? 3.5 : 2.5);
     if (m.pile) {
@@ -1861,8 +1864,8 @@ function collapse(m: Mob): void {
 export function hurtPlayer(n: number, cause: string): void {
   if (ui.godMode) return;
   if (BL('reckless')) n *= BL('reckless') >= 2 ? 1.35 : 1.25;
-  n *= Math.max(0.4, 1 - 0.15 * bodyN('ward'));
   if (adv.dead || !ui.started || ui.gallery || n <= 0) return;
+  n = Math.round(wardTake(n) * 10) / 10;
   player.hp -= n;
   player.lastHurt = clock.time;
   {

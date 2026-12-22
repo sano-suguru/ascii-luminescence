@@ -12,6 +12,7 @@ import { timeScale, updateCast } from './chant.ts';
 import { drawCastFx, updateCross } from './chantfx.ts';
 import { updateLife } from './combat.ts';
 import { updateDebris } from './debris.ts';
+import { drawCharms } from './charms.ts';
 import { updateEvents, updateTraps } from './events.ts';
 import { drawDoors, drawFixtures, drawRunesWorld, drawTraps, drawWebs } from './fixtures.ts';
 import { drawBoltFx, drawFire, drawFrozen, wakeOf } from './fx.ts';
@@ -297,6 +298,7 @@ export function tick(raw: number, draw: boolean): void {
   inPhase('debris', () => updateDebris(dt));
   inPhase('foeshots draw', () => drawFoeShots());
   inPhase('acts draw', () => drawActs(t));
+  inPhase('charms draw', () => drawCharms(t));
   flushDyn();
   inPhase('particles', () => updateParticles(dt, t));
   clock.fovT += dt;

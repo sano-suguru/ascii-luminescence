@@ -58,7 +58,18 @@ export interface Move {
 export const MOVES: Record<string, readonly Move[]> = {
   // コボルト：槍で、離れた所からまっすぐ突く
   k: [
-    { name: '槍', near: 0, far: 2.7, tell: 0.7, rest: 0.7, cd: 0.4, shape: { t: 'line', l: 3.1, w: 0.4 }, dmg: [2, 5], ch: '|', col: [1.0, 0.6, 0.3] },
+    {
+      name: '槍',
+      near: 0,
+      far: 2.7,
+      tell: 0.7,
+      rest: 0.7,
+      cd: 0.4,
+      shape: { t: 'line', l: 3.1, w: 0.4 },
+      dmg: [2, 5],
+      ch: '|',
+      col: [1.0, 0.6, 0.3],
+    },
   ],
   // ジャッカル：身を低くしてから飛びかかる。外すと、向こう側で少し止まる
   j: [
@@ -77,7 +88,20 @@ export const MOVES: Record<string, readonly Move[]> = {
     },
   ],
   // ゴブリンの呪術師：霊剣を、1本ずつ飛ばす。倒せば剣も消える
-  c: [{ name: '霊剣', near: 2.5, far: 11, tell: 0.9, rest: 0.5, cd: 2.2, shots: { n: 1, fan: 0, sp: 9 }, dmg: [3, 6], ch: '/', col: [0.8, 1.4, 1.9] }],
+  c: [
+    {
+      name: '霊剣',
+      near: 2.5,
+      far: 11,
+      tell: 0.9,
+      rest: 0.5,
+      cd: 2.2,
+      shots: { n: 1, fan: 0, sp: 9 },
+      dmg: [3, 6],
+      ch: '/',
+      col: [0.8, 1.4, 1.9],
+    },
+  ],
   // 猟犬：吐く息。火は床に残り、氷は凍え、光は目の前がくらむ
   Zf: [
     {
@@ -194,7 +218,18 @@ export const MOVES: Record<string, readonly Move[]> = {
   ],
   // リッチ：霊の弾を扇に放つ
   L: [
-    { name: '霊の弾', near: 2, far: 13, tell: 0.9, rest: 0.8, cd: 2.4, shots: { n: 3, fan: 0.7, sp: 8 }, dmg: [7, 11], ch: '*', col: [1.2, 0.8, 2.2] },
+    {
+      name: '霊の弾',
+      near: 2,
+      far: 13,
+      tell: 0.9,
+      rest: 0.8,
+      cd: 2.4,
+      shots: { n: 3, fan: 0.7, sp: 8 },
+      dmg: [7, 11],
+      ch: '*',
+      col: [1.2, 0.8, 2.2],
+    },
   ],
   // 竜：炎の息を、広い扇に吐く。横と後ろは安全
   D: [
@@ -233,7 +268,18 @@ export const MOVES: Record<string, readonly Move[]> = {
   // ---- 主（1体ごとに、求める動きが違う）
   // 不死の王：動き続ける。立ち止まると、足元から墓の手が続けて出る
   'lord:L': [
-    { name: '霊の弾', near: 3, far: 18, tell: 0.9, rest: 0.8, cd: 1.5, shots: { n: 5, fan: 1.0, sp: 8 }, dmg: [8, 12], ch: '*', col: [0.8, 1.2, 2.0] },
+    {
+      name: '霊の弾',
+      near: 3,
+      far: 18,
+      tell: 0.9,
+      rest: 0.8,
+      cd: 1.5,
+      shots: { n: 5, fan: 1.0, sp: 8 },
+      dmg: [8, 12],
+      ch: '*',
+      col: [0.8, 1.2, 2.0],
+    },
     {
       name: '墓の手',
       near: 0,
@@ -249,7 +295,18 @@ export const MOVES: Record<string, readonly Move[]> = {
       ch: 'Y',
       col: [0.6, 0.75, 1.2],
     },
-    { name: '杖の一払い', near: 0, far: 3.8, tell: 0.8, rest: 1.3, cd: 1, shape: { t: 'cone', r: 4.4, a: 1.05 }, dmg: [11, 16], ch: '/', col: [0.75, 0.9, 1.2] },
+    {
+      name: '杖の一払い',
+      near: 0,
+      far: 3.8,
+      tell: 0.8,
+      rest: 1.3,
+      cd: 1,
+      shape: { t: 'cone', r: 4.4, a: 1.05 },
+      dmg: [11, 16],
+      ch: '/',
+      col: [0.75, 0.9, 1.2],
+    },
     {
       name: '弔いの輪',
       near: 0,
@@ -452,7 +509,18 @@ export const MOVES: Record<string, readonly Move[]> = {
       col: [1.0, 0.5, 0.8],
       rush: true,
     },
-    { name: '毒の牙', near: 0, far: 3, tell: 0.7, rest: 1.1, cd: 0.8, shape: { t: 'cone', r: 3.4, a: 0.75 }, dmg: [10, 14], ch: 'v', col: [0.7, 1.2, 0.4] },
+    {
+      name: '毒の牙',
+      near: 0,
+      far: 3,
+      tell: 0.7,
+      rest: 1.1,
+      cd: 0.8,
+      shape: { t: 'cone', r: 3.4, a: 0.75 },
+      dmg: [10, 14],
+      ch: 'v',
+      col: [0.7, 1.2, 0.4],
+    },
     {
       name: '天井からの落下',
       near: 0,
@@ -498,8 +566,30 @@ export const MOVES: Record<string, readonly Move[]> = {
       col: [0.6, 1.1, 0.4],
       big: true,
     },
-    { name: '締めつけ', near: 0, far: 3, tell: 0.85, rest: 1.2, cd: 1.2, shape: { t: 'disc', r: 3 }, dmg: [12, 17], ch: '@', col: [1.1, 0.9, 0.3] },
-    { name: '毒の唾', near: 3.5, far: 16, tell: 0.85, rest: 0.8, cd: 2, shots: { n: 3, fan: 0.45, sp: 9 }, dmg: [8, 12], ch: 'o', col: [0.6, 1.4, 0.3] },
+    {
+      name: '締めつけ',
+      near: 0,
+      far: 3,
+      tell: 0.85,
+      rest: 1.2,
+      cd: 1.2,
+      shape: { t: 'disc', r: 3 },
+      dmg: [12, 17],
+      ch: '@',
+      col: [1.1, 0.9, 0.3],
+    },
+    {
+      name: '毒の唾',
+      near: 3.5,
+      far: 16,
+      tell: 0.85,
+      rest: 0.8,
+      cd: 2,
+      shots: { n: 3, fan: 0.45, sp: 9 },
+      dmg: [8, 12],
+      ch: 'o',
+      col: [0.6, 1.4, 0.3],
+    },
     {
       name: '滑り込み',
       near: 4,
@@ -606,7 +696,19 @@ export const MOVES: Record<string, readonly Move[]> = {
       col: [0.7, 0.5, 1.5],
       big: true,
     },
-    { name: 'とぐろ', near: 0, far: 3.2, tell: 1.05, rest: 1.3, cd: 1.2, shape: { t: 'disc', r: 3.2 }, dmg: [14, 19], ch: '@', col: [0.9, 0.7, 1.6], big: true },
+    {
+      name: 'とぐろ',
+      near: 0,
+      far: 3.2,
+      tell: 1.05,
+      rest: 1.3,
+      cd: 1.2,
+      shape: { t: 'disc', r: 3.2 },
+      dmg: [14, 19],
+      ch: '@',
+      col: [0.9, 0.7, 1.6],
+      big: true,
+    },
     {
       name: '黒い光',
       near: 0,
