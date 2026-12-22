@@ -68,7 +68,7 @@ export function impact(m: Mob, atk: string | undefined, c: readonly number[]): v
       // a は横（右）、up は上、back は体の裏へのずれ。vk は、その向きへ飛ぶ速さの倍率
       const ox = -uz * a + ux * back,
         oz = ux * a + uz * back;
-      spawn(px + ox, y + up, pz + oz, ox * vk, up * vk, oz * vk, life, G(g), sz, nth(c, 0) * k, nth(c, 1) * k, nth(c, 2) * k, 2);
+      spawn(px + ox, y + up, pz + oz, ox * vk, up * vk, oz * vk, life, G(g), sz, nth(c, 0) * k, nth(c, 1) * k, nth(c, 2) * k, 3);
     };
     const h = f.heft,
       life = 0.16 + 0.16 * h;

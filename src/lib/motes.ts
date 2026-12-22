@@ -1,5 +1,5 @@
 // 粒子を動かす（updateGasPoints・riverFX・updateParticles）：漂う塵（降る層では雪や灰）、沼のガスの粒、川のさざ波、
-// 術や火が出したそのほかの粒子（動き方 ty：0 は昇りながら赤から消える火の粉、1 は瞬く、ほかはそのまま）。毎フレーム、描く粒子の配列（src/lib/particles.ts の ptPos など）に書き、
+// 術や火が出したそのほかの粒子（動き方 ty：0 は昇りながら赤から消える火の粉、1 は瞬く、3 は出た瞬間が一番明るい、ほかはそのまま）。毎フレーム、描く粒子の配列（src/lib/particles.ts の ptPos など）に書き、
 // 描く数を GPU に渡す（形と属性 gfx.ptGeo・bpPos などは src/lib/render.ts の initRenderer が作る）。
 import { must, nth } from './array.ts';
 import { G } from './glyphs.ts';
@@ -133,8 +133,8 @@ export function updateParticles(dt: number, t: number): void {
     P.y[i] = nth(P.y, i) + nth(P.vy, i) * dt;
     P.z[i] = nth(P.z, i) + nth(P.vz, i) * dt;
     const a = nth(P.age, i) / nth(P.life, i);
-    // ふつうの粒は 0.2 秒かけて明るくなる。当たりの火花（種類 2）は、出た瞬間が一番明るい
-    let k = ty === 2 ? (1 - a) * (1 - a) : Math.min(1, nth(P.age, i) * 5) * (1 - a);
+    // ふつうの粒は 0.2 秒かけて明るくなる。当たりの火花（種類 3）は、出た瞬間が一番明るい
+    let k = ty === 3 ? (1 - a) * (1 - a) : Math.min(1, nth(P.age, i) * 5) * (1 - a);
     if (ty === 1) k = k * (0.6 + 0.4 * Math.sin(t * 4 + ph));
     const j = P0 + i,
       j3 = j * 3;
