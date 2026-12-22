@@ -1092,6 +1092,8 @@ export interface Monster {
   goalT?: number;
   /** 当たって光る残りの秒 */
   hitT?: number;
+  /** 見えない生き物の姿が現れている、終わりの時刻 */
+  showT?: number;
   /** 体の明るさ（生き物の処理が入れる）と、心臓を見せるか（王の影。src/lib/levels.ts の spawnFinalBoss） */
   glow?: number;
   heartOn?: boolean;

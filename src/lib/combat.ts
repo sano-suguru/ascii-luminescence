@@ -428,7 +428,7 @@ export function updateLife(dt: number): void {
   player.burnT = (blaze.fire[pc] ?? NaN) > 0.1 ? (player.burnT ?? 0) + dt : 0;
   if (player.burnT > 0.5) {
     player.burnT = 0;
-    hurtPlayer(2, '炎');
+    hurtPlayer(1, '炎');
   }
   player.fireT = (player.fireT || 0) + dt;
   if (player.fireT > 0.5) {
@@ -1786,6 +1786,7 @@ export function damageMonster(m: Mob, n: number, how: string): void {
   }
   m.hp = (m.hp ?? NaN) - n;
   m.hitT = 0.22;
+  if (m.ty.invisible) m.showT = Math.max(m.showT ?? 0, clock.time + 1);
   m.sleep = false;
   if (m.hidden) m.revealNow = true;
   rallyOnHit(m, n, how);
@@ -2012,6 +2013,7 @@ export function monsterStrike(m: Mob, dt: number, dp: number): void {
     }
   } else if (dp < reach && m.atkCd <= 0 && nth(st, 2) > 0) {
     m.wind = 0.55;
+    if (m.ty.invisible) m.showT = clock.time + 1.6;
     sWindup(m);
   }
 }

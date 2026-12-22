@@ -3065,7 +3065,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     nH = Math.max(
       2,
       Math.round(
-        areaK * (stratum.hordeMul || 1) * (6 + Math.min(depth, 6)) * (stratum.k === 'bigroom' ? 1.5 : stratum.k === 'town' ? 0.35 : 1),
+        areaK * (stratum.hordeMul || 1) * (5 + 0.75 * Math.min(depth, 6)) * (stratum.k === 'bigroom' ? 1.5 : stratum.k === 'town' ? 0.35 : 1),
       ),
     );
   let gid = 0;
@@ -3759,14 +3759,15 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       )
         free.push(i);
     if (gate) {
-      const inside: number[] = [];
+      const inside: number[] = [],
+        shelf: number[] = []; // 遺品の台座のマス（1マスだけの壁龕では、宝も台座の上に置く）
       for (let i = 0; i < N; i++) {
         const rr = nth(roomOf, i);
         const km = rr >= 0 ? nth(rooms, rr).kindMsg : undefined;
-        if (km && km.includes('鉄格子の奥') && walk(i) && !used.has(i)) inside.push(i);
+        if (km && km.includes('鉄格子の奥') && walk(i)) (used.has(i) ? shelf : inside).push(i);
       }
       items.push({
-        i: inside.length ? nth(inside, Math.floor(rand() * inside.length)) : gate.cell,
+        i: inside.length ? nth(inside, Math.floor(rand() * inside.length)) : (shelf[0] ?? gate.cell),
         kind: 'rune',
         rune: (() => {
           if (rand() < 0.5) {
