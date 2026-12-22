@@ -92,6 +92,9 @@ export function spawn(
   b: number,
   ty: number,
 ): void {
+  // 揺れの位相は、tick の段の見た目用の並びから引く（粒子を1つ足すだけで、段の遊びの乱数が進まないように）。
+  // 数がいっぱいで出さない時も引く（粒の数で、後の並びが変わらないように。tools/play.mjs は粒の段を飛ばす）
+  const ph = lookMr() * 100;
   if (buf.pN >= P_MAX) return;
   const i = buf.pN++;
   P.x[i] = x;
@@ -108,8 +111,7 @@ export function spawn(
   P.g[i] = g;
   P.b[i] = b;
   P.ty[i] = ty;
-  // 揺れの位相は、tick の段の見た目用の並びから引く（粒子を1つ足すだけで、段の遊びの乱数が進まないように）
-  P.ph[i] = lookMr() * 100;
+  P.ph[i] = ph;
 }
 
 /** i 番目の粒子を消す（最後の粒子をそこに詰める） */

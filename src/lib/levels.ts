@@ -769,6 +769,7 @@ export function newLevel(seedOverride?: number): void {
   here.brimMsg = false;
   player.lastCell = -1;
   player.netT = 0;
+  player.numbT = 0;
   blaze.scent = new Float32Array(NCELL);
   here.webMsg = false;
   here.webBurnMsg = false;
