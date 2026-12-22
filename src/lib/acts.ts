@@ -49,6 +49,21 @@ const RUSH_SPEED = 15;
 /** 技の傷の後、同じ生き物が次の技を始めるまでの短い間 */
 const BREATH = 0.25;
 
+/** 当たる所 zn に、点 (x, z) が入っているか。すぐ外（0.3 まで）も中と見る（自動で遊ぶ役の目 src/lib/eyes.ts が使う） */
+export function zoneNear(mv: Move, zn: Zone, x: number, z: number): boolean {
+  const sh = mv.shape,
+    wet = playerWet();
+  if (!sh) return false;
+  for (const [ox, oz] of [
+    [0, 0],
+    [0.3, 0],
+    [-0.3, 0],
+    [0, 0.3],
+    [0, -0.3],
+  ] as const)
+    if (inShape(sh, zn.yaw, x + ox - zn.x, z + oz - zn.z, wet)) return true;
+  return false;
+}
 /** 生き物 m が使う技の並び（無ければ null） */
 export const movesOf = (m: { key?: string; ty: { boss?: boolean; sk?: string } }): readonly Move[] | null =>
   MOVES[m.ty.boss && m.ty.sk ? (m.ty.sk === 'final' ? 'final' : `lord:${m.ty.sk}`) : (m.key ?? '')] ?? null;
@@ -196,7 +211,10 @@ export function layWeb(i: number): void {
 function fire(m: Mob, mv: Move, zn: Zone): void {
   const s = must(mv.shape);
   if (!mv.rush) {
-    if (inShape(s, zn.yaw, player.x - zn.x, player.z - zn.z, playerWet()) && (mv.at === 'you' || losClear(zn.x, 1, zn.z, player.x, 1, player.z)))
+    if (
+      inShape(s, zn.yaw, player.x - zn.x, player.z - zn.z, playerWet()) &&
+      (mv.at === 'you' || losClear(zn.x, 1, zn.z, player.x, 1, player.z))
+    )
       strike(m, mv);
     if (mv.big) {
       const near = Math.max(0, 1 - Math.hypot(player.x - zn.x, player.z - zn.z) / 18);
