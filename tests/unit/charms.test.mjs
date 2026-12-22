@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { nth } from '../../src/lib/array.ts';
 import { CHARM, chargeRun, charmMult, lampSlow, passAilment, rollBump, wardTake } from '../../src/lib/charms.ts';
 import { MTYPES } from '../../src/lib/creatures.ts';
+import { applyHit, wallSlam } from '../../src/lib/combat.ts';
 import { levelChoices, blessUseful } from '../../src/lib/panels.ts';
 import { adv, clock, gear, here, lantern, player } from '../../src/lib/state.ts';
 
@@ -113,7 +114,29 @@ describe('恩恵の選択肢', () => {
     gear.bag = [{ uid: 9, type: 'fire' }];
     expect([blessUseful('kindle'), blessUseful('momentum'), blessUseful('shatter')]).toEqual([true, true, false]);
     gear.bag = [];
-    nth(gear.hands.L.slots, 0) ?? (gear.hands.L.slots[0] = { uid: 8, type: 'ice' });
+    gear.hands.L.slots[0] = { uid: 8, type: 'ice' };
     expect(blessUseful('shatter')).toBe(true);
+  });
+});
+describe('武器の特性', () => {
+  const spec = (tr) => ({ atk: 'orb', elem: null, tr, aff: {} });
+  const hit = (tr) => {
+    const m = mob({ hp: 100, maxHp: 100 });
+    here.monsters = [m];
+    applyHit(m, 20, spec(tr));
+    return 100 - m.hp;
+  };
+  it('速さ：速いほど、傷も増える', () => {
+    wear();
+    expect([hit({}), hit({ speed: 1 }), hit({ speed: 5 })]).toEqual([20, 22, 28]);
+  });
+  it('押し返し：付いていれば、壁に打ちつけた時に傷つけて構えを崩す。付いていなければ何も起きない', () => {
+    const m = mob({ hp: 50, wind: 0.4, lastKnock: 1 });
+    here.monsters = [m];
+    wallSlam(m, 3);
+    expect([m.hp, m.wind]).toEqual([50, 0.4]);
+    m.lastKnock = 2.1;
+    wallSlam(m, 3);
+    expect([m.hp, m.wind]).toEqual([44, 0]);
   });
 });

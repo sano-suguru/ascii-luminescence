@@ -35,6 +35,8 @@ export const TRAIT_V = {
   accuracy: [0, 1, 2, 3, 4, 5],
   parry: [0, 1, 1.25, 1.5, 1.75, 2],
 } satisfies Record<string, Six>;
+/** 特性「速さ」の、増えた速さのうち傷に足す割合 */
+export const SPEED_HIT = 0.7;
 export type TraitKey = keyof typeof TRAIT_V;
 /** 1 を基準にした割合を、増える % にする（1.2 → 20） */
 export const pct = (v: number): number => Math.round((v - 1) * 100);
@@ -45,9 +47,9 @@ export const TD: Record<TraitKey, (lv: TraitLv, what?: string) => string> = {
   bounce: (lv) => `壁で ${TRAIT_V.bounce[lv]} 回跳ねる`,
   homing: (lv) => `飛びながら敵の方へ曲がる（${TRAIT_V.homing[lv]}度）`,
   range: (lv) => `${pct(TRAIT_V.range[lv])}% 遠くまで飛ぶ`,
-  speed: (lv) => `${pct(TRAIT_V.speed[lv])}% 速く飛ぶ`,
+  speed: (lv) => `${pct(TRAIT_V.speed[lv])}% 速く飛び、${Math.round((TRAIT_V.speed[lv] - 1) * SPEED_HIT * 100)}% 強く刺さる`,
   width: (lv) => `当たる幅が ${Math.round(TRAIT_V.width[lv] * 100)}cm 広がる`,
-  knock: (lv) => `当たった敵を、${TRAIT_V.knock[lv]}倍の強さで押し返す`,
+  knock: (lv) => `当たった敵を、${TRAIT_V.knock[lv]}倍の強さで押し返す。壁に打ちつけると傷つける`,
   stagger: (lv) => `当たった敵の攻撃の構えを、${Math.round(TRAIT_V.stagger[lv] * 100)}% で崩す`,
   charge: (lv) => `詠唱が ${Math.round((1 - TRAIT_V.charge[lv]) * 100)}% 速い`,
   length: (lv) => `帯が ${pct(TRAIT_V.length[lv])}% 長く届く`,
@@ -60,7 +62,7 @@ export const TD: Record<TraitKey, (lv: TraitLv, what?: string) => string> = {
   after: (lv) => `駆けた跡に、刃の残像が ${TRAIT_V.after[lv]} つ残って当たる`,
   area: (lv) => `雨の範囲が ${pct(TRAIT_V.area[lv])}% 広い`,
   span: (lv) => `雨が ${pct(TRAIT_V.span[lv])}% 長く降る`,
-  accuracy: (_lv) => `ばらつきが小さく、少し敵へ曲がる`,
+  accuracy: (lv) => `ばらつきが ${16 * lv}% 小さく、少し敵へ曲がる`,
   parry: (lv) => `振った刃で、敵の光の矢を撃った者へ斬り返す（傷 ${TRAIT_V.parry[lv]}倍）`,
 };
 /** 武器の特性（名前と、段ごとの説明） */
