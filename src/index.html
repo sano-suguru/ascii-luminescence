@@ -239,6 +239,11 @@ body:not(.started) #hud{opacity:0;}
 #enter:hover,#cont:hover{color:#fff;text-shadow:0 0 12px rgba(255,190,100,1),0 0 40px rgba(255,140,60,.6);}
 #enter:focus-visible,#cont:focus-visible{outline:1px solid var(--cyan);outline-offset:4px;}
 #err{color:#ff8a9a;font-size:13px;}
+/* 描く画面が落ちた時の一言（src/lib/lost.ts）。メニューより上に出す */
+#lost{position:absolute;left:50%;top:18%;transform:translateX(-50%);z-index:45;display:none;max-width:min(36em,86vw);padding:10px 16px;
+  text-align:center;font-size:14px;line-height:1.7;color:#ffe9c8;background:rgba(3,2,9,.92);}
+#lost.show{display:block;}
+#lost button{font:inherit;display:block;margin:6px auto 0;padding:6px 12px;color:var(--cyan);background:none;border:none;cursor:pointer;}
 </style>
 </head>
 <body>
@@ -286,6 +291,8 @@ body:not(.started) #hud{opacity:0;}
   <pre id="intropanel"></pre>
   <div id="err"></div>
 </div>
+
+<div id="lost" role="alert"></div>
 
 <script type="module" src="./main.js"></script>
 </body>
