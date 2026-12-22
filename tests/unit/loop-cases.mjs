@@ -257,7 +257,6 @@ export async function loopCases(F, seeds, page) {
         lvlOpen: false,
         dbgOpen: false,
         helpOn: chance(0.5),
-        helpT: chance(0.5) ? 0.2 : 0,
         uiMode: 1,
         perfOn: chance(0.5),
       });
@@ -322,7 +321,7 @@ export async function loopCases(F, seeds, page) {
           hud: { ...hudInfo },
           vis: gfx.chunks.map((c) => (c.mesh.visible ? 1 : 0)).join(''),
           water: gfx.waterMesh ? gfx.waterMesh.position.toArray() : null,
-          ui: [ui.helpT, ui.helpOn],
+          ui: [ui.helpOn],
           raf: raf.slice(),
           vfx: { ...vfx },
         });

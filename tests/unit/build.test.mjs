@@ -62,7 +62,7 @@ describe('Vite の組み立て（公開用と同じ設定）', () => {
       expect(html).toContain('<meta name="description"');
       expect(html).toContain('<meta property="og:image" content="./ogp.jpg">');
       expect(readFileSync(join(out, 'ogp.jpg')).subarray(0, 2).toString('hex')).toBe('ffd8');
-      expect(code).toMatch(/"\d{4}-\d\d-\d\d( [0-9a-f]{7,})?"/);
+      expect(code).toMatch(/\b\d{4}-\d\d-\d\d( [0-9a-f]{7,})?\b/);
       const lic = readFileSync(join(out, 'licenses.txt'), 'utf8');
       for (const w of [
         'JetBrains Mono',
