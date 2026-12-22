@@ -90,7 +90,7 @@ const contents = async (pg, extra) => {
   });
   return { sleep, mobs, summoned, altar, levelup, slot, world: `${world.draws}回 像${world.statues}` };
 };
-// 宝物庫の褒美を取って、目を覚ました番人のマスを集める（シード 208 の深さ3の宝物庫は、番人が目を覚ます）。番人は生き物の一覧の後ろに足される
+// 宝物庫の褒美を取って、目を覚ました番人のマスを集める（シード 202 の深さ3の宝物庫は、番人が目を覚ます）。番人は生き物の一覧の後ろに足される
 const vaultGuards = async (pg, extra) => {
   await advance(pg, 2);
   await burn(pg, extra);
@@ -151,7 +151,7 @@ const [runs, looks, noise] = await withBrowser(async ({ browser, base }) => {
     const got = await contents(pg, extra);
     await pg.close();
     const pv = await newPage(browser, errs, { width: 320, height: 180 });
-    await openTest(pv, base, 'seed=208&depth=3&god=1');
+    await openTest(pv, base, 'seed=202&depth=3&god=1');
     got.vault = await vaultGuards(pv, extra);
     await pv.close();
     looks.push(got);

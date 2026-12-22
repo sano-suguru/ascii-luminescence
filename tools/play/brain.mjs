@@ -893,8 +893,8 @@ export function installBrain(opt) {
       const [j, c] = near(e.stairs);
       if (c < 1e8 && c > 2) return { i: e.stairs, j, why: '封の階段' };
     }
-    // 崩れた穴
-    for (let i = 0; i < map.length; i++)
+    // 崩れた穴（最深部には、その下が無い）
+    for (let i = 0; i < map.length && (e.depth < 13 || e.branch || e.realm); i++)
       if (map[i] === 6 && i !== e.stairs && i !== e.up && i !== e.branchDoor?.i && i !== e.portal?.i && near(i)[1] < 1e8 && ok(i))
         return { i, j: i, why: '穴', exact: true };
     // どこへも行けない：禁じた所を許して、もう一度

@@ -475,7 +475,7 @@ function enterScene(i: number): void {
     s.lead,
     'fmBass',
     ...(s.acc === 'flow' || s.acc === 'ripple' || s.sig === 'reverse' ? ['fmEP'] : []),
-    ...(s.acc === 'pedal' || s.acc === 'waltz' ? ['fmPluck'] : []),
+    ...(s.acc === 'pedal' || s.acc === 'waltz' || s.acc === 'creep' ? ['fmPluck'] : []),
   ];
   void Promise.all([makeIR(ctx, s), ...names.map(need)])
     .then(([ir]) => {
@@ -787,7 +787,19 @@ const ACC: Record<string, BarFn> = {
       playNote('fmPluck', acc, r + 12 + fi, t + b * beat + 0.006, beat, 0.24, 0.3);
     }
   },
-  // 水面のように揺らぐ高い分散和音（神託所）
+  // 3・3・2 に区切った、低い8分の忍び足（巣）
+  creep(t, cd, bar, beat) {
+    const r = lowIn(deg2m(cd), tune().root),
+      acc = partsOf().bus.acc;
+    for (const [i, v] of [
+      [0, 0.55],
+      [3, 0.42],
+      [6, 0.36],
+    ] as const)
+      playNote('fmPluck', acc, r, t + (i * beat) / 2, beat, v, i === 3 ? 0.3 : -0.2);
+    if (bar % 2) playNote('fmPluck', acc, r + 13, t + 3.5 * beat, beat / 2, 0.22, 0.45);
+  },
+  // 水面のように揺らぐ高い分散和音（神託所・墓所）
   ripple(t, cd, _bar, beat) {
     if (musRand() < 0.3) return;
     const base = tune().root + 36,
@@ -826,6 +838,22 @@ const GROOVE: Record<string, BarFn> = {
   },
   magma(t, _cd, _bar, beat) {
     for (let i = 0; i < 8; i++) hat(t + (i * beat) / 2, i % 2 ? 0.05 : 0.08);
+  },
+  // 節の多い足音：かすかな刻みと、遠い鼓動（巣）
+  nest(t, _cd, bar, beat) {
+    const acc = partsOf().bus.acc;
+    thump(t, 70, 38, 0.5, 0.4, acc);
+    thump(t + 0.75 * beat, 62, 36, 0.4, 0.22, acc);
+    for (const i of bar % 2 ? [3, 4, 5, 11, 12] : [6, 7, 8]) hat(t + (i * beat) / 4 + rnd(-0.006, 0.006), 0.045 * rnd(0.6, 1.2));
+    if (bar % 4 === 2) rim(t + 2.5 * beat, 0.05);
+  },
+  // 遠い行進の太鼓（大広間・砦）
+  march(t, _cd, bar, beat) {
+    const acc = partsOf().bus.acc;
+    thump(t, 82, 42, 0.6, 0.5, acc);
+    thump(t + 2 * beat, 82, 42, 0.5, 0.32, acc);
+    skin(t + 2 * beat, 520, 0.1, 0.07, acc);
+    for (const i of bar % 4 === 3 ? [6, 6.5, 7, 7.5] : [3, 7]) skin(t + (i * beat) / 2, 900, 0.06, 0.05, acc);
   },
   town(t, _cd, _bar, beat) {
     hat(t + beat, 0.05);

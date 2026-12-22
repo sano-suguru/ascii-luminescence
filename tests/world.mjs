@@ -1076,7 +1076,8 @@ async function sceneToolChecks(pg, base) {
     for (let i = 0; i < w * h; i++) {
       const c = __test.cell(i);
       if (!c.floor || !c.seen) continue;
-      const d = Math.abs(Math.hypot(c.x - s.pos[0], c.z - s.pos[1]) - 5);
+      // 5 より遠い所から選ぶ（近い所だと、2 前へ出した時に画面からはみ出して、写る範囲を比べられない）
+      const d = Math.abs(Math.hypot(c.x - s.pos[0], c.z - s.pos[1]) - 5.5);
       if (!best || d < best[0]) best = [d, i];
     }
     if (!best) return null;

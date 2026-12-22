@@ -70,6 +70,20 @@ describe('迷宮の生成', () => {
       expect(level.stairs).toBeGreaterThanOrEqual(0);
     }
   });
+  it('本道のどの階にも、見どころ（部屋の出来事・特別な部屋・脇の小部屋・泉・支道や異界の口）が2つ以上ある', () => {
+    const few: string[] = [];
+    for (let depth = 1; depth <= 12; depth++)
+      for (let q = 0; q < 12; q++) {
+        const { level } = gen(q * 101 + depth + 9000, { depth }, q);
+        const n =
+          level.rooms.filter((r) => r.machine || r.vault || r.rkind || r.sanct || r.kindMsg).length +
+          level.fixtures.filter((f) => f.type === 'spring').length +
+          (level.bstairs ? 1 : 0) +
+          (level.portal ? 1 : 0);
+        if (n < 2) few.push(`深度${depth} の ${q} 番目：${n}`);
+      }
+    expect(few).toEqual([]);
+  }, 60000);
   it('最深部には、異界の門も支道への口も無い（その先の階へ抜けない）。手前の階には門がある物もある', () => {
     const at = (depth: number) => Array.from({ length: 30 }, (_, q) => gen(q * 77 + 5, { depth }, q).level);
     expect(at(FINAL_DEPTH).filter((L) => L.portal || L.bstairs)).toEqual([]);
@@ -91,6 +105,6 @@ describe('迷宮の生成', () => {
     let all = '';
     for (const pl of PLACES) all += text(gen(202, pl));
     caseOut('generate', all);
-    expect([fnv(all), all.length]).toEqual(['b3d6786b', 20021419]);
+    expect([fnv(all), all.length]).toEqual(['37240e9e', 20272869]);
   }, 30000);
 });
