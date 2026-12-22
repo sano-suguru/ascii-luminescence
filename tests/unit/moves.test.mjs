@@ -278,7 +278,7 @@ describe('敵ごとの持ち味', () => {
     damageMonster(n, 10, 'fire');
     expect(here.monsters.length).toBe(1);
     // いくら打っても、6体より多くはならない
-    for (let q = 0; q < 30; q++) for (const o of [...here.monsters]) if (!o.dead && o.hp > 2) damageMonster(o, 1, 'blade');
+    for (let q = 0; q < 30; q++) for (const o of here.monsters.slice()) if (!o.dead && o.hp > 2) damageMonster(o, 1, 'blade');
     expect(here.monsters.filter((o) => !o.dead).length).toBeLessThanOrEqual(6);
   });
   it('大きい技の溜めは、弱い一撃では崩れず、最大体力の3割の一撃で崩れる', () => {
