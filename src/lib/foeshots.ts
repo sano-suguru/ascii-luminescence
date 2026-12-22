@@ -261,13 +261,8 @@ export function updateFoeShots(dt: number): void {
           msg(`<b style="color:#9fe0ff">~</b>転がって${mname(s.src)}の${s.name ?? '光の矢'}をかわした！`);
         }
       } else {
-<<<<<<< HEAD
         hurtPlayer(s.dmg, `${s.src.ty.name}の${s.name ?? '光の矢'}`, s.src);
         if (!s.name && clock.time - ui.shotHitMsgT > 4) {
-=======
-        hurtPlayer(s.dmg, `${s.src.ty.name}の光の矢`, s.src);
-        if (clock.time - ui.shotHitMsgT > 4) {
->>>>>>> origin/main
           ui.shotHitMsgT = clock.time;
           msg(
             `<b style="color:${css(s.src.ty.col)}">${s.src.ty.ch}</b>${mname(s.src)}の光の矢が刺さった。撃つ前の光を見て、転がってかわせる。`,
