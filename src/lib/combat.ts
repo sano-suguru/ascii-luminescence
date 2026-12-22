@@ -417,7 +417,7 @@ export function updateLife(dt: number): void {
     player.fireT = 0;
     if ((blaze.fire[pc] ?? NaN) > 0.1) hurtPlayer(2, '炎');
     for (const m of here.monsters) {
-      if (m.dead || m.ty.critter || m.ty.habitat === 'lava') continue;
+      if (m.dead || m.ty.critter || fireproof(m)) continue;
       const ci = m.cz * MW + m.cx;
       if ((blaze.fire[ci] ?? NaN) > 0.1 && !m.ty.flier) damageMonster(m, 3, 'fire');
     }
@@ -1219,6 +1219,8 @@ export function burstFire(i: number, r: number, str: number): void {
       if ((level().gas[j] ?? NaN) > 0.1) boom(j);
     }
 }
+/** 床の火とガスの爆発で傷を受けない生き物（溶岩に住む物と、炎のハウンド。自分の吐いた火で倒れない） */
+const fireproof = (m: Mob): boolean => m.ty.habitat === 'lava' || m.ty.hound === 'fire';
 /** 続けて起きたガスの爆発を、1つの爆発と数える秒 */
 const BOOM_ONE = 1.5;
 /** 燃えるガスがマス i で爆ぜる（音と光と揺れ、近くのプレイヤーと生き物に火のダメージ。伝言は3秒あける） */
@@ -1269,7 +1271,7 @@ export function boom(i: number): void {
     }
   }
   for (const m of here.monsters) {
-    if (m.dead || m.ty.critter) continue;
+    if (m.dead || m.ty.critter || fireproof(m)) continue;
     const dm = Math.hypot(m.x - x, m.z - z);
     if (dm < 3.6) damageMonster(m, Math.round(16 * (1 - dm / 3.6)) + 3, 'fire');
   }

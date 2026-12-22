@@ -432,7 +432,7 @@ export function drawActs(t: number): void {
       if (Math.hypot(zn.x - ex, zn.z - ez) > 26) continue;
       const f = zn.left > 0 ? 1 - zn.left / a.mv.tell : 1,
         hot = zn.left <= 0,
-        b = hot ? 3 : 0.7 + 1.5 * f + (zn.left < 0.25 ? 0.8 : 0),
+        b = hot ? 1.8 : 0.35 + 0.65 * f + (zn.left < 0.25 ? 0.4 : 0),
         put = (dx: number, dz: number, k: number, g: string, sz: number): void => {
           const x = zn.x + dx,
             z = zn.z + dz,
