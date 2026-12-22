@@ -485,8 +485,9 @@ export function dbgUrl(): void {
     buildIntroPanel();
   }
   if (!saved.DEVALL) return;
-  const sd = q.get('seed');
-  if (sd && /^[0-9]{1,10}$/.test(sd)) {
+  const sv = q.get('seed'),
+    sd = sv && /^[0-9]{1,10}$/.test(sv) ? sv : null;
+  if (sd) {
     adv.runSeed = Number(sd) >>> 0;
     // oxlint-disable-next-line typescript/consistent-type-assertions -- シードの欄は buildIntroPanel が <input> で作る
     const si = document.getElementById('seedIn') as HTMLInputElement | null;
@@ -496,7 +497,11 @@ export function dbgUrl(): void {
     br = q.get('branch'),
     re = q.get('realm');
   // 手と袋の指定（hands・bag）だけでも、深さ1から始める（探索を始めないと、持たせる手が無い）
-  if (!dp && !br && !re && !q.get('to') && !q.get('hands') && !q.get('bag')) return;
+  if (!dp && !br && !re && !q.get('to') && !q.get('hands') && !q.get('bag')) {
+    // シードだけなら迷宮には入らず、タイトルの裏の階を、そのシードで作り直す
+    if (sd) newLevel();
+    return;
+  }
   if (br) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- 「支道:階」の形（階が無ければ undefined のまま）
     const [k, l] = br.split(':') as [string, string];

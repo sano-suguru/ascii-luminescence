@@ -10,12 +10,12 @@ import { snapHands } from './gear.ts';
 import { buildsHave, renderHotbar } from './hotbar.ts';
 import { redrawIntroLater } from './intro.ts';
 import { applyBuild, setInv, startSwap } from './inventory.ts';
+import { mouseK, turnBy } from './lookset.ts';
 import { returnToTitle, setMenu } from './menu.ts';
 import { closeAltar } from './panels.ts';
 import { startNewRun } from './results.ts';
-import { clamp } from './rng.ts';
 import { lockFailed, menuOnHide, menuOnUnlock, relockClick, sndToggle, tryLock, updateResume } from './screens.ts';
-import { adv, clock, gear, gfx, keys, player, saved, ui } from './state.ts';
+import { adv, clock, gear, gfx, keys, saved, ui } from './state.ts';
 import { cycleUi, flashHint, isPaused, renderChron, renderStatus, setHelp } from './status.ts';
 import { initTouch } from './touch.ts';
 import { initTouchpad, releaseTouch } from './touchpad.ts';
@@ -301,15 +301,12 @@ export function initInput(): void {
   window.addEventListener('mousemove', (e) => {
     if (!ui.started) return;
     if (ui.locked) {
-      player.yaw -= e.movementX * 0.0022;
-      player.pitch -= e.movementY * 0.0022;
+      turnBy(e.movementX, e.movementY, mouseK(0.0022));
     } else if (ui.dragging) {
-      player.yaw -= (e.clientX - ui.lmx) * 0.0045;
-      player.pitch -= (e.clientY - ui.lmy) * 0.0045;
+      turnBy(e.clientX - ui.lmx, e.clientY - ui.lmy, mouseK(0.0045));
       ui.lmx = e.clientX;
       ui.lmy = e.clientY;
     }
-    player.pitch = clamp(player.pitch, -1.35, 1.35);
   });
   // 診断の記録（claude.ai の Artifact の中で、持ち主が開いた時だけ。src/lib/diag.ts）
   // 持ち主と分かったら、タイトルを描き直す（［開発用モード］と［自動で試す］を出す）

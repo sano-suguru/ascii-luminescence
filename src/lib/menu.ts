@@ -8,6 +8,7 @@ import { renderHotbar } from './hotbar.ts';
 import { setInv } from './inventory.ts';
 import { redrawIntroLater } from './intro.ts';
 import { newLevel, newRun } from './levels.ts';
+import { LOOKSET, MOUSE, cycleMouse, toggleFlip } from './lookset.ts';
 import { musicToggle, sndToggle, tryLock } from './screens.ts';
 import { SND_NAME } from './sound.ts';
 import { MUS, SND, adv, gear, here, placeMem, player, saved, ui, vfx } from './state.ts';
@@ -47,8 +48,9 @@ export function renderMenu(): void {
     ['ui', `表示：${nth(['通常', '最小', 'なし'], ui.uiMode)}`],
     ['snd', `音量：${nth(SND_NAME, SND.lv)}`],
     ['bgm', `音楽：${nth(SND_NAME, MUS.lv)}`],
-    // 指で遊ぶ時だけ（マウスの見回す速さは変わらない）
-    ...(ui.touch ? [['look', `見回す速さ：${nth(LOOK.names, lookLevel())}`]] : []),
+    // 指とマウスで、別の段を持つ
+    ui.touch ? ['look', `見回す速さ：${nth(LOOK.names, lookLevel())}`] : ['mouse', `見回す速さ：${nth(MOUSE.names, LOOKSET.mouse)}`],
+    ['flip', `上下の見回し：${LOOKSET.flip ? '逆' : 'ふつう'}`],
     ['perf', `速度の表示：${ui.perfOn ? 'オン' : 'オフ'}`],
     ['new', ui.newRunArm > performance.now() ? '本当に最初からやり直す？（もう一度押す）' : '新しい探索を始める'],
     [
@@ -126,6 +128,12 @@ export function menuAct(k: string | undefined): void {
     renderMenu();
   } else if (k === 'look') {
     cycleLook();
+    renderMenu();
+  } else if (k === 'mouse') {
+    cycleMouse();
+    renderMenu();
+  } else if (k === 'flip') {
+    toggleFlip();
     renderMenu();
   } else if (k === 'snd') {
     sndToggle();

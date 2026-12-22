@@ -31,6 +31,7 @@ const SEC = {
   panels: 28,
   inventory: 27,
   resume: 25,
+  lost: 20,
   levels: 12,
 };
 // tests/ の .mjs のうち、ここで走らせない物（テストの部品と、pnpm check が走らせる glyphs）。これと SEC のどちらにも無いファイルがあれば止める
