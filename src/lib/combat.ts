@@ -1423,7 +1423,8 @@ export function applyElem(m: Mob, el: string, sp: Spec, base: number): void {
     else if ((st.burn ?? NaN) > 0) react('overload', m, sp, base);
     if (!m.dead) {
       st.shock = Math.max(st.shock || 0, 0.4 * sp.pow);
-      m.wind = 0;
+      // 痺れは、ふつうの溜めと小さな技を崩す。大きな技と主は、痺れだけでは崩れない
+      if (!m.act || !(m.act.mv.big || m.ty.boss)) m.wind = 0;
     }
     if (clock.time - (m.chainT || -9) >= 0.5) {
       m.chainT = clock.time;
