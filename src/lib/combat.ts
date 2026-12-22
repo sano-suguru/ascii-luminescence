@@ -56,7 +56,7 @@ import { dyn, spawn } from './particles.ts';
 import { feltFrom, impact } from './feel.ts';
 import { expNeed, expOf } from './progress.ts';
 import { keyedRand, look, mpick, mr, roll } from './random.ts';
-import { RALLY_FROM, RUNE_DEF, TL, TRAIT_V, elemCol, tv, RES, SLEEP_MULT } from './runes.ts';
+import { RALLY_FROM, RUNE_DEF, SPEED_HIT, TL, TRAIT_V, elemCol, tv, RES, SLEEP_MULT } from './runes.ts';
 import { sEnv } from './sound.ts';
 import {
   type Mob,
@@ -1300,6 +1300,18 @@ export declare namespace boom {
   let hurtAt: number | undefined;
   let took: number | undefined;
 }
+/** 特性「押し返し」の付いた一撃で飛ばされた生き物 m が、速さ v で壁や物に打ちつけられた：傷つき、攻撃の構えが崩れる */
+export function wallSlam(m: Mob, v: number): void {
+  const k = m.lastKnock ?? 1;
+  if (k <= 1 || v < 0.8) return;
+  m.wind = 0;
+  m.atkCd = Math.max(m.atkCd || 0, 0.8);
+  look(() => {
+    for (let q = 0; q < 6; q++)
+      spawn(m.x, m.y + 0.6 * m.ty.scale, m.z, (mr() - 0.5) * 3, mr() * 2, (mr() - 0.5) * 3, 0.4, G('#'), 0.12, 1.4, 1.2, 1, 0);
+  });
+  damageMonster(m, Math.max(2, Math.round(Math.min(v, 4) * k)), 'magic');
+}
 /**
  * 攻撃が生き物に当たる（性質の効き目・水の中の雷・加護の倍率を掛けて傷を与える。効かない時も気づかせる。効いたら性質を移す）
  */
@@ -1332,6 +1344,8 @@ export function applyHit(m: Mob, dmg: number, sp: Spec, quiet?: boolean): void {
   if (clock.time < (player.swapEdgeUntil || 0)) mult *= BL('swapedge') >= 2 ? 1.9 : 1.6;
   if (BL('reckless')) mult *= BL('reckless') >= 2 ? 1.4 : 1.25;
   mult *= charmMult(m);
+  // 特性「矢の速さ」「弾の速さ」は、速いほど強く刺さる
+  mult *= 1 + ((tv(sp, 'speed') ?? 1) - 1) * SPEED_HIT;
   if (sp.powK) mult *= sp.powK;
   if (el && clock.time < (player.momUntil || 0)) mult *= BL('momentum') >= 2 ? 1.4 : 1.25;
   if (m.st && (m.st.burn ?? NaN) > 0) {

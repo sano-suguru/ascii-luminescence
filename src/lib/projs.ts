@@ -6,7 +6,7 @@ import { lampSlow } from './charms.ts';
 import { lookup, must, nth } from './array.ts';
 import { doorBlock, hittable, losClear, reflectDir } from './aim.ts';
 import { sBoom } from './audio.ts';
-import { applyElem, applyHit, burstFire, damageMonster, hurtPlayer, landElem, later, orbBurst } from './combat.ts';
+import { applyElem, applyHit, burstFire, damageMonster, hurtPlayer, landElem, later, orbBurst, wallSlam } from './combat.ts';
 import { G } from './glyphs.ts';
 import { mCenter } from './math.ts';
 import { foe, BL, seekable } from './monsters.ts';
@@ -166,8 +166,11 @@ export function updateStatuses(dt: number): void {
       if (level().tile[ci] === TW || level().tile[ci] === TX || level().solid.has(ci) || lavaDepth(m) > deep0 + 1e-9) {
         m.x -= mx;
         m.z -= mz;
+        const v = Math.hypot(m.kx, m.kz);
         m.kx = 0;
         m.kz = 0;
+        wallSlam(m, v);
+        if (m.dead) continue;
       }
       // 止まったら、行き先を今いるマスにする（吹き飛ばされる前の行き先へ、ほかのマスを横切って歩かない）
       if (!m.kx && !m.kz) {
