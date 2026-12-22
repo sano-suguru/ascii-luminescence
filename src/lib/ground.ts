@@ -529,6 +529,7 @@ export function initFire(): void {
   blaze.burnt = new Uint8Array(NCELL);
   blaze.cellFlag = new Uint8Array(NCELL);
   blaze.fireLight = new Float32Array(NCELL);
+  blaze.bogRest = new Float32Array(NCELL);
   blaze.burning = [];
   for (let i = 0; i < NCELL; i++) {
     const sf = level().surface[i];
@@ -653,7 +654,7 @@ export function stepFire(): void {
   }
   uploadCells();
 }
-/** 沼のガスを1歩進める（となりへ広がって薄れる・沼から泡と一緒に湧く） */
+/** 沼のガスを1歩進める（となりへ広がって薄れる・沼から泡と一緒に湧く。近くで爆ぜた沼は、しばらく湧かない） */
 export function stepGas(): void {
   const g = level().gas,
     nb = blaze.gasTmp,
@@ -691,7 +692,7 @@ export function stepGas(): void {
   }
   g.set(nb);
   for (const i of level().bogList) {
-    if (mr() > 0.012) continue;
+    if (mr() > 0.012 || clock.time < nth(blaze.bogRest, i)) continue;
     g[i] = Math.min(1, nth(g, i) + 0.8);
     any = true;
     const x = ((i % MW) + 0.3 + mr() * 0.4) * CELL,

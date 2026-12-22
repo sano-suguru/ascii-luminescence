@@ -424,10 +424,15 @@ export function updateLife(dt: number): void {
   if (vfx.hurtFlash <= 0) vfx.hurtX = vfx.hurtY = 0;
   // fire hurts whoever stands in it
   const pc = Math.floor(player.z / CELL) * MW + Math.floor(player.x / CELL);
+  // プレイヤーは、火の中に続けて 0.5 秒いるごとに傷を受ける（駆け抜ける間は受けない）
+  player.burnT = (blaze.fire[pc] ?? NaN) > 0.1 ? (player.burnT ?? 0) + dt : 0;
+  if (player.burnT > 0.5) {
+    player.burnT = 0;
+    hurtPlayer(2, '炎');
+  }
   player.fireT = (player.fireT || 0) + dt;
   if (player.fireT > 0.5) {
     player.fireT = 0;
-    if ((blaze.fire[pc] ?? NaN) > 0.1) hurtPlayer(2, '炎');
     for (const m of here.monsters) {
       if (m.dead || m.ty.critter || fireproof(m)) continue;
       const ci = m.cz * MW + m.cx;
@@ -1212,8 +1217,13 @@ export function orbBurst(
   if (sp.elem === 'thunder') landElem(sp, x, y, z, ci);
   if (sp.elem === 'poison' && opt.cloud !== false) fight.clouds.push({ x, z, r: R * 1.1, t: 3 * (1 + (sp.aff.dur || 0) / 100), tick: 0 });
 }
-/** マス i のまわり（半径 r マス）に火をつける（壁・裂け目・水は除く。燃える物を少し足す。燃えるガスがあれば爆ぜる） */
+/**
+ * プレイヤーの火が、マス i のまわり（半径 r マス）に火をつける（壁・裂け目・水は除く。燃える物を少し足す。燃えるガスがあれば爆ぜる）。
+ * 自分の立つマスとその隣には、クモの巣のほかは付けない（近くで撃った自分の火で、自分が燃えないように。燃え広がった火は来る）
+ */
 export function burstFire(i: number, r: number, str: number): void {
+  const px = Math.floor(player.x / CELL),
+    pz = Math.floor(player.z / CELL);
   const cx = i % MW,
     cz = (i / MW) | 0,
     rr = Math.ceil(r);
@@ -1224,6 +1234,8 @@ export function burstFire(i: number, r: number, str: number): void {
         z = cz + dz;
       if (x < 0 || z < 0 || x >= MW || z >= MH) continue;
       const j = z * MW + x;
+      const web = level().webAt?.get(j);
+      if (Math.max(Math.abs(x - px), Math.abs(z - pz)) <= 1 && !(web && !web.gone)) continue;
       const tt = level().tile[j];
       if (tt === TW || tt === TC || level().liquid[j] === LQ_WATER || level().liquid[j] === LQ_DEEP) continue;
       blaze.fuel[j] = Math.max(nth(blaze.fuel, j), 0.5);
@@ -1235,11 +1247,16 @@ export function burstFire(i: number, r: number, str: number): void {
 const fireproof = (m: Mob): boolean => m.ty.habitat === 'lava' || m.ty.hound === 'fire';
 /** 続けて起きたガスの爆発を、1つの爆発と数える秒 */
 const BOOM_ONE = 1.5;
+/** 爆ぜた所のまわり（マス）の沼が、次のガスを出すまで黙る秒。火のそばの沼が、いつまでも爆ぜ続けて通れなくならないように */
+const BOG_REST = 40,
+  BOG_REST_R = 5;
 /** 燃えるガスがマス i で爆ぜる（音と光と揺れ、近くのプレイヤーと生き物に火のダメージ。伝言は3秒あける） */
 export function boom(i: number): void {
   const x = ((i % MW) + 0.5) * CELL,
     z = (((i / MW) | 0) + 0.5) * CELL,
     dd = Math.hypot(x - player.x, z - player.z);
+  for (const b of level().bogList)
+    if (Math.hypot((b % MW) - (i % MW), ((b / MW) | 0) - ((i / MW) | 0)) <= BOG_REST_R) blaze.bogRest[b] = clock.time + BOG_REST;
   if (clock.time - (boom.last || -9) > 0.35) {
     boom.last = clock.time;
     sBoom(clamp(1 - dd / 34, 0.05, 1));

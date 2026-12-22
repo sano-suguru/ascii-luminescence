@@ -602,6 +602,8 @@ export interface Player {
   fall?: boolean;
   /** 炎の上にいた秒（0.5 秒ごとにダメージ） */
   fireT?: number;
+  /** 火の中に続けている秒 */
+  burnT?: number;
   /** 最後にいたマス（マスが変わった時だけ、茂みと硫黄を調べる） */
   lastCell?: number;
 }
@@ -735,6 +737,8 @@ export interface Blaze {
   lastBoom: number;
   /** ガスが広がる時の作業の配列（src/lib/ground.ts の stepGas） */
   gasTmp: Float32Array;
+  /** 沼のマスごとの、次にガスを出してよいゲームの時刻（近くで爆ぜた後、しばらく出さない） */
+  bogRest: Float32Array;
   /** 燃えた硫黄を戻すまでに経った秒（2秒ごとに戻す。src/lib/ground.ts の brimRecover） */
   brimT: number;
 }
@@ -752,6 +756,7 @@ export const blaze: Blaze = {
   fireSrc: [],
   lastBoom: -10,
   gasTmp: new Float32Array(NCELL),
+  bogRest: new Float32Array(NCELL),
   brimT: 0,
 };
 
