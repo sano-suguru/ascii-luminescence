@@ -48,6 +48,10 @@ export interface FoeShot {
   dmg: number;
   src: Mob;
   dodged: boolean;
+  /** 技が放った物（src/lib/acts.ts）：傷の原因に出す名前・色・文字。天使の光の矢は持たない */
+  name?: string;
+  col?: readonly [number, number, number];
+  ch?: string;
   back?: { k: number; sp: Spec };
 }
 
@@ -190,7 +194,7 @@ export function parryShots(sp: Spec, dir: readonly [number, number, number], rea
   }
   if (clock.time - ui.shotParryMsgT > 2) {
     ui.shotParryMsgT = clock.time;
-    msg(`<b style="color:#9fe0ff">/</b>刃で${mname(first.src)}の光の矢を斬り返した！`);
+    msg(`<b style="color:#9fe0ff">/</b>刃で${mname(first.src)}の${first.name ?? '光の矢'}を斬り返した！`);
   }
   return n;
 }
@@ -254,11 +258,11 @@ export function updateFoeShots(dt: number): void {
         onDodged(s.src);
         if (clock.time - ui.shotDodgeMsgT > 2) {
           ui.shotDodgeMsgT = clock.time;
-          msg(`<b style="color:#9fe0ff">~</b>転がって${mname(s.src)}の光の矢をかわした！`);
+          msg(`<b style="color:#9fe0ff">~</b>転がって${mname(s.src)}の${s.name ?? '光の矢'}をかわした！`);
         }
       } else {
-        hurtPlayer(s.dmg, `${s.src.ty.name}の光の矢`);
-        if (clock.time - ui.shotHitMsgT > 4) {
+        hurtPlayer(s.dmg, `${s.src.ty.name}の${s.name ?? '光の矢'}`);
+        if (!s.name && clock.time - ui.shotHitMsgT > 4) {
           ui.shotHitMsgT = clock.time;
           msg(
             `<b style="color:${css(s.src.ty.col)}">${s.src.ty.ch}</b>${mname(s.src)}の光の矢が刺さった。撃つ前の光を見て、転がってかわせる。`,
@@ -276,8 +280,8 @@ export function updateFoeShots(dt: number): void {
 export function drawFoeShots(): void {
   for (const s of fight.foeShots) {
     const v = Math.hypot(s.vx, s.vy, s.vz) || 1,
-      col = s.back ? BACK_COL : SHOT_COL;
-    dyn(s.x, s.y, s.z, G('*'), 0.32, col[0], col[1], col[2], 0, 0);
+      col = s.back ? BACK_COL : (s.col ?? SHOT_COL);
+    dyn(s.x, s.y, s.z, G(s.ch ?? '*'), 0.32, col[0], col[1], col[2], 0, 0);
     for (let k = 1; k <= 4; k++) {
       const b = 0.09 * k,
         f = 1 - k / 5;

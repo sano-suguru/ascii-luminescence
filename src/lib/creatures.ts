@@ -48,6 +48,8 @@ export interface MonsterType {
   invisible?: boolean;
   /** 倒れても、骨の山から一度だけ起き上がる（骸骨兵。火で倒れた時と、骨の山を打たれた時は起き上がらない。src/lib/combat.ts の damageMonster） */
   rise?: boolean;
+  /** 打たれるたびに、残った体力を分け合って2つに分かれる（ピンクゼリー。火で受けた傷では分かれない。src/lib/combat.ts の splitBody） */
+  split?: boolean;
   /** 正面からの攻撃が通りにくい（動く鎧。上から落ちる攻撃は通る。向き直るのが遅い。src/lib/combat.ts の applyHit） */
   guard?: boolean;
   /** 体力が半分を切ると、この鍵の種類に変わる（人狼が狼の姿に。src/lib/monsters.ts の shapeShift。呼ぶのは src/lib/combat.ts の damageMonster） */
@@ -471,6 +473,7 @@ export const MTYPES: Record<string, MonsterType> = {
     fl: 0,
     light: 4.5,
     trail: 1,
+    split: true,
     verb: 'ぶよぶよと震えながら這っている',
   },
   v: {

@@ -124,7 +124,9 @@ export function updatePlayer(dt: number): void {
         (level().bridge[pci] ? 1 : lq === LQ_DEEP ? 0.45 : lq === LQ_BOG ? 0.55 : lq === LQ_WATER ? 0.8 : 1) *
         (webTouch(pci) ? 0.35 : 1) *
         (level().surface[pci] === SF_MUD && !lq ? 0.72 : 1) *
+        ((player.numbT ?? 0) > 0 ? 0.6 : 1) *
         ((player.netT ?? NaN) > 0 ? 0 : 1);
+    if ((player.numbT ?? 0) > 0) player.numbT = (player.numbT ?? 0) - dt;
     if (pci !== player.lastCell) {
       player.lastCell = pci;
       brimFlare(pci);

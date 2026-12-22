@@ -37,6 +37,7 @@ import {
   sndReady,
   castSound,
   sBoom,
+  sBubble,
   sCrackleBurst,
 } from './audio.ts';
 import { css } from './color.ts';
@@ -48,7 +49,7 @@ import { VOLLEY_GAP, vmLowL } from './hands.ts';
 import { chillArea, chillMob, ignite } from './ground.ts';
 import { getLegend, legendOfBranch } from './legend.ts';
 import { msg } from './log.ts';
-import { foe, BL, hostile, seekable, shapeShift, statOf } from './monsters.ts';
+import { foe, BL, canStep, hostile, seekable, shapeShift, statOf, summon } from './monsters.ts';
 import { mCenter, turnDir } from './math.ts';
 import { LEGEND_KINDS, mname } from './names.ts';
 import { dyn, spawn } from './particles.ts';
@@ -77,7 +78,7 @@ import {
   vmSwing,
 } from './state.ts';
 import { renderStatus, makeNoise, onNoticed } from './status.ts';
-import { LQ_DEEP, LQ_WATER, MW, TF, CELL, MH, NCELL, TC, TW, TX } from './world.ts';
+import { D4, LQ_DEEP, LQ_WATER, MW, TF, CELL, MH, NCELL, TC, TW, TX } from './world.ts';
 import { clamp } from './rng.ts';
 import { die } from './levels.ts';
 import { crumble, scatter } from './debris.ts';
@@ -259,6 +260,11 @@ export function hitFeedback(m: Mob, mult: number, el: string | null | undefined,
   }
   if (mult < 1.5 && !quiet) sHit(m.x, m.z);
 }
+/** 溜めを崩すのに要る傷：ふつうは 6 か最大体力の2割の小さい方。大きい技（叩き潰し・突進・炎の息）は最大体力の3割 */
+const breakAt = (m: Mob): number => {
+  const max = m.maxHp || 99;
+  return m.act?.mv.big ? max * 0.3 : Math.min(6, max * 0.2);
+};
 /** 当たった生き物のひるみと吹き飛び（主・住む所のある物・きのこ・深みの主は吹き飛ばない）。溜めを崩し、強い当たりならヒットストップ */
 export function hitReact(m: Mob, n: number): void {
   const ty = m.ty,
@@ -283,7 +289,7 @@ export function hitReact(m: Mob, n: number): void {
       m.st = m.st || {};
     }
   }
-  if (((m.wind ?? NaN) > 0 || (m.charge ?? 0) > 0) && !boss && (n >= 6 || n >= (m.maxHp || 99) * 0.2)) {
+  if (((m.wind ?? NaN) > 0 || (m.charge ?? 0) > 0) && !boss && n >= breakAt(m)) {
     m.wind = 0;
     m.charge = 0;
     m.atkCd = Math.max(m.atkCd || 0, 0.8);
@@ -1213,6 +1219,8 @@ export function burstFire(i: number, r: number, str: number): void {
       if ((level().gas[j] ?? NaN) > 0.1) boom(j);
     }
 }
+/** 続けて起きたガスの爆発を、1つの爆発と数える秒 */
+const BOOM_ONE = 1.5;
 /** 燃えるガスがマス i で爆ぜる（音と光と揺れ、近くのプレイヤーと生き物に火のダメージ。伝言は3秒あける） */
 export function boom(i: number): void {
   const x = ((i % MW) + 0.5) * CELL,
@@ -1248,7 +1256,18 @@ export function boom(i: number): void {
   }
   vfx.flash = Math.max(vfx.flash, clamp(1 - dd / 26, 0, 1));
   vfx.shake = Math.max(vfx.shake, clamp(1 - dd / 22, 0, 1) * 0.6);
-  if (dd < 3.6) hurtPlayer(Math.round(12 * (1 - dd / 3.6)) + 2, '爆発');
+  if (dd < 3.6) {
+    // ガスはマスごとに爆ぜるので、続けて起きた爆発は、合わせて一番強い1つぶんの傷にする（いくつ重なっても、満タンから一度に倒れない）
+    if (clock.time - (boom.hurtAt ?? -9) > BOOM_ONE) {
+      boom.hurtAt = clock.time;
+      boom.took = 0;
+    }
+    const n = Math.round(12 * (1 - dd / 3.6)) + 2 - (boom.took ?? 0);
+    if (n > 0) {
+      boom.took = (boom.took ?? 0) + n;
+      hurtPlayer(n, '爆発');
+    }
+  }
   for (const m of here.monsters) {
     if (m.dead || m.ty.critter) continue;
     const dm = Math.hypot(m.x - x, m.z - z);
@@ -1263,6 +1282,9 @@ export function boom(i: number): void {
 export declare namespace boom {
   /** 爆ぜる音を最後に鳴らしたゲームの時刻（0.35 秒あける） */
   let last: number | undefined;
+  /** プレイヤーが受けた、続けて起きた爆発の始まりのゲームの時刻と、合わせた傷 */
+  let hurtAt: number | undefined;
+  let took: number | undefined;
 }
 /**
  * 攻撃が生き物に当たる（性質の効き目・水の中の雷・加護の倍率を掛けて傷を与える。効かない時も気づかせる。効いたら性質を移す）
@@ -1742,6 +1764,7 @@ export function damageMonster(m: Mob, n: number, how: string): void {
       );
     }
   });
+  if (m.hp > 0 && m.ty.split && how !== 'fire' && how !== 'env' && !((m.st?.burn ?? 0) > 0)) splitBody(m);
   if (m.hp > 0 && m.ty.shift && m.hp <= (m.maxHp ?? NaN) / 2) shapeShift(m);
   // 燃えている時に倒れたら、火で倒れたのと同じ（骨の山にならない。なれば、すぐ次の燃える傷で倒れてしまう）
   if (m.hp <= 0 && m.ty.rise && !m.risen && m.down === undefined && how !== 'fire' && !((m.st?.burn ?? 0) > 0)) {
@@ -1770,6 +1793,41 @@ export function damageMonster(m: Mob, n: number, how: string): void {
     sFell(m.x, m.z);
     msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}を倒した。${how === 'fire' ? '炎に巻かれて崩れ落ちた。' : ''}`);
   }
+}
+/** 分かれる体力の下限（これより少なければ分かれない）と、階にいてよい同じ種類の数 */
+const SPLIT_MIN = 8,
+  SPLIT_MAX = 6;
+/** 打たれた生き物が、残った体力を分け合って2つに分かれる（ピンクゼリー。分かれるほど小さくなる。そばに空いた床が無ければ分かれない） */
+function splitBody(m: Mob): void {
+  if ((m.hp ?? 0) < SPLIT_MIN || here.monsters.filter((o) => !o.dead && o.key === m.key).length >= SPLIT_MAX) return;
+  const at = [m.cz * MW + m.cx, ...D4.map(([dx, dz]) => (m.cz + dz) * MW + m.cx + dx)].find(
+    (i, q) => q > 0 && canStep(m, i) && !here.monsters.some((o) => !o.dead && o.cz * MW + o.cx === i),
+  );
+  if (at === undefined) return;
+  const half = (m.hp ?? 0) / 2,
+    small = { ...m.ty, scale: Math.max(0.6, m.ty.scale * 0.84) },
+    o = summon(m.key, at);
+  for (const b of [m, o]) {
+    b.ty = small;
+    b.hp = half;
+    b.maxHp = half;
+  }
+  o.elite = m.elite ?? false;
+  o.sleep = false;
+  o.aware = 1.25;
+  o.noticed = true;
+  o.wait = 0.5;
+  o.playerT = m.playerT ?? -99;
+  sBubble(m.x, m.z, 0.4, true);
+  if (clock.time - (splitBody.mt ?? -99) > 12) {
+    splitBody.mt = clock.time;
+    msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}が、ぷつりと2つに分かれた！ 大きな一撃か、火なら分かれない。`);
+  }
+}
+// 型だけの declare namespace で、関数の欄の型を付ける（組み立てで消える）
+declare namespace splitBody {
+  /** 分かれた伝言を最後に出したゲームの時刻（12秒あける） */
+  let mt: number | undefined;
 }
 /** 骨の山が組み上がるまでの秒と、組み上がるのにかかる秒（骸骨兵） */
 export const DOWN_T = 4,
