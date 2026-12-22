@@ -54,7 +54,7 @@
 テストで記録を作る・読む時は、`encode`・`decode` を通す（単体テストは tests/unit/ui-cases.mjs の `sealed`・`plain`）。
 | 鍵 | 中身 |
 |---|---|
-| `al_meta` | 伝承・解放・墓・試練・始めの案内を出したか（マウスと指それぞれ） |
+| `al_meta` | 伝承・解放・墓・試練・済んだ始めの案内（src/lib/guide.ts の一言ごと） |
 | `al_book` | 魔導書（記した反応） |
 | `al_beasts` | 忘れられた獣 |
 | `al_runes` | 見たルーン |
