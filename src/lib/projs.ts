@@ -2,10 +2,11 @@
 // 跳ね返る・追う・貫く・壁を抜ける）、状態異常（燃える・毒・冷える・動けない・痺れる）と吹き飛び、毒の霧、遅れて起きること、魔法の場、雨、
 // 毒の霧に火がつく、生き物の時間の速さ。状態の入れ物 fight・here・player・clock・vfx・blaze・saved に頼る。呼ぶのはメインループ（src/lib/loop.ts の tick）。
 // 見た目の乱数 mr() を引く順番を変えると、同じシードでも違う結果になるので、順番を変えないこと。
+import { lampSlow } from './charms.ts';
 import { lookup, must, nth } from './array.ts';
 import { doorBlock, hittable, losClear, reflectDir } from './aim.ts';
 import { sBoom } from './audio.ts';
-import { applyElem, applyHit, burstFire, damageMonster, hurtPlayer, landElem, later, orbBurst } from './combat.ts';
+import { applyElem, applyHit, burstFire, damageMonster, hurtPlayer, landElem, later, orbBurst, wallSlam } from './combat.ts';
 import { G } from './glyphs.ts';
 import { mCenter } from './math.ts';
 import { foe, BL, seekable } from './monsters.ts';
@@ -165,8 +166,11 @@ export function updateStatuses(dt: number): void {
       if (level().tile[ci] === TW || level().tile[ci] === TX || level().solid.has(ci) || lavaDepth(m) > deep0 + 1e-9) {
         m.x -= mx;
         m.z -= mz;
+        const v = Math.hypot(m.kx, m.kz);
         m.kx = 0;
         m.kz = 0;
+        wallSlam(m, v);
+        if (m.dead) continue;
       }
       // 止まったら、行き先を今いるマスにする（吹き飛ばされる前の行き先へ、ほかのマスを横切って歩かない）
       if (!m.kx && !m.kz) {
@@ -328,9 +332,10 @@ export function updateStatuses(dt: number): void {
   fight.clouds = fight.clouds.filter((c) => c.t > 0);
   updateZones(dt);
 }
-/** 生き物の時間の速さ（痺れ・動けない時は止まり、冷えると半分。隠れていない擬態は、跳ねる間だけ速く、ほかはほとんど止まる） */
+/** 生き物の時間の速さ（痺れ・動けない時は止まり、冷えると半分。灯火の護符の灯りの中では鈍る。隠れていない擬態は、跳ねる間だけ速く、ほかはほとんど止まる） */
 export const monTimeK = (m: Mob): number => {
   let k = m.st ? ((m.st.shock ?? NaN) > 0 || (m.st.pin ?? NaN) > 0 ? 0 : (m.st.chill ?? NaN) > 0 ? 0.5 : 1) : 1;
+  if (k > 0) k *= lampSlow(m);
   if (m.ty.critter === 'mimic' && !m.hidden) k *= Math.sin(clock.time * 4.5 + m.ph) > -0.3 ? 1.3 : 0.06;
   return k;
 };

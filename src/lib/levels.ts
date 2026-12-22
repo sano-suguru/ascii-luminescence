@@ -37,7 +37,7 @@ import {
 import { renderStatus, renderHelp, showHint } from './status.ts';
 import { SPECIALS } from './strata.ts';
 import { weaponPool, unlocked } from './unlocks.ts';
-import { BRANCHES, CELL, FINAL_DEPTH, MH, MW, NCELL, TF, TP, TW, LQ_DEEP, LQ_WATER, REALMS, NSL, cpos } from './world.ts';
+import { BRANCHES, CELL, FINAL_DEPTH, MH, MW, NCELL, TF, TP, TW, LQ_DEEP, LQ_LAVA, LQ_WATER, REALMS, NSL, cpos } from './world.ts';
 import { LEGEND_ORDER, MACHINE_INFO } from './names.ts';
 import { awardLore, graveCandidates, graveRows, loreRows, resultPlace, saveGrave, startNewRun } from './results.ts';
 import { boxText } from './text.ts';
@@ -84,7 +84,7 @@ export function interAfter(d: number): string | null {
   for (const k in SPECIALS) if (interAt(k) === d) return k;
   return null;
 }
-/** 今いる場所の名前（探索のシードと、本道の深さ・支道・異界・特別な階。行った階の覚え placeMem の鍵） */
+/** 今いる場所の名前（探索のシードと、本道の深さ・支道・異界・特別な階） */
 export const placeKey = (): string =>
   `${adv.runSeed}:` +
   (here.realm
@@ -94,12 +94,14 @@ export const placeKey = (): string =>
       : here.inter
         ? `i:${here.inter.key}`
         : `m:${here.depth}`);
+/** 見えた所の覚え placeMem の鍵：支道は、入る深さで階の作りが変わるので、深さも付ける */
+const memKey = (): string => (here.branch ? `${placeKey()}:${here.depth}` : placeKey());
 /**
  * 次の場所へ進む（go：'up' は上り階段・'branch' は支道の入口・'realm' は異界の門、ほかは下り階段）。今の階の見えた所を覚えてから、
  * 深さ・支道・異界・特別な階を書き換える。最深部より先や、伝説の物が揃わない最深部へは進めず、advance.bounced を立てる
  */
 export function advance(go?: string): void {
-  if (here.D && here.explored) placeMem.set(placeKey(), { explored: here.explored.slice(), mem: here.mem.slice() });
+  if (here.D && here.explored) placeMem.set(memKey(), { explored: here.explored.slice(), mem: here.mem.slice() });
   stashExtra();
   here.arrive = null;
   if (go === 'up') {
@@ -415,6 +417,23 @@ function stashExtra(): void {
   (adv.runState.left ??= {})[placeKey()] = ex.map((o) => (o.grp?.startsWith('slotpick') && !o.taken ? { ...o, taken: true } : o));
 }
 /**
+ * マス i に一番近い、始まりから歩いて行けるマス（i がそうなら i）。壁・裂け目・溶岩と、置物や柱のあるマスは除く。
+ * 主が大きな像の中で倒れた時や、作りの変わった階へ物を戻す時に、取れない所へ置かないため
+ */
+export function openCell(i: number): number {
+  const D = level(),
+    ok = (j: number): boolean => D.tile[j] === TF && !D.solid.has(j) && (D.liquid[j] !== LQ_LAVA || !!D.bridge[j]),
+    far = (j: number): number => Math.hypot((j % MW) - (i % MW), ((j / MW) | 0) - ((i / MW) | 0)),
+    seen = new Set([D.start]);
+  let best = D.start;
+  for (const c of seen) {
+    if (c === i) return i;
+    if (far(c) < far(best)) best = c;
+    for (const j of [c - 1, c + 1, c - MW, c + MW]) if (j >= 0 && j < NCELL && ok(j)) seen.add(j);
+  }
+  return best;
+}
+/**
  * 今の場所で覚えた物があれば、階の物の後ろへ戻し、覚えからは消す（here.itemsN を決めた後に呼ぶ。続きから遊ぶ時の extra と重ならないように、今いる階の分は覚えに残さない）。
  * 落ちた時刻 born は、すぐ拾えるように今より前にする（続きから遊んだ後なら、前のページの時計の時刻なので）
  */
@@ -424,7 +443,8 @@ function unstashExtra(): void {
     ex = left?.[k];
   if (!left || !ex) return;
   delete left[k];
-  for (const o of ex) level().items.push(o.born === undefined ? o : { ...o, born: clock.time - 10 });
+  // 支道は、最深部の手前から入り直すと、深さが違うので階の作りも変わる。取れない所になる物は、近くへずらす
+  for (const o of ex) level().items.push({ ...o, i: openCell(o.i), ...(o.born === undefined ? {} : { born: clock.time - 10 }) });
 }
 /**
  * 選ばれなかった空の枠の祭壇があれば、最初の選択肢の枠を開け、組の物を取ったことにする（枠を選ぶ祭壇から離れた時と、選ばずに次の空の枠を拾った時。
@@ -707,7 +727,7 @@ export function newLevel(seedOverride?: number): void {
   here.fovVis = new Uint32Array(NCELL);
   here.fovStamp = 1;
   {
-    const pm = placeMem.get(placeKey());
+    const pm = placeMem.get(memKey());
     if (pm) {
       here.explored.set(pm.explored);
       here.mem.set(pm.mem);
@@ -726,7 +746,7 @@ export function newLevel(seedOverride?: number): void {
       player.hp = adv.PLAYER_MAX;
       setTimeout(() => msg('<b style="color:#ffd9a0">+</b>静かな場所だ。張りつめていた体が、すっかりほどけた。'), 1600);
     } else if (player.hp < adv.PLAYER_MAX) {
-      player.hp = Math.min(adv.PLAYER_MAX, player.hp + adv.PLAYER_MAX * 0.2);
+      player.hp = Math.min(adv.PLAYER_MAX, player.hp + adv.PLAYER_MAX * 0.1);
       setTimeout(() => msg('<span class="lab">階段を降りると、少し息が整った。</span>'), 1600);
     }
   }

@@ -8,7 +8,7 @@ import { hittable, losClear } from './aim.ts';
 import { sHowl, sBubble, sChime, sRumble, sSplash } from './audio.ts';
 import { buildForm } from './bodies/build.ts';
 import { css } from './color.ts';
-import { type MonsterType, MSTAT, MTYPES } from './creatures.ts';
+import { LORD_HP, type MonsterType, MSTAT, MTYPES } from './creatures.ts';
 import type { Spawn } from './generate.ts';
 import { levelSeed } from './levels.ts';
 import { msg } from './log.ts';
@@ -134,10 +134,10 @@ function newMonster(s: Spawn, rnd: () => number, seq: number): Mob {
   return m;
 }
 
-/** 生き物の体力（主は 1.5 倍）と、近接の攻撃の間・溜めを初めの値にする */
+/** 生き物の体力（主は LORD_HP の値。無ければ元の 1.5 倍）と、近接の攻撃の間・溜めを初めの値にする */
 export function initMonsterLife(m: Mob): void {
   const st = statOf(m);
-  m.maxHp = Math.round(nth(st, 0) * (m.ty.boss ? 1.5 : 1));
+  m.maxHp = m.ty.boss ? (m.key === 'lord' && LORD_HP[m.ty.sk ?? '']) || Math.round(nth(st, 0) * 1.5) : nth(st, 0);
   m.hp = m.maxHp;
   m.atkCd = 0.5 + mr();
   m.wind = 0;
@@ -445,12 +445,12 @@ export function summon(key: string, cell: number): Mob {
   return m;
 }
 /**
- * 視界の中にいても、体が描かれない生き物か（プレイヤーまでの距離 dp）：見えない種類・水に潜ったうなぎ（顔を出して 0.08 を越えるまで）・
+ * 視界の中にいても、体が描かれない生き物か（プレイヤーまでの距離 dp）：見えない種類（襲う時と傷を受けた時は、姿が現れる。m.showT まで）・水に潜ったうなぎ（顔を出して 0.08 を越えるまで）・
  * 沼に沈んだ生き物（浮かび上がって 0.25 を越えるまで）・3 より遠い茂みの中の生き物。updateMonster の m.visible と、
  * 目の慣れ（src/lib/camera.ts の updateAtmosphere）が、近くの生き物を明るさに数えるかに使う
  */
 export const bodyUnseen = (m: Mob, dp: number): boolean =>
-  !!m.ty.invisible ||
+  (!!m.ty.invisible && !(clock.time < (m.showT ?? 0))) ||
   (m.ty.form === 'eel' && !(m.surf > 0.08)) ||
   (m.ty.habitat === 'bog' && !((m.rise || 0) > 0.25)) ||
   (tallAt(m.cz * MW + m.cx) && dp > 3);

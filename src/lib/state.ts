@@ -558,7 +558,13 @@ export interface Player {
   stillT: number;
   searchedAt: number;
   /** 転がり（経った秒 t と向き dx・dz。src/lib/chant.ts の startRoll が作り、終わると null） */
-  roll?: { t: number; dx: number; dz: number } | null;
+  /** 転がり（hit は、この転がりでもう体当たりした敵。身軽の護符。src/lib/charms.ts の rollBump） */
+  roll?: { t: number; dx: number; dz: number; hit?: Set<Mob> } | null;
+  /** 護符（src/lib/charms.ts）：走り続けた秒・勢いが消えるゲームの時刻・勢いの一撃が続くゲームの時刻・守りの輪が戻るゲームの時刻 */
+  runT?: number;
+  runEnd?: number;
+  runHit?: number;
+  wardAt?: number;
   /** 武器を振った残りの秒（0.22 から減る）と、振りの線の色（無ければ決まった色）、波を撃つ途中か（その間は振りの線を描かない） */
   swing?: number;
   swingCol?: readonly number[] | undefined;
@@ -593,6 +599,8 @@ export interface Player {
   fall?: boolean;
   /** 炎の上にいた秒（0.5 秒ごとにダメージ） */
   fireT?: number;
+  /** 火の中に続けている秒 */
+  burnT?: number;
   /** 最後にいたマス（マスが変わった時だけ、茂みと硫黄を調べる） */
   lastCell?: number;
 }
@@ -741,6 +749,8 @@ export interface Blaze {
   lastBoom: number;
   /** ガスが広がる時の作業の配列（src/lib/ground.ts の stepGas） */
   gasTmp: Float32Array;
+  /** 沼のマスごとの、次にガスを出してよいゲームの時刻（近くで爆ぜた後、しばらく出さない） */
+  bogRest: Float32Array;
   /** 燃えた硫黄を戻すまでに経った秒（2秒ごとに戻す。src/lib/ground.ts の brimRecover） */
   brimT: number;
 }
@@ -758,6 +768,7 @@ export const blaze: Blaze = {
   fireSrc: [],
   lastBoom: -10,
   gasTmp: new Float32Array(NCELL),
+  bogRest: new Float32Array(NCELL),
   brimT: 0,
 };
 
@@ -1093,6 +1104,8 @@ export interface Monster {
   goalT?: number;
   /** 当たって光る残りの秒 */
   hitT?: number;
+  /** 見えない生き物の姿が現れている、終わりの時刻 */
+  showT?: number;
   /** 体の明るさ（生き物の処理が入れる）と、心臓を見せるか（王の影。src/lib/levels.ts の spawnFinalBoss） */
   glow?: number;
   heartOn?: boolean;
@@ -1235,8 +1248,9 @@ export interface Mob extends Monster {
   actAt?: number;
   lastMv?: number;
   dizzyT?: number;
-  /** 主：体力が半分を切って、攻めが激しくなったか */
+  /** 主：体力が半分を切って、攻めが激しくなったか。蜘蛛の女王が、次に糸の火で目を回せるゲームの時刻 */
   enraged?: boolean;
+  burnAt?: number;
 }
 /** 生き物の状態異常（燃える burn・冷える chill・毒 poison・痺れ shock・動けない pin の残りの秒、
  * 次に動けなくなれるゲームの時刻 pinCd、焦がしの加護が効いたか scorched、毒と燃えの傷の溜め pt・bt） */

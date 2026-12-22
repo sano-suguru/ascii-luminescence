@@ -28,10 +28,19 @@ const level = () => must(here.D, '今の階 here.D');
 
 // ---------------------------------------------------------------- レベルアップ
 // the choices come from their own random, made from the run's seed and which level this is (keyedRand), not the look random (mr): same seed, same choices. r is for tests
-/** レベルアップの3つの選択肢（恩恵2つと、ルーンか護符1つ。初めてのレベルアップでは、恩恵は行いに結び付いた物から選ぶ） */
+/** 決まった性質を持っていないと効かない恩恵（any は、どの性質でもよい） */
+const BLESS_NEEDS: Partial<Record<string, string>> = { kindle: 'fire', scorch: 'fire', shatter: 'ice', branch: 'thunder', momentum: 'any' };
+/** 恩恵 k が、今の持ち物（手と袋）で効くか */
+export function blessUseful(k: string): boolean {
+  const need = BLESS_NEEDS[k];
+  if (!need) return true;
+  const all = [...gear.bag, ...(gear.hands ? [...gear.hands.L.slots, ...gear.hands.R.slots] : [])];
+  return all.some((ru) => !!ru && (need === 'any' ? RUNE_DEF[ru.type]?.cat === 'elem' : ru.type === need));
+}
+/** レベルアップの3つの選択肢（恩恵2つと、ルーンか護符1つ。恩恵は、今の持ち物で効く物だけ。初めてのレベルアップでは、行いに結び付いた物から選ぶ） */
 export function levelChoices(r = keyedRand('levelup', adv.runSeed, adv.lvl.n - adv.lvl.pending + 1)): LevelOpt[] {
   const BEHAVE = ['quickdodge', 'counter', 'momentum', 'devour', 'shatter', 'charge', 'swapedge', 'branch'];
-  let pool = Object.keys(BLESS).filter((k) => BL(k) < 2 && !lockedOf('bless', k)),
+  let pool = Object.keys(BLESS).filter((k) => BL(k) < 2 && !lockedOf('bless', k) && blessUseful(k)),
     out: LevelOpt[] = [];
   if (!adv.lvl.firstDone) {
     const b = pool.filter((k) => BEHAVE.includes(k));

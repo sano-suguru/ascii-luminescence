@@ -4,7 +4,7 @@ import { movesOf, startMove } from './acts.ts';
 import { lookup, must, nth } from './array.ts';
 import { beginCast, releaseCast } from './chant.ts';
 import { rockAt } from './camera.ts';
-import { addZone, damageMonster, later } from './combat.ts';
+import { addZone, damageMonster, gainExp, later } from './combat.ts';
 import { MTYPES } from './creatures.ts';
 import { crumble, debrisInfo } from './debris.ts';
 import { drawMonster, drawMonster0, drawTentacles } from './bodies/draw.ts';
@@ -50,7 +50,7 @@ import {
   ui,
   vfx,
 } from './state.ts';
-import { isPaused, placeLabel } from './status.ts';
+import { isPaused, placeLabel, renderStatus } from './status.ts';
 import { SPECIALS } from './strata.ts';
 import { visW } from './text.ts';
 import { T } from './three.ts';
@@ -339,6 +339,15 @@ export function initTestApi(): void {
         if (bad.length) return 'unknown parts: ' + bad.join(',') + '（' + Object.keys(PICK_PARTS).join('・') + '）';
         if (o.w !== undefined && !(Number.isInteger(o.w) && o.w > 0)) return 'w must be a positive integer';
         return measure(o.cells, o.parts, o.w);
+      },
+      // 今の階の部屋：真ん中の座標と、出来事・特別な部屋・脇の小部屋の種類（見どころの画面写真を撮る時に）
+      rooms() {
+        return level().rooms.map((r) => ({
+          x: (r.cx + 0.5) * CELL,
+          z: (r.cy + 0.5) * CELL,
+          kind: r.machine ?? r.rkind ?? (r.vault ? 'vault' : r.sanct ? 'sanct' : ''),
+          nook: !!r.nook,
+        }));
       },
       // 見る物の種類 kind（water・deep・river・lava・bog・ice・tall・light）のマスがまとまっている所を、大きい順に max 個。測る部品 parts と見る点の高さ lookY も返す
       find(kind: string, max?: number) {
@@ -846,6 +855,13 @@ export function initTestApi(): void {
       // 全部の解放を済んだ事にするか（テスト用モードは、はじめは済んだ事にしている）。false なら、初めて遊ぶ人の保存と同じ
       unlockAll(on: boolean) {
         saved.DEVALL = on;
+      },
+      // レベル lv まで経験を足し（選ぶ画面は、ふだんどおり開く）、最大体力を max にして全快する（深い所の戦いだけを試す時に、そこまで進んだ体にする）
+      grow(lv: number, max: number) {
+        while (adv.lvl.n < lv) gainExp(expNeed(adv.lvl.n) - adv.lvl.exp);
+        adv.PLAYER_MAX = player.hp = max;
+        renderStatus();
+        return adv.lvl.n;
       },
       // every place a run can visit, for generation checks
       places() {

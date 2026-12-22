@@ -3,12 +3,13 @@
 // 「どの技もかわせる」は、技ごとに、(1) 溜めの間に歩いて外へ出る、(2) 放つ瞬間に転がる、の2通りで確かめる。
 // テストを .mjs で書くのは、偽の画面の部品を本物の型に合わせられないため。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { movesOf, startMove } from '../../src/lib/acts.ts';
-import { applyElem, boom, damageMonster, monsterStrike } from '../../src/lib/combat.ts';
+import { movesOf, startMove, webFell } from '../../src/lib/acts.ts';
+import { applyElem, boom, burstFire, damageMonster, monsterStrike, updateLife } from '../../src/lib/combat.ts';
 import { MTYPES } from '../../src/lib/creatures.ts';
 import { updateFoeShots } from '../../src/lib/foeshots.ts';
 import { initFire } from '../../src/lib/ground.ts';
-import { makeMonster, updateMonster } from '../../src/lib/monsters.ts';
+import { openCell } from '../../src/lib/levels.ts';
+import { bodyUnseen, makeMonster, updateMonster } from '../../src/lib/monsters.ts';
 import { MOVES, inShape, outline } from '../../src/lib/moves.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 import { HORDES, STRATA } from '../../src/lib/strata.ts';
@@ -104,6 +105,11 @@ function run(m, mv, k, how, dir) {
     t += DT;
     let v = [0, 0];
     if (how === 'walk' && t > late) v = [dir[0] * WALK, dir[1] * WALK];
+    if (how === 'circle' && t > late) {
+      // 相手のまわりを回る（dir[0] が 1 か -1）
+      const a = Math.atan2(player.x - m.x, player.z - m.z);
+      v = [Math.cos(a) * dir[0] * WALK, -Math.sin(a) * dir[0] * WALK];
+    }
     if (how === 'roll') {
       // 転がっている間に当たる所を通す：放つ少し前、続く技は、放つたびに
       const due = m.act?.zones.some((zn) => zn.delay <= 0 && zn.left > 0 && zn.left < 0.1),
@@ -118,10 +124,10 @@ function run(m, mv, k, how, dir) {
 }
 /** 表の技の全部：[見出し, 種類の記号, 型, 技, 番号] */
 const all = Object.entries(MOVES).flatMap(([key, mvs]) => {
-  const lord = key.startsWith('lord:') || key === 'final',
+  const lord = key.startsWith('lord:') || key.startsWith('final'),
     sk = key.replace('lord:', ''),
-    ty = lord ? { ...MTYPES[sk === 'final' ? 'L' : sk], boss: true, sk } : MTYPES[key];
-  return mvs.map((mv, k) => [`${key} ${mv.name}`, lord ? 'lord' : key, ty, mv, k]);
+    ty = lord ? { ...MTYPES[sk.startsWith('final') ? 'L' : sk], boss: true, sk } : MTYPES[key];
+  return mvs.map((mv, k) => [`${key} ${mv.name}`, lord && !sk.startsWith('final') ? sk : lord ? 'L' : key, ty, mv, k]);
 });
 
 describe('技の形', () => {
@@ -165,9 +171,13 @@ describe('どの技も、止まっていれば届き、歩くか転がればか�
       };
     // 止まっていれば、届く
     expect(run(fresh(), mv, k, 'stand', [0, 0]), '止まっている').toBeGreaterThan(0);
-    // 8つの向きのどれかへ、歩き続ければ1つも当たらない（水の技は、水から出れば当たらないので、別に確かめる）
+    // 8つの向きのどれかへ歩き続けるか、相手のまわりを回れば1つも当たらない（水の技は、水から出れば当たらないので、別に確かめる）
     const dirs = [0, 1, 2, 3, 4, 5, 6, 7].map((q) => [Math.sin((q / 4) * Math.PI), Math.cos((q / 4) * Math.PI)]);
-    if (mv.shape?.t !== 'wet') expect(Math.min(...dirs.map((v) => run(fresh(), mv, k, 'walk', v))), '歩く').toBe(0);
+    if (mv.shape?.t !== 'wet')
+      expect(
+        Math.min(...dirs.map((v) => run(fresh(), mv, k, 'walk', v)), ...[1, -1].map((s) => run(fresh(), mv, k, 'circle', [s, 0]))),
+        '歩く',
+      ).toBe(0);
     // 放つ瞬間に転がれば、当たらない
     expect(Math.min(...dirs.map((v) => run(fresh(), mv, k, 'roll', v))), '転がる').toBe(0);
   });
@@ -259,10 +269,11 @@ describe('敵ごとの持ち味', () => {
     expect(here.D.webAt.get(here.D.webs[0].i)).toBe(here.D.webs[0]);
   });
   it('ピンクゼリー：打つと残りの体力を分け合って分かれ、火では分かれない', () => {
-    const m = put('J', 3);
+    const m = put('J', 3),
+      half = (m.hp - 10) / 2;
     damageMonster(m, 10, 'blade');
     expect(here.monsters.length).toBe(2);
-    expect(here.monsters.map((o) => o.hp)).toEqual([20, 20]);
+    expect(here.monsters.map((o) => o.hp)).toEqual([half, half]);
     expect(here.monsters[1].ty.scale).toBeLessThan(MTYPES.J.scale);
     here.monsters = [];
     const n = put('J', 3);
@@ -271,6 +282,55 @@ describe('敵ごとの持ち味', () => {
     // いくら打っても、6体より多くはならない
     for (let q = 0; q < 30; q++) for (const o of here.monsters.slice()) if (!o.dead && o.hp > 2) damageMonster(o, 1, 'blade');
     expect(here.monsters.filter((o) => !o.dead).length).toBeLessThanOrEqual(6);
+  });
+  it('ファントム：近づく間は見えず、襲う溜めの間と、傷を受けた後は、姿が現れる', () => {
+    const m = put('P', 1.2);
+    m.showT = 0;
+    m.wind = 0;
+    m.atkCd = 0;
+    expect(bodyUnseen(m, 1.2)).toBe(true);
+    monsterStrike(m, DT, 1.2);
+    expect(m.wind).toBeGreaterThan(0);
+    expect(bodyUnseen(m, 1.2)).toBe(false);
+    clock.time += 5;
+    expect(bodyUnseen(m, 1.2)).toBe(true);
+    damageMonster(m, 1, 'blade');
+    expect(bodyUnseen(m, 1.2)).toBe(false);
+  });
+  it('自分の火は、自分の立つマスとその隣には付かない（クモの巣には付く）', () => {
+    const c = at(20, 20);
+    Object.assign(player, { x: 41, z: 41 });
+    here.D.webAt = new Map([[c + 1, { i: c + 1, ax: 0, gone: false }]]);
+    burstFire(c, 3, 1);
+    expect(blaze.fire[c]).toBe(0);
+    expect(blaze.fire[c - 1]).toBe(0);
+    expect(blaze.fire[c + 1]).toBeGreaterThan(0);
+    expect(blaze.fire[c + 2]).toBeGreaterThan(0);
+  });
+  it('床の火：駆け抜ける間は傷を受けず、0.5 秒いるごとに 1 の傷を受ける', () => {
+    const c = at(20, 20);
+    Object.assign(player, { x: 41, z: 41, burnT: 0 });
+    blaze.fire[c] = 1;
+    for (let t = 0; t < 0.4; t += DT) updateLife(DT);
+    blaze.fire[c] = 0;
+    updateLife(DT);
+    blaze.fire[c] = 1;
+    for (let t = 0; t < 0.4; t += DT) updateLife(DT);
+    expect(player.hp).toBe(9999);
+    for (let t = 0; t < 0.2; t += DT) updateLife(DT);
+    expect(player.hp).toBe(9998);
+  });
+  it('主の落とす物は、像の中や壁の中ではなく、歩いて行ける一番近いマスに置く', () => {
+    here.D.start = at(10, 10);
+    expect(openCell(at(20, 20))).toBe(at(20, 20));
+    here.D.solid.set(at(20, 20), 1);
+    const near = openCell(at(20, 20));
+    expect(Math.hypot((near % MW) - 20, ((near / MW) | 0) - 20)).toBe(1);
+    // 壁で囲まれた部屋の中（23から29）は、外の一番近いマスになる
+    for (let z = 22; z <= 30; z++)
+      for (let x = 22; x <= 30; x++) if (z === 22 || z === 30 || x === 22 || x === 30) here.D.tile[at(x, z)] = TW;
+    const out = openCell(at(24, 26));
+    expect(out).toBe(at(21, 26));
   });
   it('大きい技の溜めは、弱い一撃では崩れず、最大体力の3割の一撃で崩れる', () => {
     const m = put('O', 1.6);
@@ -308,6 +368,50 @@ describe('敵ごとの持ち味', () => {
   });
 });
 
+describe('主', () => {
+  /** 主の記号 sk の主を置く（体力は 200） */
+  const lord = (sk, d = 6) => {
+    const m = put(sk, d, { ...MTYPES[sk], boss: true, sk });
+    m.key = 'lord';
+    m.maxHp = m.hp = 200;
+    return m;
+  };
+  it('体力が半分を切ると、その間だけの技が加わり、技の間が短くなる', () => {
+    const m = lord('D');
+    const names = () => new Set(movesOf(m).map((mv) => mv.name)),
+      seen = new Set();
+    expect(names().size).toBeGreaterThanOrEqual(3);
+    for (let i = 0; i < 40 / DT && !m.enraged; i++) {
+      step(m);
+      if (m.act?.mv.name) seen.add(m.act.mv.name);
+      expect(m.act?.mv.half).not.toBe(true);
+    }
+    expect(m.enraged).not.toBe(true);
+    m.hp = 90;
+    step(m);
+    expect(m.enraged).toBe(true);
+    for (let i = 0; i < 60 / DT; i++) {
+      step(m);
+      if (m.act?.mv.half) seen.add(m.act.mv.name);
+    }
+    expect([...seen].some((n) => MOVES['lord:D'].find((mv) => mv.name === n)?.half)).toBe(true);
+  });
+  it('蜘蛛の女王は、そばの巣が燃え落ちると目を回して傷が増え、続けては効かない。ほかの主には効かない', () => {
+    const m = lord('S'),
+      d = lord('D');
+    webFell(m.x + 4, m.z);
+    expect(m.dizzyT).toBeGreaterThan(2);
+    expect(d.dizzyT ?? 0).toBe(0);
+    m.playerT = clock.time;
+    damageMonster(m, 10, 'blade');
+    expect(200 - m.hp).toBe(14);
+    for (let i = 0; i < 4 / DT; i++) step(m);
+    expect(m.dizzyT ?? 0).toBeLessThanOrEqual(0);
+    webFell(m.x + 1, m.z);
+    expect(m.dizzyT ?? 0).toBeLessThanOrEqual(0);
+  });
+});
+
 /** 戦い方の変わる持ち味を持つ種類（技の表の物と、表 MTYPES の印を持つ物と、寄ると弾けるブロート） */
 const special = (k) =>
   !!MOVES[k] ||
@@ -325,7 +429,7 @@ describe('層ごとの種類', () => {
     }
   });
   it('技の表の記号は、どれも生き物の表にある', () => {
-    for (const k of Object.keys(MOVES)) expect(k === 'final' || !!MTYPES[k.replace('lord:', '')], k).toBe(true);
+    for (const k of Object.keys(MOVES)) expect(k.startsWith('final') || !!MTYPES[k.replace('lord:', '')], k).toBe(true);
     expect(movesOf({ key: 'r', ty: MTYPES.r })).toBe(null);
   });
 });

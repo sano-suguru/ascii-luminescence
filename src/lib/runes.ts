@@ -35,6 +35,8 @@ export const TRAIT_V = {
   accuracy: [0, 1, 2, 3, 4, 5],
   parry: [0, 1, 1.25, 1.5, 1.75, 2],
 } satisfies Record<string, Six>;
+/** 特性「速さ」の、増えた速さのうち傷に足す割合 */
+export const SPEED_HIT = 0.7;
 export type TraitKey = keyof typeof TRAIT_V;
 /** 1 を基準にした割合を、増える % にする（1.2 → 20） */
 export const pct = (v: number): number => Math.round((v - 1) * 100);
@@ -45,9 +47,9 @@ export const TD: Record<TraitKey, (lv: TraitLv, what?: string) => string> = {
   bounce: (lv) => `壁で ${TRAIT_V.bounce[lv]} 回跳ねる`,
   homing: (lv) => `飛びながら敵の方へ曲がる（${TRAIT_V.homing[lv]}度）`,
   range: (lv) => `${pct(TRAIT_V.range[lv])}% 遠くまで飛ぶ`,
-  speed: (lv) => `${pct(TRAIT_V.speed[lv])}% 速く飛ぶ`,
+  speed: (lv) => `${pct(TRAIT_V.speed[lv])}% 速く飛び、${Math.round((TRAIT_V.speed[lv] - 1) * SPEED_HIT * 100)}% 強く刺さる`,
   width: (lv) => `当たる幅が ${Math.round(TRAIT_V.width[lv] * 100)}cm 広がる`,
-  knock: (lv) => `当たった敵を、${TRAIT_V.knock[lv]}倍の強さで押し返す`,
+  knock: (lv) => `当たった敵を、${TRAIT_V.knock[lv]}倍の強さで押し返す。壁に打ちつけると傷つける`,
   stagger: (lv) => `当たった敵の攻撃の構えを、${Math.round(TRAIT_V.stagger[lv] * 100)}% で崩す`,
   charge: (lv) => `詠唱が ${Math.round((1 - TRAIT_V.charge[lv]) * 100)}% 速い`,
   length: (lv) => `帯が ${pct(TRAIT_V.length[lv])}% 長く届く`,
@@ -60,7 +62,7 @@ export const TD: Record<TraitKey, (lv: TraitLv, what?: string) => string> = {
   after: (lv) => `駆けた跡に、刃の残像が ${TRAIT_V.after[lv]} つ残って当たる`,
   area: (lv) => `雨の範囲が ${pct(TRAIT_V.area[lv])}% 広い`,
   span: (lv) => `雨が ${pct(TRAIT_V.span[lv])}% 長く降る`,
-  accuracy: (_lv) => `ばらつきが小さく、少し敵へ曲がる`,
+  accuracy: (lv) => `ばらつきが ${16 * lv}% 小さく、少し敵へ曲がる`,
   parry: (lv) => `振った刃で、敵の光の矢を撃った者へ斬り返す（傷 ${TRAIT_V.parry[lv]}倍）`,
 };
 /** 武器の特性（名前と、段ごとの説明） */
@@ -432,10 +434,31 @@ export const RUNE_DEF: Record<string, RuneDef> = {
     aff: [],
     desc: '敵を倒した時、この手の攻撃が近くの敵へひとりでに放たれる',
   },
-  swift: { cat: 'body', ch: '"', col: [1.0, 0.86, 0.62], name: '疾風の護符', aff: [], desc: '走る速さが 15% 上がる' },
-  roll: { cat: 'body', ch: '"', col: [1.0, 0.86, 0.62], name: '身軽の護符', aff: [], desc: '転がってかわす距離が 35% 伸びる' },
+  swift: {
+    cat: 'body',
+    ch: '"',
+    col: [1.0, 0.86, 0.62],
+    name: '疾風の護符',
+    aff: [],
+    desc: '走るのが速くなる。1.5秒走り続けると勢いが乗り、次の一撃の傷が 1.7倍になる',
+  },
+  roll: {
+    cat: 'body',
+    ch: '"',
+    col: [1.0, 0.86, 0.62],
+    name: '身軽の護符',
+    aff: [],
+    desc: '転がる距離が伸び、転がってぶつかった敵を、傷つけて押しのける',
+  },
   quick: { cat: 'body', ch: '"', col: [1.0, 0.86, 0.62], name: '早口の護符', aff: [], desc: '詠唱の時間が 30% 短くなる' },
-  lamp: { cat: 'body', ch: '"', col: [1.0, 0.86, 0.62], name: '灯火の護符', aff: [], desc: '灯りの届く距離が 35% 伸びる' },
+  lamp: {
+    cat: 'body',
+    ch: '"',
+    col: [1.0, 0.86, 0.62],
+    name: '灯火の護符',
+    aff: [],
+    desc: '灯りが遠くまで届き、灯りに照らされた近くの敵の動きが鈍る',
+  },
   mend: {
     cat: 'body',
     ch: '"',
@@ -444,14 +467,21 @@ export const RUNE_DEF: Record<string, RuneDef> = {
     aff: [],
     desc: '取り戻せる体力が長く残り、攻めて取り戻す量も増える',
   },
-  linger: { cat: 'body', ch: '"', col: [1.0, 0.86, 0.62], name: '余韻の護符', aff: [], desc: '燃焼・凍え・痺れ・毒が 50% 長く続く' },
+  linger: {
+    cat: 'body',
+    ch: '"',
+    col: [1.0, 0.86, 0.62],
+    name: '余韻の護符',
+    aff: [],
+    desc: '燃焼・凍え・毒が長く続く。倒した敵にかかっていた物は、近くの敵へ移る',
+  },
   hush: {
     cat: 'body',
     ch: '"',
     col: [1.0, 0.86, 0.62],
     name: '忍び足の護符',
     aff: [],
-    desc: '足音が静かになり、敵に気づかれる距離が 25% 縮む',
+    desc: '敵に気づかれにくくなり、まだ気づいていない敵への一撃の傷が 2.2倍になる',
   },
   slotopt: { cat: 'open', ch: '{', col: [1.0, 0.9, 0.6], name: '枠', aff: [], desc: '' },
   forgeopt: { cat: 'open', ch: 'T', col: [0.7, 0.85, 1.0], name: '鍛え', aff: [], desc: '' },
@@ -533,7 +563,14 @@ export const RUNE_DEF: Record<string, RuneDef> = {
     aff: [],
     desc: '性質の効果が長く続く。燃焼や凍えなど',
   },
-  ward: { cat: 'body', ch: '"', col: [1.0, 0.86, 0.62], name: '守りの護符', aff: [], desc: '受けるダメージが 15% 減る' },
+  ward: {
+    cat: 'body',
+    ch: '"',
+    col: [1.0, 0.86, 0.62],
+    name: '守りの護符',
+    aff: [],
+    desc: '9秒ごとに光の輪がまとわり、次に受ける傷を半分にして、近くの敵を押し返す',
+  },
 };
 /** 生き物ごとの、性質の効き目の倍率（種類 → 性質 → 倍率。試しの間の的は src/lib/boot.ts の boot が足す） */
 export const RES: Record<string, Record<string, number>> = {

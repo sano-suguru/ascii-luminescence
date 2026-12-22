@@ -185,6 +185,8 @@ export interface Room {
   sanct?: boolean;
   mdata?: MachineData;
   machine?: string;
+  /** 洞窟の開けた所に作った、仕掛けのある丸い一角 */
+  nook?: boolean;
   camp?: number;
   lair?: boolean;
   giant?: boolean;
@@ -340,6 +342,9 @@ export type LordType = MonsterType & { sk: string; boss: boolean };
  * 部屋を作る。必須の欄（床のマス cells、深い水 deep などの中の配列）をすべてそろえて作る。
  * 中心 cx・cy は四角の真ん中。more は、宝物庫の印・テーマ・廃墟の種類など部屋ごとの欄（同じ名前なら more の値で上書きする）
  */
+/** 洞窟の一角の半径（マス）と、そこに置ける仕掛け（壁の要る物と、床が崩れる・水や溶岩が出る物は置かない） */
+const NOOK_R = 2.9,
+  NOOK_KINDS = ['camp', 'altar', 'crypt', 'statues', 'idyll', 'remnant', 'dismal', 'bloodwort'];
 function newRoom(x: number, y: number, w: number, h: number, shape: string, more: Partial<Room> = {}): Room {
   return {
     x,
@@ -2096,16 +2101,20 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     ),
   );
   let mk = 0;
-  normals.forEach((r, ri) => {
+  /** 部屋 r に仕掛けを1つ置く（kind があれば、それを必ず置く。無ければ、置くかどうかと何を置くかを乱数で決める） */
+  const setPiece = (r: Room, ri: number, kind?: string): void => {
     if (ri === 0 || r === sroom || r.vault || r.special || r.cells.length < 14) return;
     if (r.fort && !(r.rkind !== undefined && ['crypt', 'library', 'statues'].includes(r.rkind))) return;
-    if (stratum.machines) {
-      if (rand() > 0.85) return;
-    } else if (!r.fort && (mk >= mlist.length || rand() > 0.65)) return;
-    const type = must(stratum.machines ? pick(stratum.machines) : r.fort ? r.rkind : mlist[mk++]),
+    if (!kind) {
+      if (stratum.machines) {
+        if (rand() > 0.85) return;
+      } else if (!r.fort && (mk >= mlist.length || rand() > 0.65)) return;
+    }
+    const type = must(kind ?? (stratum.machines ? pick(stratum.machines) : r.fort ? r.rkind : mlist[mk++])),
       md: MachineData = { type };
     const free = r.cells.filter((i) => !used.has(i) && !liquid[i] && cd(i, stI) > 2);
-    const edgeF = free.filter(nearWallC),
+    // 洞窟の一角には壁が無いので、縁のマスを壁ぎわの代わりにする
+    const edgeF = free.filter(r.nook ? (i) => Math.hypot((i % W) - r.cx, ((i / W) | 0) - r.cy) > NOOK_R - 1.1 : nearWallC),
       innerF = free.filter((i) => !D4.some((d) => tile[i + d[0] + d[1] * W] !== TF));
     const one = (list: readonly number[]): number | undefined => {
       const o = spread(list, 1)[0];
@@ -2318,7 +2327,54 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     }
     r.mdata = md;
     r.machine = type;
-  });
+  };
+  normals.forEach((r, ri) => setPiece(r, ri));
+  if (!stratum.special && !stratum.realm && !stratum.branch) {
+    // 本道のどの階にも、見どころを2つ以上：部屋のある階で足りなければ、空いた部屋に足す
+    for (const [ri, r] of normals.entries()) {
+      if (normals.filter((o) => o.mdata || o.vault).length >= 2) break;
+      if (!r.mdata && mk < mlist.length) setPiece(r, ri, mlist[mk++]);
+    }
+    // 部屋の無い洞窟の階（大洞窟・溶岩の海・深淵）では、開けた所に丸い一角を作って、仕掛けを置く
+    // （部屋のある階でも、2つに足りなければ、足りない分だけ作る）
+    const want = normals.length ? 2 - normals.filter((o) => o.mdata || o.vault).length : 3;
+    if (want > 0 && depth < FINAL_DEPTH) {
+      const kinds = mlist.filter((k) => NOOK_KINDS.includes(k)),
+        spots = shuffle(
+          Array.from({ length: N }, (_, i) => i).filter((i) => tile[i] === TF && !liquid[i]),
+          rand,
+        ),
+        made: Room[] = [];
+      // 1周目は広く開けた所だけ。2つに足りなければ、2周目で、もう少し狭い所・近い所も使う
+      for (const [n, c] of [...spots, ...spots].entries()) {
+        const loose = n >= spots.length;
+        if (made.length >= (loose ? Math.min(2, want) : want) || !kinds.length) break;
+        const cx = c % W,
+          cy = (c / W) | 0;
+        if (cd(c, stI) < (loose ? 5 : 7) || cd(c, startI) < (loose ? 5 : 9)) continue;
+        if (made.some((o) => Math.hypot(o.cx - cx, o.cy - cy) < (loose ? 7 : 11))) continue;
+        const cells: number[] = [];
+        let blocked = 0;
+        for (let y = cy - 3; y <= cy + 3; y++)
+          for (let x = cx - 3; x <= cx + 3; x++) {
+            if (Math.hypot(x - cx, y - cy) > NOOK_R) continue;
+            const i = y * W + x;
+            if (tile[i] === TF && !liquid[i] && !used.has(i) && !solid.has(i) && !bridge[i] && roomOf[i] === roomOf[c]) cells.push(i);
+            else blocked++;
+          }
+        if (blocked > (loose ? 10 : 2)) continue;
+        const from = nth(rooms, nth(roomOf, c)),
+          nook = newRoom(cx - 3, cy - 3, 7, 7, 'cave', { cave: true, noShell: true, nook: true, cells, cx, cy, theme: from.theme }),
+          kind = must(kinds.shift());
+        setPiece(nook, 1, kind);
+        if (!nook.mdata) continue;
+        made.push(nook);
+        rooms.push(nook);
+        from.cells = from.cells.filter((i) => !cells.includes(i));
+        for (const i of cells) roomOf[i] = rooms.length - 1;
+      }
+    }
+  }
   if (stratum.k === 'cavern')
     rooms.forEach((r) => {
       if (r.shell || !r.cells.length) return;
@@ -2377,7 +2433,22 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         for (const i of r.cells)
           if (walk(i) && !liquid[i] && !used.has(i) && !solid.has(i) && cd(i, stI) > 36 && cd(i, startI) > 25) cand.push(i);
       });
-      return cand.length ? nth(cand, Math.floor(rand() * cand.length)) : -1;
+      if (!cand.length) return -1;
+      // 選んだマスが道をふさぐ（踏まずに奥へ行けない）時は、その後の、ふさがないマスにする
+      const at = Math.floor(rand() * cand.length);
+      for (let k = 0; k < cand.length; k++) {
+        const i = nth(cand, (at + k) % cand.length);
+        if (!blocksWay(i)) return i;
+      }
+      return nth(cand, at);
+    };
+    /** マス i を通れなくすると、まわりの歩けるマスどうしが（まわりの8マスだけでは）離れるか */
+    const blocksWay = (i: number): boolean => {
+      const ring = [-W, -W + 1, 1, W + 1, W, W - 1, -1, -W - 1].map((o) => walk(i + o) && !solid.has(i + o));
+      // 上下左右に歩けるマスのかたまりを、輪に沿って数える（角のマスだけのかたまりは、上下左右から入れないので数えない）
+      let n = 0;
+      for (let k = 0; k < 8; k += 2) if (ring[k] && !(ring[(k + 7) % 8] && ring[(k + 6) % 8])) n++;
+      return n > 1;
     };
     const bk = branchAtDepth(depth, runSeed);
     if (bk) {
@@ -2994,7 +3065,10 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     nH = Math.max(
       2,
       Math.round(
-        areaK * (stratum.hordeMul || 1) * (6 + Math.min(depth, 6)) * (stratum.k === 'bigroom' ? 1.5 : stratum.k === 'town' ? 0.35 : 1),
+        areaK *
+          (stratum.hordeMul || 1) *
+          (depth < 3 ? 6 : depth < 9 ? 10.5 : 8) *
+          (stratum.k === 'bigroom' ? 1.5 : stratum.k === 'town' ? 0.35 : 1),
       ),
     );
   let gid = 0;
@@ -3688,14 +3762,15 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       )
         free.push(i);
     if (gate) {
-      const inside: number[] = [];
+      const inside: number[] = [],
+        shelf: number[] = []; // 遺品の台座のマス（1マスだけの壁龕では、宝も台座の上に置く）
       for (let i = 0; i < N; i++) {
         const rr = nth(roomOf, i);
         const km = rr >= 0 ? nth(rooms, rr).kindMsg : undefined;
-        if (km && km.includes('鉄格子の奥') && walk(i) && !used.has(i)) inside.push(i);
+        if (km && km.includes('鉄格子の奥') && walk(i)) (used.has(i) ? shelf : inside).push(i);
       }
       items.push({
-        i: inside.length ? nth(inside, Math.floor(rand() * inside.length)) : gate.cell,
+        i: inside.length ? nth(inside, Math.floor(rand() * inside.length)) : (shelf[0] ?? gate.cell),
         kind: 'rune',
         rune: (() => {
           if (rand() < 0.5) {
@@ -3710,6 +3785,36 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         vault: true,
       });
     }
+  }
+  // あふれる溶岩の順（部屋の裂け目と火口）から、道を切るマスを外す：選んだ後に置いた柱や置物も壁とみなし、全部が流れた後でも、
+  // 残りの床がどこも歩いて行けるようにする（外したマスの先で、流れのつながらないマスも外す）。乱数は引かない
+  {
+    const posts = [...solid.keys()].filter((i) => tile[i] === TF),
+      lava: number[] = [];
+    for (const i of posts) tile[i] = TP;
+    let lost = countTF() - flood(startI);
+    const trim = (src: number, order: number[]): number[] => {
+      const kept = new Set<number>();
+      for (const c of order) {
+        if (c !== src && !D4.some((d) => kept.has(c + d[0] + d[1] * W))) continue;
+        const was = nth(liquid, c);
+        liquid[c] = LQ_LAVA;
+        const now = countTF() - flood(startI);
+        if (now > lost) {
+          liquid[c] = was;
+          continue;
+        }
+        lost = now;
+        kept.add(c);
+        lava.push(c, was);
+      }
+      return [...kept];
+    };
+    for (const r of rooms)
+      if (r.mdata?.type === 'lavaflow' && r.mdata.order && r.mdata.src !== undefined) r.mdata.order = trim(r.mdata.src, r.mdata.order);
+    for (const e of erupts) e.order = trim(e.src, e.order);
+    for (let k = lava.length - 2; k >= 0; k -= 2) liquid[nth(lava, k)] = nth(lava, k + 1);
+    for (const i of posts) tile[i] = TF;
   }
   // the deepest place: a high vault over the bottom, so the last shadow stands under its own dark sky
   if (depth === FINAL_DEPTH && !branch && !realm) {

@@ -129,12 +129,23 @@ export function altarFill(grp: string, r?: () => number): void {
 }
 
 // ---------------------------------------------------------------- 番人（祭壇と強敵の部屋を守る群れ）
-/** この階の湧く所にいる、戦う生き物の種類と数（小さな生き物・おとなしい生き物・主・住みかの決まった生き物・うなぎは数えない） */
+/** この階の湧く所にいる、戦う生き物の種類と数（小さな生き物・おとなしい生き物・主・住みかの決まった生き物・うなぎと、遠くへ漂って行くブロートは数えない） */
 export function hostileKeys(): Record<string, number> {
   const n: Record<string, number> = {};
   for (const s of level().spawns) {
     const ty = MTYPES[s.key];
-    if (!ty || ty.critter || ty.peaceful || ty.boss || s.key === 'lord' || s.key === 'final' || ty.habitat || ty.form === 'eel') continue;
+    if (
+      !ty ||
+      ty.critter ||
+      ty.peaceful ||
+      ty.boss ||
+      s.key === 'lord' ||
+      s.key === 'final' ||
+      ty.habitat ||
+      ty.form === 'eel' ||
+      ty.form === 'bloat'
+    )
+      continue;
     n[s.key] = (n[s.key] || 0) + 1;
   }
   return n;

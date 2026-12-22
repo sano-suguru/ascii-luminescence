@@ -95,7 +95,7 @@ export function look(): void {
   for (const m of here.monsters) {
     const s = m.ty.scale,
       near = Math.hypot(m.x - ox, m.z - oz) < 6;
-    if (m.ty.invisible) {
+    if (m.ty.invisible && !m.visible) {
       if (near) sph(m.x, (m.y ?? NaN) + 1.1, m.z, 0.6, { k: 'ph' });
       continue;
     }
