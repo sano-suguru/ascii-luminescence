@@ -660,8 +660,8 @@ export const MSTAT: Partial<Record<string, readonly [number, number, number, num
   L: [30, 11, 20, 1.8],
   n: [10, 3, 7, 1.0],
   X: [200, 17, 28, 2.0],
-  final: [340, 6, 11, 1.7],
-  final2: [340, 8, 14, 1.25],
+  final: [320, 6, 11, 1.7],
+  final2: [320, 8, 14, 1.25],
   // 試しの間の的（体力 60 で、攻撃しない）
   ...Object.fromEntries(DUMMY_KINDS.map((d) => [d.k, [60, 0, 0, 99] as const])),
 };
