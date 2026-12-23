@@ -1,6 +1,6 @@
 // 自動で遊ぶ役の頭（tools/play.mjs が、ページの中に入れて動かす。page.evaluate に渡すので、この関数の外の物は使えない）。
 // 知るのは __test.eyes・eyesMap が返す事（人が画面と音から分かる事）だけ。するのは、キー（歩く・走る・転がる・装備の画面）、見回す、左右の手のボタン、画面の選択肢のクリックだけ。
-// 腕前（SKILL）は人の遊び方のつもりの値で、難しさの調整のために変えない（docs/RELEASE.md の8）。
+// 腕前（SKILL）は人の遊び方のつもりの値で、難しさの調整のために変えない（docs/DESIGN.md 11章の「難しさの目標」）。
 // 遊ぶ役の乱数は自分の並び（シードと腕前から）なので、同じシード・腕前・武器なら、同じ周になる。
 /** @param {{ seed: number, skill: 'expert' | 'novice', weapon: string | null, maxMin: number }} opt */
 export function installBrain(opt) {
