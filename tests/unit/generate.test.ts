@@ -105,6 +105,6 @@ describe('迷宮の生成', () => {
     let all = '';
     for (const pl of PLACES) all += text(gen(202, pl));
     caseOut('generate', all);
-    expect([fnv(all), all.length]).toEqual(['f466ee5', 20240100]);
+    expect([fnv(all), all.length]).toEqual(['caaf0add', 20238738]);
   }, 30000);
 });

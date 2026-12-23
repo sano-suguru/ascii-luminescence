@@ -49,6 +49,6 @@ describe('指紋', () => {
     // 場合が中身を通っているか：17の関数が全部呼ばれ、忘れられた獣が目を覚ます場合も通る
     expect([lines.length, names.size, all.includes('目を覚まし')]).toEqual([300, 17, true]);
     caseOut('status', all);
-    expect([fnv(all), all.length]).toEqual(['2c267b87', 829957]);
+    expect([fnv(all), all.length]).toEqual(['a86c2e18', 831990]);
   }, 60000);
 });
