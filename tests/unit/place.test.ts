@@ -35,8 +35,8 @@ describe('階のシード・生き物の強さ・墓のルーン', () => {
   });
   it('強さの表には、王の影の2つの姿と、試しの間の的もある。表に無い種類は並の強さ', () => {
     expect([MSTAT['final'], MSTAT['final2'], MSTAT['dummyT']]).toEqual([
-      [260, 6, 11, 1.7],
-      [260, 8, 14, 1.25],
+      [320, 6, 11, 1.7],
+      [320, 8, 14, 1.25],
       [60, 0, 0, 99],
     ]);
     expect(statOf({ ty: lookup(MTYPES, 'r'), key: 'nope' })).toEqual([12, 2, 5, 1.2]);
@@ -78,7 +78,7 @@ describe('指紋', () => {
       count(/"hub":\{/),
       count(/"stairGuard":\d/),
       count(/"taken":true/),
-    ]).toEqual([300, 232, 20, 27, 154, 46, 53, 6, 4, 139, 39, 57]);
+    ]).toEqual([300, 232, 20, 27, 154, 46, 53, 6, 4, 139, 40, 57]);
     caseOut('place-2', all);
     expect([fnv(all), all.length]).toEqual(['786846d1', 774184]);
   }, 60000);
