@@ -1,5 +1,5 @@
 // ミニマップ（sizeMap・drawMap）：右上のキャンバス（#map）に、プレイヤーのまわりの見たマスを文字で描く。
-// 今見えているマスは、灯りと手元の灯りで照らした色で描き、その色を here.mem に覚える。見えていないマスは、覚えた色を暗く、青みに寄せて描く。
+// 今見えているマスは、灯りと手元の灯りで照らした色で描き（灯りの無い所も、形が読める明るさは残す）、その色を here.mem に覚える。見えていないマスは、覚えた色を暗く、青みに寄せて描く。
 // 燃えているマスは、地面（氷・瓦礫・枯れ草）や飾りより火を描き、燃え尽きた草は灰の印で描く。
 // 床の物（ルーン）・見つけた罠・鉄格子とレバー・クモの巣・見えている生き物（透明な物は近い時だけ薄く）・プレイヤーと向きの矢印を、上に重ねる。
 // 状態の入れ物 ui（キャンバスと描き手。src/lib/boot.ts の boot が document から入れる）・here（今の階と見たマス）・player・blaze（火と灰）・lantern に頼る。
@@ -50,6 +50,14 @@ export function sizeMap(): void {
   mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
+/** 灯りの無い床の明るさ（元の色の何倍か） */
+const DIM = 0.4;
+/**
+ * 見えていないマスの色を、覚えた色の何倍にするか（v は3色の平均）：明るかった所ほど強く抑え、暗かった所は形が読めるだけ残す。
+ * 階段・門・泉などの目印（mark）は、離れても探せるように、あまり抑えない
+ */
+const recall = (v: number, mark: boolean): number => 0.75 / (1 + v * (mark ? 0.4 : 1.3));
+
 /** ミニマップを描く（プレイヤーを真ん中に、マップの端では寄せる） */
 export function drawMap(): void {
   const mctx = must(ui.mctx, 'ミニマップの描き手'),
@@ -57,7 +65,7 @@ export function drawMap(): void {
   const Wd = MMC * MCW + MPAD * 2,
     Hd = MMR * MCH + MPAD * 2;
   mctx.clearRect(0, 0, Wd, Hd);
-  mctx.fillStyle = 'rgba(3,2,10,0.6)';
+  mctx.fillStyle = 'rgba(3,2,10,0.75)';
   mctx.fillRect(4, 5, Wd - 8, Hd - 10);
   mctx.font = '400 10px "JetBrains Mono",Menlo,Consolas,monospace';
   mctx.textAlign = 'center';
@@ -264,7 +272,7 @@ export function drawMap(): void {
         const d = Math.hypot(x + 0.5 - pcx, y + 0.5 - pcz) * CELL,
           lan = Math.max(0, 1 - d / lantern.r);
         const lw = lan * lan * 0.75 * lantern.k;
-        const e = fxc || D.liquid[i] === LQ_LAVA ? 1.0 : tt === TX ? 0.7 : dc ? 0.32 : 0.16;
+        const e = fxc || D.liquid[i] === LQ_LAVA ? 1.0 : tt === TX ? 0.7 : tt === TW ? 0.55 : DIM;
         r0 = b0 * (e + l[0] * 0.85 + lw * (LANTERN[0] ?? NaN));
         g0 = b1 * (e + l[1] * 0.85 + lw * (LANTERN[1] ?? NaN));
         bl = b2 * (e + l[2] * 0.85 + lw * (LANTERN[2] ?? NaN));
@@ -272,13 +280,16 @@ export function drawMap(): void {
         here.mem[i * 3 + 1] = g0;
         here.mem[i * 3 + 2] = bl;
       } else {
-        const m0 = nth(here.mem, i * 3),
-          m1 = nth(here.mem, i * 3 + 1),
-          m2 = nth(here.mem, i * 3 + 2),
-          avg = (m0 + m1 + m2) / 3;
-        r0 = (m0 * 0.4 + avg * 0.6) * 0.32 + 0.035;
-        g0 = (m1 * 0.4 + avg * 0.6) * 0.32 + 0.035;
-        bl = (m2 * 0.4 + avg * 0.6) * 0.36 + 0.085;
+        // 地図の外（縦13マスより先）で見えた所は、まだ明るさを覚えていない。灯りの無い所として描く
+        const known = nth(here.mem, i * 3) + nth(here.mem, i * 3 + 1) + nth(here.mem, i * 3 + 2) > 0,
+          m0 = known ? nth(here.mem, i * 3) : b0 * DIM,
+          m1 = known ? nth(here.mem, i * 3 + 1) : b1 * DIM,
+          m2 = known ? nth(here.mem, i * 3 + 2) : b2 * DIM,
+          avg = (m0 + m1 + m2) / 3,
+          k = recall(avg, !!fxc);
+        r0 = (m0 * 0.5 + avg * 0.5) * k + 0.05;
+        g0 = (m1 * 0.5 + avg * 0.5) * k + 0.05;
+        bl = (m2 * 0.5 + avg * 0.5) * k * 1.1 + 0.1;
       }
       const gv = nth(D.gas, i);
       if (gv > 0.08 && here.fovVis[i] === here.fovStamp) {

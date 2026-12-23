@@ -25,7 +25,7 @@ describe('指紋', () => {
     const fake = fakeCanvas();
     Object.assign(ui, { mapC: fake.canvas, mctx: fake.ctx });
     const body = await minimapCases(MM, fake, 120);
-    expect([fnv(body), body.length]).toEqual(['e0608208', 21668950]);
+    expect([fnv(body), body.length]).toEqual(['ba86c172', 21729677]);
     // 場合が中身を通っているか：マスの分かれ道と、上に重ねる物の文字が全部出る
     const drawn = new Set([...body.matchAll(/^fillText\((.),/gm)].map((m) => m[1]));
     expect('#0:=~,"*^\'+.$%?@/'.split('').filter((ch) => !drawn.has(ch))).toEqual([]);
@@ -96,6 +96,49 @@ describe('火と灰', () => {
     } finally {
       Object.assign(here, keep.here);
       Object.assign(blaze, keep.blaze);
+      Object.assign(player, keep.player);
+    }
+  });
+});
+
+describe('見えていない所の明るさ', () => {
+  it('暗い所の壁も、地の色より2倍以上明るい。窓の外で見えて明るさを覚えていない所も同じ。目印は、床より明るいまま残る', async () => {
+    const keep = {
+      here: { D: here.D, monsters: here.monsters, explored: here.explored, mem: here.mem, fovVis: here.fovVis, fovStamp: here.fovStamp },
+      player: { ...player },
+    };
+    const fake = fakeCanvas();
+    Object.assign(ui, { mapC: fake.canvas, mctx: fake.ctx });
+    try {
+      const D = gen(await loadEnv(), 1234, PLACES[0]).level;
+      // 全部のマスが、見たことはあるが今は見えず、明るさも覚えていない
+      Object.assign(here, {
+        D,
+        monsters: [],
+        explored: new Uint8Array(NCELL).fill(1),
+        mem: new Float32Array(NCELL * 3),
+        fovVis: new Uint32Array(NCELL),
+        fovStamp: 1,
+      });
+      Object.assign(player, { x: (MW / 2) * CELL, z: (MH / 2) * CELL, yaw: 0 });
+      MM.drawMap();
+      const lin = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4),
+        lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b),
+        ground = lum([3, 2, 10]);
+      /** 文字 ch を描いた時の、地の色との明るさの比の一番小さい値 */
+      const ratio = (ch) =>
+        Math.min(
+          ...fake.log.flatMap((l, k) => {
+            const c = l.startsWith(`fillText(${ch},`) && /^fillStyle=rgb\((\d+),(\d+),(\d+)\)/.exec(fake.log[k - 1] ?? '');
+            return c ? [(lum(c.slice(1).map(Number)) + 0.05) / (ground + 0.05)] : [];
+          }),
+        );
+      expect(ratio('#')).toBeGreaterThan(2);
+      expect(ratio('#')).toBeLessThan(Infinity);
+      expect(ratio('>')).toBeGreaterThan(ratio('.'));
+      expect(ratio('>')).toBeLessThan(Infinity);
+    } finally {
+      Object.assign(here, keep.here);
       Object.assign(player, keep.player);
     }
   });
