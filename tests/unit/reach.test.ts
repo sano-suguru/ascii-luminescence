@@ -70,4 +70,20 @@ describe('歩いて行けるか', () => {
     expect(seen).toBeGreaterThan(40);
     expect(fails).toEqual([]);
   }, 90000);
+  it('転移の陣は、道をふさがない（踏まなくても、下り階段と置かれた物まで行ける。80 シード）', () => {
+    const lab = PLACES.find((p) => p.realm?.key === 'lab');
+    if (!lab) throw new Error('陣のある異界（realm の lab）が場所の一覧 PLACES に無い');
+    const fails: string[] = [];
+    let seen = 0;
+    for (let seed = 1; seed <= 80; seed++) {
+      const L = gen(env, seed, lab, seed).level,
+        tile = Uint8Array.from(L.tile);
+      seen += L.teles.length;
+      for (const t of L.teles) tile[t.a] = tile[t.b] = 0;
+      const missing = reachProblems({ ...L, tile }, false);
+      if (missing.length) fails.push(`シード ${seed}：${missing.join('、')}`);
+    }
+    expect(seen).toBeGreaterThan(80);
+    expect(fails).toEqual([]);
+  }, 60000);
 });

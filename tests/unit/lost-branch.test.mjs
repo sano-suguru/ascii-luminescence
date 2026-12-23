@@ -3,9 +3,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { must } from '../../src/lib/array.ts';
 import { descentSealed, getLegend } from '../../src/lib/legend.ts';
-import { advance, generate, openLostBranch } from '../../src/lib/levels.ts';
+import { advance, generate, levelSeed, openLostBranch } from '../../src/lib/levels.ts';
 import { adv, here, placeMem, saved } from '../../src/lib/state.ts';
-import { FINAL_DEPTH, MW, TF } from '../../src/lib/world.ts';
+import { FINAL_DEPTH, MW, TF, blocksWalk } from '../../src/lib/world.ts';
 
 const at = (depth, seed) => {
   adv.runSeed = seed;
@@ -31,6 +31,27 @@ const reach = (D, a, b) => {
     }
   }
   return false;
+};
+/** 人が歩いて行けるか：深い水と溶岩は通らず、柱や置物は斜めにすり抜けられる（置物どうしの間・壁の角との間） */
+const squeeze = (D, a, b) => {
+  const ok = (j) => D.tile[j] === TF && !D.solid.has(j) && (!blocksWalk(D.liquid[j]) || !!D.bridge[j]),
+    seen = new Set([a]);
+  for (const i of seen)
+    for (const [x, z] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+      [1, 1],
+      [1, -1],
+      [-1, 1],
+      [-1, -1],
+    ]) {
+      const j = i + x + z * MW;
+      // 斜めは、間の2マスのどちらかが床（柱が立っていてもよい）の時だけ
+      if (ok(j) && (!x || !z || D.tile[i + x] === TF || D.tile[i + z * MW] === TF)) seen.add(j);
+    }
+  return seen.has(b);
 };
 afterEach(() => {
   here.D = null;
@@ -73,5 +94,19 @@ describe('最深部の手前で取り残した支道へ行ける', () => {
     expect([here.depth, here.branch]).toEqual([FINAL_DEPTH, null]);
     at(FINAL_DEPTH - 2, 7);
     expect(enter().bstairs).toBe(null);
+  });
+  it('どのシードでも口が開き、始まりから歩いて行ける（柱の並びで部屋の出口が狭い階も。150 シード）', { timeout: 120000 }, () => {
+    const none = [],
+      far = [];
+    for (let seed = 1; seed <= 150; seed++) {
+      at(FINAL_DEPTH - 1, seed);
+      here.D = generate(levelSeed(), here.depth);
+      openLostBranch();
+      const D = must(here.D);
+      if (!D.bstairs) none.push(seed);
+      else if (!squeeze(D, D.start, D.bstairs.cell)) far.push(seed);
+    }
+    expect(none).toEqual([]);
+    expect(far).toEqual([]);
   });
 });

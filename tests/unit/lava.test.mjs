@@ -102,6 +102,32 @@ function lavaCount() {
 }
 
 describe('溶岩の流れ', () => {
+  it.each(['lavaflow', 'erupt'])('流れる所の真ん中にいても、囲まれて出られなくならない。外へ出れば、残りも流れる（%s）', (type) => {
+    const order = Array.from({ length: 9 }, (_, k) => row(9 + k, 12, 20)).flat(),
+      ev = { type, ri: -1, src: order[0], order, state: type === 'erupt' ? 0 : 1, t: type === 'erupt' ? 0.01 : 0, k: 0 };
+    here.events.push(ev);
+    Object.assign(player, { x: 16.5 * CELL, z: 13.5 * CELL });
+    // 今いるマスから、溶岩でない床を伝って、流れる所の外へ出られるか
+    const out = () => {
+      const seen = new Set([at(16, 13)]);
+      for (const c of seen) {
+        if (!order.includes(c)) return true;
+        for (const o of [1, -1, MW, -MW]) if (here.D.tile[c + o] === TF && !lava(c + o)) seen.add(c + o);
+      }
+      return false;
+    };
+    let most = 0;
+    runEvents(type === 'erupt' ? 40 : 90, () => {
+      most = Math.max(most, lavaCount());
+      expect(out()).toBe(true);
+      return type === 'erupt' && ev.state === 2 && most > 60;
+    });
+    // 逃げ道のほかは、ふだんどおり流れている
+    expect(most).toBeGreaterThan(60);
+    Object.assign(player, { x: 1, z: 1 });
+    runEvents(type === 'erupt' ? 6 : 20, () => lavaCount() === order.length);
+    expect(lavaCount()).toBe(order.length);
+  });
   it('溶岩に住む生き物（サラマンダー）のいるマスには流す（歩けない生き物のいるマスには流さない）', () => {
     const ways = [row(10, 8, 17), row(14, 8, 17)];
     here.events.push(

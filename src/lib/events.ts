@@ -19,7 +19,10 @@ import { look, mpick, mr, sndRand } from './random.ts';
 import { type Mob, adv, blaze, clock, gfx, here, keys, player, stealth, vfx } from './state.ts';
 import { clamp } from './rng.ts';
 import { makeNoise } from './status.ts';
-import { CELL, LQ_LAVA, LQ_WATER, MW, NCELL, PROPHECIES, TC, TW, cpos } from './world.ts';
+import { CELL, D4, LQ_LAVA, LQ_WATER, MW, NCELL, PROPHECIES, TC, TF, TW, cpos } from './world.ts';
+
+/** 今の階 */
+const level = () => must(here.D, '今の階 here.D');
 
 /**
  * 溶岩を歩けない生き物 m（飛ぶ物と溶岩に住む物は除く）が、マス i にいるか、i へ歩いている途中か、体（半径 0.35×大きさ）が i にかかっているか
@@ -32,10 +35,25 @@ const onWay = (m: Mob, i: number): boolean => {
     z0 = Math.floor(i / MW) * CELL;
   return Math.hypot(m.x - clamp(m.x, x0, x0 + CELL), m.z - clamp(m.z, z0, z0 + CELL)) < 0.35 * m.ty.scale;
 };
-/** 溶岩をマス i に流せないか（プレイヤーの近くか、生き物がいる・向かっている・体がかかっている） */
-const lavaBlocked = (i: number): boolean => {
+/** 溶岩をマス i に流すと、流れる所（flow）の中にいるプレイヤーが、溶岩に囲まれて外へ出られなくなるか */
+const strands = (i: number, flow: Set<number>): boolean => {
+  const D = level(),
+    pc = Math.floor(player.z / CELL) * MW + Math.floor(player.x / CELL);
+  if (!flow.has(pc)) return false;
+  const seen = new Set([pc]);
+  for (const c of seen)
+    for (const [dx, dz] of D4) {
+      const j = c + dx + dz * MW;
+      if (j === i || D.tile[j] !== TF || D.solid.has(j) || (D.liquid[j] === LQ_LAVA && !D.bridge[j])) continue;
+      if (!flow.has(j)) return false;
+      seen.add(j);
+    }
+  return true;
+};
+/** 溶岩をマス i に流せないか（プレイヤーの近くか、逃げ道の最後のマスか、生き物がいる・向かっている・体がかかっている）。flow：流れる所の全部のマス */
+const lavaBlocked = (i: number, flow: Set<number>): boolean => {
   const [x, z] = cpos(i);
-  return Math.hypot(x - player.x, z - player.z) < 1.6 || here.monsters.some((m) => onWay(m, i));
+  return Math.hypot(x - player.x, z - player.z) < 1.6 || here.monsters.some((m) => onWay(m, i)) || strands(i, flow);
 };
 /** 流れる途中で、同じマスを試し直す回数 */
 const FLOW_TRIES = 10;
@@ -58,7 +76,7 @@ function nextFlow(ev: Flow): number | null {
     i = fromOrder ? nth(ev.order, ev.k) : nth(ev.retry ?? [], 0);
   if (fromOrder) ev.k++;
   else ev.retry?.shift();
-  if (!lavaBlocked(i)) return i;
+  if (!lavaBlocked(i, new Set(ev.order))) return i;
   const tries = (ev.tries ??= new Map()),
     n = (tries.get(i) ?? 0) + 1;
   tries.set(i, n);
@@ -68,13 +86,13 @@ function nextFlow(ev: Flow): number | null {
 }
 /** 待つマスのうち、今は流せるマスを、待つマスから外して返す */
 function retryWaiting(ev: Flow): number[] {
-  const free = (ev.wait ?? []).filter((i) => !lavaBlocked(i));
+  if (!ev.wait?.length) return [];
+  const flow = new Set(ev.order);
+  // 1コマに1マスずつ（まとめて流すと、1マスずつなら残る逃げ道も塞いでしまう）
+  const free = ev.wait.filter((i) => !lavaBlocked(i, flow)).slice(0, 1);
   if (free.length) ev.wait = (ev.wait ?? []).filter((i) => !free.includes(i));
   return free;
 }
-/** 今の階 */
-const level = () => must(here.D, '今の階 here.D');
-
 /** 部屋の出来事を進める（dt 秒。t はゲームの時刻。床が崩れた時刻を描画に渡す） */
 export function updateEvents(dt: number, t: number): void {
   const pc = Math.floor(player.z / CELL) * MW + Math.floor(player.x / CELL);

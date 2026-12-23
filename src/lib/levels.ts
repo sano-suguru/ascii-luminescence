@@ -225,21 +225,23 @@ export function openLostBranch(): void {
   if (!L || !descentSealed() || here.inter || D.bstairs) return;
   const key = LEGEND_ORDER.filter((k) => !L.have.has(k)).map((k) => lookup(L.items, k).branch)[0];
   if (!key) return;
-  // 階段から歩いて近い順に調べる。口は踏むと下りてしまうので、通り道をふさがないように、まわりの4マスも歩ける所だけにする
-  const walk = (i: number): boolean => D.tile[i] === TF && !D.solid.has(i),
+  // 階段から歩いて近い順に調べる（柱や置物のマスも通れるとみなす：斜めに並んだ間を、人はすり抜けられる）。
+  // 口は踏むと下りてしまうので、通り道をふさがないように、まわりの4マスも空いている所だけにする
+  const floor = (i: number): boolean => D.tile[i] === TF,
+    walk = (i: number): boolean => floor(i) && !D.solid.has(i),
     dirs = [1, -1, MW, -MW],
     seen = new Set([D.stairs]),
     line = [D.stairs];
   let c = -1;
   for (const i of line) {
     const far = Math.hypot((i % MW) - (D.stairs % MW), ((i / MW) | 0) - ((D.stairs / MW) | 0)) >= 2.5;
-    if (far && !D.liquid[i] && !D.fixCell.has(i) && dirs.every((o) => walk(i + o)) && !D.items.some((o) => o.i === i)) {
+    if (far && walk(i) && !D.liquid[i] && !D.fixCell.has(i) && dirs.every((o) => walk(i + o)) && !D.items.some((o) => o.i === i)) {
       c = i;
       break;
     }
     for (const o of dirs) {
       const j = i + o;
-      if (seen.has(j) || !walk(j)) continue;
+      if (seen.has(j) || !floor(j)) continue;
       seen.add(j);
       line.push(j);
     }
@@ -746,7 +748,7 @@ export function newLevel(seedOverride?: number): void {
       player.hp = adv.PLAYER_MAX;
       setTimeout(() => msg('<b style="color:#ffd9a0">+</b>静かな場所だ。張りつめていた体が、すっかりほどけた。'), 1600);
     } else if (player.hp < adv.PLAYER_MAX) {
-      player.hp = Math.min(adv.PLAYER_MAX, player.hp + adv.PLAYER_MAX * 0.1);
+      player.hp = Math.min(adv.PLAYER_MAX, player.hp + adv.PLAYER_MAX * 0.05);
       setTimeout(() => msg('<span class="lab">階段を降りると、少し息が整った。</span>'), 1600);
     }
   }

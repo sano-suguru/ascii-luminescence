@@ -41,13 +41,13 @@ describe('祭壇', () => {
       adv.runSeed = keep;
     }
   });
-  it('癒しの1行は、今の体力と、癒した後の体力（最大の7割を足す）', () => {
+  it('癒しの1行は、今の体力と、癒した後の体力（最大の5割を足す）', () => {
     const keep = [player.hp, adv.PLAYER_MAX];
     try {
       player.hp = 10;
       adv.PLAYER_MAX = 40;
       expect(AL.altarLine({ i: 0, kind: 'rune', taken: false, opt: 'heal' })).toBe(
-        '癒し        <b style="color:#ff9aa8">+</b> 体力 10 → 38',
+        '癒し        <b style="color:#ff9aa8">+</b> 体力 10 → 30',
       );
     } finally {
       [player.hp, adv.PLAYER_MAX] = keep;
@@ -74,6 +74,6 @@ describe('指紋', () => {
       count(/ERR/),
     ]).toEqual([400, 400, 380, 343, 400, 187, 0]);
     caseOut('altars', all);
-    expect([fnv(all), all.length]).toEqual(['c0a0a68d', 1666596]);
+    expect([fnv(all), all.length]).toEqual(['28947bd6', 1666596]);
   }, 30000);
 });

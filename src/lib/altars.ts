@@ -55,6 +55,8 @@ export interface ForgeOption {
   from: number;
   to: number;
 }
+/** 祭壇の癒しを受けた後の体力（最大の5割が戻る） */
+export const healed = (): number => Math.min(adv.PLAYER_MAX, player.hp + adv.PLAYER_MAX * 0.5);
 /** 回復の選択肢 */
 const HEAL = (): AltarOpt => ({ opt: 'heal', rune: { uid: -1, type: 'mend' } });
 
@@ -260,8 +262,7 @@ export function placeSpring<T extends ScoredRoom>(
 /** 祭壇の選択肢 o の1行（左に種類の名前を12マスの幅で、右に中身。HTML の文字列） */
 export function altarLine(o: Item): string {
   const K = (t: string): string => t + ' '.repeat(Math.max(2, 12 - visW(t))); // 種類の名前の列は12マス（一番長い「枠を開ける」は10）
-  if (o.opt === 'heal')
-    return `${K('癒し')}<b style="color:#ff9aa8">+</b> 体力 ${Math.round(player.hp)} → ${Math.round(Math.min(adv.PLAYER_MAX, player.hp + adv.PLAYER_MAX * 0.7))}`;
+  if (o.opt === 'heal') return `${K('癒し')}<b style="color:#ff9aa8">+</b> 体力 ${Math.round(player.hp)} → ${Math.round(healed())}`;
   if (o.opt === 'open') return `${K('枠を開ける')}<b style="color:#ffe3a0">{ }</b> ${String(o.label)}`;
   if (o.opt === 'forge') {
     const w = must(o.forgeW, '鍛える武器'),
@@ -720,7 +721,7 @@ export function altarDetail(o: Item | null | undefined): string[] {
   if (o.opt === 'heal')
     return [
       '<b style="color:#ff9aa8">+</b> 癒し',
-      `    <span class="lab">体力 ${Math.round(player.hp)} → ${Math.round(Math.min(adv.PLAYER_MAX, player.hp + adv.PLAYER_MAX * 0.7))}</span>`,
+      `    <span class="lab">体力 ${Math.round(player.hp)} → ${Math.round(healed())}</span>`,
       '    <span class="lab">温かな光が、傷を大きく塞ぐ</span>',
       '',
       '',
