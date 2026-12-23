@@ -55,14 +55,17 @@ await withBrowser(async ({ browser, base }) => {
   });
   console.log(`台本が終わるまで ${((Date.now() - t0) / 1000).toFixed(0)} 秒`);
   // 終わった印は、10秒ごとの書き込みを待たずに、その場で書く（終わってすぐページを閉じても残るように）。readDiag で書かせる前に、書いた物を見る。
-  // 実時間では比べない（CI では1フレームに数秒かかることがある）。終わった印を書いた最初の記録で、終わったできごとの時刻と書いた時刻（どちらも記録の時計）を比べる
+  // 実時間では比べない（CI では1フレームに数秒かかることがある）。終わったできごとの入った最初の記録で、その時刻と書いた時刻（どちらも記録の時計）を比べる
   // （その場で書けば同じ見回りの中なので同じ。10秒ごとの書き込みまで待つと、たいてい離れる）
+  // （できごとは 0.25 秒ごとの見回りで記録に入る。その前に10秒ごとの書き込みが重なると、終わった印だけでできごとの無い記録が先に書かれるので、それは飛ばす）
   const doneGap = await pg
     .waitForFunction(
       () => {
-        const x = (window.__sets || []).find((x) => x.d?.auto?.done)?.d;
-        const ev = x?.events.findLast((e) => e.k === 'auto' && e.v === 'done');
-        return x && ev ? { gap: x.saved - ev.t } : null; // 0 は偽なので、オブジェクトで返す
+        for (const { d } of window.__sets || []) {
+          const ev = d?.auto?.done && d.events.findLast((e) => e.k === 'auto' && e.v === 'done');
+          if (ev) return { gap: d.saved - ev.t }; // 0 は偽なので、オブジェクトで返す
+        }
+        return null;
       },
       null,
       { timeout: 60000, polling: 200 },
