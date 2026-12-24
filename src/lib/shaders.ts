@@ -315,7 +315,7 @@ void main(){
 }`;
 
 /** 1フレームに置ける dyn の文字の上限（超えた分は描かない） */
-export const DYN_MAX = 12000;
+export const DYN_MAX = 24000;
 /** 粒子の配列の大きさ：塵 DUST_N・ガス GAS_N・そのほかの粒子 P_MAX。PT_TOTAL はその合計、P0 はそのほかの粒子の始まりの番号 */
 export const DUST_N = 900,
   GAS_N = 700,

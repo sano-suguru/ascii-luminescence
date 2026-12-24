@@ -8,6 +8,7 @@ import * as PT from '../../src/lib/particles.ts';
 import * as SC from '../../src/lib/screens.ts';
 import * as ST from '../../src/lib/status.ts';
 import { G } from '../../src/lib/glyphs.ts';
+import { DYN_MAX } from '../../src/lib/shaders.ts';
 import { SND, adv, msgs, ui } from '../../src/lib/state.ts';
 import { fakeScreen, particleCases, screenCases } from './screens-cases.mjs';
 import { caseOut } from './case-out.mjs';
@@ -22,9 +23,9 @@ describe('指紋', () => {
   it('粒子を出す・消す・文字を置く（300の場合）の指紋', () => {
     const all = particleCases(PT, 300);
     // 場合が中身を通っているか：粒子と文字の数が上限に達する場合も通る
-    expect([all.split('\n').length, all.includes('"pN":3600'), all.includes('"dn":12000')]).toEqual([300, true, true]);
+    expect([all.split('\n').length, all.includes('"pN":3600'), all.includes(`"dn":${DYN_MAX}`)]).toEqual([300, true, true]);
     caseOut('screens-1', all);
-    expect([fnv(all), all.length]).toEqual(['d47f64a0', 87148]);
+    expect([fnv(all), all.length]).toEqual(['5e57a172', 87148]);
   });
   it('頭の上の印・装備の画面の開け閉め・付け替えの詠唱・マウスを捕まえる・音量（300の場合）の指紋', async () => {
     const all = await screenCases({ ...INV, ...ST, ...SC }, 300, fakeScreen()),
