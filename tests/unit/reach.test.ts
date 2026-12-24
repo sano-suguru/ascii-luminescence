@@ -33,43 +33,47 @@ describe('歩いて行けるか', () => {
       }
     expect(fails).toEqual([]);
   }, 30000);
-  it('異界の門と脇道の入口は、道をふさがない（踏まなくても、下り階段と置かれた物まで行ける。40 シード）', () => {
-    const fails: string[] = [];
-    let seen = 0;
-    for (let seed = 1; seed <= 40; seed++)
-      for (const pl of PLACES.filter((p) => !p.branch && !p.realm)) {
-        const L = gen(env, seed, pl, seed).level,
-          exits = [L.portal?.cell, L.bstairs?.cell].filter((c) => c !== undefined);
-        if (!exits.length) continue;
-        seen++;
-        const tile = Uint8Array.from(L.tile);
-        for (const c of exits) tile[c] = 0;
-        const missing = reachProblems({ ...L, tile }, isFinal(pl));
-        if (missing.length) fails.push(`シード ${seed} ${JSON.stringify(pl)}：${missing.join('、')}`);
-      }
-    expect(seen).toBeGreaterThan(50);
-    expect(fails).toEqual([]);
-  }, 60000);
-  it('溶岩があふれ切った後も、柱や置物をよけて、下り階段と置かれた物まで行ける（40 シード）', () => {
-    const fails: string[] = [];
-    let seen = 0;
-    for (let seed = 1; seed <= 40; seed++)
-      for (const pl of PLACES) {
-        const L = gen(env, seed, pl, seed).level,
-          flows = [
+  // 同じ 40 シードの階を2つの決まりで調べるので、作るのは1回だけ（階は写しを変えて調べ、元は変えない）
+  describe('40 シードの全部の場所', () => {
+    const exitFails: string[] = [],
+      lavaFails: string[] = [];
+    let exitSeen = 0,
+      lavaSeen = 0;
+    beforeAll(() => {
+      for (let seed = 1; seed <= 40; seed++)
+        for (const pl of PLACES) {
+          const L = gen(env, seed, pl, seed).level,
+            say = (missing: string[], to: string[]): void => {
+              if (missing.length) to.push(`シード ${seed} ${JSON.stringify(pl)}：${missing.join('、')}`);
+            };
+          const exits = pl.branch || pl.realm ? [] : [L.portal?.cell, L.bstairs?.cell].filter((c) => c !== undefined);
+          if (exits.length) {
+            exitSeen++;
+            const tile = Uint8Array.from(L.tile);
+            for (const c of exits) tile[c] = 0;
+            say(reachProblems({ ...L, tile }, isFinal(pl)), exitFails);
+          }
+          const flows = [
             ...L.rooms.flatMap((r) => (r.mdata?.type === 'lavaflow' ? (r.mdata.order ?? []) : [])),
             ...L.erupts.flatMap((e) => e.order),
           ];
-        if (!flows.length) continue;
-        seen++;
-        const liquid = Uint8Array.from(L.liquid);
-        for (const c of [...flows, ...L.solid.keys()]) liquid[c] = 3;
-        const missing = reachProblems({ ...L, liquid }, isFinal(pl));
-        if (missing.length) fails.push(`シード ${seed} ${JSON.stringify(pl)}：${missing.join('、')}`);
-      }
-    expect(seen).toBeGreaterThan(40);
-    expect(fails).toEqual([]);
-  }, 90000);
+          if (flows.length) {
+            lavaSeen++;
+            const liquid = Uint8Array.from(L.liquid);
+            for (const c of [...flows, ...L.solid.keys()]) liquid[c] = 3;
+            say(reachProblems({ ...L, liquid }, isFinal(pl)), lavaFails);
+          }
+        }
+    }, 90000);
+    it('異界の門と脇道の入口は、道をふさがない（踏まなくても、下り階段と置かれた物まで行ける）', () => {
+      expect(exitSeen).toBeGreaterThan(50);
+      expect(exitFails).toEqual([]);
+    });
+    it('溶岩があふれ切った後も、柱や置物をよけて、下り階段と置かれた物まで行ける', () => {
+      expect(lavaSeen).toBeGreaterThan(40);
+      expect(lavaFails).toEqual([]);
+    });
+  });
   it('転移の陣は、道をふさがない（踏まなくても、下り階段と置かれた物まで行ける。80 シード）', () => {
     const lab = PLACES.find((p) => p.realm?.key === 'lab');
     if (!lab) throw new Error('陣のある異界（realm の lab）が場所の一覧 PLACES に無い');

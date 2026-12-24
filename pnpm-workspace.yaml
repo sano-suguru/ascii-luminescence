@@ -8,3 +8,14 @@ trustPolicy: no-downgrade
 blockExoticSubdeps: true
 # 依存のインストール時のスクリプトは、承認したもの（onlyBuiltDependencies）だけ動かす。承認は pnpm approve-builds で、中身を確かめてから
 strictDepBuilds: true
+# インストール時のスクリプトは、どれも動かさない（中身を読んだ：esbuild と workerd は、OS ごとのパッケージが入らなかった時の代わりのダウンロードと版の確かめだけ。
+# electron-winstaller は、使わない形式（Squirrel）のための 7-Zip を選ぶだけ）
+allowBuilds:
+  electron-winstaller: false
+  esbuild: false
+  workerd: false
+# electron-builder の依存のうち、使っている系に、直った版の無い脆弱性がある物を、直った版にする（electron-builder が上がって要らなくなったら消す）
+overrides:
+  minimatch@>=7.0.0 <11.0.8: 11.0.22
+  semver@>=7.0.0 <7.8.6: 7.8.6
+  tar@<8.0.2: 8.1.12

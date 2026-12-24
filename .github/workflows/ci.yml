@@ -1,5 +1,5 @@
 # 確かめるだけの CI（公開は Cloudflare Workers Builds が行う）。
-# 速さのために、構文から組み立てまで（static）と、ブラウザのテスト（browser。3台のランナーに3分の1ずつ）を、別のランナーで同時に走らせる。
+# 速さのために、構文から組み立てまで（static）と、ブラウザのテスト（browser。何台かのランナーに分ける。台数は下の matrix）を、別のランナーで同時に走らせる。
 # 最後の check が2つの結果をまとめる（ブランチの保護で必須にするのは check だけでよい）。
 name: check
 on:
@@ -38,8 +38,8 @@ jobs:
       fail-fast: false
       matrix:
         # 組を増やす時は、shard に番号を足し、total も同じ数にする
-        shard: [1, 2, 3]
-        total: [3]
+        shard: [1, 2, 3, 4, 5, 6]
+        total: [6]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

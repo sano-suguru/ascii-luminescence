@@ -1,4 +1,5 @@
 // 灯りの計算。
+import { nth } from './array.ts';
 import { CELL, MH, MW, NCELL, TP, TW } from './world.ts';
 
 /** 灯り（位置と届く半径。vis はその灯りから見えるマス） */
@@ -30,15 +31,23 @@ export function computeVis(L: Pick<Light, 'x' | 'z' | 'rad'>, tile: ArrayLike<nu
         dist = Math.hypot(ddx, ddz);
       if (dist > L.rad + CELL) continue;
       const steps = Math.max(1, Math.ceil(dist / 0.3));
-      let ok = true;
+      let ok = true,
+        px = -1,
+        pz = -1;
       for (let s = 1; s < steps; s++) {
         const f = s / steps,
           sx = L.x + ddx * f,
           sz = L.z + ddz * f,
           ccx = Math.floor(sx / CELL),
           ccz = Math.floor(sz / CELL);
+        // 前の一歩と同じ、何も無いマスなら、もう調べない
+        if (ccx === px && ccz === pz) continue;
         if (ccx === cx && ccz === cz) break;
         const tt = tile[ccz * MW + ccx];
+        if (tt !== TP) {
+          px = ccx;
+          pz = ccz;
+        }
         if (tt === TW) {
           ok = false;
           break;
@@ -53,9 +62,25 @@ export function computeVis(L: Pick<Light, 'x' | 'z' | 'rad'>, tile: ArrayLike<nu
   return vis;
 }
 
+/** マス ref が見える灯りの番号（小さい順）。ref が負なら全部 */
+export function litAt(lights: readonly LitLight[], ref: number): number[] {
+  const out: number[] = [];
+  let li = -1;
+  for (const L of lights) {
+    li++;
+    if (ref >= 0) {
+      if (L.vis === null) throw new TypeError('灯りの見えるマス vis が、まだ無い');
+      if (!L.vis[ref]) continue;
+    }
+    out.push(li);
+  }
+  return out;
+}
+
 /**
  * 点 (x, y, z) を照らす強い灯りを3つまで選び、番号を outI に、重みを outW に、o 番目から書く。
- * nx が null でなければ、面の向き (nx, ny, nz) で重みを変える。ref が 0 以上なら、そのマスが見える灯りだけ
+ * nx が null でなければ、面の向き (nx, ny, nz) で重みを変える。ref が 0 以上なら、そのマスが見える灯りだけ。
+ * 同じマスの点を続けて調べる時は、そのマスの litAt を1回だけ作って渡す
  */
 export function topLights(
   lights: readonly LitLight[],
@@ -69,6 +94,7 @@ export function topLights(
   outI: { [i: number]: number },
   outW: { [i: number]: number },
   o: number,
+  lit: readonly number[] = litAt(lights, ref),
 ): void {
   let i0 = -1,
     i1 = -1,
@@ -76,19 +102,13 @@ export function topLights(
     w0 = 0,
     w1 = 0,
     w2 = 0;
-  let li = -1;
-  for (const L of lights) {
-    li++;
-    const dx = L.x - x,
+  for (const li of lit) {
+    const L = nth(lights, li),
+      dx = L.x - x,
       dy = L.y - y,
       dz = L.z - z,
       d2 = dx * dx + dy * dy + dz * dz;
     if (d2 >= L.rad * L.rad) continue;
-    if (ref >= 0) {
-      const vis = L.vis;
-      if (vis === null) throw new TypeError('灯りの見えるマス vis が、まだ無い');
-      if (!vis[ref]) continue;
-    }
     const d = Math.sqrt(d2),
       f = 1 - d / L.rad;
     let w = f * f * (1 + 0.5 * f * f);

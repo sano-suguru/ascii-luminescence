@@ -5,7 +5,7 @@ import { type FormType, buildForm } from './bodies/build.ts';
 import type { Color } from './color.ts';
 import type { Engraving, Theme } from './generate.ts';
 import { G, RUNESET, WG } from './glyphs.ts';
-import { topLights } from './light.ts';
+import { litAt, topLights } from './light.ts';
 import { levelSeed } from './levels.ts';
 import { flowW, sstep } from './math.ts';
 import { setNoiseSeed, vnoise } from './noise.ts';
@@ -128,8 +128,14 @@ const statueForm = (kind: string, cell: number) =>
 // 区切りの文字は、インスタンス（文字1つを1つのインスタンスにする描き方）にしない。頂点が4つしかないインスタンスを何万も描くと、
 // CPU で描く SwiftShader（テストと CI）では文字1つごとに決まった手間がかかり、6倍ほど遅いため
 const QUAD_POS = [-0.5, 0.5, 0, 0.5, 0.5, 0, -0.5, -0.5, 0, 0.5, -0.5, 0],
-  QUAD_UV = [0, 1, 1, 1, 0, 0, 1, 0],
-  QUAD_IDX = [0, 2, 1, 2, 3, 1];
+  QUAD_UV = [0, 1, 1, 1, 0, 0, 1, 0];
+/** 四角の形 one（1文字ぶん）を cnt 個並べる（書いた所を倍々に写す） */
+function repeatQuad(one: readonly number[], cnt: number): Float32Array {
+  const out = new Float32Array(cnt * one.length);
+  out.set(one);
+  for (let k = one.length; k < out.length; k *= 2) out.copyWithin(k, 0, k);
+  return out;
+}
 /** 文字ごとの値 src の from から size 個を、dst の a 番目の文字の4つの頂点に写す */
 function toQuad(dst: Float32Array, a: number, size: number, src: Float32Array, from: number): void {
   // 範囲はここで1回だけ確かめ、中では nth を使わない（文字1つに9回呼ぶので、nth だと区切りに分ける時間が2割から3割長い）
@@ -149,7 +155,14 @@ function toQuad(dst: Float32Array, a: number, size: number, src: Float32Array, f
  */
 export function quadIndex(cnt: number): Uint16Array | Uint32Array {
   const idx = cnt * 4 > 65535 ? new Uint32Array(cnt * 6) : new Uint16Array(cnt * 6);
-  for (let a = 0; a < cnt; a++) for (let v = 0; v < 6; v++) idx[a * 6 + v] = a * 4 + nth(QUAD_IDX, v);
+  for (let a = 0, i = 0, b = 0; a < cnt; a++, b += 4) {
+    idx[i++] = b;
+    idx[i++] = b + 2;
+    idx[i++] = b + 1;
+    idx[i++] = b + 2;
+    idx[i++] = b + 3;
+    idx[i++] = b + 1;
+  }
   return idx;
 }
 /** 1つの階に置ける文字の数の上限 */
@@ -247,6 +260,8 @@ export function buildWorld(): void {
     e = new T.Euler(0, 0, 0, 'YXZ'),
     p = new T.Vector3(),
     s = new T.Vector3();
+  let litRef = NaN,
+    lit: readonly number[] = [];
   const push = (
     x: number,
     y: number,
@@ -284,7 +299,9 @@ export function buildWorld(): void {
     EM[n * 4 + 1] = rand();
     EM[n * 4 + 2] = kind;
     EM[n * 4 + 3] = 0;
-    topLights(lights, x, y, z, nx, ny, nz, ref, LI, LW, n * 3);
+    // 同じマスの文字は続けて置かれるので、そのマスを照らす灯りの一覧は、マスが変わった時だけ作り直す
+    if (ref !== litRef) lit = litAt(lights, (litRef = ref));
+    topLights(lights, x, y, z, nx, ny, nz, ref, LI, LW, n * 3, lit);
     {
       const ci = cellOf(x, z),
         dm = ci >= 0 ? nth(level().darkMul, ci) : 1;
@@ -504,36 +521,37 @@ export function buildWorld(): void {
           dO[k] = o ? 1e9 : 0;
           dC[k] = o ? 0 : 1e9;
         }
+      // 端の外は読まないように分けてあるので、中では nth を使わない（細かい目ごとに何度も読むので、nth だと時間がかかる）
       const a = FR,
         b = FR * 1.4142;
       for (const arr of [dO, dC]) {
         for (let j = 0; j < fh; j++)
           for (let i = 0; i < fw; i++) {
             const k = j * fw + i;
-            let v = nth(arr, k);
-            if (i > 0) v = Math.min(v, nth(arr, k - 1) + a);
+            let v = arr[k] ?? 0;
+            if (i > 0) v = Math.min(v, (arr[k - 1] ?? 0) + a);
             if (j > 0) {
-              v = Math.min(v, nth(arr, k - fw) + a);
-              if (i > 0) v = Math.min(v, nth(arr, k - fw - 1) + b);
-              if (i < fw - 1) v = Math.min(v, nth(arr, k - fw + 1) + b);
+              v = Math.min(v, (arr[k - fw] ?? 0) + a);
+              if (i > 0) v = Math.min(v, (arr[k - fw - 1] ?? 0) + b);
+              if (i < fw - 1) v = Math.min(v, (arr[k - fw + 1] ?? 0) + b);
             }
             arr[k] = v;
           }
         for (let j = fh - 1; j >= 0; j--)
           for (let i = fw - 1; i >= 0; i--) {
             const k = j * fw + i;
-            let v = nth(arr, k);
-            if (i < fw - 1) v = Math.min(v, nth(arr, k + 1) + a);
+            let v = arr[k] ?? 0;
+            if (i < fw - 1) v = Math.min(v, (arr[k + 1] ?? 0) + a);
             if (j < fh - 1) {
-              v = Math.min(v, nth(arr, k + fw) + a);
-              if (i < fw - 1) v = Math.min(v, nth(arr, k + fw + 1) + b);
-              if (i > 0) v = Math.min(v, nth(arr, k + fw - 1) + b);
+              v = Math.min(v, (arr[k + fw] ?? 0) + a);
+              if (i < fw - 1) v = Math.min(v, (arr[k + fw + 1] ?? 0) + b);
+              if (i > 0) v = Math.min(v, (arr[k + fw - 1] ?? 0) + b);
             }
             arr[k] = v;
           }
       }
       const sd0 = new Float32Array(NF);
-      for (let k = 0; k < NF; k++) sd0[k] = open[k] ? nth(dO, k) - FR * 0.5 : -(nth(dC, k) - FR * 0.5);
+      for (let k = 0; k < NF; k++) sd0[k] = open[k] ? (dO[k] ?? 0) - FR * 0.5 : -((dC[k] ?? 0) - FR * 0.5);
       const sd = new Float32Array(NF);
       let mx = 0;
       for (let j = 0; j < fh; j++)
@@ -545,7 +563,7 @@ export function buildWorld(): void {
               const ii = i + di,
                 jj = j + dj;
               if (ii < 0 || jj < 0 || ii >= fw || jj >= fh) continue;
-              acc += nth(sd0, jj * fw + ii);
+              acc += sd0[jj * fw + ii] ?? 0;
               c++;
             }
           const v = acc / c;
@@ -562,7 +580,12 @@ export function buildWorld(): void {
         u = fx - i,
         v = fz - j,
         k = j * fw + i;
-      return (nth(sd, k) * (1 - u) + nth(sd, k + 1) * u) * (1 - v) + (nth(sd, k + fw) * (1 - u) + nth(sd, k + fw + 1) * u) * v;
+      // k は、上の clamp で、右と下の隣もある所に収まる
+      const s00 = sd[k] ?? 0,
+        s10 = sd[k + 1] ?? 0,
+        s01 = sd[k + fw] ?? 0,
+        s11 = sd[k + fw + 1] ?? 0;
+      return (s00 * (1 - u) + s10 * u) * (1 - v) + (s01 * (1 - u) + s11 * u) * v;
     };
     // contour slicing: emits glyphs along the iso-line of vf at each height
     const slice = (
@@ -576,13 +599,22 @@ export function buildWorld(): void {
       const vals = new Float32Array(NF),
         h = 0.12;
       const V = (x: number, y: number, z: number): number => vf(samp(sd, x, z), x, y, z);
+      // 等高線がマスの辺を横切る点（x, z の並び。マスごとに使い回す）
+      const pts: number[] = [];
+      const ed = (v1: number, v2: number, x1: number, z1: number, x2: number, z2: number) => {
+        if (v1 > 0 !== v2 > 0) {
+          const t = v1 / (v1 - v2);
+          pts.push(x1 + (x2 - x1) * t, z1 + (z2 - z1) * t);
+        }
+      };
       for (const [y, sp, size, layers] of ys) {
         const gq = qb ? qb(y) : 0;
         for (let j = 0; j < fh; j++)
           for (let i = 0; i < fw; i++) {
-            const k = j * fw + i;
+            const k = j * fw + i,
+              sk = sd[k] ?? 0;
             if (qb) {
-              const b0 = nth(sd, k) - gq;
+              const b0 = sk - gq;
               if (b0 > 1.4 || b0 < -1.4) {
                 vals[k] = b0;
                 continue;
@@ -590,25 +622,22 @@ export function buildWorld(): void {
             }
             const x = ox + (i + 0.5) * FR,
               z = oz + (j + 0.5) * FR;
-            vals[k] = vf(nth(sd, k), x, y, z);
+            vals[k] = vf(sk, x, y, z);
           }
         let acc = rand() * sp;
         for (let j = 0; j < fh - 1; j++)
           for (let i = 0; i < fw - 1; i++) {
             const k = j * fw + i,
-              va = nth(vals, k),
-              vb = nth(vals, k + 1),
-              vc = nth(vals, k + fw + 1),
-              vd = nth(vals, k + fw);
-            const pts: number[] = [],
-              x0 = ox + (i + 0.5) * FR,
+              va = vals[k] ?? 0,
+              vb = vals[k + 1] ?? 0,
+              vc = vals[k + fw + 1] ?? 0,
+              vd = vals[k + fw] ?? 0,
+              inA = va > 0;
+            // 4つの角が同じ側なら、等高線は通らない（ほとんどのマスがここで終わる）
+            if (vb > 0 === inA && vc > 0 === inA && vd > 0 === inA) continue;
+            const x0 = ox + (i + 0.5) * FR,
               z0 = oz + (j + 0.5) * FR;
-            const ed = (v1: number, v2: number, x1: number, z1: number, x2: number, z2: number) => {
-              if (v1 > 0 !== v2 > 0) {
-                const t = v1 / (v1 - v2);
-                pts.push(x1 + (x2 - x1) * t, z1 + (z2 - z1) * t);
-              }
-            };
+            pts.length = 0;
             ed(va, vb, x0, z0, x0 + FR, z0);
             ed(vb, vc, x0 + FR, z0, x0 + FR, z0 + FR);
             ed(vd, vc, x0, z0 + FR, x0 + FR, z0 + FR);
@@ -2619,8 +2648,8 @@ export function buildWorld(): void {
     if (!cnt) continue;
     // 文字1つは四角1枚（頂点4つ）。文字ごとの値（置き方の行列の列・文字・色など）は、4つの頂点に同じ値を写す
     const nv = cnt * 4,
-      pos = new Float32Array(nv * 3),
-      uv = new Float32Array(nv * 2),
+      pos = repeatQuad(QUAD_POS, cnt),
+      uv = repeatQuad(QUAD_UV, cnt),
       gl = new Float32Array(nv),
       co = new Float32Array(nv * 3),
       em = new Float32Array(nv * 4),
@@ -2635,8 +2664,6 @@ export function buildWorld(): void {
       ymax = -1e9;
     for (let a = 0; a < cnt; a++) {
       const k = nth(order, nth(start, c) + a);
-      pos.set(QUAD_POS, a * 12);
-      uv.set(QUAD_UV, a * 8);
       toQuad(gl, a, 1, GL, k);
       toQuad(co, a, 3, CO, k * 3);
       toQuad(em, a, 4, EM, k * 4);

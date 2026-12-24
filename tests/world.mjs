@@ -49,7 +49,7 @@
 // 生き物は __test.clearAll() で全部消してから、要る物だけを __test.summon で置く（近くの生き物が扉を開けたり、火を消したりしないように）。
 import { PNG } from 'pngjs';
 import { decode } from '../src/lib/save.ts';
-import { withBrowser, newPage, openTest, advance, frames, aimAt, lookAt, strike, waterScene, pickView, setView } from './lib.mjs';
+import { withBrowser, newPage, openTest, advance, frames, aimAt, lookAt, strike, waterScene, pickView, setView, partOf } from './lib.mjs';
 
 const errs = [];
 
@@ -1643,31 +1643,35 @@ async function angelChecks(pg, base) {
     errs.push(`28：特性の無い小剣で振ると、矢を斬り返した（斬り返した ${without.back}、体力 ${without.hp0} → ${without.hp}）`);
 }
 
+// どの確かめも、自分でページを開き直す（openTest）ので、組に分けて走らせてもよい（--part i/n。分け方は tests/lib.mjs の partOf）
+const CHECKS = [
+  doorChecks,
+  traceChecks,
+  houndChecks,
+  brimChecks,
+  chillChecks,
+  thinIceChecks,
+  eruptChecks,
+  dodgeChecks,
+  lavaMobChecks,
+  knockLavaChecks,
+  rockfallChecks,
+  debrisChecks,
+  glareChecks,
+  reactFireGlareChecks,
+  hitGlowChecks,
+  sceneToolChecks,
+  waterZapChecks,
+  wakeChecks,
+  measureChecks,
+  skeletonChecks,
+  armorChecks,
+  wereChecks,
+  angelChecks,
+];
 await withBrowser(async ({ browser, base }) => {
   const pg = await newPage(browser, errs);
-  await doorChecks(pg, base);
-  await traceChecks(pg, base);
-  await houndChecks(pg, base);
-  await brimChecks(pg, base);
-  await chillChecks(pg, base);
-  await thinIceChecks(pg, base);
-  await eruptChecks(pg, base);
-  await dodgeChecks(pg, base);
-  await lavaMobChecks(pg, base);
-  await knockLavaChecks(pg, base);
-  await rockfallChecks(pg, base);
-  await debrisChecks(pg, base);
-  await glareChecks(pg, base);
-  await reactFireGlareChecks(pg, base);
-  await hitGlowChecks(pg, base);
-  await sceneToolChecks(pg, base);
-  await waterZapChecks(pg, base);
-  await wakeChecks(pg, base);
-  await measureChecks(pg, base);
-  await skeletonChecks(pg, base);
-  await armorChecks(pg, base);
-  await wereChecks(pg, base);
-  await angelChecks(pg, base);
+  for (const check of partOf(CHECKS)) await check(pg, base);
 });
 console.log('page errors:', errs.length ? errs : 'none');
 process.exit(errs.length ? 1 : 0);

@@ -40,6 +40,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * Vitest を走らせる命令（pnpm を通さず、本体の node_modules の Vitest を Node で直に動かす）。
  * 一時的な作業場所で pnpm exec を走らせると、pnpm が走らせる前に依存を確かめ、記録した場所（本体）と違うので入れ直し、
  * リンクした本体の node_modules を、一時的な作業場所から見た道で張り直してしまう（作業場所を消すと、本体の three などが切れる）
+ * @param {string[]} args
+ * @returns {[string, string[]]}
  */
 export const vitestCmd = (args) => {
   const dir = join(ROOT, 'node_modules/vitest'),
