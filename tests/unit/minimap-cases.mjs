@@ -61,7 +61,7 @@ export function fakeCanvas() {
     log.push(`${id}=createRadialGradient(${a.map(String).join(',')})`);
     return { id, addColorStop: (o, c) => void log.push(`${id}.addColorStop(${o},${c})`) };
   };
-  const canvas = { width: 300, height: 150, getContext: (k) => (k === '2d' ? ctx : null) };
+  const canvas = { width: 300, height: 150, clientWidth: 382, getContext: (k) => (k === '2d' ? ctx : null) };
   return { canvas, ctx, log };
 }
 
@@ -80,8 +80,8 @@ export async function minimapCases(F, fake, seeds) {
   const win = { devicePixelRatio: 1 },
     restoreGlobals = swapGlobals({ window: win });
   try {
-    // 画面の倍率（無い・小さい・2 を越える物も）
-    for (const dpr of [undefined, 0, 0.5, 1, 1.25, 1.5, 2, 3]) {
+    // 画面の倍率（無い・小さい・3 を越える物も）
+    for (const dpr of [undefined, 0, 0.5, 1, 1.25, 1.5, 2, 3, 4]) {
       fake.log.length = 0;
       win.devicePixelRatio = dpr;
       F.sizeMap();

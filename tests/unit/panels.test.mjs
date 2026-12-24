@@ -26,6 +26,9 @@ vi.mock('../../src/lib/intro.ts', async (orig) => ({
   ...(await orig()),
   redrawIntroLater: () => mocked.push(['redrawIntroLater']),
 }));
+// 文字の大きさは、本物の画面の部品とキャンバスを変える（ブラウザの tests/text.mjs が確かめる）
+vi.mock('../../src/lib/textsize.ts', async (orig) => ({ ...(await orig()), stepText: (dir) => mocked.push(['stepText', dir]) }));
+vi.mock('../../src/lib/minimap.ts', async (orig) => ({ ...(await orig()), sizeMap: () => mocked.push(['sizeMap']) }));
 vi.mock('../../src/lib/inventory.ts', async (orig) => {
   const { ui: u } = await import('../../src/lib/state.ts');
   return { ...(await orig()), setInv: (on) => (mocked.push(['setInv', on]), (u.invOpen = on)) };
@@ -49,7 +52,7 @@ describe('指紋', () => {
       body = panelText(all),
       calls = all.flatMap((c) => c.calls);
     caseOut('panels', body);
-    expect([fnv(body), body.length]).toEqual(['f1932ed7', 1528919]);
+    expect([fnv(body), body.length]).toEqual(['aa988353', 1528252]);
     // 場合が中身を通っているか：確かめる関数が全部呼ばれ、どれも止まらず、待たせた処理も止まらない
     expect(new Set(calls.map((c) => c.name).filter((n) => NAMES.includes(n)))).toEqual(new Set(NAMES));
     expect(calls.filter((c) => c.threw).map((c) => [c.name, c.threw])).toEqual([]);

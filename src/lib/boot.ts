@@ -15,6 +15,7 @@ import { loadPadset } from './padset.ts';
 import { applySize, frame } from './loop.ts';
 import { initLost } from './lost.ts';
 import { sizeMap } from './minimap.ts';
+import { applyText, loadText } from './textsize.ts';
 import { summon } from './monsters.ts';
 import { buildAtlas, initRenderer, makeWater } from './render.ts';
 import { loadSet } from './save.ts';
@@ -184,6 +185,8 @@ export function boot(): void {
   // ミニマップと伝言（1秒ごとに描き直す）、タイトルの画面、マウスを捕まえた知らせと指の土台
   ui.mapC = canvasById('map');
   ui.mctx = must(ui.mapC, 'ミニマップの #map').getContext('2d');
+  loadText();
+  applyText();
   sizeMap();
   setInterval(renderLog, 1000);
   ui.introEl = document.getElementById('intro');
@@ -229,6 +232,7 @@ export function boot(): void {
   ui.lookEl = document.getElementById('look');
   window.addEventListener('resize', () => {
     applySize('resize');
+    applyText();
     sizeMap();
   });
   // テスト用の __test と、ゲームを始める

@@ -9,6 +9,7 @@
 // タッチのボタン（#touchbar）：[全画面]（タイトルで、全画面にできて、まだ全画面でない時だけ）・[装備]・[メニュー]（探索中だけ。CSS が出し分ける）
 import { must } from './array.ts';
 import { fitPanels, initFitPanels } from './layout.ts';
+import { applyText } from './textsize.ts';
 import { ui } from './state.ts';
 
 /** 指の事件の後、これだけの間（ミリ秒）に来たマウスの事件は、ブラウザが指の後に出した物とみなして止める */
@@ -60,6 +61,7 @@ export function setInput(by: 'touch' | 'pad' | 'mouse', kind: typeof ui.padKind 
   document.body.classList.toggle('touch', touch);
   document.body.classList.toggle('pad', pad);
   updatePortrait();
+  applyText();
   fitPanels();
   if (pressing) redrawDue = true;
   else inputChanged();

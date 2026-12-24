@@ -26,6 +26,7 @@ import { advance, checkEvents, computeFOV, levelSeed, newLevel, newRun, updateFi
 import { flushRun } from './runsave.ts';
 import { updateLights } from './lightmap.ts';
 import { look } from './look.ts';
+import { renderLog } from './log.ts';
 import { drawMap } from './minimap.ts';
 import { updateMonster } from './monsters.ts';
 import { updateParticles } from './motes.ts';
@@ -116,6 +117,8 @@ export declare namespace frame {
 export function testTick(draw: boolean): void {
   must(clock.TESTCLK, 'テスト用モードの時計').advance(TEST_STEP * 1000);
   stepTick(TEST_STEP, draw);
+  // 伝言の薄まり方は、本物の時計で1秒ごとに描き直す（src/lib/boot.ts）。写す画面がそのずれで変わらないように、描く時は今の時計で描き直す
+  if (draw) renderLog();
 }
 // one step of the game. While the bestiary shows a creature, the visual random (mr) reads the creature's own sequence (showBeast in src/lib/gallery.ts)
 /** ゲームの一歩（図鑑で生き物を出している間は、その生き物の見た目の乱数の並びで包む）。終わりに、探索の途中を保存する（変わっていれば） */

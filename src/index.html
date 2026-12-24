@@ -80,37 +80,42 @@ body.touch #menu button.row::after{content:'';position:absolute;top:0;bottom:0;l
 /* every piece of UI is drawn with glyphs, like the world itself */
 #hud{position:fixed;inset:0;pointer-events:none;z-index:10;text-shadow:0 0 6px #000,0 0 2px #000;transition:opacity .4s ease;}
 .glow{text-shadow:0 0 8px currentColor,0 0 2px #000;}
-#status{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));left:calc(18px + env(safe-area-inset-left,0px));font-size:13px;line-height:1.75;white-space:pre;}
+#status{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));left:calc(18px + env(safe-area-inset-left,0px));font-size:calc(13px*var(--ts,1));line-height:1.75;white-space:pre;}
+#status::before{content:'';position:absolute;inset:-.6em -3em -.6em -1.4em;z-index:-1;background:linear-gradient(90deg,rgba(4,3,12,.6),rgba(4,3,12,.45) 60%,rgba(4,3,12,0));}
 #status .dim{color:var(--shade);}
-#status .lab{color:var(--mist);font-size:11px;}
-#help{position:absolute;top:calc(98px + env(safe-area-inset-top,0px));left:calc(8px + env(safe-area-inset-left,0px));margin:0;padding:6px 40px 6px 10px;background:linear-gradient(90deg,rgba(3,2,10,.6),rgba(3,2,10,.35) 70%,rgba(3,2,10,0));font:inherit;font-size:12px;line-height:1.65;color:var(--mist);
+#status .lab{color:var(--mist);}
+/* スマホの横向きでは、状態の表示が上の真ん中のボタンに重ならないように、少し小さく */
+body.touch #status .lab{font-size:11px;}
+#help{position:absolute;top:calc(98px*var(--ts,1) + env(safe-area-inset-top,0px));left:calc(8px + env(safe-area-inset-left,0px));margin:0;padding:6px 40px 6px 10px;background:linear-gradient(90deg,rgba(3,2,10,.6),rgba(3,2,10,.35) 70%,rgba(3,2,10,0));font:inherit;font-size:calc(13px*var(--ts,1));line-height:1.65;color:var(--mist);
   white-space:pre;transition:opacity 1.2s ease;}
 #help b{color:var(--ink);font-weight:700;}
 #help .f{color:var(--shade);}
 #help.off{opacity:0;}
 #mapwrap{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:calc(12px + env(safe-area-inset-right,0px));}
-#map{display:block;width:min(392px,34vw);height:auto;}
+#map{display:block;width:min(392px*var(--ts,1),34vw);height:auto;}
 /* 背の低い画面（スマホの横向きなど）では、ミニマップを高さでも抑える（横幅の 34% だと、縦に画面の半分を越える） */
 @media (max-height:520px){ #map{width:min(34vw,42vh);} }
-#log{position:absolute;left:calc(18px + env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));max-width:min(640px,60vw);font-size:12.5px;line-height:1.7;}
-#log .m{transition:opacity 1.2s ease;}
+#log{position:absolute;left:calc(18px + env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));max-width:min(640px,60vw);font-size:calc(13px*var(--ts,1));line-height:1.7;}
+/* 明るい壁や手の上に重なっても読めるように、1行ごとに暗い地を敷く（右の端は消えていく） */
+#log .m{transition:opacity 1.2s ease;width:fit-content;margin-left:-.5em;padding:0 1em 0 .5em;text-wrap:pretty;background:linear-gradient(90deg,rgba(4,3,12,.66),rgba(4,3,12,.5) 70%,rgba(4,3,12,0));}
 #log .m b{font-weight:800;margin-right:.6em;}
-#cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-52%);white-space:pre;font-size:15px;line-height:1;color:rgba(225,215,255,.6);text-shadow:0 0 6px rgba(0,0,0,.9),0 0 10px currentColor;pointer-events:none;}
+#cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-52%);white-space:pre;font-size:calc(15px*var(--ts,1));line-height:1;color:rgba(225,215,255,.6);text-shadow:0 0 6px rgba(0,0,0,.9),0 0 10px currentColor;pointer-events:none;}
 #cross.chant{text-shadow:0 0 6px rgba(0,0,0,.9),0 0 6px currentColor;}
 #cross.full{text-shadow:0 0 6px rgba(0,0,0,.9),0 0 8px currentColor;animation:crossPulse 1.1s ease-in-out infinite;}
 @keyframes crossPulse{0%,100%{opacity:.78;}50%{opacity:1;}}
 /* 十字の下：「クリックで視点操作に戻る」（出る時は、いつも十字のすぐ下の同じ場所）、照準の先の説明、行く手を塞がれた時などの一言の順。縦に並べるので重ならない */
-#under{position:absolute;left:50%;top:calc(50% + 22px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;}
-#resume{font-size:12px;color:var(--mist);display:none;white-space:nowrap;}
+#under{position:absolute;left:50%;top:calc(50% + 22px*var(--ts,1));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;}
+#resume{font-size:calc(13px*var(--ts,1));color:var(--mist);display:none;white-space:nowrap;}
 body.paused #resume,body.over #resume,body:not(.started) #resume{display:none!important;}
-#look{max-width:min(560px,80vw);font-size:12px;line-height:1.5;text-align:center;
+#look{max-width:min(560px*var(--ts,1),80vw);font-size:calc(13px*var(--ts,1));line-height:1.5;text-align:center;
   transition:opacity .35s ease;}
+#look:not(:empty){padding:0 12px;background:rgba(6,4,14,.55);}
 #look:empty{display:none;}
-#look b{font-weight:800;margin-right:.5em;font-size:13px;}
+#look b{font-weight:800;margin-right:.5em;font-size:1.08em;}
 #look span{color:var(--mist);margin-left:.8em;}
-#hint{max-width:min(560px,86vw);font-size:12.5px;line-height:1.5;text-align:center;color:#ffd9a8;padding:3px 12px;background:rgba(6,4,14,.72);}
+#hint{max-width:min(560px*var(--ts,1),86vw);font-size:calc(13px*var(--ts,1));line-height:1.5;text-align:center;color:#ffd9a8;padding:3px 12px;background:rgba(6,4,14,.72);}
 #hint:empty{display:none;}
-#stratum{position:absolute;left:50%;top:22%;transform:translateX(-50%);text-align:center;white-space:pre;font-size:13px;line-height:1.6;color:var(--mist);letter-spacing:.2em;opacity:0;}
+#stratum{position:absolute;left:50%;top:22%;transform:translateX(-50%);text-align:center;white-space:pre;font-size:calc(13px*var(--ts,1));line-height:1.6;color:var(--mist);letter-spacing:.2em;opacity:0;}
 #stratum b{display:inline-block;margin-top:8px;font-size:clamp(22px,3.4vw,40px);color:#f3efff;letter-spacing:.3em;font-weight:800;text-shadow:0 0 8px rgba(190,170,255,.9),0 0 30px rgba(120,90,255,.5);}
 #stratum .r{color:var(--shade);}
 #death{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;padding:18px 22px;white-space:pre;font:inherit;font-size:14px;line-height:1.75;color:var(--ink);background:radial-gradient(ellipse at center,rgba(20,4,8,.92),rgba(6,2,10,.75) 70%,transparent);opacity:0;pointer-events:none;transition:opacity 1.2s ease;}
@@ -120,7 +125,7 @@ body.over::after{content:'';position:fixed;inset:0;background:rgba(0,0,0,.55);po
 #death{z-index:6;}
 #death button.row{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;text-align:left;}
 #death button.row:hover{color:#fff3c8;}
-#hotbar{position:absolute;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);margin:0;white-space:pre;font:inherit;font-size:13px;line-height:1.7;text-align:center;color:var(--mist);pointer-events:none;}
+#hotbar{position:absolute;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);margin:0;white-space:pre;font:inherit;font-size:calc(13px*var(--ts,1));line-height:1.7;text-align:center;color:var(--mist);pointer-events:none;}
 #hotbar .on{color:var(--ink);text-shadow:0 0 8px rgba(255,220,160,.6);}
 #pack,#menu{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;padding:16px 20px;white-space:pre;font:inherit;font-size:14px;line-height:1.7;color:var(--ink);background:radial-gradient(ellipse at center,rgba(8,6,20,.94),rgba(6,4,14,.82) 70%,transparent);display:none;}
 #pack.show,#menu.show{display:block;pointer-events:auto;}
@@ -130,15 +135,15 @@ body.over::after{content:'';position:fixed;inset:0;background:rgba(0,0,0,.55);po
 #pack button.row:focus-visible,#menu button.row:focus-visible{outline:1px solid var(--cyan);outline-offset:2px;}
 body.ui-none #hotbar{display:none;}
 /* 止まっている間は、パネルの後ろに透けて読みにくくなる物を隠す */
-body.paused :is(#help,#look,#hint,#cross){opacity:0;}
-#gal{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:25;margin:0;white-space:pre;font-family:"M PLUS 1 Code","BIZ UDGothic","JetBrains Mono",ui-monospace,monospace;font-size:13px;line-height:1.7;color:var(--ink);background:rgba(4,3,12,.9);padding:2px 6px;display:none;pointer-events:auto;}
+body.paused :is(#help,#look,#hint,#cross,#stratum){opacity:0!important;}
+#gal{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:25;margin:0;white-space:pre;font-family:"M PLUS 1 Code","BIZ UDGothic","JetBrains Mono",ui-monospace,monospace;font-size:calc(13px*var(--ts,1));line-height:1.7;color:var(--ink);background:rgba(4,3,12,.9);padding:2px 6px;display:none;pointer-events:auto;}
 #gal.show{display:block;}
 #gal .f{color:var(--shade);}
 /* 背の低い画面（スマホの横向きなど。指でもマウスでも）では、枠を左に縦に置き、生き物を枠の右の空いた所の真ん中に写す（src/lib/gallery.ts の galSide と同じ境）。
    枠は約 270px あるので、それより低い画面では、画面の高さに収めて中を送る */
 @media (max-height:520px){ #gal{left:calc(8px + env(safe-area-inset-left,0px));top:50%;bottom:auto;transform:translateY(-50%);max-height:calc(100% - 8px);overflow-y:auto;overscroll-behavior:contain;font-size:12px;line-height:1.4;} }
 #arrows{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:15;}
-#altarp{display:none;position:fixed;left:50%;bottom:86px;transform:translateX(-50%);z-index:22;margin:0;white-space:pre;font-family:"M PLUS 1 Code","BIZ UDGothic",ui-monospace,monospace;font-size:13px;line-height:1.55;color:#e4dcf6;background:rgba(8,6,16,.82);padding:6px 12px;border-radius:4px;pointer-events:none;}
+#altarp{display:none;position:fixed;left:50%;bottom:calc(86px*var(--ts,1));transform:translateX(-50%);z-index:22;margin:0;white-space:pre;font-family:"M PLUS 1 Code","BIZ UDGothic",ui-monospace,monospace;font-size:calc(13px*var(--ts,1));line-height:1.55;color:#e4dcf6;background:rgba(8,6,16,.82);padding:6px 12px;border-radius:4px;pointer-events:none;}
 #altarp.show{display:block;}
 #altarp.open{pointer-events:auto;bottom:auto;top:50%;transform:translate(-50%,-50%);font-size:14px;padding:8px 14px;background:rgba(8,6,16,.92);}
 #altarp button.row{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left;white-space:pre;outline:none;}
@@ -156,6 +161,9 @@ body.paused :is(#help,#look,#hint,#cross){opacity:0;}
 #gal button.row:hover,#gal button.row:focus-visible{color:#ffe9c8;text-shadow:0 0 8px rgba(255,170,80,.8);}
 #intro,#intro pre,#intro button,#intro input{font-family:"M PLUS 1 Code","BIZ UDGothic","JetBrains Mono",ui-monospace,monospace;}
 #intro h1{margin:0;font-size:inherit;line-height:1;}
+/* 解放と設定の画面では、ロゴを隠して、枠を大きく出す */
+#intro.sub #title{display:none;}
+#intro.sub #intropanel{background:rgba(4,3,12,.88);}
 #logo.dots pre{margin:0;white-space:pre;line-height:.62;font-weight:800;letter-spacing:0;text-shadow:0 0 3px currentColor,0 0 12px rgba(150,120,255,.45);}
 #logo:not(.dots){position:relative;font-family:"JetBrains Mono","DejaVu Sans Mono",Menlo,Consolas,monospace!important;line-height:1;font-weight:400;}
 #logo:not(.dots) pre{margin:0;white-space:pre;font:inherit;line-height:1;letter-spacing:0;}
@@ -196,7 +204,7 @@ body.paused :is(#help,#look,#hint,#cross){opacity:0;}
 #menu button.row:hover .mk,#menu button.row:focus-visible .mk{visibility:hidden;}
 #menu button.row:hover::before,#menu button.row:focus-visible::before{content:'>';position:absolute;margin-left:-0.1ch;}
 .rn{display:inline-block;width:0.5em;text-align:center;overflow:visible;}
-#log{max-width:min(520px,38vw)!important;}
+#log{max-width:min(520px*var(--ts,1),38vw - 120px*(var(--ts,1) - 1))!important;}
 .rn{font-family:"Noto Sans Runic","Segoe UI Historic","Segoe UI Symbol",FreeMono,Unifont,serif;font-weight:500;}
 #pack button.rs.sel{outline:1px solid var(--cyan);outline-offset:1px;}
 #pack button.off{opacity:.35;pointer-events:none;}
@@ -228,19 +236,6 @@ body:not(.started) #hud{opacity:0;}
 }
 @media (prefers-reduced-motion: reduce){ #intro h1 span{animation:none;text-shadow:0 0 6px rgba(190,170,255,.85),0 0 24px rgba(120,90,255,.5);} }
 #intro p{margin:0;max-width:46em;color:#bdb6e8;font-size:14px;line-height:1.8;}
-#intro .rule{color:var(--shade);font-size:12px;letter-spacing:.1em;white-space:pre;}
-#intro .ctl{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 20px;font-size:12px;color:var(--mist);max-width:44em;}
-#intro .ctl b{color:var(--ink);font-weight:700;}
-.startsel{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 10px;font-size:12px;color:var(--mist);max-width:46em;}
-.startsel button{font:inherit;font-size:12px;background:none;border:none;color:var(--mist);cursor:pointer;padding:2px 4px;}
-.startsel button:hover{color:var(--ink);}
-.startsel button.on{color:#ffe9c8;text-shadow:0 0 8px rgba(255,170,80,.8);}
-.startsel button.on::before{content:'> ';}
-.startsel button:focus-visible{outline:1px solid var(--cyan);outline-offset:2px;}
-.seed{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--mist);}
-.seed input{font:inherit;font-size:13px;width:11ch;color:var(--ink);background:transparent;border:none;padding:2px 2px;text-align:center;}
-.seed input::placeholder{color:var(--shade);}
-.seed input:focus-visible{outline:1px solid var(--cyan);outline-offset:2px;}
 #enter,#cont{font:inherit;font-size:16px;font-weight:700;letter-spacing:.12em;color:#ffe9c8;cursor:pointer;background:none;border:none;padding:8px 14px;
   text-shadow:0 0 10px rgba(255,170,80,.85),0 0 28px rgba(255,120,40,.4);}
 #enter:hover,#cont:hover{color:#fff;text-shadow:0 0 12px rgba(255,190,100,1),0 0 40px rgba(255,140,60,.6);}
@@ -248,7 +243,7 @@ body:not(.started) #hud{opacity:0;}
 #err{color:#ff8a9a;font-size:13px;}
 /* 描く画面が落ちた時の一言（src/lib/lost.ts）。メニューより上に出す */
 #lost{position:absolute;left:50%;top:18%;transform:translateX(-50%);z-index:45;display:none;max-width:min(36em,86vw);padding:10px 16px;
-  text-align:center;font-size:14px;line-height:1.7;color:#ffe9c8;background:rgba(3,2,9,.92);}
+  text-align:center;font-size:calc(14px*var(--ts,1));line-height:1.7;color:#ffe9c8;background:rgba(3,2,9,.92);}
 #lost.show{display:block;}
 #lost button{font:inherit;display:block;margin:6px auto 0;padding:6px 12px;color:var(--cyan);background:none;border:none;cursor:pointer;}
 </style>

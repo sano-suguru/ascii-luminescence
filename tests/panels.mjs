@@ -5,7 +5,7 @@
 //   2. 実際の画面（操作・装備・メニュー・レベルアップ・祭壇・結果）で、右の縦線が全部の行で同じ位置にあるか
 //      レベルアップと祭壇は、一覧の見出しの後ろの名前の列も揃っているか
 //   3. 十字の下：「クリックで視点操作に戻る」は、照準の先の説明があってもなくても同じ場所に出て、説明はその下に、一言（#hint）はさらにその下に、
-//      8px ずつあけて並ぶ（重ならない）。説明だけの時は十字の下 22px、説明が1行なら一言はほぼ前と同じ所（十字の下 48px から 2px 以内）に出る
+//      8px ずつあけて並ぶ（重ならない）。説明だけの時は十字の下 22px、説明が1行なら一言はほぼ決まった所（十字の下 51px から 2px 以内）に出る
 //   4. 十字の下の一言（#hint）が消える時：表示・音量・ビルドの持ち替えの一言は、塞がれていない間も自分の時計まで残り、時計の後に消える。
 //      後から別の一言が出たら、前の一言の時計はそれを消さない。行く手を塞がれた時の一言は、塞がれなくなってから 0.9 秒ほどで消える
 import { withBrowser, newPage, openTest, advance, nearAltar, gameText } from './lib.mjs';
@@ -57,9 +57,9 @@ await withBrowser(async ({ browser, base }) => {
     if (!near(m.alone.top, m.mid + 22)) errs.push(`十字の下：一言が十字の下 22px に出ない（${m.alone.top}）`);
     const hgap = m.both.hint.top - m.both.look.bottom;
     if (!near(hgap, 8)) errs.push(`十字の下：説明と、行く手を塞がれた時などの一言の間が 8px でない（${hgap}）`);
-    if (Math.abs(m.oneLine.hint.top - (m.mid + 48)) > 2)
+    if (Math.abs(m.oneLine.hint.top - (m.mid + 51)) > 2)
       errs.push(
-        `十字の下：説明が1行の時、行く手を塞がれた時などの一言が、前の場所（十字の下 48px）から 2px より離れた（${m.oneLine.hint.top}）`,
+        `十字の下：説明が1行の時、行く手を塞がれた時などの一言が、決まった場所（十字の下 51px）から 2px より離れた（${m.oneLine.hint.top}）`,
       );
     console.log(
       `${errs.length > n0 ? '✗' : '✓'} 十字の下：一言は同じ場所、説明はその下に ${gap}px、行く手を塞がれた時などの一言はさらに ${hgap}px あけて並ぶ`,

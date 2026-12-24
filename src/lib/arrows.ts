@@ -4,6 +4,7 @@
 // 描くのは、ゲームの画面に重ねた 2D のキャンバス（#arrows）。キャンバスと描き手と下の HUD は、src/lib/boot.ts の boot が document から ui に入れる
 // （下の HUD の大きさの変わり目を見る ResizeObserver も、そこで作る）。
 // 状態の入れ物 ui・here・player・adv に頼る。呼ぶのは src/lib/loop.ts の tick（段 'runes'）。
+import { textScale } from './textsize.ts';
 import { must, nth } from './array.ts';
 import { aimOrigin, losClear, viewDir } from './aim.ts';
 import { clamp } from './rng.ts';
@@ -99,7 +100,7 @@ export function drawArrows(): void {
   if (!ts.length) return;
   ui.arrowsDrawn = true;
   // on a short screen the whole dial is smaller, so what is behind you still fits above the bottom edge
-  const k = devicePixelRatio * clamp(arrowCanvas().clientHeight / 450, 0.6, 1),
+  const k = devicePixelRatio * clamp(arrowCanvas().clientHeight / 450, 0.6, 1) * textScale(),
     ox = W / 2,
     oy = H * 0.6,
     r0 = 60 * k,

@@ -106,6 +106,7 @@ export function buildIntroPanel(): void {
     run = saved.RUN_ON ? loadRun() : null;
   const el = document.getElementById('intropanel');
   if (!el) return;
+  el.parentElement?.classList.toggle('sub', ui.introMode !== 'main');
   const f = (t: string) => `<span class="f">${t}</span>`;
   if (ui.introMode === 'unlock') {
     buildUnlockPanel();
@@ -157,10 +158,16 @@ export function buildIntroPanel(): void {
   }
   const layerRows = devOn
     ? [
-        `${f('|')} 開始する層`,
-        ...layers.map(
-          (st) =>
-            `${f('|')}   <button class="sl${st.from === ui.startDepth ? ' on' : ''}" type="button" data-d="${st.from}"><span class="mk">${st.from === ui.startDepth ? '&gt;' : ' '}</span> 第${st.n}層 ${st.name}</button>`,
+        // 3つずつ並べる（1つずつだと、1280×800 で枠が縮み、文字が小さくなる）
+        ...[layers.slice(0, 3), layers.slice(3)].map(
+          (row, i) =>
+            `${f('|')} ${i ? '    ' : '開始'} ` +
+            row
+              .map(
+                (st) =>
+                  `<button class="sl${st.from === ui.startDepth ? ' on' : ''}" type="button" data-d="${st.from}"><span class="mk">${st.from === ui.startDepth ? '&gt;' : ' '}</span>${st.name}</button>`,
+              )
+              .join(' '),
         ),
         f('|'),
       ]
