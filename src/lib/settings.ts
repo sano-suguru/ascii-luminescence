@@ -4,11 +4,13 @@
 import { nth } from './array.ts';
 import { LOOKSET, MOUSE, stepMouse, toggleFlip } from './lookset.ts';
 import { type PadDial, padName, turnDial } from './padset.ts';
+import { sizeMap } from './minimap.ts';
 import { stepMusic, stepSnd } from './screens.ts';
 import { SND_NAME } from './sound.ts';
 import { MUS, SND, ui } from './state.ts';
 import { cycleUi, renderStatus } from './status.ts';
 import { padTo } from './text.ts';
+import { TEXT, stepText } from './textsize.ts';
 import { LOOK, lookLevel, stepLook } from './touchpad.ts';
 
 /** 設定の1つ */
@@ -33,6 +35,16 @@ const LIST: Setting[] = [
   { k: 'snd', name: '音量', now: () => nth(SND_NAME, SND.lv), step: stepSnd },
   { k: 'bgm', name: '音楽', now: () => nth(SND_NAME, MUS.lv), step: stepMusic },
   { k: 'ui', name: '画面の表示', now: () => nth(['通常', '最小', 'なし'], ui.uiMode), step: (dir) => cycleUi(dir) },
+  {
+    k: 'text',
+    name: '文字の大きさ',
+    now: () => nth(TEXT.names, TEXT.lv),
+    step: (dir) => {
+      stepText(dir);
+      sizeMap();
+    },
+    when: () => !ui.touch,
+  },
   // 見回す速さは、マウス・指・パッドで別の段を持つ。使っている物だけを出す
   { k: 'mouse', name: 'マウスの見回す速さ', now: () => nth(MOUSE.names, LOOKSET.mouse), step: stepMouse, when: () => !ui.touch },
   { k: 'look', name: '指の見回す速さ', now: () => nth(LOOK.names, lookLevel()), step: stepLook, when: () => ui.touch },

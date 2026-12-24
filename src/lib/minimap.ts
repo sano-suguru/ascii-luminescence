@@ -40,14 +40,18 @@ import {
   VEIN_COL,
 } from './world.ts';
 
-/** キャンバスの大きさを、画面の倍率（2 まで）に合わせる（描き手の座標は、倍率によらずミニマップの大きさのまま） */
+/**
+ * キャンバスの細かさを、画面に出ている大きさ（#map の CSS の幅。文字の大きさの設定で変わる）と画面の倍率に合わせる（3 倍まで。描き手の座標は、倍率によらずミニマップの大きさのまま）。
+ * 大きさを変えると中身が消えるので、止まっている間のために描き直す
+ */
 export function sizeMap(): void {
   const mapC = must(ui.mapC, 'ミニマップ #map'),
     mctx = must(ui.mctx, 'ミニマップの描き手');
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const dpr = clamp((mapC.clientWidth / (MMC * MCW + MPAD * 2)) * (window.devicePixelRatio || 1), 1, 3);
   mapC.width = Math.round((MMC * MCW + MPAD * 2) * dpr);
   mapC.height = Math.round((MMR * MCH + MPAD * 2) * dpr);
   mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (ui.started && here.D && ui.uiMode === 0) drawMap();
 }
 
 /** 灯りの無い床の明るさ（元の色の何倍か） */
@@ -104,7 +108,7 @@ export function drawMap(): void {
   mctx.arc(px, py, 120, ang - 0.62, ang + 0.62);
   mctx.closePath();
   mctx.fill();
-  mctx.font = '700 12px "JetBrains Mono",Menlo,Consolas,monospace';
+  mctx.font = '700 13px "JetBrains Mono",Menlo,Consolas,monospace';
   mctx.textAlign = 'center';
   mctx.textBaseline = 'middle';
   for (let r = 0; r < MMR; r++)
@@ -357,7 +361,7 @@ export function drawMap(): void {
   mctx.shadowColor = 'rgba(255,255,255,0.9)';
   mctx.fillStyle = '#ffffff';
   mctx.shadowBlur = 10;
-  mctx.font = '800 13px "JetBrains Mono",Menlo,Consolas,monospace';
+  mctx.font = '800 14px "JetBrains Mono",Menlo,Consolas,monospace';
   mctx.fillText('@', px, py);
   mctx.shadowBlur = 0;
   mctx.fillStyle = 'rgba(170,220,255,0.95)';

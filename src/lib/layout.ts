@@ -1,10 +1,11 @@
-// 画面の大きさに合わせる：タイトルの枠（#intropanel）と、パネル（装備・メニュー・祭壇とレベルアップ・結果）を、画面に収まるように縮める。
+// 画面の大きさに合わせる：タイトルの枠（#intropanel）と、パネル（装備・メニュー・祭壇とレベルアップ・結果）を、文字の大きさの倍率（src/lib/textsize.ts）まで拡げ、画面に収まらなければ縮める。
 // 文字の大きさを変えると枠の縦線がずれるので、CSS の zoom で丸ごと縮める（zoom は場所の大きさも縮むので、はみ出しのスクロールバーも消える）。
+import { textScale } from './textsize.ts';
 
 /** これより小さくは縮めない（読めなくなるため）。収まらない分は、タイトルの画面（#intro。overflow:auto）やパネルの中で送る */
 export const FIT_MIN = 0.75;
 
-/** タイトルの枠を、ロゴや伝言と並べた時に #intro の中に収まる倍率（1 以下、FIT_MIN 以上）にする */
+/** タイトルの枠を、ロゴや伝言と並べた時に #intro の中に収まる倍率（文字の大きさの倍率まで。FIT_MIN 以上）にする */
 export function fitIntro(): void {
   const intro = document.getElementById('intro'),
     panel = document.getElementById('intropanel');
@@ -21,7 +22,7 @@ export function fitIntro(): void {
   const r = panel.getBoundingClientRect();
   if (!(r.width > 0 && r.height > 0)) return;
   // 1px の余裕は、端数の丸めではみ出さないため
-  const s = Math.min(1, (w - 1) / r.width, (h - 1) / r.height);
+  const s = Math.min(textScale(), (w - 1) / r.width, (h - 1) / r.height);
   panel.style.zoom = String(Math.max(FIT_MIN, s));
 }
 
@@ -46,7 +47,7 @@ const PANELS: [string, (el: HTMLElement) => boolean][] = [
 const PANEL_GAP = 8;
 
 /**
- * 出ているパネル el を画面に収まる倍率（1 以下、FIT_MIN 以上）に縮め、それでも入らない分は、パネルの中を送れるように高さを決める
+ * 出ているパネル el を画面に収まる倍率（文字の大きさの倍率まで。FIT_MIN 以上）にし、それでも入らない分は、パネルの中を送れるように高さを決める
  * （送れるのは CSS の overflow-y:auto。src/index.html）。出ていないパネルは元に戻す。
  * 測る間は高さの決まりを外すので、送った所（scrollTop）を覚えて戻す（中身を書き直すたびに呼ばれるので、戻さないと一番上へ跳ぶ）
  */
@@ -63,7 +64,7 @@ function fitPanel(el: HTMLElement, shown: (el: HTMLElement) => boolean): void {
     top = bar && bar.height > 0 ? bar.bottom + PANEL_GAP / 2 : PANEL_GAP,
     w = innerWidth - PANEL_GAP * 2,
     h = innerHeight - PANEL_GAP - top,
-    z = Math.max(FIT_MIN, Math.min(1, w / r.width, h / r.height));
+    z = Math.max(FIT_MIN, Math.min(textScale(), w / r.width, h / r.height));
   el.style.zoom = String(z);
   // zoom を付けた物の長さ（max-height と、真ん中からずらす量）は、縮める前の大きさで書く（画面では z 倍になる）
   if (r.height * z > h) el.style.maxHeight = `${h / z}px`;

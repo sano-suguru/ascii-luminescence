@@ -121,6 +121,9 @@ export async function hintsCases(F, seeds) {
     win = { devicePixelRatio: 1 };
   const restoreGlobals = swapGlobals({
     devicePixelRatio: 1,
+    // 文字の大きさの倍率（src/lib/textsize.ts）が 1 になる画面
+    innerWidth: 1280,
+    innerHeight: 800,
   });
   // 階（場合ごとに作ると遅いので、いくつかを使い回す。足した物は場合ごとに作り直す）
   const levels = PLACES.filter((_, k) => k % 3 === 0).map((p, k) => ({ p, res: gen(env, 9100 + k * 53, p, 4242 + k) }));
