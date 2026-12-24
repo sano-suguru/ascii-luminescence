@@ -365,9 +365,10 @@ function rage(m: Mob): void {
   });
   msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}の目の色が変わった。攻めが激しくなる！`);
 }
-/** 生き物 m が sec 秒、目を回す（技をやめて動かない。その間は、受ける傷が増える。src/lib/combat.ts の damageMonster） */
-export function dizzy(m: Mob, sec: number, why: string): void {
+/** 生き物 m が sec 秒、技をやめて動かない（目を回している間と、王の影の変身の間） */
+export function standStill(m: Mob, sec: number): void {
   if (m.act) dropAct(m);
+  m.dizzyT = 0;
   m.act = {
     mv: { name: '', near: 0, far: 0, tell: 0, rest: sec, cd: 0, dmg: [0, 0], ch: '*', col: m.ty.col },
     phase: 'rest',
@@ -375,6 +376,10 @@ export function dizzy(m: Mob, sec: number, why: string): void {
     yaw: m.yaw,
     zones: [],
   };
+}
+/** 生き物 m が sec 秒、目を回す（技をやめて動かない。その間は、受ける傷が増える。src/lib/combat.ts の damageMonster） */
+export function dizzy(m: Mob, sec: number, why: string): void {
+  standStill(m, sec);
   m.dizzyT = sec;
   sSqueak(m.x, m.z);
   msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${why}`);

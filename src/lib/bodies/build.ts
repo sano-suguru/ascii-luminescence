@@ -40,7 +40,8 @@ import {
   trollForm2,
   wraithForm2,
 } from './beasts.ts';
-import { deepKrakenForm, lichKingForm, nagaQueenForm, oldDragonForm, shadowSerpentForm, spiderQueenForm } from './bosses.ts';
+import { shadowBeastForm, shadowKingForm } from './lastking.ts';
+import { deepKrakenForm, lichKingForm, nagaQueenForm, oldDragonForm, spiderQueenForm } from './bosses.ts';
 import { type Add, type Body, type BodyType, type Extra, BONE, GOLD, HRAMP, PALE, adder, mLit } from './kit.ts';
 import {
   type BeastBody,
@@ -52,7 +53,6 @@ import {
   cleanerForm,
   golemForm,
   repairerForm,
-  shadowKingForm,
   watcherForm,
 } from './lords.ts';
 import {
@@ -573,7 +573,7 @@ export function buildForm0(ty: FormType): Body {
   if (ty.form === 'nagaqueen') return nagaQueenForm();
   if (ty.form === 'olddragon') return oldDragonForm();
   if (ty.form === 'shadowking') return shadowKingForm();
-  if (ty.form === 'shadowserpent') return shadowSerpentForm();
+  if (ty.form === 'shadowbeast') return shadowBeastForm();
   if (ty.form === 'deepkraken') return deepKrakenForm();
   if (ty.form === 'snake')
     return beastForm({ plan: 'serpent', kind: '大蛇', legs: 0, wings: false, eyes: 0, glyphs: ['~', 's', '='], core: ty.ch });

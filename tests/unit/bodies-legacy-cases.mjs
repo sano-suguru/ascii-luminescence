@@ -10,6 +10,7 @@ import { mulberry32 } from '../../src/lib/rng.ts';
 import { P_MAX } from '../../src/lib/shaders.ts';
 import { SND, adv, buf, clock, here, msgs, player, vfx } from '../../src/lib/state.ts';
 import { FINAL_DEPTH } from '../../src/lib/world.ts';
+import { morphPairs } from '../../src/lib/bodies/lastking.ts';
 import { adder } from '../../src/lib/bodies/kit.ts';
 import { setSoundRand } from '../../src/lib/random.ts';
 import { fakeAudio } from './fake-audio.mjs';
@@ -38,7 +39,7 @@ function seeded(seed, f) {
 }
 
 // 作り直していない主の形（古い形と、見た目の特徴）と、主の見た目
-const BOSS_FORMS = ['lichking', 'spiderqueen', 'nagaqueen', 'olddragon', 'shadowking', 'shadowserpent', 'deepkraken'];
+const BOSS_FORMS = ['lichking', 'spiderqueen', 'nagaqueen', 'olddragon', 'shadowking', 'shadowbeast', 'deepkraken'];
 const OLD_FORMS = [
   'snake',
   'troll',
@@ -171,8 +172,8 @@ export function auraCases(F, seeds) {
         pick = (a) => a[Math.floor(r() * a.length)];
       seeded(s, () => {
         const name = NAMES[(s - 1) % NAMES.length],
-          // 王の影の変身と姿を変える途中は、ほとんど王の影（一つ目の姿は心臓の点を持つ）で
-          shadow = (name === 'transformShadow' || name === 'drawMorph') && r() < 0.8,
+          // 王の影の飾り・変身と、姿を変える途中は、ほとんど王の影で
+          shadow = ['shadowAura', 'transformShadow', 'drawMorph'].includes(name) && r() < 0.8,
           kind = name === 'houndAura' ? pick(['Zf', 'Zi', 'Zl']) : pick(['L', 'D', 'S', 'N', 'K', 'B', 'l']),
           base = shadow ? { ...MTYPES['L'], ch: '&', look: null, form: 'shadowking', sk: 'final', boss: true } : MTYPES[kind],
           ty = { ...base, scale: pick([1, 2.4, 3.6, 0]) };
@@ -198,6 +199,11 @@ export function auraCases(F, seeds) {
         if (r() < 0.3) m.ghosts = [{ x: m.x, y: 0, z: m.z, yaw: 1, t: r() * 10 }];
         if (r() < 0.3) m.ghostT = r() * 10;
         if (name === 'drawMorph') m.morph = { from: form.slice(0, Math.max(1, Math.floor(r() * form.length))), t0: r() * 10, dur: 2.5 };
+        // 王の影の変身：羽と首の組を持つ（2回に1回は、組の無いふつうの変わり方のまま）
+        if (name === 'drawMorph' && shadow && r() < 0.5) {
+          m.form = seeded(s + 7, () => F.buildForm({ ...base, form: 'shadowbeast' }));
+          m.morph = { ...m.morph, from: form, pairs: morphPairs(form, m.form) };
+        }
         clock.time = r() * 12;
         const dist = pick([0, 5, 11, 12.5, 13.5, 14.5, 20, 23.5, 24.5, 25.5, 26.5, 29.5, 30.5, 35.5, 36.5, 39.5, 40.5, 45]);
         player.x = m.x + dist;
@@ -261,7 +267,7 @@ export function auraCases(F, seeds) {
             m: rest,
             form: f2 === form ? 'same' : fnv(text(f2)),
             ty: ty2 === ty ? 'same' : text(ty2),
-            morph: morph && { from: fnv(text(morph.from)), t0: morph.t0, dur: morph.dur },
+            morph: morph && { from: fnv(text(morph.from)), t0: morph.t0, dur: morph.dur, paired: !!morph.pairs },
             final2: MTYPES['final2'] ? text(MTYPES['final2']) : null,
             msgs: msgs.map((x) => x.html ?? x),
             waited,

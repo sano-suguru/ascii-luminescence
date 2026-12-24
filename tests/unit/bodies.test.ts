@@ -7,6 +7,8 @@ import { type Body, type BodyType } from '../../src/lib/bodies/kit.ts';
 import { hsl2rgb } from '../../src/lib/color.ts';
 import { MTYPES } from '../../src/lib/creatures.ts';
 import { G } from '../../src/lib/glyphs.ts';
+import { DYN_MAX } from '../../src/lib/shaders.ts';
+import * as lastking from '../../src/lib/bodies/lastking.ts';
 import * as lords from '../../src/lib/bodies/lords.ts';
 import * as small from '../../src/lib/bodies/small.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
@@ -76,7 +78,8 @@ const BOSS_FORMS: (() => Body)[] = [
   bosses.spiderQueenForm,
   bosses.nagaQueenForm,
   bosses.oldDragonForm,
-  bosses.shadowSerpentForm,
+  lastking.shadowKingForm,
+  lastking.shadowBeastForm,
 ];
 const SPECS: lords.BeastSpec[] = [];
 for (const plan of ['quad', 'serpent', 'centipede', 'moth'])
@@ -88,7 +91,6 @@ describe('生き物の形', () => {
     const bodies = [
       ...TY_FORMS.flatMap((f) => TYS.map((ty) => seeded(() => f(ty)))),
       ...PLAIN_FORMS.map((f) => seeded(f)),
-      seeded(lords.shadowKingForm),
       ...BOSS_FORMS.map((f) => seeded(f)),
       ...TYS.flatMap((ty) => [seeded(() => beasts.dragonForm(ty)), seeded(() => beasts.ogreForm({ ...ty, ch: 'O' }))]),
       ...SPECS.map((s) => seeded(() => lords.beastForm(s))),
@@ -960,66 +962,52 @@ describe('生き物の形', () => {
     expect(z.some((p) => p.part === 'legL' || p.part === 'legR')).toBe(false);
     expect(Math.max(...z.map((p) => p.y))).toBeLessThan(Math.max(...b.map((p) => p.y)));
   });
-  it('王の影の一つ目の姿：翼は無く、冠の棘5本・目2つ・黒い太陽（縁・点・印の3つの輪）・体より長い剣・心臓・封印のひび7本。高さは SHADOW_KING_H', () => {
-    const b = seeded(lords.shadowKingForm);
-    const parts = (name: string) => b.filter((p) => p.part === name);
-    expect(b.some((p) => p.part.startsWith('wing'))).toBe(false);
-    expect(parts('eye').length).toBe(2);
-    expect(parts('head').filter((p) => p.g === G('^')).length).toBe(5); // 冠の棘の先
-    const halo = parts('halo');
-    expect(halo.length).toBe(64);
-    expect(new Set(halo.map((p) => p.r)).size).toBe(3);
-    // 黒い太陽の点は、輪の上の初めの位置に置いてある（動きを付けずに形を読む所でも、輪に見える）
-    for (const p of halo) {
-      expect(p.x).toBeCloseTo(Math.cos(p.ph) * (p.r ?? 0), 6);
-      expect(p.y).toBeCloseTo((p.cy ?? 0) + Math.sin(p.ph) * (p.r ?? 0), 6);
-    }
+  it('六枚羽の王：羽は左右3枚ずつで、どれも自分の付け根を軸に動く。左右で羽の広がりが釣り合い、宙に浮き、剣の先は床のそばまで。高さは SHADOW_KING_H 以内', () => {
+    const b = seeded(lastking.shadowKingForm),
+      of = (part: string) => b.filter((p) => p.part === part),
+      wings = of('feather');
+    expect(new Set(wings.map((p) => `${p.sd},${p.ti}`)).size).toBe(6);
+    for (const p of wings) expect(Number.isFinite(p.cx) && Number.isFinite(p.cy) && Number.isFinite(p.cz)).toBe(true);
+    const xs = wings.map((p) => p.x);
+    expect(Math.abs(Math.max(...xs) + Math.min(...xs))).toBeLessThan(0.05);
+    expect(Math.min(...of('king').map((p) => p.y))).toBeGreaterThan(0.8);
+    const tip = Math.min(...of('sword').map((p) => p.y));
+    expect(tip).toBeGreaterThan(0.05);
+    expect(tip).toBeLessThan(0.25);
     const top = Math.max(...b.map((p) => p.y));
-    expect(top).toBeCloseTo(lords.SHADOW_KING_H, 2);
+    expect(top).toBeLessThanOrEqual(lastking.SHADOW_KING_H);
+    expect(top).toBeGreaterThan(lastking.SHADOW_KING_H - 0.1);
+  });
+  it('七つ首の獣：首は7本で、頭の高さと左右の位置はどれも違い、鏡写しでない。床より下に出ず、高さは SHADOW_BEAST_H 以内。どこから見ても、裏を省いて置く文字は、動く文字の上限の7割まで（残りは、ほかの生き物・粒・物の分）', () => {
+    const b = seeded(lastking.shadowBeastForm),
+      heads = [0, 1, 2, 3, 4, 5, 6].map((k) => {
+        const h = b.filter((p) => p.part === 'hydra' && p.ti === k && p.fh === 1);
+        expect(h.length).toBeGreaterThan(100);
+        const mid = (f: (p: (typeof h)[number]) => number): number => h.reduce((s, p) => s + f(p), 0) / h.length;
+        return [mid((p) => p.x), mid((p) => p.y)] as const;
+      });
+    // どの2つの頭も、左右を入れ替えて重ならない
+    heads.forEach(([x, y], i) => heads.forEach(([x2, y2], j) => i < j && expect(Math.hypot(x + x2, y - y2)).toBeGreaterThan(0.2)));
     expect(Math.min(...b.map((p) => p.y))).toBeGreaterThanOrEqual(0);
-    expect(parts('heart').length).toBe(9);
-    expect(new Set(parts('crack').map((p) => p.th)).size).toBe(7);
-    // 形（シルエット）：肩は狭く（幅の半分 0.35 以下）、裾は広い（0.9 以上）。黒い太陽は冠から離れて上にある
-    expect(lords.shadowCloakHalf(1.96)).toBeLessThanOrEqual(0.35);
-    expect(lords.shadowCloakHalf(0)).toBeGreaterThanOrEqual(0.9);
-    const crownTop = Math.max(...parts('head').map((p) => p.y));
-    expect(Math.min(...halo.map((p) => p.y))).toBeGreaterThan(crownTop);
-    // 剣：右手（向き合うと左）に。体より長く、刃の先は冠の先より上、柄の下の棒は床まで
-    const sword = b.filter((p) => p.part === 'body' && Math.abs(p.x + 0.55) < 0.05);
-    expect(Math.max(...sword.map((p) => p.y))).toBeGreaterThan(crownTop);
-    expect(Math.min(...sword.map((p) => p.y))).toBeLessThan(0.1);
-    // 横から見た厚み：前後は左右の8割以上あり、後ろには床を引きずる裾が伸びる（前より後ろへ長い）
-    // 厚みは外套そのもので測る（床の裾と黒い太陽は除く）。裾は後ろへ、前の端より 0.3 以上長く伸びる
-    const cloak = b.filter((p) => p.part !== 'halo' && p.part !== 'train'),
-      zs = cloak.map((p) => p.z),
-      xs = cloak.map((p) => p.x),
-      train = b.filter((p) => p.part === 'train');
-    expect(Math.max(...zs) - Math.min(...zs)).toBeGreaterThan(0.8 * (Math.max(...xs) - Math.min(...xs)));
-    expect(-Math.min(...train.map((p) => p.z))).toBeGreaterThan(Math.max(...zs) + 0.3);
-    // 裾は左右に釣り合っている
-    expect(Math.abs(Math.min(...train.map((p) => p.x)) + Math.max(...train.map((p) => p.x)))).toBeLessThan(0.02);
-    // 幅は翼が無いので、裾の広がりまで（左右に約1.4以内）
-    expect(Math.max(...b.map((p) => Math.abs(p.x)))).toBeLessThan(1.45);
+    const top = Math.max(...b.map((p) => p.y));
+    expect(top).toBeLessThanOrEqual(lastking.SHADOW_BEAST_H);
+    expect(top).toBeGreaterThan(lastking.SHADOW_BEAST_H - 0.1);
+    for (let k = 0; k < 16; k++) {
+      const [ex, ey, ez] = [Math.sin(k * 0.393) * 3.5, 0.8, Math.cos(k * 0.393) * 3.5] as const,
+        shown = b.filter((p) => !p.n || lastking.toward(p.n, ex - p.x, ey - p.y, ez - p.z) >= lastking.HIDDEN);
+      expect(shown.length).toBeLessThan(DYN_MAX * 0.7);
+    }
   });
   it('王の影の大きさ：ふだんは SHADOW_KING_SC。天井が低い所だけ、二つの姿とも天井の下に収まるように縮める', () => {
-    expect(lords.shadowKingScale(16)).toBe(lords.SHADOW_KING_SC);
-    expect(bosses.shadowSerpentScale(lords.SHADOW_KING_SC, 16)).toBe(lords.SHADOW_KING_SC);
-    for (const ceil of [5, 6, 7, 7.4]) {
-      const k = lords.shadowKingScale(ceil),
-        s = bosses.shadowSerpentScale(k, ceil);
-      expect(k * lords.SHADOW_KING_H).toBeLessThanOrEqual(ceil - 0.3 + 1e-9);
-      expect(s * bosses.SHADOW_SERPENT_H).toBeLessThanOrEqual(ceil - 0.3 + 1e-9);
+    const { SHADOW_KING_SC: K, shadowKingScale, shadowBeastScale } = lastking;
+    expect([shadowKingScale(16), shadowBeastScale(K, 16)]).toEqual([K, K]);
+    for (const ceil of [6, 7, 7.4]) {
+      const k = shadowKingScale(ceil),
+        s = shadowBeastScale(k, ceil);
+      expect(k * lastking.SHADOW_KING_H).toBeLessThanOrEqual(ceil - 0.3 + 1e-9);
+      expect(s * lastking.SHADOW_BEAST_H).toBeLessThanOrEqual(ceil - 0.3 + 1e-9);
       expect(s).toBeLessThanOrEqual(k);
     }
-    // 7.4 の天井：一つ目は 2.0 倍のまま（7.02）だが、背の高い二つ目は縮める
-    expect(lords.shadowKingScale(7.4)).toBe(lords.SHADOW_KING_SC);
-    expect(bosses.shadowSerpentScale(lords.SHADOW_KING_SC, 7.4)).toBeLessThan(lords.SHADOW_KING_SC);
-  });
-  it('王の影の二つ目の姿の高さは SHADOW_SERPENT_H 以内（天井が低い所で、これで大きさを縮める）', () => {
-    const b = seeded(bosses.shadowSerpentForm);
-    const top = Math.max(...b.map((p) => p.y));
-    expect(top).toBeLessThanOrEqual(bosses.SHADOW_SERPENT_H);
-    expect(top).toBeGreaterThan(bosses.SHADOW_SERPENT_H - 0.05);
   });
   it('深みの主の触手：体のそばの4本と、水面から出る10本', () => {
     expect(lords.KRAKEN_T.length).toBe(14);

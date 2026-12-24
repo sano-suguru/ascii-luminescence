@@ -88,10 +88,8 @@ export const LIGHT_TYPES = [
   'mist',
   'none',
 ];
-/** 形の点の部位のうち、drawMonster0 が動かし方を分ける物（switch の分かれ道と、その前の部位ごとの扱い） */
+/** 形の点の部位のうち、drawMonster0 が動かし方を分ける物（switch の分かれ道と、王の影の構え lastking.ts の poseAt） */
 export const PARTS = [
-  'heart',
-  'crack',
   'tongue',
   'eye',
   'tent',
@@ -109,9 +107,6 @@ export const PARTS = [
   'bog',
   'bogarm',
   'breathe',
-  'claw',
-  'parm',
-  'serp',
   'tendril',
   'armL',
   'legR',
@@ -125,13 +120,23 @@ export const PARTS = [
   'wing',
   'tail',
   'spin',
-  'halo',
   'orbit',
   'robe',
   'seg',
   'shead',
   'jelly',
   'pulse',
+  'king',
+  'feather',
+  'maw',
+  'sword',
+  'skirt',
+  'torso',
+  'hydra',
+  'paw',
+  'stand',
+  'lash',
+  'sea',
 ];
 const SURFACES = [SF_OBSIDIAN, SF_LUMEN, SF_ICE, SF_RUBBLE, SF_DEAD, SF_FOLIAGE, SF_FUNGFOR, SF_BRIM, SF_MUD, SF_HAY, SF_GRASS, 0];
 const LIQUIDS = [0, 0, 0, LQ_DEEP, LQ_BOG, LQ_LAVA, LQ_WATER];
@@ -149,6 +154,7 @@ const SCENES = [
   'omen',
   'tomb',
   'halo',
+  'sleeper',
   'phantom',
   'floor',
   'start',
@@ -370,7 +376,7 @@ export async function viewCases(F, seeds) {
         Math.random = mrSrc;
         const m = {
           // 鍵 'final'（王の影）は、王の影の二つの形だけが持つ（頭の上の ! の高さを、形ごとの表 MARK_H から引く）
-          key: key === 'final' || ((ty.form === 'shadowking' || ty.form === 'shadowserpent') && chance(0.5)) ? 'final' : key,
+          key: key === 'final' || ((ty.form === 'shadowking' || ty.form === 'shadowbeast') && chance(0.5)) ? 'final' : key,
           ty,
           x,
           z,
@@ -401,7 +407,6 @@ export async function viewCases(F, seeds) {
           m.maxHp = 100;
           m.hp = pick([100, 90, 40, 10, 0]);
         }
-        if (chance(0.5)) m.heartOn = chance(0.5);
         if (chance(0.5)) m.rise = r();
         if (chance(0.3)) m.flee = r() * 2 - 0.5;
         if (ty.conj) m.blades = [0, 1, 2].map((k) => ({ a: k * 2.094, x: x + r() * 2, y: 1.5, z: z + r() * 2 }));
@@ -796,11 +801,18 @@ export async function viewCases(F, seeds) {
         aimAt(x, 1, z, 2);
         run('look', [], 2);
       } else if (scene === 'halo') {
-        // 王の影の黒い太陽を、真上から見る（目と体の床の上の距離が 0 の時は、体の前の面に置く）
+        // 王の影を、真上から見る（面の裏と縁の見分け）
         const sh = types.filter(([k, ty]) => k === 'final' || ty.form === 'shadowking'),
           [x, z] = near(4),
           m = mon(pick(sh), x, z);
         gfx.camera.position = { x: m.x, y: 8, z: m.z };
+        run('drawMonster0', [m, clock.time]);
+      } else if (scene === 'sleeper') {
+        // 眠っている竜と忘れられた獣（眠った形は、眠っている間だけ描く）
+        const [x, z] = near(3),
+          m = mon(dragons[visit % dragons.length], x, z);
+        Object.assign(m, { sleep: true, dead: false, y: 0 });
+        aimAt(m.x, 0.6, m.z, 3);
         run('drawMonster0', [m, clock.time]);
       } else if (scene === 'phantom') {
         // 見えない生き物（6 より近い時だけ、空気の揺らぎとして見える）

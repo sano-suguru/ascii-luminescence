@@ -30,6 +30,7 @@ import {
 } from './auras.ts';
 import { KRAKEN, KRAKEN_SINK, KRAKEN_WATER, dragonSleepForm, krakenHead, tailSwish } from './beasts.ts';
 import type { Body } from './kit.ts';
+import { HIDDEN, RIM, gapeAt, lastPose, mawGlow, poseAt, stained, toward } from './lastking.ts';
 import { beastSleep } from './lords.ts';
 
 /** 描く生き物（src/lib/monsters.ts の makeMonster が、足もとの高さ・向き・揺れと歩きの位相・歩いている度合い・明るさ・形を必ず入れる） */
@@ -273,7 +274,7 @@ export function drawMonster0(m: Mon, t: number): void {
     if (m.ty.form === 'spiderqueen' && !m.dead) spiderAura(m, t);
     if (m.ty.form === 'nagaqueen' && !m.dead) nagaAura(m, t);
     if (m.ty.form === 'olddragon' && !m.dead) dragonAura(m, t);
-    if ((m.ty.form === 'shadowking' || m.ty.form === 'shadowserpent') && !m.dead) shadowAura(m, t);
+    if ((m.ty.form === 'shadowking' || m.ty.form === 'shadowbeast') && !m.dead) shadowAura(m, t);
     if (m.ty.form === 'deepkraken' && !m.dead) krakenAura(m, t);
     if (m.ty.hound && !m.dead) houndAura(m, t);
     if (m.elite && !m.dead && Math.hypot(m.x - player.x, m.z - player.z) < 26) {
@@ -286,7 +287,7 @@ export function drawMonster0(m: Mon, t: number): void {
     if (m.ty.look === 'salamander' && !m.dead) salamanderAura(m, t);
     if (m.ty.form === 'bog' && !m.ty.boss && !m.dead) bogAura(m, t);
   }
-  if (m.morph && drawMorph(m, t)) return;
+  if (m.morph && drawMorph(m)) return;
   const dx = m.x - player.x,
     dz = m.z - player.z,
     d2 = dx * dx + dz * dz;
@@ -303,9 +304,12 @@ export function drawMonster0(m: Mon, t: number): void {
   }
   const ty = m.ty,
     c = ty.col,
-    sc = ty.scale * (ty.form === 'shadowking' ? 1 + 0.025 * Math.sin(t * 0.8 + m.ph) : 1),
-    cy = Math.cos(m.yaw),
-    sy = Math.sin(m.yaw),
+    sc = ty.scale,
+    // 王の影の二つの姿は、技ごとに構える（尾の一払いでは、体ごと回る）
+    pose = lastPose(m, t),
+    yaw = m.yaw + (pose?.spin ?? 0),
+    cy = Math.cos(yaw),
+    sy = Math.sin(yaw),
     dp = Math.sqrt(d2);
   const near = clamp(dp / 3.5, 0.45, 1);
   const swing = Math.sin(m.walk) * 0.55 * m.moving,
@@ -320,18 +324,23 @@ export function drawMonster0(m: Mon, t: number): void {
     tBurn = ailK(m, 'burn');
   // クラーケンは、水から出ている度合い rise に合わせて沈み、水面より下になる点は描かない（沈んでいる間は外套の上だけ）
   const sink = ty.form === 'kraken' ? KRAKEN_SINK * (1 - clamp(m.rise || 0, 0, 1)) : 0;
+  // 目の位置を、体の向きに合わせた座標で（面の点の、裏と縁を見分ける）
+  const ex = pose ? gfx.camera.position.x - m.x : 0,
+    ey = pose ? gfx.camera.position.y - m.y : 0,
+    ez = pose ? gfx.camera.position.z - m.z : 0,
+    elx = ex * cy - ez * sy,
+    elz = ex * sy + ez * cy,
+    at: [number, number, number] = [0, 0, 0];
   for (const p of m.drawForm || m.form) {
-    if (p.part === 'heart' && !m.heartOn) continue;
-    if (p.part === 'crack' && !(m.maxHp && (m.hp ?? NaN) / m.maxHp < (p.th ?? NaN))) continue;
     if (p.part === 'tongue' && Math.sin(t * 2.3 + m.ph) < 0.6) continue;
+    if (p.part === 'maw' && pose && gapeAt(p, pose) < 0.02) continue;
     if (sink > 0 && p.y - sink < KRAKEN_WATER) continue;
     let lx = p.x,
       ly = p.y - sink,
       lz = p.z;
-    if ((p.part === 'heart' || p.part === 'eye') && ty.form === 'shadowserpent') {
-      const k = Math.max(0, p.y - 0.4);
-      lx += Math.sin(t * 0.9 - p.y * 1.3 + m.ph) * 0.035 * k;
-      lz += Math.cos(t * 0.7 - p.y * 1.1) * 0.025 * k;
+    if (pose) {
+      poseAt(p, pose, at);
+      [lx, ly, lz] = at;
     }
     switch (p.part) {
       case 'tent': {
@@ -443,29 +452,6 @@ export function drawMonster0(m: Mon, t: number): void {
         lz *= k;
         break;
       }
-      case 'claw': {
-        const k = Math.max(0, p.y - 0.4);
-        lx += Math.sin(t * 0.9 - p.y * 1.3 + m.ph) * 0.035 * k;
-        lz += Math.cos(t * 0.7 - p.y * 1.1) * 0.025 * k;
-        const cl = Math.pow(Math.max(0, Math.sin(t * 0.8 + m.ph + must(p.hx, '爪の手首 hx'))), 6) * 0.35 * (p.cf || 0);
-        lx += ((p.hx ?? NaN) - p.x) * cl;
-        ly += ((p.hy ?? NaN) - p.y) * cl;
-        lz += ((p.hz ?? NaN) - p.z) * cl;
-        break;
-      }
-      case 'parm': {
-        const k = Math.max(0, p.y - 0.4);
-        lx += Math.sin(t * 0.9 - p.y * 1.3 + m.ph) * 0.035 * k;
-        lz += Math.cos(t * 0.7 - p.y * 1.1) * 0.025 * k + Math.sin(t * 1.1 + m.ph) * 0.08 * Math.min(1, Math.abs(p.x) / 1.2);
-        ly += Math.sin(t * 1.1 + m.ph) * 0.04 * Math.min(1, Math.abs(p.x) / 1.2);
-        break;
-      }
-      case 'serp': {
-        const k = Math.max(0, p.y - 0.4);
-        lx += Math.sin(t * 0.9 - p.y * 1.3 + m.ph) * 0.035 * k;
-        lz += Math.cos(t * 0.7 - p.y * 1.1) * 0.025 * k;
-        break;
-      }
       case 'tendril': {
         const q = p.piv || 0;
         lx += Math.sin(t * 1.6 + q * 0.8 + p.ph * 0.1) * 0.012 * q;
@@ -542,22 +528,6 @@ export function drawMonster0(m: Mon, t: number): void {
         ly = p.y;
         break;
       }
-      // a ring standing upright (the king's shadow's black sun), turning in its own plane and always turned to face the camera, so it reads as a round sun from any side
-      case 'halo': {
-        const a = t * (p.sp || 0.2) + p.ph,
-          ex = gfx.camera.position.x - m.x,
-          ez = gfx.camera.position.z - m.z,
-          el = Math.hypot(ex, ez),
-          cm = Math.cos(m.yaw),
-          sm = Math.sin(m.yaw),
-          ux = el > 1e-3 ? ez / el : cm,
-          uz = el > 1e-3 ? -ex / el : -sm,
-          w = Math.cos(a) * (p.r ?? NaN); // straight overhead: keep it in the body's front plane
-        lx = w * (ux * cm - uz * sm);
-        lz = p.z + w * (ux * sm + uz * cm);
-        ly = (p.cy ?? NaN) + Math.sin(a) * (p.r ?? NaN);
-        break;
-      }
       case 'orbit': {
         const a = t * (p.sp || 0.8) + p.ph + (p.da || 0);
         lx = Math.cos(a) * (p.r ?? NaN);
@@ -596,6 +566,12 @@ export function drawMonster0(m: Mon, t: number): void {
     lx *= sc;
     ly *= sc;
     lz *= sc;
+    let rim = false;
+    if (p.n) {
+      const f = toward(p.n, elx - lx, ey - ly, elz - lz);
+      if (f < HIDDEN) continue;
+      rim = f < RIM && p.eg !== undefined;
+    }
     const wx = m.x + lx * cy + lz * sy,
       wz = m.z - lx * sy + lz * cy,
       wy = m.y + ly;
@@ -628,19 +604,20 @@ export function drawMonster0(m: Mon, t: number): void {
     }
     const isCore = p.part === 'core' || p.part === 'shead';
     const shim = isCore ? 0.85 + 0.15 * Math.sin(t * 2.3 + m.ph) : 0.62 + 0.38 * Math.sin(t * 3.1 + p.ph * 7);
-    let g = p.g;
+    let g = rim ? (p.eg ?? p.g) : p.g;
     if (!isCore && Math.sin(t * 0.8 + p.ph * 11.3) > 0.986) g = G(nth(SWAPSET, Math.floor(t * 3 + p.ph * 7) % SWAPSET.length));
-    let k = p.b * shim * m.glow * 0.62 * (isCore ? near : 1) * (sc < 0.9 ? 1.4 : 1);
+    let k = (rim ? (p.eb ?? p.b) : p.b) * shim * m.glow * 0.62 * (isCore ? near : 1) * (sc < 0.9 ? 1.4 : 1);
+    if (pose) k *= p.part === 'maw' ? Math.min(1, gapeAt(p, pose) * 2.5) : mawGlow(p, pose);
     if (p.part === 'pulse') k *= 0.5 + 0.9 * Math.max(0, Math.sin(t * 2.5 + p.ph * 0.3));
     if (p.part === 'eye')
       k *= (1 + (2 * Math.max(0, Math.sin(t * 0.7 + m.ph) - 0.85)) / 0.15) * (ty.form === 'watcher' && m.noticed ? 1.8 : 1);
-    else if (p.part === 'heart') k *= 0.7 + 0.6 * Math.max(0, Math.sin(t * 4));
     const sb = sc < 0.9 ? 1 + clamp((dp - 4) / 10, 0, 0.6) : 1;
     if (ty.form === 'eel' && wy < 0) {
       if (dp > 14) continue;
       k *= 0.12;
     }
-    let cc: readonly [number, number, number] = p.col || c;
+    let cc: readonly [number, number, number] = (rim ? p.ec : p.col) || c;
+    if (pose?.taint && p.part === 'feather') cc = stained(p, cc, pose.taint);
     if (tChill > 0) cc = tintCol(cc, AIL_TINT.chill.col, tChill);
     if (tPoison > 0) {
       // 点ごとにずれて脈打つ（まだら）

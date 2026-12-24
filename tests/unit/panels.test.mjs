@@ -84,6 +84,33 @@ describe('階を移る間', () => {
   });
 });
 
+describe('王の影を倒した後', () => {
+  it('レベルが上がっていても、レベルアップの画面を開かない（勝った時の画面に重なるため）。生きている間は開く', async () => {
+    const { updateAltarPanel } = await import('../../src/lib/panels.ts'),
+      restore = swapGlobals({ document: panelDom().document, performance: { now: () => 1000 } }),
+      old = { pending: adv.lvl.pending, dead: adv.dead, D: here.D, finalSt: here.finalSt };
+    try {
+      Object.assign(ui, { started: true, lvlOpen: false, altarOpen: false, invOpen: false, menuOpen: false, dbgOpen: false });
+      here.D = { items: [] };
+      adv.dead = false;
+      adv.lvl.pending = 1;
+      here.finalSt = { c0: 0, boss: { dead: true }, bossT: 0, summonT: 0, said: true };
+      updateAltarPanel();
+      expect(ui.lvlOpen).toBe(false);
+      here.finalSt.boss.dead = false;
+      updateAltarPanel();
+      expect(ui.lvlOpen).toBe(true);
+    } finally {
+      Object.assign(ui, { started: false, lvlOpen: false });
+      adv.lvl.pending = old.pending;
+      adv.dead = old.dead;
+      here.D = old.D;
+      here.finalSt = old.finalSt;
+      restore();
+    }
+  });
+});
+
 describe('魔導書', () => {
   it('操作の案内・年代記を出した後でも、メニューの「魔導書」を1回押すと魔導書が出る', async () => {
     const M = await import('../../src/lib/menu.ts'),

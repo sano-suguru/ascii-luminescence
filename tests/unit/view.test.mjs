@@ -117,9 +117,9 @@ describe('たくさんの場合', () => {
     expect(want.length).toBe(53);
     expect(want.filter((w) => !seen.has(w))).toEqual([]);
     expect(calls.filter((c) => c.look && c.look[1] && c.look[1] !== 'old').length).toBeGreaterThan(500);
-    // 生き物の形の部位：drawMonster0 が動かし方を分ける部位が全部描かれる（'parm' は、どの形も作らない）
+    // 生き物の形の部位：drawMonster0 が動かし方を分ける部位が全部描かれる
     const parts = new Set(calls.flatMap((c) => c.parts));
-    expect(PARTS.filter((p) => !parts.has(p))).toEqual(['parm']);
+    expect(PARTS.filter((p) => !parts.has(p))).toEqual([]);
     // 灯りの揺らぎ：全部の種類
     expect(LIGHT_TYPES.filter((t) => !calls.some((c) => c.light === t))).toEqual([]);
   });
