@@ -475,6 +475,7 @@ export function showStratum(st: { name: string; special?: boolean; branch?: bool
   const name = [...st.name].join(' ');
   el.innerHTML = `<span class="r">-  -  -</span>   ${st.special ? '特 別 な 階' : st.branch ? '支 道' : st.realm ? '異 界' : `第 ${st.n} 層`}   <span class="r">-  -  -</span>\n<b>${name}</b>`;
   el.classList.remove('show');
+  // oxlint-disable-next-line typescript/no-meaningless-void-operator -- 読むと、ブラウザが配置を計算し、動きが初めからになる
   void el.offsetWidth;
   el.classList.add('show');
   clearTimeout(showStratum.t);

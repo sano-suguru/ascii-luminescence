@@ -422,7 +422,7 @@ export async function pickupCases(makeF, seeds, page) {
         ['collapse', false],
       ]) {
         const i = inRoom && room ? (pick(room.cells.filter((c) => D.tile[c] === TF)) ?? c0) : nearFloor(8);
-        const it = add({ i, kind: 'rune', rune: rune(), vault: true, ev });
+        add({ i, kind: 'rune', rune: rune(), vault: true, ev });
         at(i);
         call('pickupItems');
         // 落石：崩れる間、プレイヤーのまわりに石が落ち、当たる（生き物も置く）
@@ -441,7 +441,6 @@ export async function pickupCases(makeF, seeds, page) {
           rockHit = [rockHit[0] || player.hp < hp0, rockHit[1] || here.monsters.reduce((a, m) => a + m.hp, 0) < mon0];
           call('updateRockfall', 0.1);
         }
-        void it;
         tick(0.1);
       }
       call('vaultSprung', add({ i: nearFloor(6), kind: 'rune', rune: rune(), vault: true, ev: 'guard', taken: true }));

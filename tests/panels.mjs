@@ -106,7 +106,7 @@ await withBrowser(async ({ browser, base }) => {
   // パネルのフォントは、文字の範囲ごとのファイルを使う時に読む。読み終わる前は代わりのフォントで描かれて幅が違うので、待ってから測る
   const fontsSettled = (id) =>
     pg.evaluate(async (id) => {
-      void document.getElementById(id).offsetWidth;
+      document.getElementById(id).getBoundingClientRect();
       await document.fonts.ready;
     }, id);
   const rightEdges = async (id) => {

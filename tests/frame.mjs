@@ -92,7 +92,7 @@ await withBrowser(async ({ browser, base }) => {
     const pre = await E(() => {
       let ls = 'ok';
       try {
-        void localStorage.length;
+        localStorage.getItem('a');
       } catch (e) {
         ls = e.name;
       }
