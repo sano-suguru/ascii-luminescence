@@ -4,7 +4,6 @@
 import { lookup } from './array.ts';
 import { MTYPES } from './creatures.ts';
 import { RUNE_DEF } from './runes.ts';
-import { SPECIALS } from './strata.ts';
 import { BRANCHES, FINAL_DEPTH, NCELL, REALMS } from './world.ts';
 
 /** API の版。道の頭（/api/v1）になる */
@@ -86,17 +85,25 @@ const U32 = 0xffffffff;
 export const okPid = (x: unknown): x is string => typeof x === 'string' && /^[0-9A-Za-z-]{16,64}$/.test(x);
 
 /**
- * 場所の名前。本道は 'd5'、特別な階・異界・支道は 'd5.town'・'d5.ice'・'d5.crypt1'（最後の数は支道の何階目か）。
- * ゲームが場所のシードを決める物（src/lib/levels.ts の levelSeed）と同じだけの事を表す
+ * 場所の名前の全部。本道は 'd5'、特別な階・異界・支道は 'd2.town'・'d5.ice'・'d2.crypt1'（最後の数は支道の何階目か）。数は、本道のどの深さから入ったか。
+ * ゲームが場所のシードを決める物（src/lib/levels.ts の levelSeed）と同じだけの事を表す。実際に行ける所だけを入れる（特別な階の深さは interAt）
  */
-export function okPlace(x: unknown): x is string {
-  const m = typeof x === 'string' ? /^d([1-9]\d?)(?:\.([a-z]+)(\d?))?$/.exec(x) : null;
-  if (!m || Number(m[1]) > FINAL_DEPTH) return false;
-  const [, , key, lvl] = m;
-  if (!key) return true;
-  if (!lvl) return Object.hasOwn(REALMS, key) || Object.hasOwn(SPECIALS, key);
-  return Object.hasOwn(BRANCHES, key) && Number(lvl) >= 1 && Number(lvl) <= lookup(BRANCHES, key).len;
-}
+export const PLACES: readonly string[] = [
+  ...Array.from({ length: FINAL_DEPTH }, (_, i) => `d${i + 1}`),
+  'd2.town',
+  'd3.bigroom',
+  'd4.bigroom',
+  'd5.oracle',
+  'd9.fortress',
+  'd10.fortress',
+  // 支道は、at の範囲のどれかの深さから入る
+  ...Object.values(BRANCHES).flatMap(({ key, len, at: [lo, hi] }) =>
+    Array.from({ length: (hi - lo + 1) * len }, (_, i) => `d${lo + Math.floor(i / len)}.${key}${(i % len) + 1}`),
+  ),
+  // 最深部には、異界の門が無い
+  ...Object.values(REALMS).flatMap((r) => Array.from({ length: FINAL_DEPTH - r.minD }, (_, i) => `d${r.minD + i}.${r.key}`)),
+];
+export const okPlace = (x: unknown): x is string => typeof x === 'string' && PLACES.includes(x);
 
 /** 生き物ではない死因 */
 export const HAZARDS = ['@fire', '@blast', '@fall', '@rock', '@?'] as const;
