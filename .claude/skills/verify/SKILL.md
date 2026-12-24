@@ -1,0 +1,53 @@
+---
+name: verify
+description: このゲーム（ASCII LUMINESCENCE）を組み立てて、遊ぶ人と同じ入力（キー・マウス・指・ゲームパッド）で実際に動かし、写真・連続写真・画面の文字で確かめる手順。変更が本当に動くか確かめる時、画面写真を撮る時、コミットの前に使う。
+---
+
+# 実際に動かして確かめる
+
+`pnpm verify`（テスト）とは別の確かめ。テストが通っても、遊んで困る所は残るので、**変えた所を、遊ぶ人と同じ入力で通して、写真を元の大きさで見る**。
+文書とテストだけの変更では要らない。ここには、まっさらな状態から実行して動いた手順だけを書く（動かなくなったら、その場で直す）。
+
+## 用意
+依存はセッションの始めの hook が入れる。入っていなければ：
+```bash
+pnpm install --frozen-lockfile
+```
+Chromium は Playwright の物が入っている（`playwright install` はしない）。
+
+## Web 版
+`tools/drive.mjs` が、公開用の版（dist/）を組み立て、配信し、手順どおりに動かす。手順の書き方の全部は、そのファイルの頭。写真は tests/out/drive/。
+
+歩く・見回す・攻撃する・装備の画面・メニュー（仮想の時計。同じ手順なら同じ絵になる）：
+```bash
+node tools/drive.mjs --query 'seed=202&depth=1&god=1' --do 'wait:2; click:#gl; mouse:300,0; hold:KeyW 1; down:left; seq:swing 6 0.05; up:left; key:Tab; text:#pack; shot:pack; key:Escape; key:Escape; shot:menu'
+```
+タイトルから始め、メニューで抜け、開き直して［続きから］が出るか（本物の時計。保存を書く）：
+```bash
+node tools/drive.mjs --real --size 960x600 --do 'wait:3; shot:title; click:#enter; wait:4; hold:KeyW 3; shot:play; key:Escape; wait:1; click:#menu button.row[data-k="title"]; wait:2; reload; wait:3; text:#intropanel; eval:Object.keys(localStorage).join()'
+```
+2回目からは `--keep` で組み立てを飛ばせる（src/ を変えたら付けない）。
+
+気をつける事：
+- CPU で描くので、1280x800 で1フレームに1秒ほどかかる。動きを見る時は、仮想の時計で `seq:` を使う（間の秒はゲームの秒なので、遅さの影響を受けない）。
+- `--query` を付けると、テスト用モードで開発用モードもオンになる。解放や保存を確かめる時は `--real` で、`--query` を付けない。
+- 1つの手順が30秒待っても終わらない時は止まり、その時の画面を stopped.png に残す。
+
+## 場面への行き方
+`--query` に書く（全部は src/lib/debug.ts の `dbgUrl`）。中に入った後は `eval:` で `dbg.…`（`dbg.help()` で一覧）と `__test.…`（src/lib/testapi.ts）が使える。
+| 場面 | 書き方 |
+|---|---|
+| 深さ・支道・異界 | `depth=4`・`branch=crypt:2`・`realm=ice` |
+| 武器を持つ | `hands=L:dash,R:orb` |
+| 祭壇・階段・主のそば | `eval:dbg.to("altar")`・`dbg.to("stairs")`・`dbg.to("lord")` |
+| 王の影 | `depth=13&god=1` で始めて `eval:dbg.give("legends")`、`wait:4` |
+| レベルアップの画面 | `eval:dbg.exp(500)`、`wait:1` |
+| 死んだ時の結果 | `eval:dbg.hurt(9999)`、`wait:3` |
+| 生き物1体だけ | `eval:__test.clearAll()` の後、`__test.summon(鍵, マス)` |
+| 生き物の形・場面・主の写真 | `pnpm shots`・`pnpm scene`・`pnpm lords`（docs/TESTING.md の「用事から引く道具」） |
+
+## ゲームパッド
+まねのパッド（tools/pad.mjs）を、`pad:A`・`paddown:RT`・`stick:L 0,-1 1` のように押す。本物のパッドの手触りと振動は、ここでは確かめられない。
+
+## 速さ
+この環境は CPU で描くので、秒数そのものは本物の端末と違う。同じ場面で、変える前と後を比べる。

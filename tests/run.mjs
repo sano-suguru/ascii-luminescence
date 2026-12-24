@@ -9,7 +9,7 @@
 //   node tests/run.mjs              全部（同時に3つまで）
 //   node tests/run.mjs --jobs 2     同時に走らせる数（1 以上の整数）
 //   node tests/run.mjs smoke world  名前を挙げた物だけ（ほかの指定 --prod・--update などは受け付けない。1つずつ node tests/smoke.mjs --prod のように走らせる）
-//   node tests/run.mjs --shard 1/2  n 組に分けた i 組目だけ（CI が3台のランナーで分けて走らせる）。分け方は SEC のおよその秒で、組ごとの合計が近くなるように決める
+//   node tests/run.mjs --shard 1/2  n 組に分けた i 組目だけ（CI が何台かのランナーで分けて走らせる）。分け方は SEC のおよその秒で、組ごとの合計が近くなるように決める
 import { spawn } from 'node:child_process';
 import { appendFileSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -46,7 +46,17 @@ if (missing.length) {
   );
   process.exit(2);
 }
-const ALL = Object.keys(SEC).sort((a, b) => (SEC[b] ?? 0) - (SEC[a] ?? 0));
+// 長いテストを、いくつに分けて走らせるか（それぞれ --part i/n を付けて走らせる。分け方は tests/lib.mjs の partOf）。CI の組の長さを揃えるため
+const PARTS = { smoke: 2, world: 3 };
+// 走らせる物の一覧（分けたテストは「smoke 1/2」のような名前）と、それぞれのおよその秒
+const COST = Object.fromEntries(
+  Object.entries(SEC).flatMap(([name, sec]) => {
+    const n = PARTS[name] ?? 1;
+    return n === 1 ? [[name, sec]] : Array.from({ length: n }, (_, k) => [`${name} ${k + 1}/${n}`, sec / n]);
+  }),
+);
+const ALL = Object.keys(COST).sort((a, b) => (COST[b] ?? 0) - (COST[a] ?? 0));
+const fileOf = (id) => id.split(' ')[0] ?? id;
 // n 組に分ける：長い物から順に、その時の合計が一番小さい組へ入れる
 const shardOf = (n) => {
   const sum = Array.from({ length: n }, () => 0),
@@ -54,7 +64,7 @@ const shardOf = (n) => {
   for (const name of ALL) {
     const k = sum.indexOf(Math.min(...sum));
     of[name] = k + 1;
-    sum[k] += SEC[name] ?? 0;
+    sum[k] += COST[name] ?? 0;
   }
   return of;
 };
@@ -80,10 +90,10 @@ for (let i = 2; i < process.argv.length; i++) {
   } else if (a.startsWith('-')) stop(`知らない指定：${a}（使えるのは --jobs・--shard と、テストの名前だけ）`);
   else if (!named.includes(a)) named.push(a);
 }
-const unknown = named.filter((n) => !ALL.includes(n));
-if (unknown.length) stop(`知らないテストの名前：${unknown.join(' ')}（${ALL.join('・')}）`);
+const unknown = named.filter((n) => !(n in SEC));
+if (unknown.length) stop(`知らないテストの名前：${unknown.join(' ')}（${Object.keys(SEC).join('・')}）`);
 const of = shard ? shardOf(shard.n) : null;
-const list = ALL.filter((n) => (!named.length || named.includes(n)) && (!shard || of?.[n] === shard.i));
+const list = ALL.filter((n) => (!named.length || named.includes(fileOf(n))) && (!shard || of?.[n] === shard.i));
 // 走らせるテストが無い時は、通ったことにせず止める（組の数がテストより多い・名前を挙げたテストがほかの組にある、など）
 if (!list.length) stop(`走らせるテストが無い（--shard ${shard ? `${shard.i}/${shard.n}` : '無し'}・名前 ${named.join(' ') || '無し'}）`);
 if (shard) console.log(`組 ${shard.i}/${shard.n}：${list.join('・')}`);
@@ -93,7 +103,7 @@ const t0 = Date.now();
 for (const mode of list.includes('frame') ? ['test', 'artifact'] : ['test'])
   await build({ configFile: join(ROOT, 'vite.config.mjs'), mode, logLevel: 'warn' });
 const LOG_DIR = join(ROOT, 'tests', 'out', 'run');
-const logOf = (name) => join(LOG_DIR, `${name}.log`);
+const logOf = (name) => join(LOG_DIR, `${name.replace(' ', '-').replace('/', 'of')}.log`);
 const head = (name, start, lines) =>
   `# tests/run.mjs のログ：${name}\n# 始めた：${start.toISOString()}（UTC）\n${lines.map((l) => `# ${l}\n`).join('')}\n`;
 // ログが書けない時（記憶域の残りが尽きた・tests/out/run を消された など）も、テストと画面への出力は続ける（そのテストで1回だけ知らせる）
@@ -120,7 +130,11 @@ const run = (name) =>
       mkdirSync(LOG_DIR, { recursive: true });
       writeFileSync(log, head(name, start, ['終わり方：走っている途中（終わる前に tests/run.mjs が止まった）']));
     });
-    const ch = spawn(process.execPath, [join(ROOT, 'tests', `${name}.mjs`)], { env: { ...process.env, AL_PREBUILT: '1' } });
+    const ch = spawn(
+      process.execPath,
+      [join(ROOT, 'tests', `${fileOf(name)}.mjs`), ...(name.includes(' ') ? ['--part', name.split(' ')[1] ?? ''] : [])],
+      { env: { ...process.env, AL_PREBUILT: '1' } },
+    );
     let timedOut = false;
     const timer = setTimeout(
       () => {

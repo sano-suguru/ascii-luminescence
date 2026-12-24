@@ -18,6 +18,17 @@ export const arg = (k, d) => {
   return i > 0 ? process.argv[i + 1] : d;
 };
 
+// 順番に確かめる物 list のうち、--part i/n の組の分だけを返す（書かなければ全部）。並びのとおりに n 個へ区切るので、どの物も、ちょうど1つの組に入る。
+// 長いテストを、CI の別のランナーで分けて走らせるため（tests/run.mjs の PARTS）
+export const partOf = (list, spec = arg('--part', '1/1')) => {
+  const m = /^([1-9]\d*)\/([1-9]\d*)$/.exec(spec ?? ''),
+    [i, n] = [Number(m?.[1]), Number(m?.[2])];
+  if (!m || i > n || n > list.length) throw new Error(`--part には i/n（i は 1 から n、n は ${list.length} まで）を書く（${spec}）`);
+  const part = list.filter((_, k) => Math.floor((k * n) / list.length) === i - 1);
+  if (n > 1) console.log(`組 ${i}/${n}：${list.length} 個のうち ${part.length} 個`);
+  return part;
+};
+
 // ヘッドレスの Chromium はソフトウェアGL（swiftshader）で描く。とても遅い（960x540 で1秒に1フレームほど）。
 export const GL_ARGS = [
   '--use-gl=angle',

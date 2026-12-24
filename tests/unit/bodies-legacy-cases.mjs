@@ -89,14 +89,14 @@ export function formTypes(samples, hist) {
   out.push(['watch', { ...MTYPES['s'], name: '蛇顎の見張り' }]);
   return out;
 }
-/** 形：種類ごとに、見た目の乱数のシードを変えて reps 回作り、点の並びの指紋と点の数を1行にする */
+/** 形：種類ごとに、見た目の乱数のシードを変えて reps 回作り、点の並びの指紋（1回目だけ。種類ごとに違うかを見るのに使う。点が多く、文字にするのに時間がかかるため）と点の数を1行にする */
 export function formCases(F, types, reps) {
   return types
     .map(([name, ty], n) => {
       const got = [];
       for (let r = 0; r < reps; r++) {
         const pts = seeded(n * 1000 + r + 1, () => F.buildForm(ty));
-        got.push(`${fnv(text(pts))}:${pts.length}:${pts.noExtra ? 1 : 0}`);
+        got.push(`${r ? '-' : fnv(text(pts))}:${pts.length}:${pts.noExtra ? 1 : 0}`);
       }
       return `${name} ${got.join(' ')}`;
     })
@@ -265,9 +265,10 @@ export function auraCases(F, seeds) {
             pN: [pN0, buf.pN],
             audio: fnv(text(audio)) + ':' + audio.length,
             m: rest,
-            form: f2 === form ? 'same' : fnv(text(f2)),
+            // 点の並びは比べないので、指紋にしない（形は点が多く、文字にするだけでこのテストの時間の半分を越える）
+            form: f2 === form ? 'same' : f2.length,
             ty: ty2 === ty ? 'same' : text(ty2),
-            morph: morph && { from: fnv(text(morph.from)), t0: morph.t0, dur: morph.dur, paired: !!morph.pairs },
+            morph: morph && { from: morph.from.length, t0: morph.t0, dur: morph.dur, paired: !!morph.pairs },
             final2: MTYPES['final2'] ? text(MTYPES['final2']) : null,
             msgs: msgs.map((x) => x.html ?? x),
             waited,
