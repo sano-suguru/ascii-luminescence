@@ -72,6 +72,9 @@ export function settleEchoes(): void {
   const place = placeName(),
     used = new Set<number>([...net.embers, ...net.notes].map((o) => o.cell)),
     [sx, sz] = cpos(D.start);
+  // 階段・門・落ちている物と祭壇のある所には、重ねない
+  for (const o of D.items) used.add(o.i);
+  for (const c of [D.stairs, D.bstairs?.cell, D.portal?.cell]) if (c !== undefined) used.add(c);
   // 人が立てる床で、入ってすぐの所と、ほかの物のある所を除く
   const free = (o: { place: string; h: number; cell: number }): boolean => {
     if (o.place !== place || o.h !== net.shape || used.has(o.cell)) return false;
