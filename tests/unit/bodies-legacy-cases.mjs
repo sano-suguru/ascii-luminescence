@@ -38,7 +38,7 @@ function seeded(seed, f) {
 }
 
 // 作り直していない主の形（古い形と、見た目の特徴）と、主の見た目
-const BOSS_FORMS = ['lichking', 'spiderqueen', 'nagaqueen', 'olddragon', 'shadowking', 'shadowserpent', 'deepkraken'];
+const BOSS_FORMS = ['lichking', 'spiderqueen', 'nagaqueen', 'olddragon', 'shadowking', 'shadowbeast', 'deepkraken'];
 const OLD_FORMS = [
   'snake',
   'troll',

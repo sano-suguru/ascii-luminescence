@@ -27,7 +27,7 @@ describe('指紋', () => {
       body = pickupText(all),
       calls = all.flatMap((c) => c.calls);
     caseOut('pickup', body);
-    expect([fnv(body), body.length]).toEqual(['fe30d0d1', 2392502]);
+    expect([fnv(body), body.length]).toEqual(['8e9ef8d0', 2397478]);
     // 場合が中身を通っているか：9の関数が全部呼ばれ、どれも止まらず、待たせた処理も止まらない
     expect(new Set(calls.map((c) => c.name))).toEqual(new Set(NAMES));
     expect(calls.filter((c) => c.threw).length).toBe(0);
@@ -47,7 +47,7 @@ describe('指紋', () => {
       '温かな光',
       '石像の目',
       '天井が軋み',
-      '王の姿が砕け',
+      '六枚の羽が燃え落ち',
       '亡霊を呼び出した',
     ])
       expect(said).toContain(w);

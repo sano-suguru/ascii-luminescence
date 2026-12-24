@@ -60,17 +60,22 @@ export interface Glyph {
   cz?: number;
   ti?: number | undefined;
   fh?: number;
-  // 爪（王の影の二つ目の姿の手）：握る先の手首の位置と、指のどこか（0 から 1）
+  // 王の影の二つ目の姿の下あご：口を開ける時に動く向きと長さ。gl は、炎を溜めると光る口の中の点
   hx?: number;
   hy?: number;
   hz?: number;
-  cf?: number;
+  gl?: number;
+  // 面の点（王の影の二つの姿）：面の向き n（目の反対を向く時は描かない）と、縁に見える時の文字 eg・色 ec・明るさ eb
+  n?: Vec3;
+  eg?: number;
+  ec?: Color;
+  eb?: number;
   /** 回る物（orbit）の位相のずれ */
   da?: number;
 }
 /** 点に足す値（Object.assign で上書きする） */
 export type Extra = Partial<
-  Pick<Glyph, 'piv' | 'pz' | 'ph' | 'sd' | 'r' | 'th' | 'sp' | 'cx' | 'cy' | 'cz' | 'ti' | 'fh' | 'hx' | 'hy' | 'hz' | 'cf'>
+  Pick<Glyph, 'piv' | 'pz' | 'ph' | 'sd' | 'r' | 'th' | 'sp' | 'cx' | 'cy' | 'cz' | 'ti' | 'fh' | 'hx' | 'hy' | 'hz' | 'gl'>
 >;
 /** 形。noExtra は、描画で飾りの点を足さない印 */
 export type Body = Glyph[] & { noExtra?: boolean };

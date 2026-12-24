@@ -1106,9 +1106,8 @@ export interface Monster {
   hitT?: number;
   /** 見えない生き物の姿が現れている、終わりの時刻 */
   showT?: number;
-  /** 体の明るさ（生き物の処理が入れる）と、心臓を見せるか（王の影。src/lib/levels.ts の spawnFinalBoss） */
+  /** 体の明るさ（生き物の処理が入れる） */
   glow?: number;
-  heartOn?: boolean;
   /** 図鑑に出している生き物（tick が動かさない。src/lib/gallery.ts の showBeast） */
   galShow?: boolean;
   /** ここから下は、描く処理（src/lib/bodies/draw.ts）と見た時の説明（src/lib/look.ts）・灯り（src/lib/lightmap.ts の updateLights）が読む欄。

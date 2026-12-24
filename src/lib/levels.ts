@@ -52,7 +52,7 @@ import { updatePlayer } from './player.ts';
 import { css } from './color.ts';
 import { G } from './glyphs.ts';
 import { transformShadow } from './bodies/auras.ts';
-import { shadowKingScale } from './bodies/lords.ts';
+import { shadowKingScale } from './bodies/lastking.ts';
 import { dropRun } from './runsave.ts';
 
 /** 今の階 */
@@ -355,13 +355,12 @@ export function spawnFinalBoss(): void {
     boss: true,
     lich: false,
     light: 6,
-    verb: '黒い太陽を頭に浮かべ、長い剣を手に、底の闇から立ち上がった',
+    verb: '六枚の羽を広げ、長い剣を手に、底の闇から浮かび上がった',
   };
   const b = makeMonster({ key: 'final', cx, cz, g: -1, lead: true });
   b.sleep = false;
   b.aware = 1.25;
   b.noticed = true;
-  b.heartOn = true;
   here.monsters.push(b);
   must(here.finalSt).boss = b;
   sRumble(0.9, 3);

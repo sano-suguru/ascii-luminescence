@@ -457,7 +457,7 @@ export async function drawCases(F, seeds) {
         lights: D.lights.map((L) => [L.fade, L.boost]),
         doors: D.doors.map((d) => [d.o, d.creaked, d.gone]),
         webs: D.webs.map((w) => [w.gone, w.shake, w.touchT]),
-        mons: here.monsters.map((m) => [m.aware, m.sleep, m.wait, m.goal, m.goalT, m.hitT, m.glow, m.heartOn]),
+        mons: here.monsters.map((m) => [m.aware, m.sleep, m.wait, m.goal, m.goalT, m.hitT, m.glow]),
         bolts: fight.boltFx,
         zaps: fight.zapQueue.map((z) => [z.t, z.done]),
         zapLog,

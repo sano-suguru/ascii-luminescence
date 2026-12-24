@@ -32,8 +32,8 @@ export const MARK_H = {
   cleaner: 0.8,
   watcher: 2.0,
   golem: 1.9,
-  shadowking: 3.58,
-  shadowserpent: 3.7,
+  shadowking: 4.6,
+  shadowbeast: 4.75,
 };
 const markTable: Readonly<Record<string, number>> = MARK_H;
 /** 頭の上の印（眠っている z・気づいた !・怪しんでいる ?・攻撃の溜めの !）の、足もとからの高さ（MARK_H に体の大きさを掛けて 0.25 足す） */

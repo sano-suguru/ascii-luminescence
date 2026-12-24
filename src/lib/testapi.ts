@@ -635,14 +635,16 @@ export function initTestApi(): void {
         if (!m) return null;
         const d0 = buf.dn,
           p0 = buf.pN;
-        let d1 = d0;
+        let d1 = 0;
         const pts: [number, number, number][] = [];
         try {
+          // 画面の分の続きから描くと、文字の多い体（王の影）が上限 DYN_MAX で切れるので、頭から描いて数える（画面の分は、次の1枚で全部書き直される）
+          buf.dn = 0;
           gfx.drawBodyOnly = true;
           if (m.ty.habitat === 'deep') drawTentacles(m, clock.time);
           drawMonster0(m, clock.time);
           d1 = buf.dn;
-          for (let k = d0; k < d1; k++) pts.push([nth(dPos, k * 3), nth(dPos, k * 3 + 1), nth(dPos, k * 3 + 2)]);
+          for (let k = 0; k < d1; k++) pts.push([nth(dPos, k * 3), nth(dPos, k * 3 + 1), nth(dPos, k * 3 + 2)]);
         } finally {
           gfx.drawBodyOnly = false;
           buf.dn = d0;

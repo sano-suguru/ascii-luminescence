@@ -4,6 +4,7 @@
 // 呼ぶのは生き物の描画（src/lib/bodies/draw.ts の drawMonster0）と、最深部の処理（src/lib/levels.ts の updateFinal）。
 // 見た目の乱数 mr() を引く順番を変えると、同じシードでも違う見た目になるので、順番を変えないこと。
 import { must, nth } from '../array.ts';
+import type { Color } from '../color.ts';
 import { sNoise, sOut, sRumble, sTone, sndReady } from '../audio.ts';
 import { MTYPES } from '../creatures.ts';
 import { G } from '../glyphs.ts';
@@ -12,12 +13,12 @@ import { dyn, spawn } from '../particles.ts';
 import { clamp } from '../rng.ts';
 import { mpick, mr, sndRand, withMobRand } from '../random.ts';
 import { sEnv } from '../sound.ts';
-import { type Monster, SND, adv, clock, here, player, vfx } from '../state.ts';
+import { type Mob, type Monster, SND, adv, clock, gfx, here, player, vfx } from '../state.ts';
 import { BASE_H, CELL, MW } from '../world.ts';
 import { buildForm } from './build.ts';
 import type { Body } from './kit.ts';
 import { salaBody, tailSwish } from './beasts.ts';
-import { shadowSerpentScale } from './bosses.ts';
+import { BEAST_MOUTH, HIDDEN, shadowBeastScale, toward } from './lastking.ts';
 import { KRAKEN_T } from './lords.ts';
 
 /** まわりの飾りを付ける生き物（足もとの高さ y と向き yaw を持つ） */
@@ -199,10 +200,10 @@ export function dragonAura(m: Mon, _t: number): void {
 }
 
 /**
- * 王の影：裾から床を渡って、まわりの3方向へ流れる影の筋と暗い霧。
- * 一つ目の姿は、傷つくほど体から光のかけらがこぼれる
+ * 王の影：暗い霧と、一つ目の姿は床を渡ってまわりの3方向へ流れる影の筋（傷つくほど、体から光のかけらもこぼれる）、
+ * 二つ目の姿は、炎の息を吐く時に一番大きな口から前へ流れる火の粒
  */
-export function shadowAura(m: Mon, t: number): void {
+export function shadowAura(m: Mon & Pick<Mob, 'act'>, t: number): void {
   const sc = m.ty.scale || 1,
     dp = toPlayer(m);
   if (dp > 40) return;
@@ -225,7 +226,36 @@ export function shadowAura(m: Mon, t: number): void {
       0,
     );
   }
-  const targets: (readonly [number, number])[] = [0, 1, 2].map((k) => {
+  if (m.phase2 && m.act?.mv.name === '炎の息' && m.act.phase === 'rest' && m.act.mv.rest - m.act.left < 0.7) {
+    const cy = Math.cos(m.yaw),
+      sy = Math.sin(m.yaw),
+      [hx, hy, hz] = BEAST_MOUTH,
+      x = m.x + (hx * cy + hz * sy) * sc,
+      y = m.y + hy * sc,
+      z = m.z + (hz * cy - hx * sy) * sc;
+    // 口は体の真ん中から外れているので、帯（体の正面のまっすぐな線）の上の1点へ落ちるように向ける
+    for (let q = 0; q < 9; q++) {
+      const d = 4 + mr() * 10,
+        w = (mr() - 0.5) * 1.8,
+        life = 0.3 + d * 0.025;
+      spawn(
+        x,
+        y,
+        z,
+        (m.x + sy * d + cy * w - x) / life,
+        (m.y + 0.2 - y) / life,
+        (m.z + cy * d - sy * w - z) / life,
+        life,
+        G(mpick(['^', '*', "'", '~'])),
+        0.24,
+        2.6,
+        0.7 + mr() * 0.9,
+        0.2,
+        0,
+      );
+    }
+  }
+  const targets: (readonly [number, number])[] = (m.phase2 ? [] : [0, 1, 2]).map((k) => {
     const a = (k / 3) * Math.PI * 2 + 0.5;
     return [m.x + Math.cos(a) * 4.5 * sc, m.z + Math.sin(a) * 4.5 * sc] as const;
   });
@@ -267,7 +297,7 @@ export function shadowAura(m: Mon, t: number): void {
 }
 
 /**
- * 王の影の変身：封印が破れ、一つ目の姿の文字が、2.5秒かけて二つ目の姿（MTYPES.final2）へ流れ込む。
+ * 王の影の変身：六枚の羽が燃え落ち、一つ目の姿の文字が、2.5秒かけて二つ目の姿（MTYPES.final2）へ流れ込む。
  * その間は攻撃が効かない。地鳴りと揺れと光、飛び散るかけらと落ちる闇、低い和音。伝言は2つ（2つ目は1.5秒後）
  */
 export function transformShadow(b: Monster & { form: Body }): void {
@@ -291,9 +321,9 @@ export function transformShadow(b: Monster & { form: Body }): void {
       1.6 + mr(),
       G(mpick(['/', '\\', '<', '>', '^'])),
       0.28,
-      2.6,
-      2.5,
-      3.0,
+      2.8,
+      1.3,
+      0.5,
       0,
     );
   }
@@ -321,74 +351,65 @@ export function transformShadow(b: Monster & { form: Body }): void {
       o = sOut(b.x, b.z, 0.3);
     for (const f of [55, 82.5, 110, 164.8]) sEnv(sTone(t0, 'sawtooth', f, f * 0.97, 3.5, o), t0, 0.4, 3, 0.25);
   }
-  const from = b.form.filter((p) => p.part !== 'crack' && p.part !== 'heart');
+  const from = b.form;
   // 二つ目の姿は一つ目の大きさのまま。背が高いので、天井に収まらない所だけ縮める（階が無い時は縮めない）
   const ceilH = here.D ? (here.D.ceil[Math.floor(b.z / CELL) * MW + Math.floor(b.x / CELL)] ?? BASE_H) : Infinity;
-  const final2 = {
-    ...b.ty,
-    form: 'shadowserpent',
-    sk: 'final2',
-    scale: shadowSerpentScale(b.ty.scale, ceilH),
-    speed: (b.ty.speed || 0.8) * 1.35,
-    verb: '封印が破れ、底の闇から長い体をもたげた影',
-  };
+  const col: Color = [1.0, 0.42, 0.3],
+    final2 = {
+      ...b.ty,
+      form: 'shadowbeast',
+      sk: 'final2',
+      scale: shadowBeastScale(b.ty.scale, ceilH),
+      speed: (b.ty.speed || 0.8) * 1.35,
+      col,
+      verb: '黒い海から上がった、七つの首と十本の角の獣',
+    };
   MTYPES['final2'] = final2;
   b.ty = final2;
   b.form = withMobRand(b, () => buildForm(b.ty));
   b.morph = { from, t0: clock.time, dur: 2.5 };
-  msg(`<b style="color:#a98cff">&amp;</b>王の姿が砕け、封じられていた闇があふれ出した。`);
-  setTimeout(() => msg(`<b style="color:#a98cff">&amp;</b>${last.title}${last.name}の影が、底の闇から長い体をもたげた。`), 1500);
+  msg(`<b style="color:#a98cff">&amp;</b>六枚の羽が燃え落ち、王の足もとから、黒い海が湧き上がってくる。`);
+  setTimeout(() => msg(`<b style="color:#a98cff">&amp;</b>${last.title}${last.name}の影が、七つの首をもたげた。`), 1500);
 }
 
-/**
- * 縦に立つ輪の上の点（その輪の面の中の横の位置 w、前後の位置 z）を、輪の面が目（プレイヤー）の方を
- * 向くように回した、体の向きでの x と z。目が真上にいる時は回さない（src/lib/bodies/draw.ts の drawMonster0 の halo と同じ回し方）
- */
-const faceEye = (m: Mon, w: number, z: number): readonly [number, number] => {
-  const ex = player.x - m.x,
-    ez = player.z - m.z,
-    el = Math.hypot(ex, ez),
-    cm = Math.cos(m.yaw),
-    sm = Math.sin(m.yaw),
-    ux = el > 1e-3 ? ez / el : cm,
-    uz = el > 1e-3 ? -ex / el : -sm;
-  return [w * (ux * cm - uz * sm), z + w * (ux * sm + uz * cm)];
-};
-
-/** 姿を変える途中を描く：二つ目の姿の文字が、一つ目の姿の文字から飛んでくる。終わったら morph を消して false を返す（描いたら true） */
-export function drawMorph(m: Mon & { form: Body }, t: number): boolean {
+/** 姿を変える途中を描く：二つ目の姿の文字が、一つ目の姿の文字から飛んでくる（獣の首は、1本ずつ遅れて生える）。終わったら morph を消して false を返す（描いたら true） */
+export function drawMorph(m: Mon & { form: Body }): boolean {
   const M = must(m.morph, '姿を変える途中 morph'),
     f = clamp((clock.time - M.t0) / M.dur, 0, 1);
   if (f >= 1) {
     m.morph = null;
     return false;
   }
-  const e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2,
+  const ease = (v: number): number => (v < 0.5 ? 2 * v * v : 1 - Math.pow(-2 * v + 2, 2) / 2),
+    all = ease(f),
     sc = m.ty.scale,
     cy = Math.cos(m.yaw),
     sy = Math.sin(m.yaw),
     F = M.from,
-    n = F.length;
+    n = F.length,
+    ex = gfx.camera.position.x - m.x,
+    ez = gfx.camera.position.z - m.z,
+    elx = ex * cy - ez * sy,
+    ely = gfx.camera.position.y - m.y,
+    elz = ex * sy + ez * cy;
   for (let i = 0; i < m.form.length; i++) {
     const p = nth(m.form, i);
-    if (p.part === 'heart') continue;
     const q = nth(F, (i * 7) % n);
-    // the black sun's points start from the ring as it is drawn at this moment: turned round the ring as far as drawMonster0's halo turns it, and turned to face the eye
-    const ha = t * (q.sp || 0.2) + q.ph,
-      hw = Math.cos(ha) * (q.r ?? 0),
-      qy = q.part === 'halo' ? (q.cy ?? 0) + Math.sin(ha) * (q.r ?? 0) : q.y;
-    const [qx, qz] = q.part === 'halo' ? faceEye(m, hw, q.z) : [q.x, q.z];
-    const lx = (qx + (p.x - qx) * e) * sc,
-      ly = (qy + (p.y - qy) * e) * sc + Math.sin(f * Math.PI) * 0.3 * sc * Math.sin(i),
-      lz = (qz + (p.z - qz) * e) * sc,
+    // 首（獣）は、付け根から頭へ、1本ずつ順に
+    const late = p.part === 'hydra' ? (p.ti ?? 0) * 0.07 + (p.fh ?? 0) * 0.12 : 0,
+      e = late ? ease(clamp((f - late) / (1 - late), 0, 1)) : all;
+    if (p.n && e > 0.5 && toward(p.n, elx / sc - p.x, ely / sc - p.y, elz / sc - p.z) < HIDDEN) continue;
+    const lx = (q.x + (p.x - q.x) * e) * sc,
+      ly = (q.y + (p.y - q.y) * e) * sc + Math.sin(f * Math.PI) * 0.3 * sc * Math.sin(i),
+      lz = (q.z + (p.z - q.z) * e) * sc,
       col = p.col || m.ty.col,
-      k = (f < 0.5 ? q.b : p.b) * 0.62 * (0.8 + 0.6 * Math.sin(f * Math.PI));
+      k = (e < 0.5 ? q.b : p.b) * 0.62 * (0.8 + 0.6 * Math.sin(f * Math.PI));
     dyn(
       m.x + lx * cy + lz * sy,
       m.y + ly,
       m.z - lx * sy + lz * cy,
-      f < 0.5 ? q.g : p.g,
-      (f < 0.5 ? q.s : p.s) * sc,
+      e < 0.5 ? q.g : p.g,
+      (e < 0.5 ? q.s : p.s) * sc,
       col[0] * k,
       col[1] * k,
       col[2] * k,

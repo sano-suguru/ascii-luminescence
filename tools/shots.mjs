@@ -31,7 +31,7 @@ const BY_FORM = {
   lichking: { yaw: 0.25 },
   nagaqueen: { yaw: 0.25 },
   shadowking: { yaw: 0.25 },
-  shadowserpent: { yaw: 0.25 },
+  shadowbeast: { yaw: 0.25 },
   olddragon: { yaw: 1.2, pitch: 0.3 }, // 斜め前だと頭が画面の端や図鑑の枠に隠れる。少し上から見ると、頭まで枠の上に収まる
   spiderqueen: { yaw: 1.1 }, // 横寄りの方が、胴と頭が脚に埋もれない
 };

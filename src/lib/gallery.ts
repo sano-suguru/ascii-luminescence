@@ -4,7 +4,8 @@
 // 図鑑と試しの間の世界の中の文字 drawGallery。
 // 図鑑の枠は、背の低い画面（高さ 520px 以下。galSide）では左に縦に置き、絵を右にずらして（shiftView）生き物を枠の右の空いた所の真ん中に写す。それ以外は下に置く。
 import { lookup, must, nth } from './array.ts';
-import { beastSamples, SHADOW_KING_SC } from './bodies/lords.ts';
+import { SHADOW_KING_SC } from './bodies/lastking.ts';
+import { beastSamples } from './bodies/lords.ts';
 import { css } from './color.ts';
 import { type MonsterType, MTYPES } from './creatures.ts';
 import { makeRune, makeStrong, resetRunes } from './gear.ts';
@@ -141,7 +142,7 @@ export function galleryList(): GalleryEntry[] {
       boss: true,
       lich: false,
       light: 6,
-      verb: '光の届かない底で、長い剣を手に立っている。頭の上に、黒い太陽が浮かんでいる',
+      verb: '六枚の羽を広げて宙に浮き、長い剣を下へ向けて、光の届かない底で待っている',
     },
   });
   out.push({
@@ -150,15 +151,15 @@ export function galleryList(): GalleryEntry[] {
       ...lookup(MTYPES, 'L'),
       ch: '&',
       look: null,
-      form: 'shadowserpent',
+      form: 'shadowbeast',
       sk: 'final2',
       name: '王の影（底の闇）',
       scale: SHADOW_KING_SC,
-      col: [0.62, 0.48, 1.0],
+      col: [1.0, 0.42, 0.3],
       boss: true,
       lich: false,
       light: 6,
-      verb: '冠と外套を失い、底の闇から長い体をもたげた影',
+      verb: '七つの首と十本の角を持つ獣。頭の一つに、治りかけの深い傷がある',
     },
   });
   return out;
@@ -358,7 +359,6 @@ export function showBeast(i: number): void {
   m.hidden = false;
   m.wait = 1e9;
   m.galShow = true;
-  m.heartOn = true;
   m.rise = 1;
   m.surf = 1;
   m.yaw = 0;
@@ -516,7 +516,7 @@ export function updateGallery(dt: number): void {
                 ? 1.05
                 : m.ty.form === 'shadowking'
                   ? 1.75
-                  : m.ty.form === 'shadowserpent'
+                  : m.ty.form === 'shadowbeast'
                     ? 1.9
                     : m.ty.form === 'deepkraken'
                       ? 2.0

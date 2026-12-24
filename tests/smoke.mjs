@@ -229,7 +229,7 @@ await withBrowser(
     }
     await dr.close();
 
-    // 9. 最深部：伝説の物を3つ持つと、少しして王の影が出る（持っていない間は出ない）。背の高さは約7（天井より低い）で、8離れて見ると全身が画面に収まる。
+    // 9. 最深部：伝説の物を3つ持つと、少しして王の影が出る（持っていない間は出ない）。背の高さは約8.5（上げた羽の先まで。天井より低い）で、8離れて見ると全身が画面に収まる。
     // どこでも攻撃が当たり、体力を半分より減らすと二つ目の姿になる。大きさは一つ目のまま（天井が低い所だけ縮む）で、天井より低い
     console.log('■ 9');
     const fin = await newPage(browser, errs);
@@ -262,7 +262,7 @@ await withBrowser(
           dbg.hit(25);
           __test.advance(0.1);
           const v = __test.monsterView('final');
-          if (v && v.form === 'shadowserpent') second = v;
+          if (v && v.form === 'shadowbeast') second = v;
         }
         __test.advance(3);
         return { first, second, after: __test.monsterView('final') };
@@ -272,12 +272,12 @@ await withBrowser(
     if (typeof king === 'string') errs.push(`9：${king}`);
     else {
       const { first, second, after } = king;
-      if (!(first.world.y1 > 6 && first.world.y1 < 7.6)) errs.push(`9：王の影の背の高さが約7でない：${JSON.stringify(first.world)}`);
+      if (!(first.world.y1 > 7.8 && first.world.y1 < 9)) errs.push(`9：王の影の背の高さが約8.5でない：${JSON.stringify(first.world)}`);
       if (!(first.world.y1 < first.ceil)) errs.push(`9：王の影が天井を突き抜ける：${first.world.y1} / ${first.ceil}`);
       if (!(first.cut < 0.02)) errs.push(`9：8離れて見た王の影が、画面からはみ出す（${first.cut}）`);
       if (!second) errs.push('9：体力を半分より減らしても、二つ目の姿にならない');
       else {
-        const want = Math.max(1.2, Math.min(first.scale, (second.ceil - 0.3) / 3.6));
+        const want = Math.max(1.2, Math.min(first.scale, (second.ceil - 0.3) / 4.45));
         if (Math.abs(second.scale - want) > 0.05)
           errs.push(`9：二つ目の姿の大きさが、一つ目のまま（天井が低い所だけ縮む）でない：${second.scale}（${want} のはず）`);
         if (!(after && after.world.y1 < after.ceil)) errs.push(`9：二つ目の姿が天井を突き抜ける：${JSON.stringify(after)}`);

@@ -230,7 +230,6 @@ export async function pickupCases(makeF, seeds, page) {
             m.alert,
             m.phase2,
             m.invulnT,
-            m.heartOn,
             m.ty.name,
           ]),
           items: D.items,
