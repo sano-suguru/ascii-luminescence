@@ -38,7 +38,7 @@ const SEC = {
   levels: 12,
 };
 // tests/ の .mjs のうち、ここで走らせない物（テストの部品と、pnpm check が走らせる glyphs）。これと SEC のどちらにも無いファイルがあれば止める
-const NOT_TESTS = ['lib', 'run', 'reach', 'gallery-specimens', 'glyphs', 'page-fakes'];
+const NOT_TESTS = ['lib', 'run', 'reach', 'gallery-specimens', 'glyphs', 'page-fakes', 'd1'];
 const missing = readdirSync(import.meta.dirname)
   .filter((f) => f.endsWith('.mjs'))
   .map((f) => f.slice(0, -4))

@@ -1,12 +1,27 @@
-// Cloudflare Workers（静的アセットのみ）。dist/ は pnpm build（Vite）で作る（git には入れない）。ソースマップは dist/ に入れない（.build/maps/）。
+// Cloudflare Workers：静的アセット（dist/。pnpm build で作る。git には入れない）と、オンラインの API（worker/index.ts。/api/ の下と、ファイルの無い道の 404）。
+// ソースマップは dist/ に入れない（.build/maps/）。
 // Workers Builds の設定：Build command = pnpm build、Deploy command = npx wrangler deploy
 // Node の版は .node-version で決まる。pnpm の版は、Workers Builds が Corepack を通して package.json の packageManager から決めるが、
 // Node 25 からは Corepack が Node に入っていないので、効かないおそれがある。Workers Builds の変数で PNPM_VERSION=12.30.1 も指定しておく。
 // Workers Builds の資料に Node 26 の記載が無い。組み立てに失敗したら、Workers Builds の変数で NODE_VERSION=24 にする（組み立ては Node 22.12 以上で動く。Vite 8 の条件）
 {
   "name": "ascii-luminescence",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
   "assets": {
     "directory": "./dist",
+    // 静的なファイルは、これまでどおり Worker を通さずに答える（無料で、回数に数えない）
+    "run_worker_first": ["/api/*"],
   },
+  // ログは、API が自分で書く失敗の行だけ。呼び出しごとの記録（IP などが入る）と、トレース（端末の種類や地域が入る）は残さない
+  "observability": {
+    "enabled": true,
+    "logs": { "invocation_logs": false },
+    "traces": { "enabled": false },
+  },
+  // オンラインのデータベース（D1）。これが無い間、API はいつも「切れている」と答え、ゲームはそのまま遊べる。
+  // 用意の手順は docs/ONLINE.md。database_id の無いまま書くと、公開の時に勝手に作られるので、作ってから書く
+  // "d1_databases": [
+  //   { "binding": "DB", "database_name": "ascii-luminescence", "database_id": "ここに番号", "migrations_dir": "worker/migrations" },
+  // ],
 }

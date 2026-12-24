@@ -30,7 +30,7 @@
 - [x] 全部の文言の英語と、文字の幅
 
 ### 段階4 オンライン
-- [ ] API（Hono・D1・版・検査・期限・回数）と、そのテスト
+- [x] API（Hono・D1・版・検査・期限・回数）と、そのテスト：https://github.com/sano-suguru/ascii-luminescence/pull/235
 - [ ] 同じ世界（週ごとの種）
 - [ ] 残り火・敵討ち
 - [ ] 書き置き・助かった

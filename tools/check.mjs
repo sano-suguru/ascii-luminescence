@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 const ROOT = join(import.meta.dirname, '..'),
   bin = (name) => join(ROOT, 'node_modules/.bin', name);
-const LINT = ['tools', 'tests', '.claude/hooks', 'src/main.js', 'src/lib', 'vite.config.mjs', 'vitest.config.mjs'];
+const LINT = ['tools', 'tests', '.claude/hooks', 'src/main.js', 'src/lib', 'worker', 'vite.config.mjs', 'vitest.config.mjs'];
 // 長い物から始める（単体テストが一番長い）
 const STEPS = [
   ['単体テスト', bin('vitest'), ['run']],
