@@ -53,11 +53,12 @@ const keys = new WeakMap<readonly string[], Key>();
 const made = new Map<string, readonly [readonly string[], readonly Arg[]]>();
 const MADE_MAX = 600;
 
-const bare = (s: string): string => s.replace(/<[^>]*>/g, '');
+/** 頭のタグを飛ばした残り（最初の字を見るため） */
+const afterTags = (s: string): string => /^(?:<[^>]*>)*(.*)$/s.exec(s)?.[1] ?? s;
 const cap = (s: string): string => s.replace(/^((?:<[^>]*>)*)([a-z])/, (_m, a: string, b: string) => a + b.toUpperCase());
 /** 英語の冠詞。大文字で始まる物（固有の名前）と、すでに冠詞の付いた物には付けない */
 const article = (kind: string, s: string): string => {
-  const w = bare(s);
+  const w = afterTags(s);
   if (/^[A-Z]/.test(w) || /^(?:the|a|an|some\w*|your|its) /.test(w)) return s;
   return `${kind === 'the' ? 'the' : /^[aeiou]/.test(w) ? 'an' : 'a'} ${s}`;
 };

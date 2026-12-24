@@ -142,7 +142,7 @@ describe('引き方', () => {
 
 describe('枠に収まるか', () => {
   // 装備の画面は PACK_W、レベルアップと祭壇の画面は ALTAR_W。はみ出した文は、画面で黙って切られる
-  const fit = (W, rows) => rows.filter((r) => visW(r) > W).map((r) => `${visW(r) - W} マス多い：${r.replace(/<[^>]*>/g, '')}`);
+  const fit = (W, rows) => rows.filter((r) => visW(r) > W).map((r) => `${visW(r) - W} マス多い：${r}`);
   it.each(['ja', 'en'])('%s：ルーンと武器の説明・名前', (k) => {
     setLang(k, false);
     const types = Object.keys(RUNE_DEF).filter((t) => ['atk', 'elem', 'trig', 'mod', 'body'].includes(RUNE_DEF[t].cat)),
