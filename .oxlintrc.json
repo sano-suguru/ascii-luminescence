@@ -115,9 +115,9 @@
     },
     {
       // 遊ぶ人と同じ入力で動かす道具（ページの中で動く部分がある）
-      "files": ["tools/drive.mjs", "tools/pad.mjs"],
+      "files": ["tools/drive.mjs", "tools/pad.mjs", "tools/bench.mjs"],
       "env": { "browser": true },
-      "globals": { "__test": "readonly" }
+      "globals": { "__test": "readonly", "dbg": "readonly" }
     },
     {
       // 自動で遊ぶ役：ページの中に入れる頭（tools/play/brain.mjs）と page.evaluate の中で、__test と画面の部品を使う

@@ -314,7 +314,8 @@ export function tick(raw: number, draw: boolean): void {
     inPhase('spread', () => stepFire());
   }
   clock.mapT += dt;
-  if (clock.mapT > 0.11) {
+  // 見える所を数え直したフレームには描かない（どちらも重いので、次のフレームへずらして、時間のかかるフレームを作らない）
+  if (clock.mapT > 0.11 && clock.fovT > 0) {
     clock.mapT = 0;
     if (ui.uiMode === 0) inPhase('map', () => drawMap());
   }

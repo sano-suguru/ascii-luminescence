@@ -256,6 +256,26 @@ export function drawMonster1(m: Mon, t: number, hitK = 1): void {
     }
   }
 }
+/** 形ごとの、足もとから一番遠い点までの長さ（大きさ scale を掛ける前） */
+const reachOf = new WeakMap<Body, number>();
+/**
+ * 体が丸ごと目の後ろにあるか（置いても写らない）。構えや羽ばたきで動く分として、体の大きさの半分と 1 を余分に見る。
+ * 体だけを写し取る時（崩れる体など）と、カメラを別の所に置いた時は、いつも偽
+ */
+function behindEye(m: Mon, form: Body): boolean {
+  if (gfx.drawBodyOnly || gfx.testCam) return false;
+  let r = reachOf.get(form);
+  if (r === undefined) {
+    r = 0;
+    // 回る点・羽の点は、軸の位置と、軸からの長さで
+    for (const p of form) r = Math.max(r, Math.hypot(p.x, p.y, p.z), Math.hypot(p.cx ?? 0, p.cy ?? 0, p.cz ?? 0) + (p.r ?? 0));
+    reachOf.set(form, r);
+  }
+  const { position: c, rotation: o } = gfx.camera,
+    k = Math.cos(o.x),
+    ahead = -(m.x - c.x) * Math.sin(o.y) * k + (m.y - c.y) * Math.sin(o.x) - (m.z - c.z) * Math.cos(o.y) * k;
+  return ahead < -(r * 1.5 * m.ty.scale + 1);
+}
 /**
  * 生き物の体を描く：眠っている姿と目覚める変身（竜と忘れられた獣）、まわりの飾りと強い個体の輪（体だけを描く時は描かない）、化けた巻物、
  * 形の点ごとの部位の動き（クラーケンは水から出ている度合いで沈む）、見えない生き物の揺らぎ、ひるんだ時の震え、頭の上の印、剣を操る者の剣（44 より遠い物は体を描かない）
@@ -330,8 +350,11 @@ export function drawMonster0(m: Mon, t: number): void {
     ez = pose ? gfx.camera.position.z - m.z : 0,
     elx = ex * cy - ez * sy,
     elz = ex * sy + ez * cy,
-    at: [number, number, number] = [0, 0, 0];
-  for (const p of m.drawForm || m.form) {
+    at: [number, number, number] = [0, 0, 0],
+    shimCore = 0.85 + 0.15 * Math.sin(t * 2.3 + m.ph), // 芯の揺らぎ（どの点も同じ）
+    form = m.drawForm || m.form;
+  // 点ごとに見た目の乱数を引く時（ひるみ・見えない敵）は、乱数の並びを変えないように省かない
+  for (const p of !fj && !m.ty.invisible && behindEye(m, form) ? [] : form) {
     if (p.part === 'tongue' && Math.sin(t * 2.3 + m.ph) < 0.6) continue;
     if (p.part === 'maw' && pose && gapeAt(p, pose) < 0.02) continue;
     if (sink > 0 && p.y - sink < KRAKEN_WATER) continue;
@@ -605,7 +628,7 @@ export function drawMonster0(m: Mon, t: number): void {
       continue;
     }
     const isCore = p.part === 'core' || p.part === 'shead';
-    const shim = isCore ? 0.85 + 0.15 * Math.sin(t * 2.3 + m.ph) : 0.62 + 0.38 * Math.sin(t * 3.1 + p.ph * 7);
+    const shim = isCore ? shimCore : 0.62 + 0.38 * Math.sin(t * 3.1 + p.ph * 7);
     let g = rim ? (p.eg ?? p.g) : p.g;
     if (!isCore && Math.sin(t * 0.8 + p.ph * 11.3) > 0.986) g = G(nth(SWAPSET, Math.floor(t * 3 + p.ph * 7) % SWAPSET.length));
     let k = (rim ? (p.eb ?? p.b) : p.b) * shim * m.glow * 0.62 * (isCore ? near : 1) * (sc < 0.9 ? 1.4 : 1);

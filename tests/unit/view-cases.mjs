@@ -3,7 +3,7 @@
 // 見た時の説明（look.ts の look）・灯りの揺らぎと灯りを描画に渡す配列（lightmap.ts の flicker・updateLights）・照準（aim.ts）。
 // F は関数をまとめた物。view.test.mjs が、場合が中身を通っているか（全部の関数を呼ぶ・止まらない・説明と灯りの種類が全部出る など）を確かめる。
 // 1つの場合では、本物の階に、全部の種類の生き物（主・忘れられた獣・王の影も）と、罠・鉄格子・床の物・灯りの種類を足し、
-// カメラ（gfx.camera は、TypeScript が読む位置だけの偽物）とプレイヤーの向きを、どれかの物へ向けて、関数を続けて呼ぶ。
+// カメラ（gfx.camera は、TypeScript が読む位置と向きだけの偽物）とプレイヤーの向きを、どれかの物へ向けて、関数を続けて呼ぶ。
 // 止まったか・置いた文字と出した粒子の数・説明の画面・描いた生き物の形の部位・灯りの種類を記録する。
 // テストを .mjs で書くのは、偽の画面の部品・偽のカメラ・偽の Web Audio を、本物の型に合わせられないため。
 // 書き換えた状態と、document・window・Math.random・音の乱数は、終わったら元に戻す。
@@ -461,7 +461,17 @@ export async function viewCases(F, seeds) {
         ? null
         : { x: px, y: 1, z: pz, col: [r(), r(), r()], t: pick([999, 0, -0.1, r()]), r: chance(0.5) ? 8 : 0 };
       // カメラ（TypeScript が読む位置だけ）と、見た時の説明を出す所
-      gfx.camera = { position: { x: px, y: 1.6, z: pz } };
+      gfx.camera = {
+        position: { x: px, y: 1.6, z: pz },
+        rotation: {
+          get x() {
+            return player.pitch;
+          },
+          get y() {
+            return player.yaw;
+          },
+        },
+      };
       const lookEl = { innerHTML: '' };
       ui.lookEl = lookEl;
       Object.assign(ui, {

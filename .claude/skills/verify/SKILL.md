@@ -50,4 +50,11 @@ node tools/drive.mjs --real --size 960x600 --do 'wait:3; shot:title; click:#ente
 まねのパッド（tools/pad.mjs）を、`pad:A`・`paddown:RT`・`stick:L 0,-1 1` のように押す。本物のパッドの手触りと振動は、ここでは確かめられない。
 
 ## 速さ
-この環境は CPU で描くので、秒数そのものは本物の端末と違う。同じ場面で、変える前と後を比べる。
+この環境は CPU で描くので、秒数そのものは本物の端末と違う。同じ場面で、変える前と後を比べる（ほかのテストを同時に走らせない）：
+```bash
+node tools/bench.mjs --out before
+```
+```bash
+node tools/bench.mjs --vs before
+```
+どの関数・どの行に時間がかかっているかは `--prof final2`（場面の名前は、道具の頭）。1〜2割の差は、2回測って同じ向きかを見る。

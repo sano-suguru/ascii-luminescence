@@ -1132,7 +1132,27 @@ export interface Pose {
   scrape: number;
   tail: number;
   necks: NeckPose[];
+  /** 上の値から決まる、どの点にも同じ計算（点は数千あるので、体ごとに1回だけ数える） */
+  same: Same;
 }
+/** 角度のコサインとサイン */
+type Turn = readonly [cos: number, sin: number];
+const turn = (a: number): Turn => [Math.cos(a), Math.sin(a)];
+/** 王：前のめり・剣の2つの角度。獣：歩く時の上下 bob・右の前足の角度 */
+interface Same {
+  lean: Turn;
+  pitch: Turn;
+  sweep: Turn;
+  bob: number;
+  paw: Turn;
+}
+const sameOf = (p: Omit<Pose, 'same'>): Same => ({
+  lean: turn(p.lean),
+  pitch: turn(p.pitch),
+  sweep: turn(p.sweep),
+  bob: 0.04 * Math.abs(Math.sin(p.walk)) * p.moving,
+  paw: turn(1.0 * p.paw - 0.3 * p.slam + 0.06 * Math.sin(p.t * 1.1 + p.ph)),
+});
 /** 続けて噛みつく首（1回目・2回目・3回目） */
 const BITERS = [3, 4, BIG];
 
@@ -1159,7 +1179,7 @@ export function lastPose(m: Posed, t: number): Pose | null {
     is = (name: string): number => (b.name === name ? w : 0),
     dizzy = clamp((m.dizzyT ?? 0) / 0.4, 0, 1),
     run = b.go ? 1 : (m.moving ?? 0);
-  const pose: Pose = {
+  const pose: Omit<Pose, 'same'> = {
     form: king ? 'king' : 'beast',
     t,
     ph,
@@ -1199,7 +1219,7 @@ export function lastPose(m: Posed, t: number): Pose | null {
     pose.pitch = 1.5 * dive + 1.35 * cut;
     // 剣は右へ引き、放つと 0.2 秒で左へ振り抜く
     pose.sweep = cut * (b.since < 0 ? 1.6 : 1.6 - 3.2 * smooth(b.since / 0.2));
-    return pose;
+    return { ...pose, same: sameOf(pose) };
   }
   const smash = is('爪の叩きつけ'),
     breath = is('炎の息'),
@@ -1247,7 +1267,7 @@ export function lastPose(m: Posed, t: number): Pose | null {
     }
     return { d, open, glow };
   });
-  return pose;
+  return { ...pose, same: sameOf(pose) };
 }
 
 /** 羽の先の口の点 p の、口の開き（0 の時は描かない） */
@@ -1288,10 +1308,8 @@ export function poseAt(p: Glyph, pose: Pose, out: [number, number, number]): voi
       // 剣：手の所を軸に、前へ起こしてから、横へ振る
       const dy = y - GRIP[1],
         dz = z - GRIP[2],
-        c = Math.cos(pose.pitch),
-        s = Math.sin(pose.pitch),
-        c2 = Math.cos(pose.sweep),
-        s2 = Math.sin(pose.sweep),
+        [c, s] = pose.same.pitch,
+        [c2, s2] = pose.same.sweep,
         fz = dz * c - dy * s;
       y = GRIP[1] + dy * c + dz * s;
       z = GRIP[2] + fz * c2 - x * s2;
@@ -1302,15 +1320,14 @@ export function poseAt(p: Glyph, pose: Pose, out: [number, number, number]): voi
     }
     if (pose.lean) {
       const dy = y - 1.5,
-        c = Math.cos(pose.lean),
-        s = Math.sin(pose.lean);
+        [c, s] = pose.same.lean;
       y = 1.5 + dy * c - z * s;
       z = z * c + dy * s;
     }
     y += pose.rise;
   } else if (p.part === 'sea') y += 0.05 * Math.sin(t * 2 + Math.hypot(x, z) * 7);
   else {
-    const bob = 0.04 * Math.abs(Math.sin(pose.walk)) * pose.moving;
+    const bob = pose.same.bob;
     if (p.part === 'hydra') {
       const n = nth(pose.necks, p.ti ?? 0),
         q = f * Math.sqrt(f);
@@ -1318,11 +1335,9 @@ export function poseAt(p: Glyph, pose: Pose, out: [number, number, number]): voi
       y += n.d[1] * q + (p.hy ?? 0) * n.open + bob;
       z += n.d[2] * q + (p.hz ?? 0) * n.open;
     } else if (p.part === 'paw') {
-      const a = 1.0 * pose.paw - 0.3 * pose.slam + 0.06 * Math.sin(t * 1.1 + ph),
-        dy = y - SHOULDER[1],
+      const dy = y - SHOULDER[1],
         dz = z - SHOULDER[2],
-        c = Math.cos(a),
-        s = Math.sin(a);
+        [c, s] = pose.same.paw;
       y = SHOULDER[1] + dy * c + dz * s - 0.42 * pose.slam * f + bob;
       z = SHOULDER[2] + dz * c - dy * s;
     } else if (p.part === 'stand') {
