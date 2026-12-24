@@ -194,7 +194,7 @@ export function initTestApi(): void {
           trans: here.trans ? here.trans.phase : null,
           maxDepth: adv.runStats && adv.runStats.maxDepth !== undefined ? adv.runStats.maxDepth : null,
           cast: gear.castSt ? { h: gear.castSt.h, t: f(gear.castSt.t), need: f(gear.castSt.need), full: gear.castSt.full } : null,
-          want: gear.want,
+          want: gear.want.join(''),
           recover: f(player.recover),
           paused: isPaused(),
           roll: !!player.roll,

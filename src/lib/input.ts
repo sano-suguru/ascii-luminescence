@@ -338,6 +338,8 @@ export function initInput(): void {
   window.addEventListener('blur', () => {
     for (const k in keys) keys[k] = false;
     ui.dragging = false;
+    // 窓の外で離したボタンは伝わらないので、待っている手を忘れる（戻った時に、勝手に溜め始めないように）
+    gear.want = [];
   });
   // ページが隠れたら（アプリの切り替えなど）、押しているキーと指を離したことにし、溜めている詠唱を散らし、探索中ならメニューを開いて止める（src/lib/screens.ts の menuOnHide）
   document.addEventListener('visibilitychange', () => {

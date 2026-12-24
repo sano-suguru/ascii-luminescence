@@ -229,6 +229,43 @@ await withBrowser(async ({ browser, base }) => {
   await advance(pg, 0.5);
   is(await E(() => window.__pad.rumbles.some((r) => r.weakMagnitude > 0.8)), '振動：溜めきった時に、はっきり震えない');
 
+  // 放った直後に両方を引いても、右を放った後に左が続く
+  await set('RT', 1);
+  for (let i = 0; i < 60 && !(await st()).cast?.full; i++) await advance(pg, 0.05);
+  await set('RT', 0);
+  await advance(pg, 0.04);
+  await set('RT', 1);
+  await set('LT', 1);
+  for (let i = 0; i < 80 && !(await st()).cast?.full; i++) await advance(pg, 0.05);
+  const first = (await st()).cast?.h,
+    other = first === 'R' ? 'L' : 'R';
+  await set(`${first}T`, 0);
+  await advance(pg, 1);
+  is((await st()).cast?.h === other, `詠唱：立ち直りの間に両方を引くと、後の手が忘れられる（先 ${first}・後 ${(await st()).cast?.h}）`);
+  // 溜めたままメニューを開き、そこで離したら、放たずに散る
+  for (let i = 0; i < 60 && !(await st()).cast?.full; i++) await advance(pg, 0.05);
+  await press('START');
+  await set(`${other}T`, 0);
+  await advance(pg, 0.1);
+  is((await open('menu')) && !(await st()).cast && !((await st()).recover > 0), 'メニュー：止まっている間に引き金を離すと、放ってしまう');
+  await press('B');
+  await advance(pg, 0.5);
+  // 階を移る間に引いた引き金は、着いた後に溜め始める
+  await E(() => dbg.to('stairs'));
+  for (let i = 0; i < 40 && !(await st()).trans; i++) {
+    await stick('L', 0, -1);
+    await advance(pg, 0.1);
+  }
+  await stick('L', 0, 0);
+  const going = !!(await st()).trans;
+  await set('RT', 1);
+  await advance(pg, 5);
+  if (going) is((await st()).depth === 2 && (await st()).cast?.h === 'R', '詠唱：階を移る間に引いた引き金が、着いた後に溜め始めない');
+  else errs.push('階段で下りられない（テストの前提が崩れた）');
+  await set('RT', 0);
+  await advance(pg, 1);
+  await E(() => __test.clearAll());
+
   // ---- レベルアップと祭壇
   console.log('■ レベルアップ・祭壇・結果');
   await E(() => dbg.exp(60));
@@ -256,8 +293,40 @@ await withBrowser(async ({ browser, base }) => {
   await pg.mouse.move(300, 300);
   await pg.mouse.move(420, 380, { steps: 4 });
   is(!(await E(() => document.body.classList.contains('pad'))), 'マウスを動かしても、マウスの遊び方に戻らない');
+  // パッドの後、キーボードで歩ける（祭壇から離れた所で。近いと、また開いて止まる）
+  await E(() => (dbg.go(3), __test.clearAll()));
+  await advance(pg, 3);
+  const from = await me();
+  await pg.keyboard.down('KeyS');
+  await advance(pg, 0.5);
+  await pg.keyboard.up('KeyS');
+  await pg.keyboard.down('KeyW');
+  await advance(pg, 0.8);
+  await pg.keyboard.up('KeyW');
+  const to = await me();
+  is(Math.hypot(to.x - from.x, to.z - from.z) > 0.2, 'パッドの後、キーボードで歩けない');
   await press('RB');
   is(await E(() => document.body.classList.contains('pad')), 'パッドを押しても、パッドの遊び方にならない');
+  // 同じ操作を出すパッドが2つ見えても、押しっぱなしのボタンは1回だけ
+  await E(() => {
+    const get = navigator.getGamepads.bind(navigator);
+    window.__one = get;
+    const value = () => {
+      const [p] = get();
+      return p ? [p, { index: 1, connected: true, mapping: 'standard', id: p.id, axes: p.axes, buttons: p.buttons }] : [];
+    };
+    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value });
+  });
+  await set('START', 1);
+  const flips = [];
+  for (let i = 0; i < 5; i++) {
+    await frames(pg, 1);
+    flips.push(await open('menu'));
+  }
+  is(flips.every(Boolean), `パッドが2つ見えると、START を押したままでメニューが開け閉めを繰り返す（${flips.join()}）`);
+  await set('START', 0);
+  await E(() => void Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: window.__one }));
+  await press('B');
   await E(() => window.__pad.connect(false));
   await advance(pg, 0.1);
   is(await open('menu'), 'パッドが外れても、止まらない');

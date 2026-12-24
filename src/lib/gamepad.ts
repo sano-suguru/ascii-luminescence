@@ -45,6 +45,8 @@ let act: PadDo | null = null;
 /** 前のフレームのボタン（押した瞬間を見分ける） */
 let was: boolean[] = [];
 const trig: Record<'L' | 'R', Trig> = { L: { down: false, ref: 0 }, R: { down: false, ref: 0 } };
+/** thumb.stick に入れた、左スティックの倒し具合（指のスティックが入れた物と見分ける。遊び方が替わっても、自分の入れた物だけを消す） */
+let padStick: [number, number] | null = null;
 /** 走っているか（左スティックを押し込むと走り、止まると終わる） */
 let run = false;
 /** 十字キーか左スティックを倒し続けている向きと、次に送るまでの秒 */
@@ -63,19 +65,20 @@ export function initGamepad(todo: PadDo): void {
     if (e.gamepad.index !== index) return;
     index = -1;
     letGo();
-    dropCast();
+    if (ui.pad) dropCast();
     // 戦いの途中に外れたら（電池切れなど）、止めて待つ
     if (ui.pad && ui.started && !adv.dead && !isPaused()) act?.menu();
   });
 }
 /** 押していた物を全部、離したことにする（歩き・走り・引き金） */
 function letGo(): void {
-  if (thumb.stick && ui.pad) thumb.stick = null;
+  if (padStick && thumb.stick === padStick) thumb.stick = null;
+  padStick = null;
   if (run) keys['ShiftLeft'] = false;
   run = false;
   edgeT = 0;
 }
-/** 標準の並びのパッドのうち、最後に動かした物（どれも動いていなければ、前と同じ物） */
+/** 標準の並びのパッドのうち、最後に動かした物。今のパッドを動かしている間は替えない（1つの本物を、変換するソフトが2つに見せることがある） */
 function currentPad(): Gamepad | null {
   // getGamepads の無い古いブラウザと、許していない iframe の中（例外になる）では、パッドを使わない
   let list: (Gamepad | null)[];
@@ -85,16 +88,9 @@ function currentPad(): Gamepad | null {
   } catch {
     return null;
   }
-  let cur: Gamepad | null = null;
-  for (const p of list) {
-    if (!p || !p.connected || p.mapping !== 'standard') continue;
-    if (p.index === index || !cur) cur = p;
-    if (p.index !== index && active(p)) {
-      cur = p;
-      break;
-    }
-  }
-  return cur;
+  const all = list.filter((p): p is Gamepad => !!p && p.connected && p.mapping === 'standard'),
+    cur = all.find((p) => p.index === index);
+  return cur && active(cur) ? cur : (all.find(active) ?? cur ?? all[0] ?? null);
 }
 /** 手で動かしているか（置いてあるだけのパッドの、スティックのずれでは動いたことにしない） */
 const active = (p: Gamepad): boolean =>
@@ -104,14 +100,12 @@ const active = (p: Gamepad): boolean =>
 export function padStep(raw: number): void {
   const p = currentPad();
   ui.padOn = !!p;
-  if (!p) {
-    if (was.length) was = [];
-    return;
-  }
-  if (p.index !== index) {
-    index = p.index;
+  if (!p || p.index !== index) {
+    index = p?.index ?? -1;
     was = [];
+    trig.L.down = trig.R.down = false;
   }
+  if (!p) return;
   const dt = Math.min(raw, 0.05),
     val = (i: number): number => {
       const b = p.buttons[i];
@@ -120,14 +114,15 @@ export function padStep(raw: number): void {
     now = p.buttons.map((_, i) => val(i) > 0.5),
     hit = (i: number): boolean => now[i] === true && was[i] !== true;
   if (active(p) && document.hasFocus()) setInput('pad', padKind(p.id));
+  // 引き金は、遊び方が替わった瞬間に離しても、離したことが伝わるように、いつも読む
+  const pulls = { L: trigStep(trig.L, val(B.LT)), R: trigStep(trig.R, val(B.RT)) };
   if (ui.pad && document.hasFocus()) {
     // 音は、ボタンを押すまで鳴らせないブラウザがある（鳴らせるようになるまで、押すたびに頼む）
     if (SND.ctx?.state === 'suspended' && now.some((_, i) => hit(i))) sndInit();
-    const pulls = { L: trigStep(trig.L, val(B.LT)), R: trigStep(trig.R, val(B.RT)) },
-      s = screenNow();
+    const s = screenNow();
     if (s) {
       letGo();
-      for (const h of ['L', 'R'] as const) if (pulls[h] < 0) releaseCast(h);
+      letCast(pulls);
       inScreen(p, dt, s, hit, val);
     } else {
       clearPick();
@@ -137,12 +132,17 @@ export function padStep(raw: number): void {
     }
   } else {
     letGo();
+    letCast(pulls);
     clearPick();
   }
   was = now;
   rumbleStep(p);
 }
 
+/** 離した引き金の手を放つ */
+function letCast(pulls: Record<'L' | 'R', number>): void {
+  for (const h of ['L', 'R'] as const) if (pulls[h] < 0 && gear.hands) releaseCast(h);
+}
 const axis = (p: Gamepad, i: number): number => p.axes[i] ?? 0;
 
 /** 探索中の1フレーム */
@@ -150,13 +150,13 @@ function inPlay(p: Gamepad, dt: number, hit: (i: number) => boolean, pulls: Reco
   const dead = padVal('dead'),
     [x, y] = shapeStick(axis(p, 0), axis(p, 1), dead, 1),
     far = Math.hypot(x, y);
-  thumb.stick = [x, y];
+  thumb.stick = padStick = [x, y];
   if (hit(B.L3)) run = !run;
   if (far < 0.35) run = false;
   if (run || keys['ShiftLeft']) keys['ShiftLeft'] = run;
   lookStep(p, dt, dead);
   // 押した・離したは、同じフレームで両方あっても、離した方を先に（右を放った直後に、左を溜め始められるように）
-  for (const h of ['L', 'R'] as const) if (pulls[h] < 0 && gear.hands) releaseCast(h);
+  letCast(pulls);
   for (const h of ['L', 'R'] as const) if (pulls[h] > 0 && gear.hands) pressCast(h);
   if (hit(B.LB) || hit(B.A)) startRoll();
   if (hit(B.RB)) act?.build();

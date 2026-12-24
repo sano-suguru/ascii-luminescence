@@ -705,8 +705,8 @@ export interface Gear {
   /** 持ち物のルーン */
   bag: Rune[];
   castSt: CastState | null;
-  /** ボタンを押したまま、まだ溜め始められずに待っている手（src/lib/chant.ts の pressCast。無ければ null） */
-  want: 'L' | 'R' | null;
+  /** ボタンを押したまま、まだ溜め始められずに待っている手（先に押した順。src/lib/chant.ts の pressCast） */
+  want: ('L' | 'R')[];
   swapSt: SwapState | null;
   builds: (Build | null)[];
   /** 今の組み合わせ（-1 はどれでもない） */
@@ -725,7 +725,7 @@ export const gear: Gear = {
   hands: null,
   bag: [],
   castSt: null,
-  want: null,
+  want: [],
   swapSt: null,
   builds: [null, null],
   buildIdx: -1,

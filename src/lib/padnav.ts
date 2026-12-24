@@ -101,9 +101,9 @@ function mid(el: HTMLElement): [number, number] {
   const r = el.getBoundingClientRect();
   return [r.left + r.width / 2, r.top + r.height / 2];
 }
-/** 画面の中の押せる物（装備の画面でルーンを選んでいる間は、はめられる枠と、選んだ枠だけ） */
+/** 画面の中の押せる物（別のタブを開くリンクは、パッドでは戻れないので除く。装備の画面でルーンを選んでいる間は、はめられる枠と、選んだ枠だけ） */
 function choices(s: Screen): HTMLElement[] {
-  const all = [...s.el.querySelectorAll<HTMLElement>('button,a,input')].filter(
+  const all = [...s.el.querySelectorAll<HTMLElement>('button,a:not([target]),input')].filter(
     (b) => b.offsetParent !== null && !b.classList.contains('off'),
   );
   if (s.id !== 'pack' || !ui.packSel) return all;

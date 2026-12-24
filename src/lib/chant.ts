@@ -69,11 +69,12 @@ export function beginCast(h: Side): boolean {
  * 放った直後の立ち直りの間や、反対の手を放つ前に押した分が無駄にならず、左右を休みなく続けられる
  */
 export function pressCast(h: Side): void {
-  gear.want = beginCast(h) || isPaused() ? null : h;
+  gear.want = gear.want.filter((k) => k !== h);
+  if (!beginCast(h) && !isPaused()) gear.want.push(h);
 }
 /** 溜めている術と、押したままの手を、放たずに散らす（離した時のように放つと、狙っていない向きへ撃つ時に） */
 export function dropCast(): void {
-  gear.want = null;
+  gear.want = [];
   if (!gear.castSt) return;
   gear.castSt = null;
   fizzle();
@@ -101,13 +102,13 @@ export function fizzle(): void {
     );
   }
 }
-/** 手 h のボタンを離した（溜めきっていれば放つ。足りなければ散る） */
+/** 手 h のボタンを離した（溜めきっていれば放つ。足りないか、止まっている間なら散る） */
 export function releaseCast(h: Side): void {
-  if (gear.want === h) gear.want = null;
+  gear.want = gear.want.filter((k) => k !== h);
   if (!gear.castSt || gear.castSt.h !== h) return;
   const c = gear.castSt;
   gear.castSt = null;
-  if (c.full) castNow(h, { chanted: true, hold: c.hold });
+  if (c.full && !isPaused()) castNow(h, { chanted: true, hold: c.hold });
   else fizzle();
 }
 /**
@@ -147,12 +148,13 @@ export function updateCast(dt: number): void {
       renderHotbar();
     }
   }
-  if (gear.want) {
-    if (!ui.started || adv.dead || here.trans) gear.want = null;
-    else if (beginCast(gear.want)) gear.want = null;
-  }
+  if (!ui.started || adv.dead) gear.want = [];
+  const next = gear.want[0];
+  if (next && beginCast(next)) gear.want.shift();
   if (!gear.castSt) return;
   if (!ui.started || adv.dead || here.trans) {
+    // 階を移る間は溜めを解き、押したままなら、着いた後に溜め直す
+    if (here.trans) gear.want.push(gear.castSt.h);
     gear.castSt = null;
     fight.beamSegs = [];
     return;
