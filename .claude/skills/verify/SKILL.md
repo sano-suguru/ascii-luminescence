@@ -26,12 +26,22 @@ node tools/drive.mjs --query 'seed=202&depth=1&god=1' --do 'wait:2; click:#gl; m
 ```bash
 node tools/drive.mjs --real --size 960x600 --do 'wait:3; shot:title; click:#enter; wait:4; hold:KeyW 3; shot:play; key:Escape; wait:1; click:#menu button.row[data-k="title"]; wait:2; reload; wait:3; text:#intropanel; eval:Object.keys(localStorage).join()'
 ```
-2回目からは `--keep` で組み立てを飛ばせる（src/ を変えたら付けない）。
+英語の端末としては `--lang en-US`。2回目からは `--keep` で組み立てを飛ばせる（src/ を変えたら付けない）。
 
 気をつける事：
 - CPU で描くので、1280x800 で1フレームに1秒ほどかかる。動きを見る時は、仮想の時計で `seq:` を使う（間の秒はゲームの秒なので、遅さの影響を受けない）。
 - `--query` を付けると、テスト用モードで開発用モードもオンになる。解放や保存を確かめる時は `--real` で、`--query` を付けない。
 - 1つの手順が30秒待っても終わらない時は止まり、その時の画面を stopped.png に残す。
+
+## オンラインの API とデータベース
+手元の本物の実行環境（workerd）と仮の D1 で動かす（外にはつながらず、本番には触らない）。裏で立ち上げ、`API とゲーム：` が出たら叩く：
+```bash
+node tools/api.mjs --port 8787 --dir .build/api
+```
+```bash
+W=$(( ($(date +%s) / 86400 - 4) / 7 )); curl -s -X POST -d "{\"pid\":\"verify-player-0001\",\"week\":$W,\"place\":\"d1\",\"h\":1,\"cell\":99,\"by\":\"k\",\"gift\":\"fire\",\"lv\":2}" localhost:8787/api/v1/ember; curl -s -X POST -d "{\"pid\":\"verify-player-0002\",\"week\":$W}" localhost:8787/api/v1/world
+```
+データベースの無い、公開したままの姿は `--off`（どの道も 503 `{"error":"off"}`、ゲームのページは 200）。dist/ が無ければ先に `pnpm build`。
 
 ## 場面への行き方
 `--query` に書く（全部は src/lib/debug.ts の `dbgUrl`）。中に入った後は `eval:` で `dbg.…`（`dbg.help()` で一覧）と `__test.…`（src/lib/testapi.ts）が使える。

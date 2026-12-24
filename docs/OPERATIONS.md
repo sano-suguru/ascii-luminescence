@@ -5,12 +5,12 @@
 ## 公開版の種類
 | 公開先 | 誰が遊ぶ | 組み立て |
 |---|---|---|
-| Cloudflare Workers（ふだんの公開） | 誰でも | `pnpm build` → dist/ |
+| Cloudflare Workers（ふだんの公開） | 誰でも | `pnpm build` → dist/ と、オンラインの API（worker/。`docs/ONLINE.md`） |
 | claude.ai の Artifact | 持ち主と、共有した人。スマホの実機で速さを測るのにも使う | `pnpm build:artifact` → .build/artifact/index.html（JS・CSS・フォントを入れた HTML 1つ） |
 
 ## Cloudflare に公開する（ふだん）
 1. 変更を PR にして、CI（`pnpm check` とブラウザのテスト）が通ってからマージする。
-2. Cloudflare の Workers Builds が git の push を受けて、`pnpm build` で組み立て、`npx wrangler deploy` で dist/ を公開する。
+2. Cloudflare の Workers Builds が git の push を受けて、`pnpm build` で組み立て、`npx wrangler deploy` で dist/ と API を公開する。
    どの枝を公開するかは Cloudflare の設定で決まる（リポジトリには無い）。組み立ての結果は Cloudflare のダッシュボードの組み立ての記録で見る。
 3. SNS に貼った時の絵（og:image）は、絶対の URL でないと読まない所が多い。Workers Builds の変数 `AL_SITE` に公開先の URL（例 `https://example.com`）を入れておくと、
    組み立ての時に絶対の URL にする（リポジトリには URL を書かない）。絵は `node tools/icons.mjs` で作り直す。
