@@ -229,8 +229,8 @@ export function look(): void {
     }
   }
   if (gasSeen && (!best || best.k === 'floor' || best.k === 'wall' || best.k === 'ceil')) best = { k: 'gas' };
-  // 足元の書き置きは、床を見ていなくても出す（敵や物を見ている時は、そちら）
-  if (net.near && (!best || ['floor', 'wall', 'ceil', 'deco', 'chasm', 'gas'].includes(best.k))) best = { k: 'note', n: net.near };
+  // 足元の書き置きは、床を見ていなくても出す（敵・物・残り火・罠を見ている時は、そちら）
+  if (net.near && !(best && ['m', 'item', 'ember', 'trap'].includes(best.k))) best = { k: 'note', n: net.near };
   let h = '';
   if (best) {
     const i = best.i,

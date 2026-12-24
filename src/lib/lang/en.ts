@@ -392,7 +392,6 @@ export const EN: Readonly<Record<string, string>> = {
   '+-- 地下迷宮へ ---': '+-- Into the Labyrinth ---',
   '壁も床も天井も、そこに棲むものも、': 'A labyrinth under the earth where walls,',
   'すべてが光る文字でできた地下迷宮。': 'floors and beasts are all made of glowing text.',
-  '深く潜るほど闇は濃く、溶岩の光が強くなる。': 'The deeper you go, the darker it gets.',
   '<span class="lab">共有の「ホーム画面に追加」で、広い画面で遊べる。': '<span class="lab">Share > "Add to Home Screen" for a bigger view.',
   'シード [<input id="seedIn" type="text" inputmode="numeric" autocomplete="off" maxlength="10" size="10" placeholder="ランダム" aria-label="シード">]':
     'Seed [<input id="seedIn" type="text" inputmode="numeric" autocomplete="off" maxlength="10" size="10" placeholder="random" aria-label="Seed">]',
@@ -1486,7 +1485,7 @@ export const EN: Readonly<Record<string, string>> = {
   // echo.ts・online.ts と、「同じ世界」の画面
   '残り火が、手の中でふっと温かくなった。': 'The ember glows warm in your hands for a moment.',
   '残り火の仇、{0}が現れた。': "The ember's killer appears: {0}.",
-  '遺された物を受け取った：{0}': 'You take what was left behind: {0}',
+  '遺された物を受け取った。': 'You take what was left behind.',
   '仇を討った。残り火が、明るく燃え上がった。': 'Avenged. The ember flares up bright.',
   落下: 'a fall',
   'Lv{0} の誰かが、{1}に倒された': 'A Lv{0} delver was slain by {a 1}',
@@ -1503,7 +1502,7 @@ export const EN: Readonly<Record<string, string>> = {
   '[F] 助かった': '[F] Thanks',
   '［助かった］': '[Thanks]',
   '[{0}] 助かった': '[{0}] Thanks',
-  '助かった {0}': 'Thanks {0}',
+  '助かった人 {0}': 'Helped {0}',
   '書き置きを残した：{0}': 'You leave a note: {0}',
   '+-- 同じ世界 ---': '+-- Shared world ---',
   '今週は、誰もが同じ形の迷宮に挑む。': 'All this week, everyone delves the very same dungeon.',
@@ -1529,8 +1528,8 @@ export const EN: Readonly<Record<string, string>> = {
   'あと {0}時間': '{0} h left',
   '[助かった]': '[Thanks]',
   '+-- 書き置き ----------------------': '+-- Leave a note ------------------',
-  '<span class="lab">迷宮が変わるまで {0}。試練は付かず、武器は初めから全部が出る。':
-    '<span class="lab">{0}, then it changes. No trials; every weapon can appear.',
+  '<span class="lab">迷宮が変わるまで {0}。試練は付かず、武器もルーンも全部が出る。':
+    '<span class="lab">{0}, then it changes. No trials; every weapon and rune can appear.',
   'つなぐと、同じ迷宮で倒れた人の残り火と、書き置きが見える。': 'Online, you see notes and the embers of those who died here.',
   '残り火に触れると、その人を倒した敵が現れる。討てば報われる。': 'Touch an ember to face its killer. Avenge it for a reward.',
   '<span class="lab">送る物：倒れた場所と理由・最期の10秒の動き・残した書き置きと印・':
@@ -1546,4 +1545,6 @@ export const EN: Readonly<Record<string, string>> = {
     '<span class="lab">Left at your feet. Readers see it in their own language.',
   '<button class="row" data-k="leave"><span class="mk"> </span>[ここに残す]</button>':
     '<button class="row" data-k="leave"><span class="mk"> </span>[Leave it here]</button>',
+  '<span class="lab">もらった「助かった」 <b>{0}</b>　討ってもらった仇 <b>{1}</b>':
+    '<span class="lab">Thanks received <b>{0}</b>   Times avenged <b>{1}</b>',
 };

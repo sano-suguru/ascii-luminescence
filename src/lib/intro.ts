@@ -80,7 +80,7 @@ function buildWorldPanel(el: HTMLElement): void {
   el.innerHTML = boxText([
     f(say('+-- 同じ世界 ---')),
     row(say('今週は、誰もが同じ形の迷宮に挑む。')),
-    row(say`<span class="lab">迷宮が変わるまで ${weekLeft()}。試練は付かず、武器は初めから全部が出る。</span>`),
+    row(say`<span class="lab">迷宮が変わるまで ${weekLeft()}。試練は付かず、武器もルーンも全部が出る。</span>`),
     f('|'),
     ...(can
       ? [
@@ -94,7 +94,7 @@ function buildWorldPanel(el: HTMLElement): void {
             ? []
             : [
                 row(
-                  `<button class="sl" type="button" data-set="net">${padTo(say('オンライン'), 12)}&lt; ${net.on ? say('つなぐ') : say('切る')} &gt;</button>  <span class="lab">${linkLine()}</span>`,
+                  `<button class="sl" id="netB" type="button" data-set="net">${padTo(say('オンライン'), 12)}&lt; ${net.on ? say('つなぐ') : say('切る')} &gt;</button>  <span class="lab">${linkLine()}</span>`,
                 ),
                 ...(net.thanks || net.avenged
                   ? [row(say`もらった「助かった」 <b>${net.thanks}</b>　討ってもらった仇 <b>${net.avenged}</b>`)]
@@ -131,7 +131,7 @@ function buildWorldPanel(el: HTMLElement): void {
       redrawIntroLater();
     });
   });
-  el.querySelector('button[data-set]')?.addEventListener('click', () => {
+  on('netB', () => {
     stepSetting('net', 1);
     ui.forget = '';
     if (net.on) void loadWorld(weekOf(Date.now()));
@@ -261,14 +261,12 @@ export function buildIntroPanel(): void {
     f(say('+-- 地下迷宮へ ---')),
     say`${f('|')} 壁も床も天井も、そこに棲むものも、`,
     say`${f('|')} すべてが光る文字でできた地下迷宮。`,
-    say`${f('|')} 深く潜るほど闇は濃く、溶岩の光が強くなる。`,
     f('|'),
     // iPhone の Safari で、ホーム画面から開いていない時だけ：ホーム画面に置くと、アドレスバーの無い広い画面で遊べる（src/lib/touch.ts の homeHint）。背の低い横向きの画面に収まるように1行
     ...(homeHint() ? [say`${f('|')} <span class="lab">共有の「ホーム画面に追加」で、広い画面で遊べる。</span>`, f('|')] : []),
     ...(coarse ? [] : [...keyRows, f('|')]),
     ...layerRows,
     say`${f('|')} シード [<input id="seedIn" type="text" inputmode="numeric" autocomplete="off" maxlength="10" size="10" placeholder="ランダム" aria-label="シード">]`,
-    f('|'),
     ...(UNLOCKS.some((u) => u.kind === 'trial' && unlocked(u.id))
       ? [
           say`${f('|')} 試練 ` +
@@ -278,7 +276,6 @@ export function buildIntroPanel(): void {
                   `<button class="sl${(saved.META.trials || []).includes(must(u.t, '試練の t')) ? ' on' : ''}" type="button" data-trial="${u.t}"><span class="mk">${(saved.META.trials || []).includes(must(u.t, '試練の t')) ? '&gt;' : ' '}</span> ${say(u.name.replace(/試練|「|」/g, ''))}</button>`,
               )
               .join('  '),
-          f('|'),
         ]
       : []),
     say`${f('|')} 伝承 <b style="color:#ffe3a0">${loreLeft()}</b> <span class="lab">（累計 ${saved.META.lore || 0}）</span>  <button class="sl" id="unlockB" type="button">[ 解放 ]</button>`,
@@ -292,6 +289,11 @@ export function buildIntroPanel(): void {
         ]
       : [say`${f('|')}               <button id="enter" type="button">[ 迷宮に入る ]</button>`]),
     say`${f('|')}               <button id="worldB" class="sub" type="button">[ 同じ世界 ]</button> <span class="lab">今週の迷宮。${weekLeft()}</span>`,
+    ...(net.on && (net.thanks || net.avenged)
+      ? [
+          say`${f('|')}               <span class="lab">もらった「助かった」 <b>${net.thanks}</b>　討ってもらった仇 <b>${net.avenged}</b></span>`,
+        ]
+      : []),
     f('|'),
     galRow,
     // 開発用の物は、遊ぶ人には出ない1行にまとめる（上の行に足すと、小さいスマホの縦向きで横にはみ出す）

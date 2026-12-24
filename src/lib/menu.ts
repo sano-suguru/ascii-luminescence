@@ -30,7 +30,7 @@ const row = (html: string): string => `${f('|')} ${html}`;
 /** 書き置きを選ぶ画面：文と言葉を1つずつ選び、下に、できる文を出す */
 const noteRows = (): string[] => {
   const pick = (k: string, name: string, now: string): string =>
-    row(`<button class="row" data-set="${k}"><span class="mk"> </span>${padTo(name, 6)}&lt; ${now} &gt;</button>`);
+    row(`<button class="row" data-set="${k}"><span class="mk"> </span>${padTo(name, 8)}&lt; ${now} &gt;</button>`);
   return [
     f(say('+-- 書き置き ----------------------')),
     row(say('<span class="lab">足元に残す。読む人には、その人の言葉で出る。</span>')),

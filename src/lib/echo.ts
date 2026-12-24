@@ -21,7 +21,7 @@ import { padKey } from './padset.ts';
 import { dyn, spawn } from './particles.ts';
 import { expNeed } from './progress.ts';
 import { keyedRand, look, mr } from './random.ts';
-import { RUNE_DEF, thingLabel } from './runes.ts';
+import { RUNE_DEF } from './runes.ts';
 import { type HereEmber, type HereNote, adv, clock, gear, here, net, player, ui, vfx } from './state.ts';
 import { renderStatus } from './status.ts';
 import { byInput } from './touch.ts';
@@ -170,7 +170,8 @@ function touch(e: HereEmber): void {
   // 主や獣が仇の時は、影として出す（主の間の外で、同じ強さの物とは戦わせない）
   if (ty.boss || ty.beast || e.by === 'lord' || (m.maxHp ?? 0) > 60) m.hp = m.maxHp = Math.max(20, Math.round((m.maxHp ?? 60) * 0.3));
   m.sleep = false;
-  m.woke = m.noticed = true;
+  // 出会った時の一言は出さない（下の「仇が現れた」に代える）
+  m.woke = m.noticed = m.seen = true;
   m.aware = 1.25;
   m.alert = 1;
   here.monsters.push(m);
@@ -204,8 +205,8 @@ function gift(e: HereEmber): boolean {
   if (!e.gift || !okGift(e.gift) || done(k)) return false;
   mark(k);
   const ru = makeRune(e.gift);
+  msg(say('<b style="color:#8fd0ff">*</b>遺された物を受け取った。'));
   takeRune(ru);
-  msg(say`<b style="color:#8fd0ff">*</b>遺された物を受け取った：${thingLabel(ru)}`);
   return true;
 }
 /** 仇を討った：遺した物か、多めの経験。傷も少し癒える。討たれた人に知らせる */
@@ -269,7 +270,7 @@ export function noteLine(n: HereNote): string {
     : done('t' + n.id)
       ? say('「助かった」を付けた')
       : byInput(say('[F] 助かった'), say('［助かった］'), say`[${padKey('X')}] 助かった`);
-  return lookLine('=', [1, 0.85, 0.55], noteText(n.t, n.w), `${n.thanks ? say`助かった ${n.thanks}` + '　' : ''}${own}`);
+  return lookLine('=', [1, 0.85, 0.55], noteText(n.t, n.w), `${n.thanks ? say`助かった人 ${n.thanks}` + '　' : ''}${own}`);
 }
 
 /** 残り火・書き置き・幻を描く（26 m より遠い物は描かない） */
@@ -301,20 +302,35 @@ export function drawEchoes(t: number): void {
     const calm = done('d' + e.id),
       k = calm ? 0.45 : 1,
       f = 0.85 + 0.15 * Math.sin(t * 7 + e.id) * Math.sin(t * 3.1);
+    // 遠くからでも気づけるように、火の粉が1つ、ゆっくり昇る
+    const up = (t * 0.35 + e.id * 0.37) % 1;
+    if (!calm)
+      dyn(
+        e.x + Math.sin(up * 9 + e.id) * 0.12,
+        0.7 + up * 1.7,
+        e.z + Math.cos(up * 7) * 0.12,
+        G('*'),
+        0.2,
+        1.0 * (1 - up),
+        1.9 * (1 - up),
+        3.0 * (1 - up),
+        0,
+        0,
+      );
     // 小さな青い火：下ほど広く明るい
     for (let q = 0; q < 9; q++) {
       const y = q / 9,
         a = q * 2.4 + t * 1.3,
-        rr = 0.17 * (1 - y) * f;
+        rr = 0.2 * (1 - y) * f;
       dyn(
         e.x + Math.cos(a) * rr,
         0.12 + y * 0.62 * f,
         e.z + Math.sin(a) * rr,
         G(q < 4 ? '*' : q < 7 ? "'" : '.'),
-        0.24 - y * 0.1,
-        (0.5 + 0.5 * (1 - y)) * k,
-        (1.0 + 0.5 * (1 - y)) * k,
-        2.3 * k,
+        0.29 - y * 0.12,
+        (0.7 + 0.6 * (1 - y)) * k,
+        (1.3 + 0.6 * (1 - y)) * k,
+        2.9 * k,
         0,
         0,
       );

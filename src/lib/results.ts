@@ -11,7 +11,6 @@ import { UNLOCKS } from './progress.ts';
 import { type Rune, serRune, thingLabel } from './runes.ts';
 import { saveMeta } from './save.ts';
 import { clamp } from './rng.ts';
-import { returnToTitle } from './menu.ts';
 import { adv, gear, here, keys, clock, player, saved, ui } from './state.ts';
 import { dropRun } from './runsave.ts';
 import { placeLabel } from './status.ts';
@@ -113,7 +112,8 @@ export function graveCandidates(): Rune[] {
 }
 /** 選んだ墓を記録する（勝った時は記録しない。遺さない時は墓を消す） */
 export function saveGrave(): void {
-  if (adv.won || !ui.graveCands) return;
+  // 「同じ世界」では、墓を作らず、前の墓もそのまま次のふだんの探索に残す（墓は迷宮に物を足すので、人によって迷宮が変わる）
+  if (adv.won || adv.week !== undefined || !ui.graveCands) return;
   const ru = ui.graveSel > 0 ? nth(ui.graveCands, ui.graveSel - 1) : null;
   saved.META.grave = ru
     ? {
@@ -136,18 +136,9 @@ export function graveRows(f: (t: string) => string): string[] {
   ui.graveCands.forEach((ru, i) => rows.push(opt(i + 1, clipHtml(thingLabel(ru), 48))));
   return rows;
 }
-/** ［新しい探索へ］と［タイトルに戻る］のボタン（頭に、キーかパッドのボタンの名前。指の時は押すだけなので付けない） */
+/** ［新しい探索へ］と［タイトルに戻る］のボタン（頭に、キーかパッドのボタンの名前。指の時は押すだけなので付けない。［タイトルに戻る］を受け取るのは src/lib/input.ts） */
 export const newRunButton = (): string =>
   `<button class="row" id="newRunB">${byInput('<b>[Enter]</b> ', '', `<b>[${padKey('A')}]</b> `)}${adv.week === undefined ? say('新しい探索へ') : say('もう一度、同じ世界へ')}</button>    <button class="row" id="toTitleB">${say('タイトルに戻る')}</button>`;
-/** 結果の画面のボタンを押した（［新しい探索へ］・［タイトルに戻る］） */
-export function resultAct(id: string): void {
-  if (id === 'newRunB') startNewRun();
-  else if (id === 'toTitleB' && !here.trans?.run) {
-    saveGrave();
-    document.body.classList.remove('over');
-    returnToTitle();
-  }
-}
 /** 勝った（王の影を倒した）時の画面（死んだ時の画面と同じ所に、明るく。墓は遺さない） */
 export function victory(): void {
   if (adv.won) return;
@@ -190,7 +181,7 @@ export function victory(): void {
   el.onclick = (e) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- 押された所は画面の部品（死んだ時の画面 die と同じ読み方）
     const b = (e.target as Element).closest && (e.target as Element).closest('button');
-    if (b) resultAct(b.id);
+    if (b && b.id === 'newRunB') startNewRun();
   };
   el.classList.add('show', 'won');
   for (let k = 0; k < 4; k++) setTimeout(() => sChime(player.x, player.z, 0.5), k * 380);

@@ -41,6 +41,14 @@ node tools/api.mjs --port 8787 --dir .build/api
 ```bash
 W=$(( ($(date +%s) / 86400 - 4) / 7 )); curl -s -X POST -d "{\"pid\":\"verify-player-0001\",\"week\":$W,\"place\":\"d1\",\"h\":1,\"cell\":99,\"by\":\"k\",\"gift\":\"fire\",\"lv\":2}" localhost:8787/api/v1/ember; curl -s -X POST -d "{\"pid\":\"verify-player-0002\",\"week\":$W}" localhost:8787/api/v1/world
 ```
+ゲームをつないで遊ぶ時は、`--url` に API の出した住所を渡す（テスト用モード。初めから「つなぐ」にしておくのが `--init`）：
+```bash
+node tools/drive.mjs --url http://127.0.0.1:8787/ --init "localStorage.al_online='1'" --do 'wait:2; click:#worldB; wait:1; shot:world; click:#worldGo; wait:3; eval:__test.echoes(); shot:in'
+```
+- 二人目は、もう一度同じ物を走らせる（毎回まっさらなブラウザなので、別の番号になる）。残り火は、`eval:dbg.god(false)`・`eval:dbg.hurt(999)`・`wait:3` で残せる。
+- API は世界を5分覚える。直前に送った物を見る時は、API を止めて、同じ `--dir` で立ち上げ直す。
+- API を動かしたまま dist/ を組み立て直すと、答えなくなることがある。止めてから組み立てる。
+
 データベースの無い、公開したままの姿は `--off`（どの道も 503 `{"error":"off"}`、ゲームのページは 200）。dist/ が無ければ先に `pnpm build`。
 
 ## 場面への行き方

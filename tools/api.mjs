@@ -28,6 +28,8 @@ const wrangler = (conf, args) =>
     // 使った記録を送らない・新しい版を調べに行かない・聞き返さない
     env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false', NO_COLOR: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
+    // wrangler は workerd などを子に持つ。まとめて止められるように、組にする
+    detached: true,
   });
 
 /** 表を作ってから、API を立ち上げる。{ url, close } を返す（dir を渡さなければ、終わる時にデータも消す。off は、公開用の設定のまま） */
@@ -52,9 +54,20 @@ export async function startApi({ port, dir, off = false } = {}) {
   return {
     url: `http://127.0.0.1:${at}`,
     close: async () => {
-      const gone = new Promise((ok) => p.once('close', ok));
-      p.kill('SIGTERM');
+      const gone = new Promise((ok) => p.once('close', ok)),
+        stop = (sig) => {
+          if (p.pid === undefined) return;
+          try {
+            process.kill(-p.pid, sig);
+          } catch {
+            // もう終わっている
+          }
+        };
+      stop('SIGTERM');
+      // 固まっていて終わらない時（動いている間に dist/ を組み立て直した時など）は、力ずくで止める
+      const late = setTimeout(stop, 5000, 'SIGKILL');
       await gone;
+      clearTimeout(late);
       if (!dir) rmSync(data, { recursive: true, force: true });
     },
   };
@@ -71,5 +84,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     off: process.argv.includes('--off'),
   });
   console.log(`API とゲーム：${api.url}/（Ctrl+C で終わる）`);
-  process.on('SIGINT', () => void api.close().then(() => process.exit(0)));
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => void api.close().then(() => process.exit(0)));
 }

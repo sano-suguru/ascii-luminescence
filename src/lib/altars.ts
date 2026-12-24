@@ -496,7 +496,7 @@ export function mainPathAltars(r: () => number, free: (c: number) => boolean): v
     }
   }
   placeSpring(r, free, D.hub ? scored.filter((o) => sidePool(o)) : scored, spreadPick);
-  const grave = saved.META.grave;
+  const grave = adv.week === undefined ? saved.META.grave : null;
   if (
     grave &&
     !here.branch &&

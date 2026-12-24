@@ -40,7 +40,7 @@ import { SPECIALS } from './strata.ts';
 import { startTrials, weaponPool } from './unlocks.ts';
 import { BRANCHES, CELL, FINAL_DEPTH, MH, MW, NCELL, TF, TP, TW, LQ_DEEP, LQ_LAVA, LQ_WATER, REALMS, NSL, cpos } from './world.ts';
 import { LEGEND_ORDER, MACHINE_INFO } from './names.ts';
-import { awardLore, graveCandidates, graveRows, loreRows, newRunButton, resultPlace, resultAct, saveGrave } from './results.ts';
+import { awardLore, graveCandidates, graveRows, loreRows, newRunButton, resultPlace, saveGrave, startNewRun } from './results.ts';
 import { boxText } from './text.ts';
 import { buildWorld, setFog, updateWater } from './build.ts';
 import { hurtPlayer } from './combat.ts';
@@ -854,7 +854,7 @@ export function die(cause: string): void {
   adv.runStats.cause = cause;
   leaveEmber(cause);
   const R = awardLore(false);
-  ui.graveCands = ui.gallery ? [] : graveCandidates();
+  ui.graveCands = ui.gallery || adv.week !== undefined ? [] : graveCandidates();
   ui.graveSel = 0;
   if (ui.locked && document.exitPointerLock) document.exitPointerLock();
   const draw = () => {
@@ -887,7 +887,7 @@ export function die(cause: string): void {
     if (b.dataset['gv'] !== undefined) {
       ui.graveSel = +b.dataset['gv'];
       draw();
-    } else resultAct(b.id);
+    } else if (b.id === 'newRunB') startNewRun();
   };
   el.classList.add('show');
   sRumble(0.6, 2.5);

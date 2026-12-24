@@ -12,7 +12,8 @@ import { newLevel } from './levels.ts';
 import { renderLog } from './log.ts';
 import { loadLookset } from './lookset.ts';
 import { settleEchoes } from './echo.ts';
-import { initOnline } from './online.ts';
+import { initOnline, loadWorld } from './online.ts';
+import { weekOf } from './wire.ts';
 import { loadPadset } from './padset.ts';
 import { applySize, frame } from './loop.ts';
 import { initLost } from './lost.ts';
@@ -24,7 +25,7 @@ import { buildAtlas, initRenderer, makeWater } from './render.ts';
 import { loadSet } from './save.ts';
 import { loadSndLevel } from './screens.ts';
 import { DYN_VS, GLYPH_FS, PT_FS, PT_VS, STATIC_VS } from './shaders.ts';
-import { adv, clock, gfx, saved, TEST, ui } from './state.ts';
+import { adv, clock, gfx, net, saved, TEST, ui } from './state.ts';
 import { initTestApi } from './testapi.ts';
 import { installTestMode } from './testmode.ts';
 import { buildLogo } from './title.ts';
@@ -235,8 +236,9 @@ export function boot(): void {
   // オンライン（つなぐと決めてある時だけ、今週の世界を読んでおく）。届いたら、今いる場所に置き、タイトルなら描き直す
   initOnline(() => {
     settleEchoes();
-    if (!ui.started && ui.introMode === 'world') redrawIntroLater();
+    if (!ui.started && (ui.introMode === 'world' || ui.introMode === 'main')) redrawIntroLater();
   });
+  if (net.on) void loadWorld(weekOf(Date.now()));
   // 見た時の説明を出す所
   ui.lookEl = document.getElementById('look');
   window.addEventListener('resize', () => {
