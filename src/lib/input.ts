@@ -1,6 +1,7 @@
 // 入力：マウスを捕まえた・捕まえられなかった時の受け取りと指で遊ぶ時の土台を用意する initPointer、
 // マウスとキーの処理を用意する initInput（診断の記録もここで始める）、キーの処理 onKeyDown、次のビルドに持ち替える nextBuild（ホイールと、指の操作の [持ち替え]）、
 // 装備の画面とメニューを開け閉めする togglePack・toggleMenu（Tab・Esc とタッチのボタン）。
+import { thankNote } from './echo.ts';
 import { must, nth } from './array.ts';
 import { pressCast, releaseCast, startRoll } from './chant.ts';
 import { setDbg } from './debug.ts';
@@ -161,6 +162,7 @@ function onKeyDown(e: KeyboardEvent): void {
   if (ui.started && e.code === 'Space') {
     startRoll();
   }
+  if (ui.started && e.code === 'KeyF') thankNote();
   if (ui.started && e.code === 'KeyP') {
     ui.perfOn = !ui.perfOn;
     renderStatus();

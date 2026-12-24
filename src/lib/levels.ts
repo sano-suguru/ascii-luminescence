@@ -37,10 +37,10 @@ import {
 } from './state.ts';
 import { renderStatus, renderHelp, showHint } from './status.ts';
 import { SPECIALS } from './strata.ts';
-import { weaponPool, unlocked } from './unlocks.ts';
+import { startTrials, weaponPool } from './unlocks.ts';
 import { BRANCHES, CELL, FINAL_DEPTH, MH, MW, NCELL, TF, TP, TW, LQ_DEEP, LQ_LAVA, LQ_WATER, REALMS, NSL, cpos } from './world.ts';
 import { LEGEND_ORDER, MACHINE_INFO } from './names.ts';
-import { awardLore, graveCandidates, graveRows, loreRows, newRunButton, resultPlace, saveGrave, startNewRun } from './results.ts';
+import { awardLore, graveCandidates, graveRows, loreRows, newRunButton, resultPlace, resultAct, saveGrave } from './results.ts';
 import { boxText } from './text.ts';
 import { buildWorld, setFog, updateWater } from './build.ts';
 import { hurtPlayer } from './combat.ts';
@@ -56,6 +56,8 @@ import { standStill } from './acts.ts';
 import { MORPH_SEC, transformShadow } from './bodies/auras.ts';
 import { shadowKingScale } from './bodies/lastking.ts';
 import { dropRun } from './runsave.ts';
+import { enterEchoes, leaveEmber, shapeOf } from './echo.ts';
+import { weekOf, weekSeed } from './wire.ts';
 
 /** 今の階 */
 const level = () => must(here.D, '今の階 here.D');
@@ -677,7 +679,8 @@ export function newLevel(seedOverride?: number): void {
     }, 1200);
   }
   here.D = generate(seedOverride !== undefined ? seedOverride : levelSeed(), here.depth);
-  const tGen = performance.now();
+  const tGen = performance.now(),
+    shape = adv.week === undefined ? 0 : shapeOf(here.D);
   if (here.depth === FINAL_DEPTH && !here.branch && !here.realm) here.D.finalVault = true;
   openLostBranch();
   blaze.frozen = new Map();
@@ -830,6 +833,7 @@ export function newLevel(seedOverride?: number): void {
     }
     here.lastStratum = level().stratum;
   }
+  enterEchoes(shape);
   took('newLevel', t0, { gen: Math.round(tGen - t0), build: Math.round(tBuilt - tBuild) });
 }
 /**
@@ -848,6 +852,7 @@ export function die(cause: string): void {
     ss = String(secs % 60).padStart(2, '0');
   const f = (t: string) => `<span class="f">${t}</span>`;
   adv.runStats.cause = cause;
+  leaveEmber(cause);
   const R = awardLore(false);
   ui.graveCands = ui.gallery ? [] : graveCandidates();
   ui.graveSel = 0;
@@ -882,7 +887,7 @@ export function die(cause: string): void {
     if (b.dataset['gv'] !== undefined) {
       ui.graveSel = +b.dataset['gv'];
       draw();
-    } else if (b.id === 'newRunB') startNewRun();
+    } else resultAct(b.id);
   };
   el.classList.add('show');
   sRumble(0.6, 2.5);
@@ -898,7 +903,10 @@ export function newRun(): void {
   ui.endDraw = null;
   dropRun();
   adv.dead = false;
-  adv.runSeed = (Math.random() * 1e9) >>> 0;
+  // 「同じ世界」の探索の後は、今週の同じ世界にもう一度
+  if (adv.week !== undefined) adv.week = weekOf(Date.now());
+  adv.echo = undefined;
+  adv.runSeed = adv.week === undefined ? (Math.random() * 1e9) >>> 0 : weekSeed(adv.week);
   adv.shotN = 0;
   here.depth = 1;
   here.branch = null;
@@ -915,7 +923,7 @@ export function newRun(): void {
   }
   adv.PLAYER_MAX = 40;
   adv.lvl = { n: 1, exp: 0, pending: 0, bless: {}, strata: new Set() };
-  adv.runTrials = (saved.META.trials || []).filter((k) => unlocked('t_' + k));
+  adv.runTrials = startTrials();
   player.hp = adv.PLAYER_MAX;
   adv.runStats = { kills: 0, t0: clock.time, maxDepth: here.depth, book0: saved.BOOK.size, beastsNew: 0 };
   resetRunes();

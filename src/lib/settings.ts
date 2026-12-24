@@ -10,7 +10,8 @@ import { renderHotbar } from './hotbar.ts';
 import { sizeMap } from './minimap.ts';
 import { stepMusic, stepSnd } from './screens.ts';
 import { SND_NAME } from './sound.ts';
-import { MUS, SND, msgs, ui } from './state.ts';
+import { MUS, SND, msgs, net, ui } from './state.ts';
+import { canOnline, setOnline } from './online.ts';
 import { cycleUi, renderStatus } from './status.ts';
 import { padTo } from './text.ts';
 import { TEXT, stepText } from './textsize.ts';
@@ -70,6 +71,7 @@ const LIST: Setting[] = [
   pad('dead', 'スティックの遊び'),
   pad('assist', '狙いの手助け'),
   pad('rumble', '振動'),
+  { k: 'net', name: 'オンライン', now: () => (net.on ? say('つなぐ') : say('切る')), step: () => setOnline(!net.on), when: canOnline },
   {
     k: 'perf',
     name: '速度の表示',

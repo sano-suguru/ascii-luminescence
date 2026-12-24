@@ -1,0 +1,432 @@
+// 「同じ世界」で、ほかの人が迷宮に残した物：残り火（倒れた所）・書き置き・最期の幻と、残り火から出る仇。
+// 届いた世界（net.world。src/lib/online.ts）から、今いる場所の物だけを置き、描き、触れた時の事を起こす。
+// - 階の形の指紋（shapeOf）が同じ物だけを置く。迷宮を作った人のゲームの版が違っても、壁の中や水の上には出ない。
+// - 迷宮の生成と、ほかの乱数の並びには触らない：階の物の一覧（D.items）には足さず、仇の姿と位置は残り火の番号から作る乱数（keyedRand）で決める。
+// - 人の形は出さない。幻は、足跡・攻撃の筋・爆発の輪だけ。
+import { must, nth } from './array.ts';
+import { sChime, sHeal, sPortal } from './audio.ts';
+import { gainExp } from './combat.ts';
+import { cssOf } from './color.ts';
+import { MTYPES } from './creatures.ts';
+import { makeRune } from './gear.ts';
+import type { Level } from './generate.ts';
+import { G } from './glyphs.ts';
+import { say } from './lang.ts';
+import { levelSeed } from './levels.ts';
+import { msg } from './log.ts';
+import { makeMonster } from './monsters.ts';
+import { lookLine } from './names.ts';
+import { loadTrace, loadWorld, noteText, sendEmber, sendMark, sendNote } from './online.ts';
+import { padKey } from './padset.ts';
+import { dyn, spawn } from './particles.ts';
+import { expNeed } from './progress.ts';
+import { keyedRand, look, mr } from './random.ts';
+import { RUNE_DEF, thingLabel } from './runes.ts';
+import { type HereEmber, type HereNote, adv, clock, gear, here, net, player, ui, vfx } from './state.ts';
+import { renderStatus } from './status.ts';
+import { byInput } from './touch.ts';
+import { takeRune } from './altars.ts';
+import { tracePack, traceReset, traceStep } from './trace.ts';
+import { ACT, STEP_SEC, TRACE_SEC, okGift } from './wire.ts';
+import { CELL, LQ_DEEP, LQ_LAVA, MW, NCELL, TF, cpos } from './world.ts';
+
+/** 1つの階に見せる、残り火と書き置きの数 */
+const SHOW = 4;
+/** 触れる近さと、書き置きを読む近さ（m） */
+const TOUCH = 0.8,
+  READ = 1.5;
+
+/** 場所の名前（src/lib/wire.ts の okPlace の形） */
+export function placeName(): string {
+  const { branch, realm, inter } = here,
+    sub = branch ? branch.key + branch.lvl : realm ? realm.key : inter ? inter.key : '';
+  return `d${here.depth}` + (sub && `.${sub}`);
+}
+/** 階の形の指紋（床と水のマスを混ぜた 32 ビットの数。階を作った直後に数える） */
+export function shapeOf(D: Pick<Level, 'tile' | 'liquid'>): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < NCELL; i++) h = Math.imul(h ^ (nth(D.tile, i) * 16 + nth(D.liquid, i)), 0x01000193);
+  return h >>> 0;
+}
+
+/** 階に入った時（src/lib/levels.ts の newLevel が、階を作った直後の形の指紋を渡す） */
+export function enterEchoes(shape: number): void {
+  traceReset();
+  net.shape = shape;
+  net.foe = null;
+  net.near = null;
+  net.embers = [];
+  net.notes = [];
+  if (adv.week === undefined) return;
+  settleEchoes();
+  void loadWorld(adv.week);
+}
+/** 届いた世界から、今いる場所の物を置く（後から届いた時は、置いてある物をそのままに、足りない物だけを足す） */
+export function settleEchoes(): void {
+  const D = here.D;
+  if (!D || adv.week === undefined || net.world?.week !== adv.week) {
+    net.embers = [];
+    net.notes = [];
+    return;
+  }
+  const place = placeName(),
+    used = new Set<number>([...net.embers, ...net.notes].map((o) => o.cell)),
+    [sx, sz] = cpos(D.start);
+  // 人が立てる床で、入ってすぐの所と、ほかの物のある所を除く
+  const free = (o: { place: string; h: number; cell: number }): boolean => {
+    if (o.place !== place || o.h !== net.shape || used.has(o.cell)) return false;
+    const [x, z] = cpos(o.cell),
+      lq = D.liquid[o.cell];
+    if (D.tile[o.cell] !== TF || lq === LQ_DEEP || lq === LQ_LAVA || D.solid.has(o.cell) || Math.hypot(x - sx, z - sz) < CELL * 2.5)
+      return false;
+    used.add(o.cell);
+    return true;
+  };
+  const at = (cell: number): { x: number; z: number } => {
+    const [x, z] = cpos(cell);
+    return { x, z };
+  };
+  // 新しい物から
+  const late = <T extends { id: number }>(a: readonly T[]): T[] => [...a].sort((p, q) => q.id - p.id);
+  for (const e of late(net.world.embers))
+    if (net.embers.length < SHOW && !net.embers.some((o) => o.id === e.id) && free(e))
+      net.embers.push({ ...e, ...at(e.cell), trace: null, asked: !e.tr, play: 0 });
+  for (const n of late(net.world.notes))
+    if (net.notes.length < SHOW && !net.notes.some((o) => o.id === n.id) && free(n)) net.notes.push({ ...n, ...at(n.cell) });
+}
+
+const done = (k: string): boolean => !!adv.echo?.has(k);
+const mark = (k: string): void => void (adv.echo ??= new Set()).add(k);
+/** 残り火の主を倒した生き物の種類（この階に出せない物・生き物でない死因なら null） */
+const foeType = (by: string) => {
+  const ty = by.startsWith('@') ? undefined : MTYPES[by];
+  return ty && !ty.critter && !ty.peaceful && ty.form !== 'eel' ? ty : null;
+};
+
+/** 毎フレーム（探索中）：足どりを覚え、近い残り火の跡を読み、触れた残り火・倒した仇・足元の書き置きを見る */
+export function updateEchoes(dt: number): void {
+  if (adv.week === undefined) return;
+  if (!ui.started || adv.dead || here.trans) {
+    setNear(null);
+    return;
+  }
+  traceStep();
+  for (const e of net.embers) {
+    const d = Math.hypot(e.x - player.x, e.z - player.z);
+    if (d < 16 && !e.asked) {
+      e.asked = true;
+      void loadTrace(e.id).then((t) => (e.trace = t));
+    }
+    if (d < 11 && e.trace) e.play = (e.play + dt) % (TRACE_SEC + 2);
+    if (d < TOUCH && !net.foe && !done('d' + e.id)) touch(e);
+  }
+  if (net.foe?.m.dead) avenged(net.foe.id);
+  setNear(net.notes.find((n) => Math.hypot(n.x - player.x, n.z - player.z) < READ) ?? null);
+}
+/** 光が散る（見た目だけ） */
+const burst = (x: number, z: number, c: readonly [number, number, number], n: number): void =>
+  look(() => {
+    for (let q = 0; q < n; q++) {
+      const a = mr() * 6.28,
+        v = 0.4 + mr() * 1.1;
+      spawn(
+        x,
+        0.3 + mr() * 0.5,
+        z,
+        Math.cos(a) * v,
+        0.7 + mr() * 1.2,
+        Math.sin(a) * v,
+        1.1,
+        G(q % 3 ? '.' : '*'),
+        0.13,
+        c[0],
+        c[1],
+        c[2],
+        0,
+      );
+    }
+  });
+const EMBER_COL = [0.75, 1.5, 2.4] as const;
+
+/** 残り火に触れた：初めてなら少しの経験。倒した物が生き物なら仇が現れ、そうでなければ遺した物を受け取る */
+function touch(e: HereEmber): void {
+  if (!done('l' + e.id)) {
+    mark('l' + e.id);
+    sChime(e.x, e.z, 0.4);
+    burst(e.x, e.z, EMBER_COL, 22);
+    gainExp(Math.max(1, Math.round(expNeed(adv.lvl.n) * 0.08)));
+  }
+  const ty = foeType(e.by),
+    cell = ty ? foeCell(e) : undefined;
+  if (!ty || cell === undefined) {
+    mark('d' + e.id);
+    if (!gift(e)) msg(say('<b style="color:#8fd0ff">*</b>残り火が、手の中でふっと温かくなった。'));
+    return;
+  }
+  const m = makeMonster({ key: e.by, cx: cell % MW, cz: (cell / MW) | 0, g: -1, lead: true }, keyedRand('foe', levelSeed(), e.id));
+  // 主や獣が仇の時は、影として出す（主の間の外で、同じ強さの物とは戦わせない）
+  if (ty.boss || ty.beast || e.by === 'lord' || (m.maxHp ?? 0) > 60) m.hp = m.maxHp = Math.max(20, Math.round((m.maxHp ?? 60) * 0.3));
+  m.sleep = false;
+  m.woke = m.noticed = true;
+  m.aware = 1.25;
+  m.alert = 1;
+  here.monsters.push(m);
+  net.foe = { m, id: e.id };
+  sPortal();
+  burst(m.x, m.z, [2.4, 0.7, 0.5], 30);
+  vfx.shake = Math.max(vfx.shake, 0.2);
+  msg(say`<b style="color:${cssOf(ty.col)}">${ty.ch}</b>残り火の仇、${ty.name}が現れた。`);
+}
+/** 仇の出る所：残り火から2から4マスの、見通せる床 */
+function foeCell(e: HereEmber): number | undefined {
+  const D = must(here.D, '今の階 here.D'),
+    cx = e.cell % MW,
+    cz = (e.cell / MW) | 0,
+    list: number[] = [];
+  const open = (x: number, z: number): boolean => D.tile[z * MW + x] === TF && !D.liquid[z * MW + x] && !D.solid.has(z * MW + x);
+  for (let z = cz - 4; z <= cz + 4; z++)
+    for (let x = cx - 4; x <= cx + 4; x++) {
+      const r = Math.hypot(x - cx, z - cz);
+      if (r < 2 || r > 4.2 || x < 1 || z < 1 || x >= MW - 1 || !open(x, z)) continue;
+      const n = Math.ceil(r * 2);
+      let clear = true;
+      for (let q = 1; q < n && clear; q++) clear = open(Math.round(cx + ((x - cx) * q) / n), Math.round(cz + ((z - cz) * q) / n));
+      if (clear) list.push(z * MW + x);
+    }
+  return list.length ? nth(list, Math.floor(keyedRand('foe at', levelSeed(), e.id)() * list.length)) : undefined;
+}
+/** 遺した物を受け取る（1つの場所で1つだけ。無ければ false） */
+function gift(e: HereEmber): boolean {
+  const k = 'g' + placeName();
+  if (!e.gift || !okGift(e.gift) || done(k)) return false;
+  mark(k);
+  const ru = makeRune(e.gift);
+  takeRune(ru);
+  msg(say`<b style="color:#8fd0ff">*</b>遺された物を受け取った：${thingLabel(ru)}`);
+  return true;
+}
+/** 仇を討った：遺した物か、多めの経験。傷も少し癒える。討たれた人に知らせる */
+function avenged(id: number): void {
+  net.foe = null;
+  mark('d' + id);
+  const e = net.embers.find((o) => o.id === id);
+  if (!e) return;
+  e.avenged++;
+  sendMark('avenge', id);
+  sHeal(e.x, e.z);
+  burst(e.x, e.z, [2.4, 1.9, 0.9], 40);
+  msg(say('<b style="color:#ffe3a0">*</b>仇を討った。残り火が、明るく燃え上がった。'));
+  player.hp = Math.min(adv.PLAYER_MAX, player.hp + adv.PLAYER_MAX * 0.15);
+  if (!gift(e)) gainExp(Math.max(2, Math.round(expNeed(adv.lvl.n) * 0.2)));
+  renderStatus();
+}
+
+/** 足元の書き置きを変え、指の［助かった］を出し入れする */
+function setNear(n: HereNote | null): void {
+  net.near = n;
+  const b = document.getElementById('thankB'),
+    hide = !n || n.mine || done('t' + n.id);
+  if (b && b.hidden !== hide) b.hidden = hide;
+}
+/** 足元の書き置きに「助かった」を付ける（自分の物と、もう付けた物には付かない） */
+export function thankNote(): void {
+  const n = net.near;
+  if (!n || n.mine || done('t' + n.id) || adv.dead) return;
+  mark('t' + n.id);
+  n.thanks++;
+  sendMark('thank', n.id);
+  sChime(n.x, n.z, 0.35);
+  burst(n.x, n.z, [2.2, 1.7, 0.8], 14);
+  setNear(n);
+  // 見た時の説明を、すぐ書き直す
+  ui.lookHTML = '';
+}
+/** 見た時の説明：残り火 */
+export function emberLine(e: HereEmber): string {
+  const ty = e.by.startsWith('@') ? undefined : MTYPES[e.by],
+    how = { '@fire': say('炎'), '@blast': say('爆発'), '@fall': say('落下'), '@rock': say('落石') }[e.by],
+    who = ty
+      ? say`Lv${e.lv} の誰かが、${ty.name}に倒された`
+      : how
+        ? say`Lv${e.lv} の誰かが、${how}で命を落とした`
+        : say`Lv${e.lv} の誰かが、ここで命を落とした`,
+    now = done('d' + e.id)
+      ? say('静かに燃えている')
+      : net.foe?.id === e.id
+        ? say('仇はまだ立っている')
+        : foeType(e.by)
+          ? say('触れると、仇が現れる')
+          : say('触れると、温もりが残る');
+  return lookLine('*', [0.55, 0.82, 1], say('残り火'), `${who}　${now}${e.avenged ? say`　討たれた仇 ${e.avenged}` : ''}`);
+}
+/** 見た時の説明：書き置き */
+export function noteLine(n: HereNote): string {
+  const own = n.mine
+    ? say('自分の書き置き')
+    : done('t' + n.id)
+      ? say('「助かった」を付けた')
+      : byInput(say('[F] 助かった'), say('［助かった］'), say`[${padKey('X')}] 助かった`);
+  return lookLine('=', [1, 0.85, 0.55], noteText(n.t, n.w), `${n.thanks ? say`助かった ${n.thanks}` + '　' : ''}${own}`);
+}
+
+/** 残り火・書き置き・幻を描く（26 m より遠い物は描かない） */
+export function drawEchoes(t: number): void {
+  if (adv.week === undefined) return;
+  for (const n of net.notes) {
+    const d = Math.hypot(n.x - player.x, n.z - player.z);
+    if (d > 26) continue;
+    // 床に光る3行の文字。「助かった」が多いほど明るい
+    const b = (d < READ ? 1.5 : 0.8) * (0.85 + 0.15 * Math.sin(t * 1.6 + n.id)) * Math.min(1.6, 1 + n.thanks * 0.06);
+    for (let r = 0; r < 3; r++)
+      for (let k = 0; k < 4 - (r % 2); k++)
+        dyn(
+          n.x + (k - 1.5 + (r % 2) * 0.5) * 0.17,
+          0.04,
+          n.z + (r - 1) * 0.2,
+          G('=-~'[(k + r + n.id) % 3] ?? '='),
+          0.17,
+          b,
+          0.8 * b,
+          0.42 * b,
+          1,
+          0,
+        );
+  }
+  for (const e of net.embers) {
+    const d = Math.hypot(e.x - player.x, e.z - player.z);
+    if (d > 26) continue;
+    const calm = done('d' + e.id),
+      k = calm ? 0.45 : 1,
+      f = 0.85 + 0.15 * Math.sin(t * 7 + e.id) * Math.sin(t * 3.1);
+    // 小さな青い火：下ほど広く明るい
+    for (let q = 0; q < 9; q++) {
+      const y = q / 9,
+        a = q * 2.4 + t * 1.3,
+        rr = 0.17 * (1 - y) * f;
+      dyn(
+        e.x + Math.cos(a) * rr,
+        0.12 + y * 0.62 * f,
+        e.z + Math.sin(a) * rr,
+        G(q < 4 ? '*' : q < 7 ? "'" : '.'),
+        0.24 - y * 0.1,
+        (0.5 + 0.5 * (1 - y)) * k,
+        (1.0 + 0.5 * (1 - y)) * k,
+        2.3 * k,
+        0,
+        0,
+      );
+    }
+    dyn(e.x, 0.05, e.z, G('o'), 0.46, 0.25 * k, 0.5 * k, 0.9 * k, 1, 0);
+    if (e.trace && d < 13) drawGhost(e, t);
+  }
+}
+/** 最期の幻：足跡をたどり、放った攻撃の筋・爆発の輪・受けた一撃を、薄い光で順に出す */
+function drawGhost(e: HereEmber, t: number): void {
+  const T = must(e.trace, '最期の跡'),
+    now = e.play,
+    steps = T.p.length / 2,
+    // 足どりの最後が、倒れた時（TRACE_SEC の所）になるように並べる
+    t0 = TRACE_SEC - steps * STEP_SEC;
+  for (let i = 0; i < steps; i++) {
+    const age = now - (t0 + i * STEP_SEC);
+    if (age < 0 || age > 4) continue;
+    const x = nth(T.p, i * 2) / 10,
+      z = nth(T.p, i * 2 + 1) / 10,
+      b = (age < 0.3 ? 1.6 : 0.75) * (1 - age / 4),
+      px = i ? nth(T.p, i * 2 - 2) / 10 : x,
+      pz = i ? nth(T.p, i * 2 - 1) / 10 : z,
+      yaw = Math.atan2(x - px, z - pz),
+      s = i % 2 ? 0.12 : -0.12;
+    dyn(x + Math.cos(yaw) * s, 0.04, z - Math.sin(yaw) * s, G(age < 0.3 ? 'o' : ','), 0.2, 0.45 * b, 0.9 * b, 1.7 * b, 1, yaw);
+  }
+  for (let i = 0; i < T.a.length; i += 7) {
+    const age = now - (TRACE_SEC - nth(T.a, i) / 100);
+    if (age < 0 || age > 0.7) continue;
+    const kind = nth(T.a, i + 1),
+      [x, z, x2, z2] = [2, 3, 4, 5].map((q) => nth(T.a, i + q) / 10),
+      c = nth(T.a, i + 6),
+      f = 1 - age / 0.7,
+      // 元の色に、青白さを混ぜる
+      col = [(c >> 8) & 15, (c >> 4) & 15, c & 15].map((v, q) => ((v / 15) * 0.7 + nth([0.15, 0.25, 0.4], q)) * 1.5 * f);
+    ghostAct(kind, [x ?? 0, z ?? 0, x2 ?? 0, z2 ?? 0], age / 0.7, col, t);
+  }
+}
+function ghostAct(kind: number, [x, z, x2, z2]: [number, number, number, number], k: number, col: number[], t: number): void {
+  const [r, g, b] = [col[0] ?? 0, col[1] ?? 0, col[2] ?? 0];
+  if (kind === ACT.blast) {
+    const R = 0.4 + 1.8 * k;
+    for (let q = 0; q < 14; q++) {
+      const a = (q / 14) * 6.283 + t * 0.4;
+      dyn(x + Math.cos(a) * R, 0.35, z + Math.sin(a) * R, G(q % 2 ? '*' : '+'), 0.22, r, g, b, 0, 0);
+    }
+    return;
+  }
+  if (kind === ACT.kill) {
+    for (let q = 0; q < 6; q++) dyn(x, 0.3 + q * 0.28 + k * 0.5, z, G('|'), 0.22, 1.2 * (1 - k), 1.3 * (1 - k), 1.6 * (1 - k), 0, 0);
+    return;
+  }
+  // 攻撃の筋：放った物は先へ走り、敵の攻撃は赤く、受けた所へ走る
+  const foe = kind === ACT.foe,
+    n = 9;
+  for (let q = 0; q < n; q++) {
+    const u = q / (n - 1),
+      lit = Math.max(0, 1 - Math.abs(u - k * 1.4) * 2.2);
+    if (lit <= 0) continue;
+    dyn(
+      x + (x2 - x) * u,
+      1.0,
+      z + (z2 - z) * u,
+      G(foe ? '/' : '-'),
+      0.24,
+      (foe ? 1.9 : r) * lit,
+      (foe ? 0.45 : g) * lit,
+      (foe ? 0.4 : b) * lit,
+      0,
+      0,
+    );
+  }
+}
+
+// ---- 残す
+/** 死因の文から、倒した物（生き物の種類の記号か、@ で始まる死因）を決める */
+export function killerOf(cause: string): string {
+  const fixed: Record<string, string> = { 炎: '@fire', 爆炎: '@fire', 爆発: '@blast', 落下の衝撃: '@fall', 落石: '@rock' };
+  if (Object.hasOwn(fixed, cause)) return must(fixed[cause], '死因');
+  // 「名前」か「名前の技」で始まる。名前が、ほかの名前の頭と同じ事があるので、長い名前から比べる
+  const hit = Object.entries(MTYPES)
+    .filter(([, ty]) => cause.startsWith(ty.name))
+    .sort((a, b) => b[1].name.length - a[1].name.length)[0];
+  return hit ? hit[0] : '@?';
+}
+/** 遺す物：手の枠・体の枠・袋の順に、初めの、武器でないルーンの種類 */
+function giftType(): string {
+  const H = gear.hands;
+  if (!H) return '';
+  const all = [...H.R.slots, ...H.L.slots, H.B.b0, H.B.b1, ...gear.bag];
+  return all.find((r) => r && okGift(r.type) && Object.hasOwn(RUNE_DEF, r.type))?.type ?? '';
+}
+const spot = (): { week: number; place: string; h: number; cell: number } => ({
+  week: must(adv.week, '同じ世界の週'),
+  place: placeName(),
+  h: net.shape,
+  cell: Math.floor(player.z / CELL) * MW + Math.floor(player.x / CELL),
+});
+/** 倒れた時：残り火を残す（つながっていなければ、次につながった時に送る） */
+export function leaveEmber(cause: string): void {
+  if (adv.week === undefined || ui.gallery) return;
+  sendEmber({ ...spot(), by: killerOf(cause), gift: giftType(), lv: Math.min(99, adv.lvl.n), trace: tracePack() });
+}
+/** 書き置きを残せるか（同じ世界で、つないでいる時） */
+export const canNote = (): boolean => adv.week !== undefined && net.on === true && !adv.dead && !ui.gallery;
+/** 足元に書き置きを残す（同じ場所の、前の自分の物は置きかわる） */
+export function leaveNote(): void {
+  if (!canNote()) return;
+  const s = spot(),
+    { t, w } = net.pen;
+  sendNote({ ...s, t, w });
+  net.notes = net.notes.filter((n) => !n.mine);
+  net.notes.push({ id: -Math.max(1, Math.round(clock.time * 1000)), ...s, t, w, thanks: 0, mine: true, x: player.x, z: player.z });
+  sChime(player.x, player.z, 0.3);
+  burst(player.x, player.z, [2.2, 1.7, 0.8], 12);
+  msg(say`<b style="color:#ffd98c">=</b>書き置きを残した：${noteText(t, w)}`);
+}

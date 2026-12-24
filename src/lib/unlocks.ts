@@ -11,8 +11,10 @@ export const lockedOf = (kind: Unlock['kind'], t: string): boolean => {
   const u = UNLOCKS.find((x) => x.kind === kind && x.t === t);
   return !!u && !unlocked(u.id);
 };
-/** 見つかる武器の一覧（解放していない武器は出ない） */
-export const weaponPool = (): string[] => RUNE_TYPES.atk.filter((t) => !lockedOf('weapon', t));
+/** 見つかる武器の一覧（解放していない武器は出ない。「同じ世界」では、全員が同じ迷宮になるように、全部の武器） */
+export const weaponPool = (): string[] => RUNE_TYPES.atk.filter((t) => adv.week !== undefined || !lockedOf('weapon', t));
+/** 探索の始めに付ける試練（選んである物。「同じ世界」では、迷宮が変わらないように付けない） */
+export const startTrials = (): string[] => (adv.week === undefined ? (saved.META.trials || []).filter((k) => unlocked('t_' + k)) : []);
 /** 今の探索で、試練 k を選んでいるか */
 export const trialOn = (k: string): boolean => adv.runTrials.includes(k);
 /** まだ使える伝承（たまった伝承から、解放に使った分を引く） */

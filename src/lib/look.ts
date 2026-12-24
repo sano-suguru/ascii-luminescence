@@ -4,6 +4,7 @@
 // 呼ぶのはメインループ（src/lib/loop.ts の tick）。
 import { lookup, must, nth } from './array.ts';
 import { guardedNow } from './altars.ts';
+import { emberLine, noteLine } from './echo.ts';
 import type { Door, Fixture, Item, Trap } from './generate.ts';
 import { say } from './lang.ts';
 import { ceilAt } from './lightmap.ts';
@@ -11,7 +12,7 @@ import { DECO_K, DECO_NAMES, FIX_NAMES, TRAP_INFO, lookLine } from './names.ts';
 import { BRANCH_OMEN, REALM_OMEN, SPECIAL_OMEN, STRATUM_OMEN, omenOf, stairsGuarded } from './omens.ts';
 import type { Grave } from './progress.ts';
 import { RUNE_DEF, runeCol, thingLabel, trList, trName } from './runes.ts';
-import { type Monster, adv, blaze, clock, gfx, here, player, ui } from './state.ts';
+import { type HereEmber, type HereNote, type Monster, adv, blaze, clock, gfx, here, net, player, ui } from './state.ts';
 import {
   BRANCHES,
   CELL,
@@ -54,6 +55,8 @@ type Hit = (
   | { k: 'd' | 'dg'; d: Door }
   | { k: 'trap'; tr: Trap }
   | { k: 'item'; it: Item }
+  | { k: 'ember'; e: HereEmber }
+  | { k: 'note'; n: HereNote }
   | { k: 'wall'; i: number; prev: number }
   | { k: 'xtal' | 'pillar' | 'deco' | 'floor' | 'chasm' | 'ceil'; i: number }
 ) & { i?: number };
@@ -163,6 +166,7 @@ export function look(): void {
     const [ix3, iz3] = cpos(it.i);
     sph(ix3, 0.55, iz3, 0.4, { k: 'item', it });
   }
+  for (const e of net.embers) sph(e.x, 0.45, e.z, 0.45, { k: 'ember', e });
   if (level().gate) {
     const [gx, gz] = cpos(must(level().gate, '鉄格子 gate').cell);
     if (must(level().gate, '鉄格子 gate').o < 0.7) sph(gx, 1.4, gz, 0.95, { k: 'gate' });
@@ -225,6 +229,8 @@ export function look(): void {
     }
   }
   if (gasSeen && (!best || best.k === 'floor' || best.k === 'wall' || best.k === 'ceil')) best = { k: 'gas' };
+  // 足元の書き置きは、床を見ていなくても出す（敵や物を見ている時は、そちら）
+  if (net.near && (!best || ['floor', 'wall', 'ceil', 'deco', 'chasm', 'gas'].includes(best.k))) best = { k: 'note', n: net.near };
   let h = '';
   if (best) {
     const i = best.i,
@@ -303,6 +309,12 @@ export function look(): void {
         );
         break;
       }
+      case 'ember':
+        h = emberLine(best.e);
+        break;
+      case 'note':
+        h = noteLine(best.n);
+        break;
       case 'trap': {
         const inf = lookup(TRAP_INFO, best.tr.type),
           c = inf[1];

@@ -40,6 +40,7 @@ import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBl
 import type { QualityRun } from './quality.ts';
 import { DUST_N } from './shaders.ts';
 import { NCELL, NDL, NSL } from './world.ts';
+import type { Ember, Note, Trace, World } from './wire.ts';
 
 /** 稲妻の光り（灯りの1つとして描く。t は残りの秒。900 より大きいと消えない） */
 export interface ZapFlash {
@@ -262,7 +263,9 @@ export interface Ui {
   lmx: number;
   lmy: number;
   /** タイトルの画面に出している物（'main'：タイトル、'unlock'：解放の画面） */
-  introMode: 'main' | 'unlock' | 'set';
+  introMode: 'main' | 'unlock' | 'set' | 'world';
+  /** ［自分の記録を消す］を押した後の、ボタンに出す一言 */
+  forget: string;
   /** 指で遊んでいるか（指で触れたら true、マウスを動かしたら false。src/lib/touch.ts。この間は tryLock が捕まえにいかない） */
   touch: boolean;
   /** パッドで遊んでいるか（パッドを動かしたら true、マウス・キー・指を使ったら false。src/lib/gamepad.ts。ボタンの表示と、マウスを捕まえるかが変わる） */
@@ -397,6 +400,7 @@ export const ui: Ui = {
   lmx: 0,
   lmy: 0,
   introMode: 'main',
+  forget: '',
   touch: false,
   pad: false,
   padOn: false,
@@ -527,6 +531,10 @@ export interface Adv {
   slotPickN: number;
   /** 連射と星を撃った回数（ばらつきと柱の位置を決める鍵の乱数の鍵。src/lib/combat.ts の castRapid・castStar）。探索のシードを入れ直す所で 0 に戻す（同じシードで同じ探索になるように） */
   shotN: number;
+  /** 「同じ世界」の探索なら、その週の番号（ふだんの探索では無い） */
+  week?: number | undefined;
+  /** 「同じ世界」で済ませた事（経験を受け取った残り火 'l12'・討った残り火 'd12'・遺した物を受け取った場所 'gd3'・「助かった」を付けた書き置き 't5'） */
+  echo?: Set<string> | undefined;
 }
 export const adv: Adv = {
   runSeed: 0,
@@ -542,6 +550,64 @@ export const adv: Adv = {
   HIST_SEED: -1,
   slotPickN: 0,
   shotN: 0,
+};
+
+/** 今いる場所に残っている残り火（跡は、近づいた時に読む。asked は、もう頼んだか） */
+export interface HereEmber extends Ember {
+  x: number;
+  z: number;
+  trace: Trace | null;
+  asked: boolean;
+  /** 幻を、今どこまで再生したか（秒）。離れている間は進まない */
+  play: number;
+}
+/** 今いる場所にある書き置き */
+export interface HereNote extends Note {
+  x: number;
+  z: number;
+}
+/** オンラインの様子（やりとりは src/lib/online.ts、迷宮の中は src/lib/echo.ts） */
+export interface Net {
+  /** つなぐか。null は、まだ選んでいない（何も送らず、問い合わせない） */
+  on: boolean | null;
+  /** まだ試していない・つながった・つながらない */
+  link: 'idle' | 'ok' | 'down';
+  /** 続けて失敗した数と、次に試してよい時刻（本物の時計のミリ秒） */
+  fails: number;
+  retryAt: number;
+  loading: boolean;
+  world: World | null;
+  worldAt: number;
+  /** 自分が受け取った「助かった」と、自分の残り火を討ってもらった数 */
+  thanks: number;
+  avenged: number;
+  /** 今の階の形の指紋と、今の階に残っている物 */
+  shape: number;
+  embers: HereEmber[];
+  notes: HereNote[];
+  /** 残り火から出た仇 */
+  foe: { m: Mob; id: number } | null;
+  /** 足元の書き置き */
+  near: HereNote | null;
+  /** これから残す書き置きの、文と言葉の番号 */
+  pen: { t: number; w: number };
+}
+export const net: Net = {
+  on: null,
+  link: 'idle',
+  fails: 0,
+  retryAt: 0,
+  loading: false,
+  world: null,
+  worldAt: 0,
+  thanks: 0,
+  avenged: 0,
+  shape: 0,
+  embers: [],
+  notes: [],
+  foe: null,
+  near: null,
+  pen: { t: 0, w: 0 },
 };
 
 /** 指とパッドのスティックの入力（src/lib/touchpad.ts・gamepad.ts が書き、src/lib/player.ts・chant.ts が読む） */

@@ -14,6 +14,7 @@ import { drawCastFx, updateCross } from './chantfx.ts';
 import { updateLife } from './combat.ts';
 import { updateDebris } from './debris.ts';
 import { drawCharms } from './charms.ts';
+import { drawEchoes, updateEchoes } from './echo.ts';
 import { updateEvents, updateTraps } from './events.ts';
 import { drawDoors, drawFixtures, drawRunesWorld, drawTraps, drawWebs } from './fixtures.ts';
 import { drawBoltFx, drawFire, drawFrozen, wakeOf } from './fx.ts';
@@ -305,6 +306,7 @@ export function tick(raw: number, draw: boolean): void {
   inPhase('foeshots draw', () => drawFoeShots());
   inPhase('acts draw', () => drawActs(t));
   inPhase('charms draw', () => drawCharms(t));
+  inPhase('echo draw', () => drawEchoes(t));
   flushDyn();
   inPhase('particles', () => updateParticles(dt, t));
   clock.fovT += dt;
@@ -333,6 +335,7 @@ export function tick(raw: number, draw: boolean): void {
   inPhase('pickup', () => {
     if (ui.started && !here.trans && !adv.dead && !isPaused()) pickupItems();
   });
+  inPhase('echo', () => updateEchoes(dt));
   inPhase('cast', () => {
     if (gear.hands) updateCast(dt);
   });

@@ -203,6 +203,7 @@ export function galleryRoom(seed: number): { cx: number; cz: number; x: number; 
 /** 図鑑の部屋（大広間の一番開けた所。カメラを向ける開けた向き dir と、その向きに床が続く距離 far も返す） */
 export function showroom(): { cx: number; cz: number; x: number; z: number; dir: number; far: number } {
   // a run seed whose depth 4 is the great hall
+  adv.week = adv.echo = undefined;
   adv.runSeed = 7;
   here.depth = 4;
   here.branch = null;

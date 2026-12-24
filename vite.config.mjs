@@ -23,6 +23,8 @@ export default defineConfig(({ mode }) => ({
   define: {
     ...(mode === 'artifact' ? { __AL_PRESET__: JSON.stringify(process.env.AL_PRESET ?? '') } : {}),
     __AL_VER__: JSON.stringify(mode === 'test' ? '0000-00-00 test' : version()),
+    // オンラインの API のある所。'' は配った所と同じ。アプリ版（Electron）は、環境変数 AL_API に公開先の URL を入れて組み立てる。Artifact 版は、外とやりとりできないので付けない
+    ...(mode === 'artifact' ? {} : { __AL_API__: JSON.stringify(process.env.AL_API ?? '') }),
     __AL_LICENSES__: JSON.stringify(mode !== 'artifact'),
   },
   // 依存を探す下調べはしない（仮のモジュールを読めずに警告が出る）。開発用サーバーは three.js（ES モジュール）を node_modules からそのまま読む

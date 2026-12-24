@@ -11,6 +11,8 @@ import { initIntro, redrawIntroLater } from './intro.ts';
 import { newLevel } from './levels.ts';
 import { renderLog } from './log.ts';
 import { loadLookset } from './lookset.ts';
+import { settleEchoes } from './echo.ts';
+import { initOnline } from './online.ts';
 import { loadPadset } from './padset.ts';
 import { applySize, frame } from './loop.ts';
 import { initLost } from './lost.ts';
@@ -230,6 +232,11 @@ export function boot(): void {
   loadSndLevel();
   loadLookset();
   loadPadset();
+  // オンライン（つなぐと決めてある時だけ、今週の世界を読んでおく）。届いたら、今いる場所に置き、タイトルなら描き直す
+  initOnline(() => {
+    settleEchoes();
+    if (!ui.started && ui.introMode === 'world') redrawIntroLater();
+  });
   // 見た時の説明を出す所
   ui.lookEl = document.getElementById('look');
   window.addEventListener('resize', () => {

@@ -5,6 +5,7 @@
 // 図鑑で生き物を見ている間は、描く画面の1本指のドラッグで生き物を回し・見下ろし（マウスのドラッグと同じ）、2本指でつまむと寄る・引く（ホイールと同じ）。
 // 描く画面と指の操作のボタンは touch-action を既定のままにし、touchmove の preventDefault で、ブラウザの送りと拡大を止める
 // （touch-action: none の上で指を動かすと、Chromium はその直後のボタンのタップを click にしない。[メニュー] などが1回効かなくなる）
+import { thankNote } from './echo.ts';
 import { must, nth } from './array.ts';
 import { dropCast, pressCast, releaseCast, startRoll } from './chant.ts';
 import type { Side } from './gear.ts';
@@ -205,6 +206,9 @@ export function initTouchpad(act: PadActions): void {
   }
   must(document.getElementById('rollB'), '#rollB').addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'touch' && canPlay()) startRoll();
+  });
+  must(document.getElementById('thankB'), '#thankB').addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch' && canPlay()) thankNote();
   });
   must(document.getElementById('swapB'), '#swapB').addEventListener('pointerdown', (e) => {
     // 詠唱のボタンを押している間は持ち替えない（持ち替えると溜めが散るが、押している指は見回しと離した時の放つ処理を続けてしまう）

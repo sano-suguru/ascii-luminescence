@@ -46,6 +46,9 @@ export interface RunSave {
     left: Record<string, Item[]>;
   };
   trials: string[];
+  /** 「同じ世界」の週と、済ませた事（ふだんの探索には無い） */
+  week?: number;
+  echo?: string[];
   slotPickN: number;
   shotN: number;
   hands: Hands;
@@ -122,6 +125,7 @@ export function snapRun(pid = ''): RunSave {
       left: rs.left ?? {},
     },
     trials: adv.runTrials,
+    ...(adv.week === undefined ? {} : { week: adv.week, echo: [...(adv.echo ?? [])] }),
     slotPickN: adv.slotPickN,
     shotN: adv.shotN,
     hands: gear.hands ?? { L: emptyHand(), R: emptyHand(), B: { b0: null, b1: null } },
@@ -168,7 +172,8 @@ export function isRunSave(x: unknown): x is RunSave {
     Array.isArray(x['builds']) &&
     isStrs(x['legend']) &&
     Array.isArray(x['extra']) &&
-    isStrs(x['trials'])
+    isStrs(x['trials']) &&
+    (x['week'] === undefined || (typeof x['week'] === 'number' && isStrs(x['echo'])))
   );
 }
 
@@ -207,6 +212,8 @@ function relink(hands: Hands, bag: Rune[]): void {
  * 伝説の物は、階を作る前に年代記から作って、手にした物を入れておく（階を作る時に、手にした物を床に置かないため）
  */
 export function applyRun(s: RunSave): void {
+  adv.week = s.week;
+  adv.echo = s.echo && new Set(s.echo);
   adv.runSeed = s.seed;
   adv.dead = false;
   adv.won = false;
