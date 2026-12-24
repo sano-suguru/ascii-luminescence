@@ -11,12 +11,12 @@
 - [x] 依存をまとめて足す（Hono・Electron・その組み立て・型・手元の D1）（[PR 228](https://github.com/sano-suguru/ascii-luminescence/pull/228)）
 - [ ] `.claude/skills/verify/SKILL.md`（まっさらな状態から動かせた手順だけを書く）。Web 版は [PR 228](https://github.com/sano-suguru/ascii-luminescence/pull/228)。API・アプリ・速さの手順は、それぞれを作る時に足す
 - [x] `pnpm verify` と CI の時間を測り、速くする。わざと壊して、同じ間違いを見つけられることを確かめる（[PR 228](https://github.com/sano-suguru/ascii-luminescence/pull/228)）
-- [ ] 長い通しと計測を、別のコマンドに分ける
-- [x] ツール・ランタイム・ライブラリを最新にする（途中で足された依頼。Playwright は、クラウド環境の Chromium の版に合わせる物なので除く）：[PR 229](https://github.com/sano-suguru/ascii-luminescence/pull/229) と、three.js r188 の PR。この後も、足す物と上げられる物は最新にする
+- [x] 長い通しと計測を、別のコマンドに分ける（通しは `pnpm play`、計測は `pnpm bench`。どちらも `pnpm verify` に入らない）
+- [x] ツール・ランタイム・ライブラリを最新にする（途中で足された依頼。Playwright は、クラウド環境の Chromium の版に合わせる物なので除く）：[PR 229](https://github.com/sano-suguru/ascii-luminescence/pull/229) ・[PR 230](https://github.com/sano-suguru/ascii-luminescence/pull/230)（three.js）。この後も、足す物と上げられる物は最新にする
 
 ### 段階1 処理の速さ
-- [ ] 重い場面の計測の道具と、前の数字
-- [ ] 重い所を、見た目を落とさずに直す
+- [x] 重い場面の計測の道具と、前の数字（`pnpm bench`。数字は PR の説明）
+- [x] 重い所を、見た目を落とさずに直す（後の段階でも、遅くなったらその場で直す）
 
 ### 段階2 ゲームパッド
 - [ ] 読み取り（遊び・曲線・引き金・最後に使った機器）と、探索中の操作

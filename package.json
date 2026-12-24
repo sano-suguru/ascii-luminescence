@@ -24,6 +24,7 @@
     "scene": "node tools/scene.mjs",
     "ailment": "node tools/ailment.mjs",
     "play": "node tools/play.mjs",
+    "bench": "node tools/bench.mjs",
     "verify": "pnpm check && pnpm test",
     "serve": "vite build && node tools/serve.mjs",
     "where": "node tools/where.mjs",
