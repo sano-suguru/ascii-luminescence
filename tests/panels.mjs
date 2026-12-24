@@ -8,7 +8,7 @@
 //      8px ずつあけて並ぶ（重ならない）。説明だけの時は十字の下 22px、説明が1行なら一言はほぼ決まった所（十字の下 51px から 2px 以内）に出る
 //   4. 十字の下の一言（#hint）が消える時：表示・音量・ビルドの持ち替えの一言は、塞がれていない間も自分の時計まで残り、時計の後に消える。
 //      後から別の一言が出たら、前の一言の時計はそれを消さない。行く手を塞がれた時の一言は、塞がれなくなってから 0.9 秒ほどで消える
-import { withBrowser, newPage, openTest, advance, nearAltar, gameText } from './lib.mjs';
+import { withBrowser, newPage, openTest, advance, nearAltar, gameText, rightEdges } from './lib.mjs';
 
 const src = gameText();
 // oxlint-disable-next-line typescript/no-misused-spread -- visW はコードポイントごとに数えるので、わざとコードポイントに分ける
@@ -103,44 +103,6 @@ await withBrowser(async ({ browser, base }) => {
   } else console.log(`✓ ${chars.length} 文字、すべて visW の数え方どおりの幅`);
 
   // 2. 実際の画面で、右の縦線が揃うか
-  // パネルのフォントは、文字の範囲ごとのファイルを使う時に読む。読み終わる前は代わりのフォントで描かれて幅が違うので、待ってから測る
-  const fontsSettled = (id) =>
-    pg.evaluate(async (id) => {
-      document.getElementById(id).getBoundingClientRect();
-      await document.fonts.ready;
-    }, id);
-  const rightEdges = async (id) => {
-    await fontsSettled(id);
-    return pg.evaluate((id) => {
-      const el = document.getElementById(id),
-        rng = document.createRange(),
-        lines = [[]];
-      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-      let n;
-      while ((n = walk.nextNode()))
-        for (let i = 0; i < n.data.length; i++) {
-          if (n.data[i] === '\n') {
-            lines.push([]);
-            continue;
-          }
-          rng.setStart(n, i);
-          rng.setEnd(n, i + 1);
-          const b = rng.getBoundingClientRect();
-          lines.at(-1).push([n.data[i], b.right]);
-        }
-      return lines
-        .filter((l) => l.length)
-        .map((l) => {
-          const t = l
-              .map((c) => c[0])
-              .join('')
-              .trimEnd(),
-            last = [...l].reverse().find((c) => c[0] !== ' ');
-          return { text: t, end: last[1], frame: /[|+]$/.test(t) };
-        })
-        .filter((l) => l.frame);
-    }, id);
-  };
   // 一覧の行（button.ao）で、見出しの後ろの名前が始まる位置
   const columns = (id) =>
     pg.evaluate(
@@ -168,7 +130,7 @@ await withBrowser(async ({ browser, base }) => {
       id,
     );
   const check = async (name, id, { column = false } = {}) => {
-    const ls = await rightEdges(id);
+    const ls = await rightEdges(pg, id);
     if (!ls.length) {
       fails++;
       console.log(`✗ ${name}：枠が見つからない`);

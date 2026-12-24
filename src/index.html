@@ -97,6 +97,8 @@ body.touch #status .lab{font-size:11px;}
 @media (max-height:520px){ #map{width:min(34vw,42vh);} }
 #log{position:absolute;left:calc(18px + env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));max-width:min(640px,60vw);font-size:calc(13px*var(--ts,1));line-height:1.7;}
 /* 明るい壁や手の上に重なっても読めるように、1行ごとに暗い地を敷く（右の端は消えていく） */
+/* 下の真ん中の武器の表示（#hotbar）は、名前の長さで幅が変わる。長い伝言と触れないように、1行ぶん上に置く（指で遊ぶ時は、上の決まりで幅を狭めている） */
+body:not(.touch) #log{bottom:calc(16px + 1.7em + 6px + env(safe-area-inset-bottom,0px));}
 #log .m{transition:opacity 1.2s ease;width:fit-content;margin-left:-.5em;padding:0 1em 0 .5em;text-wrap:pretty;background:linear-gradient(90deg,rgba(4,3,12,.66),rgba(4,3,12,.5) 70%,rgba(4,3,12,0));}
 #log .m b{font-weight:800;margin-right:.6em;}
 #cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-52%);white-space:pre;font-size:calc(15px*var(--ts,1));line-height:1;color:rgba(225,215,255,.6);text-shadow:0 0 6px rgba(0,0,0,.9),0 0 10px currentColor;pointer-events:none;}
@@ -107,6 +109,7 @@ body.touch #status .lab{font-size:11px;}
 #under{position:absolute;left:50%;top:calc(50% + 22px*var(--ts,1));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;}
 #resume{font-size:calc(13px*var(--ts,1));color:var(--mist);display:none;white-space:nowrap;}
 body.paused #resume,body.over #resume,body:not(.started) #resume{display:none!important;}
+#look,#hint{text-wrap:balance;}
 #look{max-width:min(560px*var(--ts,1),80vw);font-size:calc(13px*var(--ts,1));line-height:1.5;text-align:center;
   transition:opacity .35s ease;}
 #look:not(:empty){padding:0 12px;background:rgba(6,4,14,.55);}
@@ -126,6 +129,9 @@ body.over::after{content:'';position:fixed;inset:0;background:rgba(0,0,0,.55);po
 #death button.row{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;text-align:left;}
 #death button.row:hover{color:#fff3c8;}
 #hotbar{position:absolute;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);margin:0;white-space:pre;font:inherit;font-size:calc(13px*var(--ts,1));line-height:1.7;text-align:center;color:var(--mist);pointer-events:none;}
+/* 詠唱の溜めは溜めている手の名前の上、付け替えの進みは真ん中の上に浮かせる（名前の行は動かさない） */
+#hotbar .hand{position:relative;}
+#hotbar .bar{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);}
 #hotbar .on{color:var(--ink);text-shadow:0 0 8px rgba(255,220,160,.6);}
 #pack,#menu{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;padding:16px 20px;white-space:pre;font:inherit;font-size:14px;line-height:1.7;color:var(--ink);background:radial-gradient(ellipse at center,rgba(8,6,20,.94),rgba(6,4,14,.82) 70%,transparent);display:none;}
 #pack.show,#menu.show{display:block;pointer-events:auto;}
@@ -249,7 +255,7 @@ body:not(.started) #hud{opacity:0;}
 </style>
 </head>
 <body>
-<canvas id="gl" tabindex="0" aria-label="ASCII文字で描かれた3Dダンジョン"></canvas>
+<canvas id="gl" data-say tabindex="0" aria-label="ASCII文字で描かれた3Dダンジョン"></canvas>
 
 <div id="hud">
   <div id="status"></div>
@@ -258,7 +264,7 @@ body:not(.started) #hud{opacity:0;}
   <div id="log" aria-live="polite"></div>
   <div id="cross"></div>
   <div id="under">
-    <div id="resume">[ クリックで視点操作に戻る ]</div>
+    <div id="resume" data-say>[ クリックで視点操作に戻る ]</div>
     <div id="look" aria-live="off"></div>
     <div id="hint" aria-live="polite"></div>
   </div>
@@ -268,23 +274,23 @@ body:not(.started) #hud{opacity:0;}
   <pre id="dbgp" aria-live="polite"></pre>
   <pre id="altarp" aria-live="polite"></pre>
   <canvas id="arrows" aria-hidden="true"></canvas>
-  <pre id="pack" role="dialog" aria-label="持ち物"></pre>
-  <pre id="menu" role="dialog" aria-label="メニュー"></pre>
+  <pre id="pack" data-say role="dialog" aria-label="持ち物"></pre>
+  <pre id="menu" data-say role="dialog" aria-label="メニュー"></pre>
 </div>
 
-<pre id="gal" role="dialog" aria-label="図鑑"></pre>
-<div id="turn">画面を横にしてください<span>横にすると、続きから遊べます</span></div>
+<pre id="gal" data-say role="dialog" aria-label="図鑑"></pre>
+<div id="turn"><div data-say>画面を横にしてください</div><span data-say>横にすると、続きから遊べます</span></div>
 <div id="touchbar">
-  <button id="fsB" hidden>[全画面]</button>
-  <button id="packB" class="play">[装備]</button>
-  <button id="menuB" class="play">[メニュー]</button>
+  <button id="fsB" data-say hidden>[全画面]</button>
+  <button id="packB" data-say class="play">[装備]</button>
+  <button id="menuB" data-say class="play">[メニュー]</button>
 </div>
 
 <div id="tctl">
-  <button id="rollB">[回避]</button>
-  <button id="castR">[右手]</button>
-  <button id="castL">[左手]</button>
-  <button id="swapB" hidden>[持ち替え]</button>
+  <button id="rollB" data-say>[回避]</button>
+  <button id="castR" data-say>[右手]</button>
+  <button id="castL" data-say>[左手]</button>
+  <button id="swapB" data-say hidden>[持ち替え]</button>
   <div id="stick" hidden><div id="knob"></div></div>
 </div>
 

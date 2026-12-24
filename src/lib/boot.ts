@@ -15,6 +15,7 @@ import { loadPadset } from './padset.ts';
 import { applySize, frame } from './loop.ts';
 import { initLost } from './lost.ts';
 import { sizeMap } from './minimap.ts';
+import { loadLang } from './lang.ts';
 import { applyText, loadText } from './textsize.ts';
 import { summon } from './monsters.ts';
 import { buildAtlas, initRenderer, makeWater } from './render.ts';
@@ -178,6 +179,7 @@ export function boot(): void {
   // 探索の途中を保存するか（テスト用モードでは、URL に save=1 がある時だけ。src/lib/runsave.ts）
   // 保存が使えない所（サンドボックスの iframe・保存を止めたブラウザ・容量が一杯）では保存しない。メニューは［中断してタイトルへ］でなく、確かめてから終わる形のまま
   saved.RUN_ON = (!TEST || new URLSearchParams(location.search).get('save') === '1') && canStore();
+  loadLang();
   buildLogo();
   if (!initRenderer()) return;
   // 表 MTYPES に見た目を書き足す

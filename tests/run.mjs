@@ -30,6 +30,7 @@ const SEC = {
   determinism: 55,
   pad: 45,
   text: 40,
+  english: 90,
   panels: 28,
   inventory: 27,
   resume: 25,

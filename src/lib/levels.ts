@@ -7,6 +7,7 @@ import { makeRune, applyOpen, resetRunes } from './gear.ts';
 import { type Level, generateLevel } from './generate.ts';
 import { tallAt, initFire } from './ground.ts';
 import { makeHistory } from './history.ts';
+import { jp, lang, say, sayTitle } from './lang.ts';
 import { descentSealed, getLegend, legendAll } from './legend.ts';
 import { computeVis } from './light.ts';
 import { msg } from './log.ts';
@@ -299,7 +300,10 @@ export function updateFinal(dt: number): void {
   if (!here.finalSt || !isFinal() || adv.dead) return;
   if (!here.finalSt.said && ui.started) {
     here.finalSt.said = true;
-    setTimeout(() => msg('<b style="color:#bfe4ff">.</b>底に着いた。光の届かない、静かな闇だ。手の中で、三つの光が震えている。'), 1600);
+    setTimeout(
+      () => msg(say('<b style="color:#bfe4ff">.</b>底に着いた。光の届かない、静かな闇だ。手の中で、三つの光が震えている。')),
+      1600,
+    );
   }
   // with the three legendary things in hand, the shadow rises a little after you arrive
   if (!here.finalSt.boss && here.finalSt.bossT < 0 && legendAll()) here.finalSt.bossT = 3.2;
@@ -335,7 +339,7 @@ export function updateFinal(dt: number): void {
             spawn(s.x, 0.6, s.z, Math.cos(an), 0.4 + mr(), Math.sin(an), 0.8, G('.'), 0.14, 0.6, 0.4, 1.2, 0);
           }
         }
-        msg(`<b style="color:#a98cff">W</b>影が身をよじり、闇の中から亡霊を呼び出した。`);
+        msg(say`<b style="color:#a98cff">W</b>影が身をよじり、闇の中から亡霊を呼び出した。`);
       }
     }
   }
@@ -353,7 +357,7 @@ export function spawnFinalBoss(): void {
     look: null,
     form: 'shadowking',
     sk: 'final',
-    name: `${last.name}王の影`,
+    name: jp`${last.name}王の影`,
     scale: shadowKingScale(ceilH),
     col: [0.62, 0.48, 1.0],
     boss: true,
@@ -389,9 +393,9 @@ export function spawnFinalBoss(): void {
       0,
     );
   }
-  msg(`<b style="color:#a98cff">&amp;</b>三つの光に照らされて、底の闇がひとところに集まっていく……`);
+  msg(say`<b style="color:#a98cff">&amp;</b>三つの光に照らされて、底の闇がひとところに集まっていく……`);
   setTimeout(
-    () => msg(`<b style="color:#a98cff">&amp;</b><b style="color:#c9b8ff">${last.title}${last.name}の影</b>が立ち上がった。`),
+    () => msg(say`<b style="color:#a98cff">&amp;</b><b style="color:#c9b8ff">${last.title}${last.name}の影</b>が立ち上がった。`),
     1400,
   );
 }
@@ -406,7 +410,7 @@ export function strataGrowth(): void {
   renderStatus();
   setTimeout(() => {
     sHeal(player.x, player.z);
-    msg('<b style="color:#ffd9a0">+</b>新しい層の空気が、体を強くした。最大体力 +4。');
+    msg(say('<b style="color:#ffd9a0">+</b>新しい層の空気が、体を強くした。最大体力 +4。'));
   }, 2200);
 }
 /**
@@ -463,7 +467,7 @@ export function settleSlotPick(): void {
   for (const x of left) x.taken = true;
   if (o) {
     applyOpen(must(o.target));
-    msg(`<span class="lab">選ばれなかった空の枠は、${o.label}を開けた。</span>`);
+    msg(say`<span class="lab">選ばれなかった空の枠は、${o.label}を開けた。</span>`);
   }
   adv.runState.slotPend = null;
 }
@@ -472,8 +476,8 @@ export function showStratum(st: { name: string; special?: boolean; branch?: bool
   const el = document.getElementById('stratum');
   if (!el) return;
   // oxlint-disable-next-line typescript/no-misused-spread -- 層の名前は絵文字の無い日本語（1文字ずつ空ける）
-  const name = [...st.name].join(' ');
-  el.innerHTML = `<span class="r">-  -  -</span>   ${st.special ? '特 別 な 階' : st.branch ? '支 道' : st.realm ? '異 界' : `第 ${st.n} 層`}   <span class="r">-  -  -</span>\n<b>${name}</b>`;
+  const name = lang.table ? sayTitle(st.name) : [...st.name].join(' ');
+  el.innerHTML = `<span class="r">-  -  -</span>   ${st.special ? say('特 別 な 階') : st.branch ? say('支 道') : st.realm ? say('異 界') : say`第 ${st.n} 層`}   <span class="r">-  -  -</span>\n<b>${name}</b>`;
   el.classList.remove('show');
   // oxlint-disable-next-line typescript/no-meaningless-void-operator -- 読むと、ブラウザが配置を計算し、動きが初めからになる
   void el.offsetWidth;
@@ -548,8 +552,8 @@ export function checkEvents(first?: boolean): void {
   if (first)
     msg(
       here.depth === 1
-        ? '<b style="color:#c9b8ff">@</b>石の迷宮に降り立った。闇の奥で、何かが息づいている。'
-        : `<b style="color:#ffcf7a">&gt;</b>深度 ${here.depth}。光はより鮮やかに、闇はより深くなった。`,
+        ? say('<b style="color:#c9b8ff">@</b>石の迷宮に降り立った。闇の奥で、何かが息づいている。')
+        : say`<b style="color:#ffcf7a">&gt;</b>深度 ${here.depth}。光はより鮮やかに、闇はより深くなった。`,
     );
   if (ri >= 0 && !here.visitedRooms.has(ri)) {
     here.visitedRooms.add(ri);
@@ -571,14 +575,14 @@ export function checkEvents(first?: boolean): void {
         Math.hypot(((i % MW) + 0.5) * CELL - player.x, (((i / MW) | 0) + 0.5) * CELL - player.z) < 7
       ) {
         level().engrSeen = true;
-        msg('<b style="color:#ffdca0">#</b>壁に彫刻が刻まれている。見つめれば、そこに描かれた出来事が読み取れる。');
+        msg(say('<b style="color:#ffdca0">#</b>壁に彫刻が刻まれている。見つめれば、そこに描かれた出来事が読み取れる。'));
         break;
       }
     }
   }
   if (!here.stairsSeen && here.fovVis[level().stairs] === here.fovStamp) {
     here.stairsSeen = true;
-    msg('<b style="color:#ffcf7a">&gt;</b>金色に輝く下り階段を見つけた。踏み込めば、さらに深い階層へ。');
+    msg(say('<b style="color:#ffcf7a">&gt;</b>金色に輝く下り階段を見つけた。踏み込めば、さらに深い階層へ。'));
   }
   if (here.lockCell >= 0) {
     const lx = ((here.lockCell % MW) + 0.5) * CELL,
@@ -591,7 +595,7 @@ export function checkEvents(first?: boolean): void {
     if (Math.hypot(player.x - ux, player.z - uz) < 0.95) {
       here.trans = { phase: 'out', t: 0, regen: false, go: 'up' };
       sStairs(true);
-      msg('<b style="color:#c9b8ff">&lt;</b>上り階段を上り、来た道を引き返す……');
+      msg(say('<b style="color:#c9b8ff">&lt;</b>上り階段を上り、来た道を引き返す……'));
     }
   }
   if (ui.started && !here.trans && level().bstairs && here.lockCell !== must(level().bstairs).cell) {
@@ -601,7 +605,7 @@ export function checkEvents(first?: boolean): void {
       here.trans = { phase: 'out', t: 0, regen: false, go: 'branch' };
       sStairs(false);
       msg(
-        `<b style="color:${css(lookup(BRANCHES, must(level().bstairs).key).col)}">&gt;</b>本道を外れ、${lookup(BRANCHES, must(level().bstairs).key).name}へ続く脇道を下りていく……`,
+        say`<b style="color:${css(lookup(BRANCHES, must(level().bstairs).key).col)}">&gt;</b>本道を外れ、${lookup(BRANCHES, must(level().bstairs).key).name}へ続く脇道を下りていく……`,
       );
     }
   }
@@ -611,7 +615,7 @@ export function checkEvents(first?: boolean): void {
     if (Math.hypot(player.x - px2, player.z - pz2) < 1.0) {
       here.trans = { phase: 'out', t: 0, regen: false, go: 'realm' };
       sPortal();
-      msg(`<b style="color:${css(lookup(REALMS, must(level().portal).key).col)}">0</b>揺らめく門をくぐった……`);
+      msg(say`<b style="color:${css(lookup(REALMS, must(level().portal).key).col)}">0</b>揺らめく門をくぐった……`);
     }
   }
   const sx = ((level().stairs % MW) + 0.5) * CELL,
@@ -620,29 +624,29 @@ export function checkEvents(first?: boolean): void {
     here.trans = { phase: 'out', t: 0, regen: false };
     player.fall = true;
     sFall();
-    msg('<b style="color:#ffa060">:</b>崩れた穴へ身を投じ、下の階層へと落ちていく……');
+    msg(say('<b style="color:#ffa060">:</b>崩れた穴へ身を投じ、下の階層へと落ちていく……'));
   }
   if (ui.started && !here.trans && here.lockCell !== level().stairs && Math.hypot(player.x - sx, player.z - sz) < 0.95 && !isFinal()) {
     if (stairsGuarded()) {
       if (clock.time - (updatePlayer.sealT || -99) > 6) {
         updatePlayer.sealT = clock.time;
         sDenied();
-        msg('<b style="color:#ff8a8a">=</b>階段は、見えない封に閉ざされている。控えの間に潜むものを退ければ、解けるだろう。');
+        msg(say('<b style="color:#ff8a8a">=</b>階段は、見えない封に閉ざされている。控えの間に潜むものを退ければ、解けるだろう。'));
       }
     } else if (descentSealed()) {
       if (clock.time - (updatePlayer.sealT || -99) > 9) {
         updatePlayer.sealT = clock.time;
         sDenied();
-        msg('<b style="color:#a98cff">.</b>階段の先は、底の見えない闇に塞がれている。三つの窪みが、何かを待つように淡く光っている。');
-        if (level().bstairs) msg('<b style="color:#c9b8ff">&gt;</b>そばの床に、取り残した光のほうへ下る脇道が口を開けている。');
+        msg(say('<b style="color:#a98cff">.</b>階段の先は、底の見えない闇に塞がれている。三つの窪みが、何かを待つように淡く光っている。'));
+        if (level().bstairs) msg(say('<b style="color:#c9b8ff">&gt;</b>そばの床に、取り残した光のほうへ下る脇道が口を開けている。'));
       }
     } else {
       here.trans = { phase: 'out', t: 0, regen: false };
       sStairs(false);
       msg(
         legendAll() && here.depth === FINAL_DEPTH - 1
-          ? '<b style="color:#ffe9b0">*</b>三つの光が闇を押し分けた。最後の階段を、底へと降りていく……'
-          : '<b style="color:#ffcf7a">&gt;</b>光の螺旋に身を委ね、さらに深くへ降りていく。',
+          ? say('<b style="color:#ffe9b0">*</b>三つの光が闇を押し分けた。最後の階段を、底へと降りていく……')
+          : say('<b style="color:#ffcf7a">&gt;</b>光の螺旋に身を委ね、さらに深くへ降りていく。'),
       );
     }
   }
@@ -669,7 +673,7 @@ export function newLevel(seedOverride?: number): void {
     advance.bounced = false;
     setTimeout(() => {
       sDenied();
-      msg('<b style="color:#a98cff">.</b>闇の底に触れた途端、何かに押し返された。まだ、降りることは許されていない。');
+      msg(say('<b style="color:#a98cff">.</b>闇の底に触れた途端、何かに押し返された。まだ、降りることは許されていない。'));
     }, 1200);
   }
   here.D = generate(seedOverride !== undefined ? seedOverride : levelSeed(), here.depth);
@@ -750,10 +754,10 @@ export function newLevel(seedOverride?: number): void {
     const sp = here.inter ? lookup(SPECIALS, here.inter.key) : null;
     if (sp && (sp.k === 'town' || sp.k === 'oracle')) {
       player.hp = adv.PLAYER_MAX;
-      setTimeout(() => msg('<b style="color:#ffd9a0">+</b>静かな場所だ。張りつめていた体が、すっかりほどけた。'), 1600);
+      setTimeout(() => msg(say('<b style="color:#ffd9a0">+</b>静かな場所だ。張りつめていた体が、すっかりほどけた。')), 1600);
     } else if (player.hp < adv.PLAYER_MAX) {
       player.hp = Math.min(adv.PLAYER_MAX, player.hp + adv.PLAYER_MAX * 0.05);
-      setTimeout(() => msg('<span class="lab">階段を降りると、少し息が整った。</span>'), 1600);
+      setTimeout(() => msg(say('<span class="lab">階段を降りると、少し息が整った。</span>')), 1600);
     }
   }
   player.x = ((level().start % MW) + 0.5) * CELL;
@@ -851,16 +855,16 @@ export function die(cause: string): void {
   const draw = () => {
     el.innerHTML = boxText(
       [
-        f('+-- あ な た は 死 ん だ ---'),
+        f(say('+-- あ な た は 死 ん だ ---')),
         f('|'),
-        `${f('|')}  死因      ${cause}`,
-        `${f('|')}  場所      ${resultPlace()}`,
-        `${f('|')}  Lv${adv.lvl.n}　倒した敵 ${adv.runStats.kills}　時間 ${mm}:${ss}`,
+        say`${f('|')}  死因      ${cause}`,
+        say`${f('|')}  場所      ${resultPlace()}`,
+        say`${f('|')}  Lv${adv.lvl.n}　倒した敵 ${adv.runStats.kills}　時間 ${mm}:${ss}`,
         f('|'),
         ...loreRows(R, f),
         f('|'),
         ...(ui.graveCands.length ? [...graveRows(f), f('|')] : []),
-        `${f('|')}  ${adv.HIST ? adv.HIST.civ.name + 'の地に、またひとつ灯りが消えた。' : ''}`,
+        `${f('|')}  ${adv.HIST ? say`${adv.HIST.civ.name}の地に、またひとつ灯りが消えた。` : ''}`,
         f('|'),
         `${f('|')}  ${newRunButton()}`,
         f('+---'),

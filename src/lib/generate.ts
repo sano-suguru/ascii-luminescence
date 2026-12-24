@@ -6,6 +6,7 @@
 // 迷宮の乱数（setRand）とノイズの種（setNoiseSeed）は、ここで階のシードから入れ替える。
 import { lookup, must, nth } from './array.ts';
 import type { Color } from './color.ts';
+import { jp } from './lang.ts';
 import { type Light, computeVis, topLights } from './light.ts';
 import { R, RI, pick, rand, seedRand, shuffle } from './random.ts';
 import { clamp } from './rng.ts';
@@ -2660,7 +2661,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     rooms.forEach((r) => {
       if (!r.ruin) return;
       const c = r.cy * W + r.cx;
-      if (r.rkind === 'hall' && !r.kindMsg) r.kindMsg = `${HIST.civ.name}の民が集った大広間の跡。柱だけが、いまも天井を支えている。`;
+      if (r.rkind === 'hall' && !r.kindMsg) r.kindMsg = jp`${HIST.civ.name}の民が集った大広間の跡。柱だけが、いまも天井を支えている。`;
       if (r.rkind === 'atrium') {
         const rx = r.w / 2 - 2.2,
           ry = r.h / 2 - 2.2;
@@ -2682,7 +2683,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
           used.add(c);
           decoCell.set(c, { ch: '&', col: [0.85, 0.82, 0.95], k: 'colossus' });
           const ru = nth(HIST.rulers, c % HIST.rulers.length);
-          r.kindMsg = `広場の中央に、${ru.title}${ru.name}の巨像がそびえている。`;
+          r.kindMsg = jp`広場の中央に、${ru.title}${ru.name}の巨像がそびえている。`;
         }
       } else if (r.rkind === 'garden') {
         for (const i of r.cells) if (!liquid[i] && !used.has(i) && rand() < 0.75) surface[i] = rand() < 0.4 ? SF_LUMEN : SF_GRASS;
@@ -3276,7 +3277,10 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
           spawns.push({ key: 'sw', cx: j % W, cz: (j / W) | 0, g, lead: false, route: k ? route.slice().reverse() : route });
         }
         r.camp = c;
-        r.kindMsg = (r.kindMsg ? r.kindMsg + ' ' : '') + '焚き火の煙と、獣じみた笑い声。スナップジョーの野営地だ。';
+        {
+          const camp = '焚き火の煙と、獣じみた笑い声。スナップジョーの野営地だ。';
+          r.kindMsg = r.kindMsg ? jp`${r.kindMsg} ${camp}` : camp;
+        }
       }
     }
   }
@@ -3346,9 +3350,9 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     const LORDS: Record<string, { base: string; name: string; scale: number; verb: string }> = {
         crypt: {
           base: 'L',
-          name: `不死の王 ${ru.name}`,
+          name: jp`不死の王 ${ru.name}`,
           scale: 1.7,
-          verb: `${ru.title}${ru.name}の亡霊。王冠だけが、まだ光を失っていない`,
+          verb: jp`${ru.title}${ru.name}の亡霊。王冠だけが、まだ光を失っていない`,
         },
         lair: { base: 'D', name: '年老いた竜', scale: 3.6, verb: '巣の最奥で、とぐろを巻いて眠っている。寝息のたびに洞窟が揺れる' },
         sunken: { base: 'K', name: '深みの主', scale: 3.6, verb: '沈んだ神殿の底から、無数の触手を伸ばしている' },
@@ -3581,7 +3585,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       if (c !== undefined) {
         addFix('relic', c, [1.0, 0.82, 0.42], 1.55, 1.6, 8, '_');
         const ru = nth(HIST.rulers, Math.floor(rand() * HIST.rulers.length));
-        gate.heir = `${ru.title}${ru.name}の遺品`;
+        gate.heir = jp`${ru.title}${ru.name}の遺品`;
       }
       r.kindMsg = '鉄格子の奥の宝物庫。古の王の遺品が、台座の上で静かに光っている。';
       break;
@@ -3644,7 +3648,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         gate = { cell: e, lever: li, ld, open: false, o: 0, axis: d[0] !== 0 ? 0 : 1 };
         addFix('relic', czN * W + cxN, [1.0, 0.82, 0.42], 1.55, 1.6, 8, '_');
         const ru = nth(HIST.rulers, Math.floor(rand() * HIST.rulers.length));
-        gate.heir = `${ru.title}${ru.name}の遺品`;
+        gate.heir = jp`${ru.title}${ru.name}の遺品`;
       }
     }
     // still nothing: a one-cell niche in the wall, which even the thin walls of the great caverns can hold
@@ -3693,7 +3697,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         gate = { cell: e, lever: li, ld, open: false, o: 0, axis: d[0] !== 0 ? 0 : 1 };
         addFix('relic', c, [1.0, 0.82, 0.42], 1.55, 1.6, 8, '_');
         const ru = nth(HIST.rulers, Math.floor(rand() * HIST.rulers.length));
-        gate.heir = `${ru.title}${ru.name}の遺品`;
+        gate.heir = jp`${ru.title}${ru.name}の遺品`;
       }
     }
   }

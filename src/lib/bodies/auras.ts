@@ -8,6 +8,7 @@ import type { Color } from '../color.ts';
 import { sNoise, sOut, sRumble, sTone, sndReady } from '../audio.ts';
 import { MTYPES } from '../creatures.ts';
 import { G } from '../glyphs.ts';
+import { say } from '../lang.ts';
 import { msg } from '../log.ts';
 import { dyn, spawn } from '../particles.ts';
 import { clamp } from '../rng.ts';
@@ -384,9 +385,9 @@ export function transformShadow(b: Monster & { form: Body }): void {
   b.ty = final2;
   b.form = withMobRand(b, () => buildForm(b.ty));
   b.morph = { from, t0: clock.time, dur: MORPH_SEC, pairs: morphPairs(from, b.form) };
-  msg(`<b style="color:#a98cff">&amp;</b>六枚の羽が裂け、六本の首になって伸びていく。王は、黒い海へ沈んだ。`);
+  msg(say`<b style="color:#a98cff">&amp;</b>六枚の羽が裂け、六本の首になって伸びていく。王は、黒い海へ沈んだ。`);
   setTimeout(
-    () => msg(`<b style="color:#a98cff">&amp;</b>${last.title}${last.name}の影が、七本目の首になって、海から上がった。`),
+    () => msg(say`<b style="color:#a98cff">&amp;</b>${last.title}${last.name}の影が、七本目の首になって、海から上がった。`),
     MORPH_SEC * 600,
   );
 }

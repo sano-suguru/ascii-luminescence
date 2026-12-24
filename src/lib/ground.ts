@@ -12,6 +12,7 @@ import { type Color, css } from './color.ts';
 import { updateWaterCell } from './build.ts';
 import { boom } from './combat.ts';
 import { G } from './glyphs.ts';
+import { say } from './lang.ts';
 import { msg } from './log.ts';
 import { lerpAngle } from './math.ts';
 import { critterStep, jobCells, jobReach, walkSteps } from './monsters.ts';
@@ -117,7 +118,7 @@ export function updateCritter(m: Mob, dt: number, t: number, dp: number): void {
       }
       if (clock.time - ui.shriekMsgT > 8) {
         ui.shriekMsgT = clock.time;
-        msg(`<b style="color:${css(ty.col)}">p</b>${mname(m)}が甲高い叫び声を上げた！${woke ? ' 周りの獣たちが目を覚ます。' : ''}`);
+        msg(say`<b style="color:${css(ty.col)}">p</b>${mname(m)}が甲高い叫び声を上げた！${woke ? ' 周りの獣たちが目を覚ます。' : ''}`);
       }
       // 叫ぶ間は立ち止まり、灯りの方へ向き直る
       m.wait = Math.max(m.wait, 2.5);
@@ -137,7 +138,7 @@ export function updateCritter(m: Mob, dt: number, t: number, dp: number): void {
       sSqueak(m.x, m.z);
       sChime(m.x, m.z, 0.25);
       vfx.shake = Math.max(vfx.shake, 0.1);
-      msg(`<b style="color:${css(ty.col)}">q</b>浮かんでいた巻物が脚を生やし、すばやく走り去った！ ${mname(m)}だ。`);
+      msg(say`<b style="color:${css(ty.col)}">q</b>浮かんでいた巻物が脚を生やし、すばやく走り去った！ ${mname(m)}だ。`);
       look(() => {
         for (let q = 0; q < 24; q++) {
           const a = mr() * 6.28;
@@ -155,7 +156,7 @@ export function updateCritter(m: Mob, dt: number, t: number, dp: number): void {
         splash(m.x, m.z, ty.col);
       } else if (!ui.grazeMsg && m.visible) {
         ui.grazeMsg = true;
-        msg(`<b style="color:${css(ty.col)}">h</b>${mname(m)}が灯りに驚いて、ぱたぱたと逃げ出した。灯りを絞れば、近くで眺められる。`);
+        msg(say`<b style="color:${css(ty.col)}">h</b>${mname(m)}が灯りに驚いて、ぱたぱたと逃げ出した。灯りを絞れば、近くで眺められる。`);
       }
     }
     m.flee = ty.critter === 'fish' ? 1.6 : 3;
@@ -272,7 +273,7 @@ export function machineWork(m: Mob, dt: number): boolean {
           uploadCells();
           if (!here.repairMsg && m.visible) {
             here.repairMsg = true;
-            msg(`<b style="color:${css(ty.col)}">R</b>${mname(m)}が、焼け落ちた扉を黙々と作り直した。`);
+            msg(say`<b style="color:${css(ty.col)}">R</b>${mname(m)}が、焼け落ちた扉を黙々と作り直した。`);
           }
         } else {
           blaze.burnt[m.job] = 0;
@@ -353,7 +354,7 @@ export function crackIce(i: number, dt: number): void {
     sSqueak(player.x, player.z);
     if (!level().crackMsg) {
       level().crackMsg = true;
-      msg('<b style="color:#b8e4ff">/</b>足元の氷が、ぴしりと音を立ててきしんだ。');
+      msg(say('<b style="color:#b8e4ff">/</b>足元の氷が、ぴしりと音を立ててきしんだ。'));
     }
   }
   if (t0 > 0.85) {
@@ -365,7 +366,7 @@ export function crackIce(i: number, dt: number): void {
     updateWaterCell(i);
     sSplash(0.45);
     vfx.shake = Math.max(vfx.shake, 0.15);
-    msg('<b style="color:#6ab4ff">~</b>氷が割れ、冷たい水に足が沈んだ。');
+    msg(say('<b style="color:#6ab4ff">~</b>氷が割れ、冷たい水に足が沈んだ。'));
     const [x, z] = cpos(i);
     look(() => {
       for (let q = 0; q < 26; q++) {
@@ -416,7 +417,7 @@ export function brimFlare(i: number): void {
   sCrackleBurst(((i % MW) + 0.5) * CELL, (((i / MW) | 0) + 0.5) * CELL);
   if (!here.brimMsg) {
     here.brimMsg = true;
-    msg('<b style="color:#ffd04a">*</b>足元の硫黄が、ぼっと燃え上がった！ しばらくすると、また燃えるようになる。');
+    msg(say('<b style="color:#ffd04a">*</b>足元の硫黄が、ぼっと燃え上がった！ しばらくすると、また燃えるようになる。'));
   }
 }
 /** 生き物の状態 st を sec 秒冷えさせる（今の残りより長い時だけ） */

@@ -38,7 +38,13 @@ const until = async (pg, cond, sec, what, a) => {
 try {
   for (const rate of RATES) {
     // 本物の端末（iPhone の横向き、claude.ai のアプリの中で 750×312）と同じ大きさ。画素の倍率は 1（CPU で描くので、3 では遅すぎる）
-    const ctx = await browser.newContext({ viewport: { width: 750, height: 312 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+    const ctx = await browser.newContext({
+      locale: 'ja-JP',
+      viewport: { width: 750, height: 312 },
+      hasTouch: true,
+      isMobile: true,
+      deviceScaleFactor: 1,
+    });
     const pg = await ctx.newPage();
     pg.on('pageerror', (e) => fails.push(`ページのエラー：${String(e).slice(0, 300)}`));
     await pg.addInitScript(strictAudio);

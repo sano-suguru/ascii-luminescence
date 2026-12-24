@@ -3,6 +3,7 @@
 import { lookup, must, nth } from './array.ts';
 import { cssOf } from './color.ts';
 import { G } from './glyphs.ts';
+import { jp, say } from './lang.ts';
 import { msg } from './log.ts';
 import { BRANCH_HINT, LEGEND_KINDS, LEGEND_ORDER } from './names.ts';
 import { dyn } from './particles.ts';
@@ -36,23 +37,23 @@ export function getLegend(): Legend | null {
     r3 = nth(R, Math.floor(r() * R.length));
   const items: Legend['items'] = {
     candle: {
-      name: `${last.name}王の燭台`,
-      lore: `${last.title}${last.name}が最後の夜にともした燭台。王国が闇に呑まれた時も、火だけは消えなかった。`,
+      name: jp`${last.name}王の燭台`,
+      lore: jp`${last.title}${last.name}が最後の夜にともした燭台。王国が闇に呑まれた時も、火だけは消えなかった。`,
       branch: candle,
       kind: 'candle',
     },
     bell: {
-      name: bell === 'sunken' ? `${civ.name}の都の鐘` : `${r2.name}王の鐘`,
+      name: bell === 'sunken' ? jp`${civ.name}の都の鐘` : jp`${r2.name}王の鐘`,
       lore:
         bell === 'sunken'
-          ? `この鐘が鳴ったのは一度きり。${civ.name}の都が水に沈んだ日のことだ。`
-          : `${r2.title}${r2.name}の時代に鋳られた鐘。その音は、闇をひととき退けたという。`,
+          ? jp`この鐘が鳴ったのは一度きり。${civ.name}の都が水に沈んだ日のことだ。`
+          : jp`${r2.title}${r2.name}の時代に鋳られた鐘。その音は、闇をひととき退けたという。`,
       branch: bell,
       kind: 'bell',
     },
     mirror: {
-      name: `${r3.name}王の鏡`,
-      lore: `${civ.ep}が、最後の光を映して封じた鏡。覗くと、今はない空が見える。`,
+      name: jp`${r3.name}王の鏡`,
+      lore: jp`${civ.ep}が、最後の光を映して封じた鏡。覗くと、今はない空が見える。`,
       branch: mirror,
       kind: 'mirror',
     },
@@ -69,7 +70,7 @@ export function legendLine(): string {
       const kd = lookup(LEGEND_KINDS, k),
         has = L.have.has(k);
       return has ? `<span class="glow" style="color:${cssOf(kd.col)}">${kd.ch}</span>` : `<span class="dim">${kd.ch}</span>`;
-    }).join(' ') + `  <span class="lab">${LEGEND_ORDER.map((k) => lookup(LEGEND_KINDS, k).name).join('・')}</span>`
+    }).join(' ') + `  <span class="lab">${LEGEND_ORDER.map((k) => say(lookup(LEGEND_KINDS, k).name)).join(say('・'))}</span>`
   );
 }
 
@@ -132,7 +133,7 @@ export function oracleLegendHints(): void {
     setTimeout(
       () =>
         msg(
-          `<b style="color:#bfe4ff">「</b>${lookup(LEGEND_KINDS, k).name}は、${lookup(BRANCH_HINT, must(it.branch, '伝説の物がある支道'))}で、主に抱かれている」`,
+          say`<b style="color:#bfe4ff">「</b>${lookup(LEGEND_KINDS, k).name}は、${lookup(BRANCH_HINT, must(it.branch, '伝説の物がある支道'))}で、主に抱かれている」`,
         ),
       900 + j * 700,
     );

@@ -18,7 +18,7 @@ beforeEach(() => {
     B: { b0: ru(5, 'swift'), b1: null },
   };
   gear.bag = [ru(6, 'm_chain', { strong: true })];
-  gear.builds = [{ L: { atk: 1, slots: [2, 3] }, R: { atk: 1, slots: [4] }, label: '弓' }, null, null];
+  gear.builds = [{ L: { atk: 1, slots: [2, 3] }, R: { atk: 1, slots: [4] } }, null, null];
   gear.buildIdx = 0;
   gear.runeUid = 7;
   adv.runSeed = 202;

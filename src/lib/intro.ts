@@ -5,6 +5,7 @@ import { sChime, sTick, sndInit } from './audio.ts';
 import { autoSt, canOfferAuto, startAuto } from './auto.ts';
 import { openBestiary, openRange } from './gallery.ts';
 import { resetRunes } from './gear.ts';
+import { say } from './lang.ts';
 import { initFitIntro } from './layout.ts';
 import { newLevel, showStratum } from './levels.ts';
 import { renderHotbar } from './hotbar.ts';
@@ -32,21 +33,21 @@ export function buildUnlockPanel(): void {
   const el = document.getElementById('intropanel');
   if (!el) return;
   const f = (t: string) => `<span class="f">${t}</span>`,
-    KIND = { weapon: '武器', rune: 'ルーン', bless: '恩恵', build: 'ビルド', trial: '試練' };
+    KIND = { weapon: say('武器'), rune: say('ルーン'), bless: say('恩恵'), build: say('ビルド'), trial: say('試練') };
   const rows = [
-    f('+-- 解放 ---'),
-    `${f('|')} 伝承を使って、選べるものを増やす。　使える伝承 <b style="color:#ffe3a0">${loreLeft()}</b>`,
+    f(say('+-- 解放 ---')),
+    say`${f('|')} 伝承を使って、選べるものを増やす。　使える伝承 <b style="color:#ffe3a0">${loreLeft()}</b>`,
     f('|'),
   ];
   for (const u of UNLOCKS) {
     const done = unlocked(u.id),
       can = !done && u.cost <= loreLeft();
     rows.push(
-      `${f('|')} ${done ? '<span class="lab">　解放済み　</span>' : can ? `<button class="sl" type="button" data-unl="${u.id}">[ 解放する ]</button>` : '<span class="dim">　伝承不足　</span>'} ${padTo(`<span class="lab">${KIND[u.kind]}</span>`, 6)} ${padTo(done ? u.name : `<span${can ? '' : ' class="dim"'}>${u.name}</span>`, 24)} <span class="lab">${String(u.cost).padStart(3)}</span>`,
+      `${f('|')} ${done ? say('<span class="lab">　解放済み　</span>') : can ? say`<button class="sl" type="button" data-unl="${u.id}">[ 解放する ]</button>` : say('<span class="dim">　伝承不足　</span>')} ${padTo(`<span class="lab">${KIND[u.kind]}</span>`, 6)} ${padTo(done ? say(u.name) : `<span${can ? '' : ' class="dim"'}>${say(u.name)}</span>`, 24)} <span class="lab">${String(u.cost).padStart(3)}</span>`,
     );
-    rows.push(`${f('|')}               <span class="dim">${u.desc}</span>`);
+    rows.push(`${f('|')}               <span class="dim">${say(u.desc)}</span>`);
   }
-  rows.push(f('|'), `${f('|')} <button class="sl" id="unlBack" type="button">[ もどる ]</button>`, f('+---'));
+  rows.push(f('|'), say`${f('|')} <button class="sl" id="unlBack" type="button">[ もどる ]</button>`, f('+---'));
   el.innerHTML = boxText(rows);
   must(document.getElementById('unlBack'), '［もどる］').addEventListener('click', () => {
     ui.introMode = 'main';
@@ -68,11 +69,11 @@ export function buildUnlockPanel(): void {
 function buildSettingsPanel(el: HTMLElement): void {
   const f = (t: string) => `<span class="f">${t}</span>`;
   el.innerHTML = boxText([
-    f('+-- 設定 ---'),
+    f(say('+-- 設定 ---')),
     f('|'),
     ...settingRows('sl', '').map((r) => `${f('|')} ${r}`),
     f('|'),
-    `${f('|')} <button class="sl" id="setBack" type="button">[ もどる ]</button>`,
+    say`${f('|')} <button class="sl" id="setBack" type="button">[ もどる ]</button>`,
     f('+---'),
   ]);
   must(document.getElementById('setBack'), '［もどる］').addEventListener('click', () => {
@@ -116,31 +117,31 @@ export function buildIntroPanel(): void {
     buildSettingsPanel(el);
     return;
   }
-  const galRow = `${f('|')} <button class="sl" id="galB" type="button">[ 図鑑 ]</button>  <button class="sl" id="galR" type="button">[ 試しの間 ]</button>  <button class="sl" id="setB" type="button">[ 設定 ]</button>`;
+  const galRow = say`${f('|')} <button class="sl" id="galB" type="button">[ 図鑑 ]</button>  <button class="sl" id="galR" type="button">[ 試しの間 ]</button>  <button class="sl" id="setB" type="button">[ 設定 ]</button>`;
   // 指で触る端末（スマホなど）では、キーボードの操作の一覧を出さない（使えない操作で、背の低い画面ではタイトルが収まらなくなるため）
   const coarse = !ui.pad && !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   const keyList: [string, string][] = ui.pad
     ? [
-        ['左スティック', '移動'],
-        ['右スティック', '視点'],
-        [padKey('LT'), '左手'],
-        [padKey('RT'), '右手'],
-        [padKey('RB'), 'ビルド切替'],
-        [padKey('LB'), '回避'],
-        [padKey('L3'), '走る'],
-        [padKey('Y'), '装備'],
-        [padKey('START'), 'メニュー'],
+        [say('左スティック'), say('移動')],
+        [say('右スティック'), say('視点')],
+        [padKey('LT'), say('左手')],
+        [padKey('RT'), say('右手')],
+        [padKey('RB'), say('ビルド切替')],
+        [padKey('LB'), say('回避')],
+        [padKey('L3'), say('走る')],
+        [padKey('Y'), say('装備')],
+        [padKey('START'), say('メニュー')],
       ]
     : [
-        ['WASD', '移動'],
-        ['マウス', '視点'],
-        ['左クリック', '左手'],
-        ['右クリック', '右手'],
-        ['ホイール', 'ビルド切替'],
-        ['Space', '回避'],
-        ['Shift', '走る'],
-        ['Tab', '装備'],
-        ['Esc', 'メニュー'],
+        ['WASD', say('移動')],
+        [say('マウス'), say('視点')],
+        [say('左クリック'), say('左手')],
+        [say('右クリック'), say('右手')],
+        [say('ホイール'), say('ビルド切替')],
+        ['Space', say('回避')],
+        ['Shift', say('走る')],
+        ['Tab', say('装備')],
+        ['Esc', say('メニュー')],
       ];
   const cell = ([k, v]: [string, string]) => {
     const s = `<b>[${k}]</b> ${v}`;
@@ -161,11 +162,11 @@ export function buildIntroPanel(): void {
         // 3つずつ並べる（1つずつだと、1280×800 で枠が縮み、文字が小さくなる）
         ...[layers.slice(0, 3), layers.slice(3)].map(
           (row, i) =>
-            `${f('|')} ${i ? '    ' : '開始'} ` +
+            `${f('|')} ${i ? '    ' : say('開始')} ` +
             row
               .map(
                 (st) =>
-                  `<button class="sl${st.from === ui.startDepth ? ' on' : ''}" type="button" data-d="${st.from}"><span class="mk">${st.from === ui.startDepth ? '&gt;' : ' '}</span>${st.name}</button>`,
+                  `<button class="sl${st.from === ui.startDepth ? ' on' : ''}" type="button" data-d="${st.from}"><span class="mk">${st.from === ui.startDepth ? '&gt;' : ' '}</span>${say(st.name)}</button>`,
               )
               .join(' '),
         ),
@@ -173,51 +174,51 @@ export function buildIntroPanel(): void {
       ]
     : [];
   el.innerHTML = boxText([
-    f('+-- 地下迷宮へ ---'),
-    `${f('|')} 壁も床も天井も、そこに棲むものも、`,
-    `${f('|')} すべてが光る文字でできた地下迷宮。`,
-    `${f('|')} 深く潜るほど闇は濃く、溶岩の光が強くなる。`,
+    f(say('+-- 地下迷宮へ ---')),
+    say`${f('|')} 壁も床も天井も、そこに棲むものも、`,
+    say`${f('|')} すべてが光る文字でできた地下迷宮。`,
+    say`${f('|')} 深く潜るほど闇は濃く、溶岩の光が強くなる。`,
     f('|'),
     // iPhone の Safari で、ホーム画面から開いていない時だけ：ホーム画面に置くと、アドレスバーの無い広い画面で遊べる（src/lib/touch.ts の homeHint）。背の低い横向きの画面に収まるように1行
-    ...(homeHint() ? [`${f('|')} <span class="lab">共有の「ホーム画面に追加」で、広い画面で遊べる。</span>`, f('|')] : []),
+    ...(homeHint() ? [say`${f('|')} <span class="lab">共有の「ホーム画面に追加」で、広い画面で遊べる。</span>`, f('|')] : []),
     ...(coarse ? [] : [...keyRows, f('|')]),
     ...layerRows,
-    `${f('|')} シード [<input id="seedIn" type="text" inputmode="numeric" autocomplete="off" maxlength="10" size="10" placeholder="ランダム" aria-label="シード">]`,
+    say`${f('|')} シード [<input id="seedIn" type="text" inputmode="numeric" autocomplete="off" maxlength="10" size="10" placeholder="ランダム" aria-label="シード">]`,
     f('|'),
     ...(UNLOCKS.some((u) => u.kind === 'trial' && unlocked(u.id))
       ? [
-          `${f('|')} 試練 ` +
+          say`${f('|')} 試練 ` +
             UNLOCKS.filter((u) => u.kind === 'trial' && unlocked(u.id))
               .map(
                 (u) =>
-                  `<button class="sl${(saved.META.trials || []).includes(must(u.t, '試練の t')) ? ' on' : ''}" type="button" data-trial="${u.t}"><span class="mk">${(saved.META.trials || []).includes(must(u.t, '試練の t')) ? '&gt;' : ' '}</span> ${u.name.replace(/試練|「|」/g, '')}</button>`,
+                  `<button class="sl${(saved.META.trials || []).includes(must(u.t, '試練の t')) ? ' on' : ''}" type="button" data-trial="${u.t}"><span class="mk">${(saved.META.trials || []).includes(must(u.t, '試練の t')) ? '&gt;' : ' '}</span> ${say(u.name.replace(/試練|「|」/g, ''))}</button>`,
               )
               .join('  '),
           f('|'),
         ]
       : []),
-    `${f('|')} 伝承 <b style="color:#ffe3a0">${loreLeft()}</b> <span class="lab">（累計 ${saved.META.lore || 0}）</span>  <button class="sl" id="unlockB" type="button">[ 解放 ]</button>`,
+    say`${f('|')} 伝承 <b style="color:#ffe3a0">${loreLeft()}</b> <span class="lab">（累計 ${saved.META.lore || 0}）</span>  <button class="sl" id="unlockB" type="button">[ 解放 ]</button>`,
     f('|'),
     ...(run
       ? [
-          `${f('|')}               <button id="cont" type="button">[ 続きから ]</button> <span class="lab">${runLabel(run)}</span>`,
+          say`${f('|')}               <button id="cont" type="button">[ 続きから ]</button> <span class="lab">${runLabel(run)}</span>`,
           ui.enterArm > performance.now()
-            ? `${f('|')}               <button id="enter" type="button">[ 今の探索を捨てて入る？ ]</button>`
-            : `${f('|')}               <button id="enter" class="sub" type="button">[ 迷宮に入る ]</button>`,
+            ? say`${f('|')}               <button id="enter" type="button">[ 今の探索を捨てて入る？ ]</button>`
+            : say`${f('|')}               <button id="enter" class="sub" type="button">[ 迷宮に入る ]</button>`,
         ]
-      : [`${f('|')}               <button id="enter" type="button">[ 迷宮に入る ]</button>`]),
+      : [say`${f('|')}               <button id="enter" type="button">[ 迷宮に入る ]</button>`]),
     f('|'),
     galRow,
     // 開発用の物は、遊ぶ人には出ない1行にまとめる（上の行に足すと、小さいスマホの縦向きで横にはみ出す）
     ...(devBtn || autoBtn
       ? [
           f('|') +
-            (devBtn ? ` <button class="sl" id="galDev" type="button">[開発用モード：${devOn ? 'オン' : 'オフ'}]</button>` : '') +
-            (autoBtn ? ' <button class="sl" id="autoB" type="button">[ 自動で試す ]</button>' : ''),
+            (devBtn ? say` <button class="sl" id="galDev" type="button">[開発用モード：${devOn ? 'オン' : 'オフ'}]</button>` : '') +
+            (autoBtn ? say(' <button class="sl" id="autoB" type="button">[ 自動で試す ]</button>') : ''),
         ]
       : []),
     // 版（いつ・どのコミットを組み立てたか。不具合の知らせを受けた時に、どの版の話かを見分ける）と、フォントなどのライセンス（組み立てが出すファイル。Artifact 版には無い）
-    `${f('|')} <span class="lab">版 ${typeof __AL_VER__ === 'string' ? __AL_VER__ : ''}</span>${typeof __AL_LICENSES__ === 'boolean' && __AL_LICENSES__ ? `  <a class="sl" href="./licenses.txt" target="_blank" rel="noopener">[ ライセンス ]</a>` : ''}`,
+    say`${f('|')} <span class="lab">版 ${typeof __AL_VER__ === 'string' ? __AL_VER__ : ''}</span>${typeof __AL_LICENSES__ === 'boolean' && __AL_LICENSES__ ? say`  <a class="sl" href="./licenses.txt" target="_blank" rel="noopener">[ ライセンス ]</a>` : ''}`,
     f('+---'),
   ]);
   must(document.getElementById('galB'), '［図鑑］').addEventListener('click', () => {

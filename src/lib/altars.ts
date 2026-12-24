@@ -8,6 +8,7 @@ import { type Item, type Room, type Spawn } from './generate.ts';
 import { type Side, equipWeapon, freeSlotFor, graveRune, isTwo, makeRune, makeStrong, randomRuneType, slotSet, syncHands } from './gear.ts';
 import { renderHotbar } from './hotbar.ts';
 import { renderInv } from './inventory.ts';
+import { say } from './lang.ts';
 import { msg } from './log.ts';
 import { saveSet } from './save.ts';
 import { RUNE_CHARS } from './glyphs.ts';
@@ -263,23 +264,23 @@ export function placeSpring<T extends ScoredRoom>(
 /** 祭壇の選択肢 o の1行（左に種類の名前を12マスの幅で、右に中身。HTML の文字列） */
 export function altarLine(o: Item): string {
   const K = (t: string): string => t + ' '.repeat(Math.max(2, 12 - visW(t))); // 種類の名前の列は12マス（一番長い「枠を開ける」は10）
-  if (o.opt === 'heal') return `${K('癒し')}<b style="color:#ff9aa8">+</b> 体力 ${Math.round(player.hp)} → ${Math.round(healed())}`;
-  if (o.opt === 'open') return `${K('枠を開ける')}<b style="color:#ffe3a0">{ }</b> ${String(o.label)}`;
+  if (o.opt === 'heal') return say`${K(say('癒し'))}<b style="color:#ff9aa8">+</b> 体力 ${Math.round(player.hp)} → ${Math.round(healed())}`;
+  if (o.opt === 'open') return `${K(say('枠を開ける'))}<b style="color:#ffe3a0">{ }</b> ${say(String(o.label))}`;
   if (o.opt === 'forge') {
     const w = must(o.forgeW, '鍛える武器'),
       cur = (trList(w).find((t) => t.k === o.forgeK) || { lv: 0 }).lv;
-    return `${K('鍛える')}<span style="color:#bcdcff">${lookup(RUNE_DEF, w.type).name}</span>の ${trName(w.type, { k: String(o.forgeK), lv: 0 })}　<span class="lab">${cur ? `Lv${cur} → Lv${String(o.forgeTo)}` : `を足す（Lv1）`}</span>`;
+    return say`${K(say('鍛える'))}<span style="color:#bcdcff">${lookup(RUNE_DEF, w.type).name}</span>の ${trName(w.type, { k: String(o.forgeK), lv: 0 })}　<span class="lab">${cur ? `Lv${cur} → Lv${String(o.forgeTo)}` : say`を足す（Lv1）`}</span>`;
   }
   const ru = must(o.rune, '祭壇のルーン'),
     d = lookup(RUNE_DEF, ru.type),
     br = CAT_BR[d.cat] || ['', ''],
-    kind = d.cat === 'atk' ? '武器' : d.cat === 'body' ? '護符' : 'ルーン';
+    kind = d.cat === 'atk' ? say('武器') : d.cat === 'body' ? say('護符') : say('ルーン');
   if (d.cat === 'atk') {
     const tr = trList(ru),
       wc = weaponCol(ru);
-    return `${K(kind)}<span${wc ? ` style="color:${wc}"` : ''}>${d.name}</span>　<span class="lab">${tr.length ? tr.map((t) => `${trName(ru.type, t)} Lv${t.lv}`).join('・') : String(d.desc)}</span>`;
+    return say`${K(kind)}<span${wc ? ` style="color:${wc}"` : ''}>${d.name}</span>　<span class="lab">${tr.length ? tr.map((t) => `${trName(ru.type, t)} Lv${t.lv}`).join(say('・')) : say(String(d.desc))}</span>`;
   }
-  return `${K(kind)}${br[0]}<b class="rn" style="color:${cssOf(runeCol(ru))}">${d.ch}</b> <span${ru.strong ? ` style="color:${css(nth(TIER_COL, 3))}"` : ''}>${runeName(ru)}</span>${br[1]}　<span class="lab">${String(CAT_NAME[d.cat])}${ru.strong ? '・強い版' : ''}</span>`;
+  return say`${K(kind)}${br[0]}<b class="rn" style="color:${cssOf(runeCol(ru))}">${d.ch}</b> <span${ru.strong ? ` style="color:${css(nth(TIER_COL, 3))}"` : ''}>${runeName(ru)}</span>${br[1]}　<span class="lab">${String(CAT_NAME[d.cat])}${ru.strong ? '・強い版' : ''}</span>`;
 }
 
 // ---------------------------------------------------------------- 階ごとに、祭壇とルーンを置く
@@ -720,7 +721,7 @@ function seeRune(t: string): void {
 export function altarDetail(o: Item | null | undefined): string[] {
   if (!o)
     return [
-      `<span class="lab">${byInput('選択肢にマウスを乗せると', '選択肢を押すと', '選ぶと')}、ここに説明が出る</span>`,
+      say`<span class="lab">${byInput(say('選択肢にマウスを乗せると'), say('選択肢を押すと'), say('選ぶと'))}、ここに説明が出る</span>`,
       '',
       '',
       '',
@@ -728,16 +729,16 @@ export function altarDetail(o: Item | null | undefined): string[] {
     ];
   if (o.opt === 'heal')
     return [
-      '<b style="color:#ff9aa8">+</b> 癒し',
-      `    <span class="lab">体力 ${Math.round(player.hp)} → ${Math.round(healed())}</span>`,
-      '    <span class="lab">温かな光が、傷を大きく塞ぐ</span>',
+      say('<b style="color:#ff9aa8">+</b> 癒し'),
+      say`    <span class="lab">体力 ${Math.round(player.hp)} → ${Math.round(healed())}</span>`,
+      say('    <span class="lab">温かな光が、傷を大きく塞ぐ</span>'),
       '',
       '',
     ];
   if (o.opt === 'open')
     return [
-      `<b style="color:#ffe3a0">{ }</b> ${String(o.label)}`,
-      '    <span class="lab">選ぶと、その枠が開く。ほかの選択肢は消える</span>',
+      `<b style="color:#ffe3a0">{ }</b> ${say(String(o.label))}`,
+      say('    <span class="lab">選ぶと、その枠が開く。ほかの選択肢は消える</span>'),
       '',
       '',
       '',
@@ -745,9 +746,9 @@ export function altarDetail(o: Item | null | undefined): string[] {
   if (o.opt === 'forge') {
     const w = must(o.forgeW, '鍛える武器');
     return [
-      `<b style="color:#bcdcff">T</b> ${lookup(RUNE_DEF, w.type).name}を鍛える`,
-      `    <span class="lab">${trName(w.type, { k: String(o.forgeK), lv: 0 })} Lv${String(o.forgeTo)}：${trDesc(w.type, { k: o.forgeK, lv: o.forgeTo })}</span>`,
-      '    <span class="dim">今持っている武器が、その場で鍛えられる</span>',
+      say`<b style="color:#bcdcff">T</b> ${lookup(RUNE_DEF, w.type).name}を鍛える`,
+      say`    <span class="lab">${trName(w.type, { k: String(o.forgeK), lv: 0 })} Lv${String(o.forgeTo)}：${trDesc(w.type, { k: o.forgeK, lv: o.forgeTo })}</span>`,
+      say('    <span class="dim">今持っている武器が、その場で鍛えられる</span>'),
       '',
       '',
     ];
@@ -765,7 +766,7 @@ export function mergeMod(ru: Rune): boolean {
   if (!tw) return false;
   tw.strong = true;
   msg(
-    `<b class="rn" style="color:${cssOf(TIER_COL[3])}">${String(d.ch)}</b>2つの「${String(d.nm)}」のルーンが、ひとつの強い版にまとまった（${runeName(tw)}）。`,
+    say`<b class="rn" style="color:${cssOf(TIER_COL[3])}">${String(d.ch)}</b>2つの「${String(d.nm)}」のルーンが、ひとつの強い版にまとまった（${runeName(tw)}）。`,
   );
   renderHotbar();
   if (ui.invOpen) renderInv();
@@ -779,7 +780,7 @@ export function placeChosen(ru: Rune): void {
     col = runeCol(ru);
   gear.bag.push(ru);
   msg(
-    `<b class="rn" style="color:${cssOf(col)}">${String(def.ch)}</b>${thingLabel(ru)}を手にした。袋に収めた。${byInput('Tab', '[装備]', padKey('Y'))} で付け替えられる（祭壇のそばなら詠唱はいらない）。`,
+    say`<b class="rn" style="color:${cssOf(col)}">${String(def.ch)}</b>${thingLabel(ru)}を手にした。袋に収めた。${byInput('Tab', say('[装備]'), padKey('Y'))} で付け替えられる（祭壇のそばなら詠唱はいらない）。`,
   );
   renderHotbar();
   if (ui.invOpen) renderInv();
@@ -800,33 +801,33 @@ export function takeRune(ru: Rune, prefer?: Side | null): void {
     const i = freeBody();
     if (i !== undefined) {
       slotSet('B', 'b' + i, ru);
-      where = '身に着けた';
+      where = say('身に着けた');
     } else {
       gear.bag.push(ru);
-      where = '袋に収めた';
+      where = say('袋に収めた');
     }
   } else if (def.cat === 'atk') {
     const two = def.two,
       h = two ? (!hs.L.atk && !hs.R.atk ? 'R' : null) : isTwo() ? null : order.find((x) => !hs[x].atk);
     if (h) {
       equipWeapon(h, ru);
-      where = two ? '両手で持った' : `${h === 'L' ? '左' : '右'}手に持った`;
+      where = two ? say('両手で持った') : say`${h === 'L' ? '左' : '右'}手に持った`;
     } else {
       gear.bag.push(ru);
-      where = '袋に収めた';
+      where = say('袋に収めた');
     }
   } else {
     const p = freeSlotFor(ru, order);
     if (p) {
       slotSet(p[0], p[1], ru);
-      where = `${p[0] === 'L' ? '左' : '右'}手に宿った`;
+      where = say`${p[0] === 'L' ? '左' : '右'}手に宿った`;
     } else {
       gear.bag.push(ru);
-      where = '袋に収めた';
+      where = say('袋に収めた');
     }
   }
   syncHands();
-  msg(`<b class="rn" style="color:${cssOf(col)}">${String(def.ch)}</b>${thingLabel(ru)}を手にした。${where}。`);
+  msg(say`<b class="rn" style="color:${cssOf(col)}">${String(def.ch)}</b>${thingLabel(ru)}を手にした。${where}。`);
   renderHotbar();
   if (ui.invOpen) renderInv();
 }

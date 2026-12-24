@@ -11,6 +11,7 @@ import { snapHands } from './gear.ts';
 import { buildsHave, renderHotbar } from './hotbar.ts';
 import { redrawIntroLater } from './intro.ts';
 import { applyBuild, renderInv, setInv, startSwap } from './inventory.ts';
+import { say } from './lang.ts';
 import { mouseK, turnBy } from './lookset.ts';
 import { renderMenu, returnToTitle, setMenu } from './menu.ts';
 import { closeAltar, renderAltar, renderLevelUp } from './panels.ts';
@@ -82,7 +83,7 @@ export function nextBuild(): void {
   const prev = snapHands();
   if (applyBuild(next)) {
     startSwap(prev);
-    flashHint(`ビルド${next + 1}`, 900);
+    flashHint(say`ビルド${next + 1}`, 900);
   }
   renderHotbar();
 }

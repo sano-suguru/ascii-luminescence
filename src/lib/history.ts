@@ -1,5 +1,6 @@
 // 迷宮の歴史（年代記）を作る。
 // シードだけで決まる。乱数を引く順番を変えると、同じシードでも違う歴史になるので、順番を変えないこと（tests/unit/history.test.ts）。
+import { jp } from './lang.ts';
 import { mulberry32 } from './rng.ts';
 
 export type Art =
@@ -114,33 +115,33 @@ export function makeHistory(seed: number): History {
     name: nm(2, 3),
     ep: pk(['光を編む民', '石を歌う民', '星を数える民', '水底に祈る民', '灰を纏う民', '碑文を刻む民', '茸を育てる民', '鐘を鳴らす民']),
   };
-  const foe = nm(2, 3) + 'の民',
+  const foe = jp`${nm(2, 3)}の民`,
     beastSpec = {
       name: nm(2, 3),
       feat: pk(['六本脚の', '千の眼を持つ', '燃える鱗の', '翼なき', '影を喰らう', '歌う']),
       kind: pk(['獣', '大蛇', '蛾', '竜', '百足']),
     },
-    beast = beastSpec.name + '、' + beastSpec.feat + beastSpec.kind;
+    beast = jp`${beastSpec.name}、${beastSpec.feat}${beastSpec.kind}`;
   const N = 5 + Math.floor(rnd() * 3);
-  const rulers: Ruler[] = ORD.slice(0, N).map((o) => ({ title: `第${o}の王`, name: nm(2, 3) }));
+  const rulers: Ruler[] = ORD.slice(0, N).map((o) => ({ title: jp`第${o}の王`, name: nm(2, 3) }));
   const EV: Record<EventKey, (R: string) => { art: Art; text: string }> = {
-    found: (R) => ({ art: 'tower', text: `${R}は、石の迷宮の上に${civ.name}の最初の都を築いた。` }),
-    discover: (R) => ({ art: 'star', text: `${R}の民は大洞窟を見いだし、その天井に星を見た。` }),
-    forge: (R) => ({ art: 'hammer', text: `ドワーフたちは${R}のために、溶岩の熱で千の剣を鍛えた。` }),
-    festival: (R) => ({ art: 'lantern', text: `${R}の治世、民は百日のあいだ灯りの祭りを続けた。` }),
-    migrate: (R) => ({ art: 'tower', text: `${R}は民を率いて、さらに深い層へと移り住んだ。` }),
-    bridge: (R) => ({ art: 'bridge', text: `${R}は、燃える海に黒い石の橋を架けた。` }),
-    oracle: (R) => ({ art: 'fountain', text: `${R}は泉のほとりで神託を受け、都の名を改めた。` }),
-    flood: (R) => ({ art: 'wave', text: `${R}の時代、地底の川があふれ、下の都が水に沈んだ。` }),
-    grove: (R) => ({ art: 'tree', text: `${R}は茸の巨木を植え、その森を聖域とした。` }),
-    war: (R) => ({ art: 'swords', text: `${R}は${foe}との戦いに勝ち、敵の王冠を深淵に投げ入れた。` }),
-    beast: (R) => ({ art: 'serpent', text: `${R}の治世、${beast}が地の底より現れ、三つの都を呑んだ。` }),
-    betray: (R) => ({ art: 'crown', text: `${R}は弟に裏切られ、王冠を奪われた。` }),
-    plague: (R) => ({ art: 'skull', text: `${R}の治世、灰色の病が都を覆い、灯りがひとつずつ消えていった。` }),
-    fall: (R) => ({ art: 'skull', text: `${R}は光を失い、${civ.name}の民は散り散りになった。` }),
-    abyss: (R) => ({ art: 'eye', text: `${R}は深淵を覗き込み、二度と戻らなかった。` }),
-    starfall: (R) => ({ art: 'star', text: `${R}の最期の夜、天井の星がすべて地に落ちた。` }),
-    sleep: (R) => ({ art: 'moon', text: `${R}は眠りについた。いつか目覚めると言い残して。` }),
+    found: (R) => ({ art: 'tower', text: jp`${R}は、石の迷宮の上に${civ.name}の最初の都を築いた。` }),
+    discover: (R) => ({ art: 'star', text: jp`${R}の民は大洞窟を見いだし、その天井に星を見た。` }),
+    forge: (R) => ({ art: 'hammer', text: jp`ドワーフたちは${R}のために、溶岩の熱で千の剣を鍛えた。` }),
+    festival: (R) => ({ art: 'lantern', text: jp`${R}の治世、民は百日のあいだ灯りの祭りを続けた。` }),
+    migrate: (R) => ({ art: 'tower', text: jp`${R}は民を率いて、さらに深い層へと移り住んだ。` }),
+    bridge: (R) => ({ art: 'bridge', text: jp`${R}は、燃える海に黒い石の橋を架けた。` }),
+    oracle: (R) => ({ art: 'fountain', text: jp`${R}は泉のほとりで神託を受け、都の名を改めた。` }),
+    flood: (R) => ({ art: 'wave', text: jp`${R}の時代、地底の川があふれ、下の都が水に沈んだ。` }),
+    grove: (R) => ({ art: 'tree', text: jp`${R}は茸の巨木を植え、その森を聖域とした。` }),
+    war: (R) => ({ art: 'swords', text: jp`${R}は${foe}との戦いに勝ち、敵の王冠を深淵に投げ入れた。` }),
+    beast: (R) => ({ art: 'serpent', text: jp`${R}の治世、${beast}が地の底より現れ、三つの都を呑んだ。` }),
+    betray: (R) => ({ art: 'crown', text: jp`${R}は弟に裏切られ、王冠を奪われた。` }),
+    plague: (R) => ({ art: 'skull', text: jp`${R}の治世、灰色の病が都を覆い、灯りがひとつずつ消えていった。` }),
+    fall: (R) => ({ art: 'skull', text: jp`${R}は光を失い、${civ.name}の民は散り散りになった。` }),
+    abyss: (R) => ({ art: 'eye', text: jp`${R}は深淵を覗き込み、二度と戻らなかった。` }),
+    starfall: (R) => ({ art: 'star', text: jp`${R}の最期の夜、天井の星がすべて地に落ちた。` }),
+    sleep: (R) => ({ art: 'moon', text: jp`${R}は眠りについた。いつか目覚めると言い残して。` }),
   };
   const plan: readonly (readonly EventKey[])[] =
     N === 5
@@ -155,8 +156,8 @@ export function makeHistory(seed: number): History {
     let key = pk(keys);
     for (let t = 1; t < 8 && used.has(key); t++) key = pk(keys);
     used.add(key);
-    return { ...EV[key](`${r.title}${r.name}`), ruler: k };
+    return { ...EV[key](jp`${r.title}${r.name}`), ruler: k };
   });
-  const crowns: HistoryEvent[] = rulers.map((r, k) => ({ art: 'crown', ruler: k, text: `${r.title}${r.name}の戴冠を描いた彫刻。` }));
+  const crowns: HistoryEvent[] = rulers.map((r, k) => ({ art: 'crown', ruler: k, text: jp`${r.title}${r.name}の戴冠を描いた彫刻。` }));
   return { civ, foe, beast, beastSpec, rulers, events, crowns };
 }

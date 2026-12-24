@@ -12,6 +12,7 @@ import { makeRune, makeStrong, resetRunes } from './gear.ts';
 import { G } from './glyphs.ts';
 import { renderHotbar } from './hotbar.ts';
 import { sndInit } from './audio.ts';
+import { say, sayTitle } from './lang.ts';
 import { newLevel } from './levels.ts';
 import { padKey } from './padset.ts';
 import { ceilAt } from './lightmap.ts';
@@ -670,7 +671,7 @@ export function galleryDesc(g: Gallery): string[] {
     n = side ? 4 : 2;
   g.shownSleep = !!(g.m && g.m.sleep);
   const desc = wrapPlain(
-    ty ? (g.shownSleep && GALLERY_SLEEP[must(e, '図鑑の1つ').key]) || ty.verb || '' : '探索で出会ったものが、ここに並ぶ',
+    ty ? say((g.shownSleep && GALLERY_SLEEP[must(e, '図鑑の1つ').key]) || ty.verb || '') : say('探索で出会ったものが、ここに並ぶ'),
     w,
   );
   while (desc.length < n) desc.push('');
@@ -705,20 +706,22 @@ export function renderGallery(): void {
       lab = (t: string) => `<span class="lab">${t}</span>`;
     g.side = galSide();
     const head = ty
-      ? `<b style="color:${css(ty.col || [1, 1, 1])}">${ty.ch === '&' ? '&amp;' : ty.ch}</b> <b>${ty.name}</b>`
-      : lab('まだ、何にも出会っていない');
+      ? `<b style="color:${css(ty.col || [1, 1, 1])}">${ty.ch === '&' ? '&amp;' : ty.ch}</b> <b>${sayTitle(ty.name)}</b>`
+      : lab(say('まだ、何にも出会っていない'));
     const desc = galleryDesc(g).map((l, i) => `${f('|')} <span class="lab" data-gd="${i}">${l}</span>`);
     const num = `${String(list.length ? must(g.idx, '図鑑の番号') + 1 : 0).padStart(2, ' ')} / ${String(list.length).padStart(2, ' ')}`,
-      found = lab(`（見つけた数 ${String([...saved.SEEN].filter((k) => k).length).padStart(2, ' ')} / ${must(g.all, '図鑑の全部の数')}）`),
+      found = lab(
+        say`（見つけた数 ${String([...saved.SEEN].filter((k) => k).length).padStart(2, ' ')} / ${must(g.all, '図鑑の全部の数')}）`,
+      ),
       prev = '<button class="row" data-g="prev">[&lt;]</button>',
       next = '<button class="row" data-g="next">[&gt;]</button>',
-      back = '<button class="row" data-g="back">[タイトルへ戻る]</button>',
-      reset = '<button class="row" data-g="reset">[向きを戻す]</button>';
+      back = say('<button class="row" data-g="back">[タイトルへ戻る]</button>'),
+      reset = say('<button class="row" data-g="reset">[向きを戻す]</button>');
     // a low screen (a phone on its side): the panel stands at the left, one thing to a line, and the creature is drawn in the middle of the room to its right (shiftView)
     el.innerHTML = g.side
       ? boxText(
           [
-            f('+-- 図鑑 ---'),
+            f(say('+-- 図鑑 ---')),
             `${f('|')} ${head}`,
             f('|'),
             ...desc,
@@ -729,13 +732,13 @@ export function renderGallery(): void {
             ...(ui.pad
               ? [
                   back,
-                  lab(`十字キーの左右で切り替え　${padKey('B')} で戻る`),
-                  lab('右スティックで回す'),
-                  lab(`${padKey('LT')}・${padKey('RT')} で引く・寄る　${padKey('X')} で戻す`),
+                  lab(say`十字キーの左右で切り替え　${padKey('B')} で戻る`),
+                  lab(say('右スティックで回す')),
+                  lab(say`${padKey('LT')}・${padKey('RT')} で引く・寄る　${padKey('X')} で戻す`),
                 ]
               : ui.touch
-                ? [reset, back, lab('指で回す　つまんで寄る')]
-                : [back, lab('← → で切り替え　Esc で戻る'), lab('ドラッグで回す　ホイールで寄る'), lab('R で向きを戻す')]
+                ? [reset, back, lab(say('指で回す　つまんで寄る'))]
+                : [back, lab(say('← → で切り替え　Esc で戻る')), lab(say('ドラッグで回す　ホイールで寄る')), lab(say('R で向きを戻す'))]
             ).map((l) => `${f('|')} ${l}`),
             f('+---'),
           ],
@@ -743,13 +746,13 @@ export function renderGallery(): void {
         )
       : boxText(
           [
-            f('+-- 図鑑 ---'),
+            f(say('+-- 図鑑 ---')),
             `${f('|')} ${head}`,
             ...desc,
             f('|'),
             `${f('|')} ${prev} ${num}  ${found} ${next}`,
-            `${f('|')} ${back}   ${lab(byInput('← → で切り替え　Esc で戻る', '', `十字キーの左右で切り替え　${padKey('B')} で戻る`))}`,
-            `${f('|')} ${byInput(lab('ドラッグで回す　ホイールで寄る　R で戻す'), `${lab('指で回す　つまんで寄る')}  ${reset}`, lab(`右スティックで回す　${padKey('LT')}・${padKey('RT')} で引く・寄る　${padKey('X')} で戻す`))}`,
+            `${f('|')} ${back}   ${lab(byInput(say('← → で切り替え　Esc で戻る'), '', say`十字キーの左右で切り替え　${padKey('B')} で戻る`))}`,
+            `${f('|')} ${byInput(lab(say('ドラッグで回す　ホイールで寄る　R で戻す')), `${lab(say('指で回す　つまんで寄る'))}  ${reset}`, lab(say`右スティックで回す　${padKey('LT')}・${padKey('RT')} で引く・寄る　${padKey('X')} で戻す`))}`,
             f('+---'),
           ],
           GAL_W,
@@ -854,12 +857,14 @@ export function openRange(): void {
   renderStatus();
   setTimeout(() => {
     msg(
-      '<b style="color:#bfe4ff">+</b>試しの間。<b>' +
-        byInput('Tab', '[装備]', padKey('Y')) +
-        '</b> で武器・ルーン・護符を自由に付け替えられる（ここでは付け替えが一瞬で済む）。',
+      say('<b style="color:#bfe4ff">+</b>試しの間。<b>') +
+        byInput('Tab', say('[装備]'), padKey('Y')) +
+        say('</b> で武器・ルーン・護符を自由に付け替えられる（ここでは付け替えが一瞬で済む）。'),
     );
     msg(
-      '<span class="lab">的の人形は動かず、何度倒れても起き上がる。頭の上の数字は、直前に与えたダメージの合計。メニューからタイトルへ戻れる。</span>',
+      say(
+        '<span class="lab">的の人形は動かず、何度倒れても起き上がる。頭の上の数字は、直前に与えたダメージの合計。メニューからタイトルへ戻れる。</span>',
+      ),
     );
   }, 400);
 }

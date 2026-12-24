@@ -7,6 +7,7 @@
 // 遊ぶ人ごとの番号（al_pid。そのままの文字）と、探索ごとの番号（rid）も入れる。今はどこにも送らない（後でオンラインの要素に使う）。
 import { lookup } from './array.ts';
 import { makeHistory } from './history.ts';
+import { say } from './lang.ts';
 import { getLegend } from './legend.ts';
 import type { Rune } from './runes.ts';
 import { dropRec, readRec, writeRec } from './save.ts';
@@ -295,13 +296,13 @@ export function flushRun(): void {
 /** 保存した探索の、タイトルに出す一言（場所とレベル。場所の名前が表に無ければ、深さ） */
 export function runLabel(s: RunSave): string {
   const p = s.place;
-  let where = `深度${p.depth}`;
+  let where = say`深度${p.depth}`;
   try {
     if (p.inter) where = lookup(SPECIALS, p.inter.key).name;
     else if (p.realm) where = lookup(REALMS, p.realm.key).name;
-    else if (p.branch) where = `${lookup(BRANCHES, p.branch.key).name} ${p.branch.lvl}/${p.branch.len}`;
+    else if (p.branch) where = `${say(lookup(BRANCHES, p.branch.key).name)} ${p.branch.lvl}/${p.branch.len}`;
   } catch {
     // 表に無い名前（形の古い保存）は、深さのまま
   }
-  return `${where}・Lv${s.lvl.n}`;
+  return say`${where}・Lv${s.lvl.n}`;
 }

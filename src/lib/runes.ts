@@ -1,8 +1,9 @@
 // ルーンと武器の特性・反応・手の枠。
 import { lookup, nth } from './array.ts';
+import { say } from './lang.ts';
 import { clamp } from './rng.ts';
 import { css, cssOf } from './color.ts';
-import { PACK_W } from './hud.ts';
+import { ALTAR_W } from './hud.ts';
 import { wrapPlain } from './text.ts';
 
 /** 特性の段（0 から 5）。特性の説明 trDesc は、範囲の外の段では空を返す */
@@ -42,28 +43,28 @@ export type TraitKey = keyof typeof TRAIT_V;
 export const pct = (v: number): number => Math.round((v - 1) * 100);
 /** 特性の説明（段 lv、増える物の名前 what） */
 export const TD: Record<TraitKey, (lv: TraitLv, what?: string) => string> = {
-  count: (lv, what) => `${what}が ${TRAIT_V.count[lv]} つ増える`,
-  pierce: (lv) => `敵を ${TRAIT_V.pierce[lv]} 体貫く`,
-  bounce: (lv) => `壁で ${TRAIT_V.bounce[lv]} 回跳ねる`,
-  homing: (lv) => `飛びながら敵の方へ曲がる（${TRAIT_V.homing[lv]}度）`,
-  range: (lv) => `${pct(TRAIT_V.range[lv])}% 遠くまで飛ぶ`,
-  speed: (lv) => `${pct(TRAIT_V.speed[lv])}% 速く飛び、${Math.round((TRAIT_V.speed[lv] - 1) * SPEED_HIT * 100)}% 強く刺さる`,
-  width: (lv) => `当たる幅が ${Math.round(TRAIT_V.width[lv] * 100)}cm 広がる`,
-  knock: (lv) => `当たった敵を、${TRAIT_V.knock[lv]}倍の強さで押し返す。壁に打ちつけると傷つける`,
-  stagger: (lv) => `当たった敵の攻撃の構えを、${Math.round(TRAIT_V.stagger[lv] * 100)}% で崩す`,
-  charge: (lv) => `詠唱が ${Math.round((1 - TRAIT_V.charge[lv]) * 100)}% 速い`,
-  length: (lv) => `帯が ${pct(TRAIT_V.length[lv])}% 長く届く`,
-  focus: (lv) => `照らし続けるほど強まる（最大 +${Math.round(TRAIT_V.focus[lv] * 100)}%）`,
-  size: (lv) => `${pct(TRAIT_V.size[lv])}% 大きい`,
-  pull: (lv) => `周りの敵を引き寄せる（${TRAIT_V.pull[lv]}m）`,
-  fall: (lv) => `降るまでが ${Math.round((1 - TRAIT_V.fall[lv]) * 100)}% 短い`,
-  stride: (lv) => `駆ける距離が ${TRAIT_V.stride[lv]}m 伸びる`,
-  link: (lv) => `次に駆けるまでの間が ${Math.round((1 - TRAIT_V.link[lv]) * 100)}% 短い`,
-  after: (lv) => `駆けた跡に、刃の残像が ${TRAIT_V.after[lv]} つ残って当たる`,
-  area: (lv) => `雨の範囲が ${pct(TRAIT_V.area[lv])}% 広い`,
-  span: (lv) => `雨が ${pct(TRAIT_V.span[lv])}% 長く降る`,
-  accuracy: (lv) => `ばらつきが ${16 * lv}% 小さく、少し敵へ曲がる`,
-  parry: (lv) => `振った刃で、敵の光の矢を撃った者へ斬り返す（傷 ${TRAIT_V.parry[lv]}倍）`,
+  count: (lv, what) => say`${what}が ${TRAIT_V.count[lv]} つ増える`,
+  pierce: (lv) => say`敵を ${TRAIT_V.pierce[lv]} 体貫く`,
+  bounce: (lv) => say`壁で ${TRAIT_V.bounce[lv]} 回跳ねる`,
+  homing: (lv) => say`飛びながら敵の方へ曲がる（${TRAIT_V.homing[lv]}度）`,
+  range: (lv) => say`${pct(TRAIT_V.range[lv])}% 遠くまで飛ぶ`,
+  speed: (lv) => say`${pct(TRAIT_V.speed[lv])}% 速く飛び、${Math.round((TRAIT_V.speed[lv] - 1) * SPEED_HIT * 100)}% 強く刺さる`,
+  width: (lv) => say`当たる幅が ${Math.round(TRAIT_V.width[lv] * 100)}cm 広がる`,
+  knock: (lv) => say`${TRAIT_V.knock[lv]}倍強く押し返し、壁に当てると傷つける`,
+  stagger: (lv) => say`当たった敵の攻撃の構えを、${Math.round(TRAIT_V.stagger[lv] * 100)}% で崩す`,
+  charge: (lv) => say`詠唱が ${Math.round((1 - TRAIT_V.charge[lv]) * 100)}% 速い`,
+  length: (lv) => say`帯が ${pct(TRAIT_V.length[lv])}% 長く届く`,
+  focus: (lv) => say`照らし続けるほど強まる（最大 +${Math.round(TRAIT_V.focus[lv] * 100)}%）`,
+  size: (lv) => say`${pct(TRAIT_V.size[lv])}% 大きい`,
+  pull: (lv) => say`周りの敵を引き寄せる（${TRAIT_V.pull[lv]}m）`,
+  fall: (lv) => say`降るまでが ${Math.round((1 - TRAIT_V.fall[lv]) * 100)}% 短い`,
+  stride: (lv) => say`駆ける距離が ${TRAIT_V.stride[lv]}m 伸びる`,
+  link: (lv) => say`次に駆けるまでの間が ${Math.round((1 - TRAIT_V.link[lv]) * 100)}% 短い`,
+  after: (lv) => say`駆けた跡に、刃の残像が ${TRAIT_V.after[lv]} つ残って当たる`,
+  area: (lv) => say`雨の範囲が ${pct(TRAIT_V.area[lv])}% 広い`,
+  span: (lv) => say`雨が ${pct(TRAIT_V.span[lv])}% 長く降る`,
+  accuracy: (lv) => say`ばらつきが ${16 * lv}% 小さく、少し敵へ曲がる`,
+  parry: (lv) => say`振った刃で光の矢を撃ち手へ斬り返す（傷 ${TRAIT_V.parry[lv]}倍）`,
 };
 /** 武器の特性（名前と、段ごとの説明） */
 export interface Trait {
@@ -134,7 +135,7 @@ export interface Rune {
 export const trName = (w: string, t: { k: string; lv?: number }): string => {
   const tw: Partial<Record<string, Trait>> | undefined = TRAITS[w],
     tr = tw && tw[t.k];
-  return tr ? tr.name : t.k;
+  return tr ? say(tr.name) : t.k;
 };
 /** 術（sp）の特性 k の段（無ければ 0） */
 export const TL = (sp: { tr?: Partial<Record<string, number>> } | null | undefined, k: string): number => (sp && sp.tr && sp.tr[k]) || 0;
@@ -218,7 +219,7 @@ export const CAT_NAME: Record<string, string> = { atk: '武器', elem: '性質',
 /** 装備の画面：空きの枠のボタン */
 export function emptyChip(cat: string, attrs: string): string {
   const br = cat === 'atk' ? ['', ''] : cat === 'body' ? ['"', ''] : cat === 'rune' ? ['[', ']'] : CAT_BR[cat] || ['', ''];
-  return `<button class="row rs empty" ${attrs}><span class="mk"> </span><span class="dim">${br[0]} 空き ${br[1]}</span></button>`;
+  return say`<button class="row rs empty" ${attrs}><span class="mk"> </span><span class="dim">${br[0]} 空き ${br[1]}</span></button>`;
 }
 
 // ---------------------------------------------------------------- 立て直し・眠っている相手・ルーンの定義
@@ -285,7 +286,7 @@ export const RUNE_DEF: Record<string, RuneDef> = {
     dmg: [3, 5],
     rec: 0.12,
     aff: ['count', 'bounce', 'homing'],
-    desc: '両手で持つ。左：素早く射る　右：引き絞って、強く貫く一矢',
+    desc: '左：素早く射る　右：引き絞って、強く貫く一矢',
   },
   orb: {
     cat: 'atk',
@@ -332,7 +333,7 @@ export const RUNE_DEF: Record<string, RuneDef> = {
     dmg: [2, 3],
     rec: 0.3,
     aff: ['count', 'bounce', 'homing'],
-    desc: '両手で持つ。左：遠くへ一矢を射る　右：狙った所に、壁を越えて矢の雨を降らせる',
+    desc: '左：遠くへ射る　右：狙った所に、壁を越えて矢の雨を降らせる',
   },
   bpower: { cat: 'sub', name: '強弓', chant: 0.8, dmg: [6, 9], rec: 0.4, aff: ['count', 'bounce', 'homing'] },
   rshot: { cat: 'sub', name: '遠矢', chant: 0.5, dmg: [4, 6], rec: 0.3, aff: ['count', 'bounce', 'homing'] },
@@ -370,7 +371,7 @@ export const RUNE_DEF: Record<string, RuneDef> = {
     dmg: [7, 10],
     rec: 0.8,
     aff: ['count'],
-    desc: '両手で持つ。左：大きく薙ぐ　右：溜めて、加速する大きな風の刃を飛ばす',
+    desc: '左：大きく薙ぐ　右：溜めて、加速する大きな風の刃を飛ばす',
   },
   mstaff: {
     cat: 'atk',
@@ -384,7 +385,7 @@ export const RUNE_DEF: Record<string, RuneDef> = {
     dmg: [3, 4],
     rec: 0.25,
     aff: ['count', 'bounce', 'homing'],
-    desc: '両手で持つ。左：光の弾を撃つ　右：溜めるほど大きな光の月を放つ',
+    desc: '左：光の弾を撃つ　右：溜めるほど大きな光の月を放つ',
   },
   gsweep: { cat: 'sub', name: '薙ぎ', chant: 0, dmg: [7, 10], rec: 0.8, reach: 2.7, arc: 0.75, aff: ['count'] },
   gwave: { cat: 'sub', name: '遠鳴りの刃', chant: 1.0, dmg: [8, 12], rec: 0.6, aff: ['count'] },
@@ -541,7 +542,7 @@ export const RUNE_DEF: Record<string, RuneDef> = {
     cat: 'mod',
     ch: 'ᛈ',
     col: [0.85, 0.8, 1.0],
-    sh: '広がり',
+    sh: '広さ',
     nm: '広がり',
     unit: '%',
     name: '広がり +30%',
@@ -620,29 +621,29 @@ export const modVal = (ru: Rune): number => (lookup(RUNE_DEF, ru.type).val ?? Na
 /** ルーンの名前（効き方のルーンは「連鎖 +1」のように値も） */
 export const runeName = (ru: Rune): string => {
   const d = lookup(RUNE_DEF, ru.type);
-  return d.cat === 'mod' ? `${d.nm} +${modVal(ru)}${d.unit}` : d.name;
+  return d.cat === 'mod' ? say`${d.nm} +${modVal(ru)}${d.unit}` : say(d.name);
 };
 /** 手に入れた時の呼び方（武器と護符は名前、ほかは名前のあとに「のルーン」） */
 export const thingLabel = (ru: Rune): string => {
   const d = lookup(RUNE_DEF, ru.type);
-  return d.cat === 'atk' || d.cat === 'body' ? d.name : runeName(ru) + 'のルーン';
+  return d.cat === 'atk' || d.cat === 'body' ? say(d.name) : say`${runeName(ru)}のルーン`;
 };
 /** ルーンの短い名前 */
 export const runeShort = (ru: Rune): string => {
   const d = lookup(RUNE_DEF, ru.type);
-  return d.cat === 'mod' ? `${d.sh} +${modVal(ru)}${d.unit === '%' ? '%' : ''}` : d.short || d.name;
+  return d.cat === 'mod' ? say`${d.sh} +${modVal(ru)}${d.unit === '%' ? '%' : ''}` : say(d.short || d.name);
 };
 /** 手の名前（性質の前置きと武器の名前。武器が無ければ素手） */
 export function handName(H: { atk: Rune | null; elem?: Rune | null | undefined }): string {
-  if (!H.atk) return H.elem ? `${lookup(RUNE_DEF, H.elem.type).pre}素手` : '素手';
-  return `${H.elem ? lookup(RUNE_DEF, H.elem.type).pre : ''}${lookup(RUNE_DEF, H.atk.type).name}`;
+  const w = H.atk ? lookup(RUNE_DEF, H.atk.type).name : '素手';
+  return H.elem ? say`${lookup(RUNE_DEF, H.elem.type).pre}${w}` : say(w);
 }
 /** 性質の色（性質が無ければ白っぽい紫） */
 export const elemCol = (el: string | null | undefined): readonly number[] | undefined => (el ? lookup(RUNE_DEF, el).col : [0.85, 0.8, 1.0]);
 /** 効き方 mk のルーンが効く武器の名前（無ければ性質のルーン） */
 export const modTargets = (mk: string): string => {
-  const w = RUNE_TYPES.atk.filter((t) => lookup(RUNE_DEF, t).aff.includes(mk)).map((t) => lookup(RUNE_DEF, t).name);
-  return w.length ? w.join('・') : '性質のルーン（炎・氷・雷・毒）';
+  const w = RUNE_TYPES.atk.filter((t) => lookup(RUNE_DEF, t).aff.includes(mk)).map((t) => say(lookup(RUNE_DEF, t).name));
+  return w.length ? w.join(say('・')) : say('性質のルーン（炎・氷・雷・毒）');
 };
 /** 効き方 mk のルーンが、手 H で効くか（武器か、手の性質がその効き方を受ける時） */
 export function modWorks(mk: string, H: Hand & { atk?: Rune | null }): boolean {
@@ -685,46 +686,45 @@ export const trDesc = (w: string, t: { k: string | undefined; lv: number | undef
 };
 /** ルーン ru の説明の5行（装備の画面と祭壇の画面の下に出す。HTML の文字列） */
 export function detailLines(ru: Rune): string[] {
-  const W = PACK_W - 4;
   const d = lookup(RUNE_DEF, ru.type),
-    desc = wrapPlain(String(d.desc), W - 4),
+    desc = wrapPlain(say(String(d.desc)), ALTAR_W - 8),
     g = `<b class="rn" style="color:${cssOf(runeCol(ru))}">${String(d.ch)}</b>`;
   if (d.cat === 'atk') {
     const tr = trList(ru);
     return [
-      `${d.name}　<span class="lab">（${d.wk || '武器'}・${(d.chant ?? 0) > 0 ? `詠唱 ${String(d.chant)}秒` : '詠唱なし'}）</span>`,
-      `    <span class="lab">攻撃　${String(d.desc)}</span>`,
+      say`${d.name}　<span class="lab">（${d.two ? '両手・' : ''}${d.wk || '武器'}・${(d.chant ?? 0) > 0 ? say`詠唱 ${String(d.chant)}秒` : '詠唱なし'}）</span>`,
+      say`    <span class="lab">攻撃　${String(d.desc)}</span>`,
       ...[0, 1, 2].map((i) => {
         const t = tr[i];
         return t
-          ? `    <span style="color:${cssOf(TIER_COL[1])}">特性　${trName(ru.type, t)} Lv${t.lv}</span><span class="lab">：${trDesc(ru.type, t)}</span>`
+          ? say`    <span style="color:${cssOf(TIER_COL[1])}">特性　${trName(ru.type, t)} Lv${t.lv}</span><span class="lab">：${trDesc(ru.type, t)}</span>`
           : i === 0
-            ? '    <span class="dim">特性なし</span>'
+            ? say('    <span class="dim">特性なし</span>')
             : '';
       }),
     ];
   }
   if (d.cat === 'body')
     return [
-      `${g} ${d.name}`,
+      `${g} ${say(d.name)}`,
       `    <span class="lab">${desc[0] || ''}</span>`,
       `    <span class="lab">${desc[1] || ''}</span>`,
-      `    <span class="dim">同じ護符を二つ着けると、効果が重なる</span>`,
-      `    <span class="lab">着ける所：身の護符の枠（開いている枠だけ。どのビルドでも共通）</span>`,
+      say`    <span class="dim">同じ護符を二つ着けると、効果が重なる</span>`,
+      say`    <span class="lab">着ける所：身の護符の枠（開いている枠だけ。どのビルドでも共通）</span>`,
     ];
   if (d.cat === 'mod')
     return [
-      `${g} ${runeName(ru)}　<span class="lab">（効き方のルーン${ru.strong ? '・強い版' : ''}）</span>`,
-      `    <span class="lab">${desc[0] || ''}</span>`,
-      `    <span class="lab">${desc[1] || ''}</span>`,
-      `    <span class="dim">効くもの：${modTargets(d.mk ?? '')}</span>`,
-      `    <span class="lab">はめる所：手のルーンの枠（同じ変化は1つの手に2つまで）</span>`,
-    ];
+      say`${g} ${runeName(ru)}　<span class="lab">（効き方のルーン${ru.strong ? '・強い版' : ''}）</span>`,
+      ...desc.slice(0, 2).map((t) => `    <span class="lab">${t}</span>`),
+      // 効く武器が多いと2行になる。5行に入りきらない時は、最後の「はめる所」を出さない
+      ...wrapPlain(say`効くもの：${modTargets(d.mk ?? '')}`, ALTAR_W - 8).map((t) => `    <span class="dim">${t}</span>`),
+      say`    <span class="lab">はめる所：手のルーンの枠（同じ変化は1つの手に2つまで）</span>`,
+    ].slice(0, 5);
   return [
-    `${g} ${d.name}のルーン　<span class="lab">（${String(CAT_NAME[d.cat])}）</span>`,
+    say`${g} ${d.name}のルーン　<span class="lab">（${String(CAT_NAME[d.cat])}）</span>`,
     `    <span class="lab">${desc[0] || ''}</span>`,
     `    <span class="lab">${desc[1] || ''}</span>`,
-    d.cat === 'trig' ? '' : `    <span class="dim">2種類なら交互に撃つ。同じ性質を重ねると強まる</span>`,
-    `    <span class="lab">はめる所：手のルーンの枠（${d.cat === 'trig' ? '発動は1つの手に1つまで' : '性質は1つの手に2種類まで'}）</span>`,
+    d.cat === 'trig' ? '' : say`    <span class="dim">2種類なら交互に撃つ。同じ性質を重ねると強まる</span>`,
+    say`    <span class="lab">はめる所：手のルーンの枠（${d.cat === 'trig' ? '発動は1つの手に1つまで' : '性質は1つの手に2種類まで'}）</span>`,
   ];
 }

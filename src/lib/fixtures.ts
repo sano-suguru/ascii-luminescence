@@ -14,6 +14,7 @@ import { sChime, sCreak, sHiss, sSqueak } from './audio.ts';
 import { G, RUNESET } from './glyphs.ts';
 import { drawWave, drawZones } from './fx.ts';
 import { allRunes } from './gear.ts';
+import { say } from './lang.ts';
 import { ceilAt, cellLight, litScale } from './lightmap.ts';
 import { msg } from './log.ts';
 import { dyn, spawn } from './particles.ts';
@@ -807,7 +808,7 @@ export function drawFixtures(t: number, dt: number): void {
             }
             sChime(x, z, 0.5);
             sChime(x, z, 0.35);
-            msg('<b style="color:#ff5566">*</b>ブラッドワートの実が弾け、温かな赤い光の粒が舞い上がった。');
+            msg(say('<b style="color:#ff5566">*</b>ブラッドワートの実が弾け、温かな赤い光の粒が舞い上がった。'));
           }
         } else if (L && (L.fade ?? NaN) > 0.25) L.fade = (L.fade ?? NaN) - dt * 0.08;
         break;
@@ -1372,7 +1373,7 @@ export function drawWebs(t: number): void {
       }
       if (!here.webBurnMsg && dd < 20) {
         here.webBurnMsg = true;
-        msg('<b style="color:#ff9a4a">%</b>クモの巣が、ぱちぱちと音を立てて燃え落ちた。');
+        msg(say('<b style="color:#ff9a4a">%</b>クモの巣が、ぱちぱちと音を立てて燃え落ちた。'));
       }
       continue;
     }
@@ -1429,7 +1430,7 @@ export function webTouch(i: number): boolean {
     }
     if (!here.webMsg) {
       here.webMsg = true;
-      msg('<b style="color:#d8c8ff">%</b>光る糸に絡まった！ 巣全体が震えている……。炎なら、糸を焼き払える。');
+      msg(say('<b style="color:#d8c8ff">%</b>光る糸に絡まった！ 巣全体が震えている……。炎なら、糸を焼き払える。'));
     }
   }
   return true;

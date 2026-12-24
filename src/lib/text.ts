@@ -72,7 +72,7 @@ export function boxText(lines: readonly string[], fixedW?: number): string {
 /** 右を半角スペースで埋めて、w マスの幅にする（全角スペースは1マスなので、埋めるのに使わない） */
 export const padTo = (html: string, w: number): string => html + ' '.repeat(Math.max(0, w - visW(html)));
 
-/** タグの無い文字列を、w マスごとの行に折る */
+/** タグの無い文字列を、w マスごとの行に折る（英語の単語の途中では折らず、前の空白で折る） */
 export function wrapPlain(str: string, w: number): string[] {
   const out: string[] = [];
   let line = '',
@@ -80,9 +80,13 @@ export function wrapPlain(str: string, w: number): string[] {
   for (const ch of str) {
     const cw = visW(ch);
     if (lw + cw > w) {
-      out.push(line);
-      line = '';
-      lw = 0;
+      // 単語の途中なら、前の空白の後ろからを次の行に回す（空白が無い・行の半分より前なら、そのまま折る）
+      const sp = /^[!-~]$/.test(ch) && /[!-~]$/.test(line) ? line.lastIndexOf(' ') : -1,
+        rest = sp > line.length / 2 ? line.slice(sp + 1) : '';
+      out.push(rest ? line.slice(0, sp) : line);
+      line = rest;
+      lw = visW(rest);
+      if (ch === ' ' && !rest) continue;
     }
     line += ch;
     lw += cw;
