@@ -58,6 +58,10 @@ const shift = (body: Body, a: Pose, b: Pose): number => {
 };
 
 describe('王の影の構え', () => {
+  it('どの点も、同じ欄を同じ順で持つ（そろわないと、点を描く処理が2倍ほど遅くなる）', () => {
+    const kinds = new Set([...shadowKingForm(), ...shadowBeastForm()].map((p) => Object.keys(p).join()));
+    expect(kinds.size).toBe(1);
+  });
   it('ほかの生き物には、構えは無い', () => expect(lastPose(mob('humanoid'), 1)).toBeNull());
   for (const key of ['final', 'final2'] as const) {
     const { form, make } = FORMS[key],
