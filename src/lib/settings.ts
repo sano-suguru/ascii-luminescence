@@ -71,7 +71,14 @@ const LIST: Setting[] = [
   pad('dead', 'スティックの遊び'),
   pad('assist', '狙いの手助け'),
   pad('rumble', '振動'),
-  { k: 'net', name: 'オンライン', now: () => (net.on ? say('つなぐ') : say('切る')), step: () => setOnline(!net.on), when: canOnline },
+  // つなぐかを初めに選ぶのは、何を送るかを見せる［同じ世界］の画面（src/lib/intro.ts）。選んだ後だけ、ここで変えられる
+  {
+    k: 'net',
+    name: 'オンライン',
+    now: () => (net.on ? say('つなぐ') : say('切る')),
+    step: () => setOnline(!net.on),
+    when: () => canOnline() && net.on !== null,
+  },
   {
     k: 'perf',
     name: '速度の表示',

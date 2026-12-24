@@ -19,7 +19,7 @@ const errs = [],
   W = weekOf(Date.now()),
   MW = 70,
   pid = (n) => `online-test-player-${n}`,
-  api = await startApi(),
+  api = await startApi({ page: false }),
   post = async (path, body) => {
     const r = await fetch(`${api.url}/api/v1${path}`, { method: 'POST', body: JSON.stringify(body) });
     return { status: r.status, body: await r.json() };
@@ -109,21 +109,36 @@ try {
     // 残り火の無い時の、生き物の動き（3 で、残り火のある時と比べる。入る前の手順も同じにする）
     await advance(p.pg, 3);
     const quiet = await st(p.pg);
-    const free = await p.pg.evaluate((MW) => {
-      const s = __test.state().pos,
-        [sx, sz] = dbg.info().stairsPos ?? [0, 0],
-        out = [];
-      for (const r of __test.rooms())
-        for (let dz = -3; dz <= 3; dz++)
-          for (let dx = -3; dx <= 3; dx++) {
-            const i = (Math.floor(r.z / 2) + dz) * MW + Math.floor(r.x / 2) + dx,
-              c = __test.cell(i);
-            if (!c.floor || c.water || c.lava || c.bog || Math.hypot(c.x - s[0], c.z - s[1]) < 12) continue;
-            if (Math.hypot(c.x - sx, c.z - sz) > 5) out.push(i);
-          }
-      return out;
-    }, MW);
+    /** 今の階の、ほかの人の物を置ける床 */
+    const freeCells = (pg) =>
+      pg.evaluate((MW) => {
+        const s = __test.state().pos,
+          [sx, sz] = dbg.info().stairsPos ?? [0, 0],
+          out = [];
+        for (const r of __test.rooms())
+          for (let dz = -3; dz <= 3; dz++)
+            for (let dx = -3; dx <= 3; dx++) {
+              const i = (Math.floor(r.z / 2) + dz) * MW + Math.floor(r.x / 2) + dx,
+                c = __test.cell(i);
+              if (!c.floor || c.water || c.lava || c.bog || Math.hypot(c.x - s[0], c.z - s[1]) < 12) continue;
+              if (Math.hypot(c.x - sx, c.z - sz) > 5) out.push(i);
+            }
+        return out;
+      }, MW);
+    const free = await freeCells(p.pg);
     must(free.length > 20, `3：物を置ける床が足りない（${free.length}。テストの前提が崩れた）`);
+    // 主のいる支道（主に倒された残り火を置く）
+    const lordAt = await p.pg.evaluate(() => {
+      dbg.god(true);
+      for (const k of ['crypt', 'lair', 'sunken', 'nest', 'snake']) {
+        dbg.branch(k, 2);
+        if (dbg.info().lord) return k;
+      }
+      return null;
+    });
+    must(lordAt, '4：主のいる支道が見つからない（テストの前提が崩れた）');
+    const lair = await echoes(p.pg),
+      lairCell = (await freeCells(p.pg))[0];
     await p.pg.close();
     const spot = free[0],
       far = free.find((i) => Math.hypot((i % MW) - (spot % MW), Math.floor(i / MW) - Math.floor(spot / MW)) > 4) ?? free.at(-1),
@@ -140,6 +155,7 @@ try {
     await put('/ember', { ...E, pid: pid(12), h: (h ^ 1) >>> 0 });
     await put('/ember', { ...E, pid: pid(13), cell: 0 });
     await put('/note', { ...N, pid: pid(11) });
+    await put('/ember', { ...E, pid: pid(14), place: lair.place, h: lair.shape, cell: lairCell, by: 'lord' });
 
     // 3. つながる。残してあった記録が届く（API は世界を5分覚えるので、ここで初めて読む）
     a.net.way = 'ok';
@@ -206,6 +222,25 @@ try {
     });
     await w11.pg.close();
 
+    // 4. 主に倒された人の仇は、写しを出さず、その階の本物の主を討つ（褒美も一度だけ）
+    await b.pg.evaluate((k) => dbg.branch(k, 2), lordAt);
+    await advance(b.pg, 0.2);
+    const lord0 = (await st(b.pg)).monsters.length,
+      [lx, lz] = at(lairCell);
+    await b.pg.evaluate(([x, z]) => dbg.step(x, z), [lx, lz]);
+    await advance(b.pg, 0.1);
+    const e5 = await echoes(b.pg);
+    must(e5.vows.length === 1 && e5.foe === null, `4：主の残り火に触れても、本物の主に誓わない（${JSON.stringify(e5)}）`);
+    must((await st(b.pg)).monsters.length === lord0, '4：主の写しが出た');
+    await b.pg.evaluate(() => dbg.kill('lord'));
+    await advance(b.pg, 0.3);
+    const e6 = await echoes(b.pg);
+    must(e6.vows.length === 0 && e6.embers[0]?.avenged === 1, `4：本物の主を討っても、報われない（${JSON.stringify(e6)}）`);
+    // 書き置きの上で別の階へ移っても、指の［助かった］は残らない
+    await b.pg.evaluate(() => dbg.go(1));
+    await advance(b.pg, 0.2);
+    await b.pg.evaluate(([x, z]) => dbg.step(x, z), [ex, ez]);
+
     // 5. 書き置きを残す
     await b.pg.evaluate(([x, z]) => dbg.step(x, z), [ex + 1.6, ez]);
     await advance(b.pg, 0.1);
@@ -216,6 +251,10 @@ try {
     await advance(b.pg, 0.3);
     must((await textOf(b.pg, '#log')).includes('書き置きを残した：この先、罠'), `5：書き置きを残せない（${await textOf(b.pg, '#log')}）`);
     await until('5：書き置きを送る', async () => (await echoes(b.pg)).out === 0);
+    await b.pg.evaluate(() => dbg.go(2));
+    await b.pg.evaluate(() => dbg.go(1));
+    await advance(b.pg, 0.2);
+    must((await echoes(b.pg)).notes.filter((n) => n.mine).length === 1, '5：階を出て戻ると、残した書き置きが消えた');
 
     // 6. 中断して、続きから
     await b.pg.keyboard.press('Escape');
@@ -240,6 +279,9 @@ try {
     await click(b.pg, '#menu button[data-k="title"]');
     await advance(b.pg, 0.5);
     await click(b.pg, '#worldB');
+    // 切った後でも、消せる
+    await click(b.pg, '#netB');
+    must((await echoes(b.pg)).on === false, '8：切れない');
     await click(b.pg, '#forgetB');
     await until('8：自分の記録を消す', async () => {
       await advance(b.pg, 0.1);

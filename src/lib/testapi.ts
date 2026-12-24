@@ -498,6 +498,7 @@ export function initTestApi(): void {
           notes: net.notes.map(({ id, x, z, t, w, thanks, mine }) => ({ id, x, z, t, w, thanks, mine })),
           near: net.near?.id ?? null,
           foe: net.foe ? { id: net.foe.id, key: net.foe.m.key, i: here.monsters.indexOf(net.foe.m) } : null,
+          vows: net.vows.map((v) => ({ id: v.id, key: v.m.key })),
           thanks: net.thanks,
           avenged: net.avenged,
           out: JSON.parse(localStorage.getItem('al_out') ?? '[]').length,

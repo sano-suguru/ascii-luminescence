@@ -1,6 +1,7 @@
 // 「同じ世界」で倒れた時に送る物（src/lib/echo.ts の killerOf・src/lib/trace.ts）が、サーバーと読む側の決まり（src/lib/wire.ts）を通るか。
 // 画面の中の動き（触れる・討つ・残す）と、本物の API とのやりとりは、ブラウザの tests/online.mjs が確かめる。
 import { afterEach, expect, it } from 'vitest';
+import { lookup } from '../../src/lib/array.ts';
 import { MTYPES } from '../../src/lib/creatures.ts';
 import { killerOf } from '../../src/lib/echo.ts';
 import { adv, clock, player } from '../../src/lib/state.ts';
@@ -19,6 +20,14 @@ it('死因の文から、倒した生き物の種類が分かる（全部の生�
   );
   expect(wrong).toEqual([]);
   expect(Object.keys(MTYPES).filter((k) => !okKiller(k))).toEqual([]);
+});
+it('サーバーの表に無い、その場で作る物：王の影は送れて、図鑑の写しは選ばない', () => {
+  MTYPES['final'] = { ...lookup(MTYPES, 'L'), name: 'テスト王の影' };
+  MTYPES['__gal'] = { ...lookup(MTYPES, 'L'), name: 'テスト王の影の写し' };
+  const got = killerOf('テスト王の影の写し');
+  delete MTYPES['final'];
+  delete MTYPES['__gal'];
+  expect([got, okKiller(got)]).toEqual(['final', true]);
 });
 it('生き物でない死因と、知らない死因', () => {
   expect(['炎', '爆炎', '爆発', '落下の衝撃', '落石', 'debug', 'constructor'].map(killerOf)).toEqual([

@@ -4,7 +4,7 @@
 //   node tools/api.mjs --off                              公開用の設定（wrangler.jsonc）のまま。データベースを書くまでは、API は「切れている」と答える
 // データは --dir に残る（消せば空から始まる）。テスト（tests/online.mjs）は startApi を使い、毎回空から始める。
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -32,8 +32,8 @@ const wrangler = (conf, args) =>
     detached: true,
   });
 
-/** 表を作ってから、API を立ち上げる。{ url, close } を返す（dir を渡さなければ、終わる時にデータも消す。off は、公開用の設定のまま） */
-export async function startApi({ port, dir, off = false } = {}) {
+/** 表を作ってから、API を立ち上げる。{ url, close } を返す（dir を渡さなければ、終わる時にデータも消す。off は、公開用の設定のまま。page が false なら、dist/ の代わりに空のフォルダーを配る：dist/ が無くても、途中で組み立て直しても動く） */
+export async function startApi({ port, dir, off = false, page = true } = {}) {
   const data = dir ? resolve(dir) : mkdtempSync(join(tmpdir(), 'al-api-')),
     at = port ?? (await freePort());
   const wait = (p, until) =>
@@ -49,7 +49,19 @@ export async function startApi({ port, dir, off = false } = {}) {
       p.on('exit', (code) => (code === 0 && !until ? ok(out) : ng(new Error(`wrangler が終わった（${code}）\n${out}`))));
     });
   if (!off) await wait(wrangler(LOCAL, ['d1', 'migrations', 'apply', 'local', '--local', '--persist-to', data]));
-  const p = wrangler(off ? PUBLIC : LOCAL, ['dev', '--local', '--ip', '127.0.0.1', '--port', String(at), '--persist-to', data]);
+  const none = join(data, 'none');
+  if (!page) mkdirSync(none, { recursive: true });
+  const p = wrangler(off ? PUBLIC : LOCAL, [
+    'dev',
+    '--local',
+    '--ip',
+    '127.0.0.1',
+    '--port',
+    String(at),
+    '--persist-to',
+    data,
+    ...(page ? [] : ['--assets', none]),
+  ]);
   await wait(p, 'Ready on');
   return {
     url: `http://127.0.0.1:${at}`,

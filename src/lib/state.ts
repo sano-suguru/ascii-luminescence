@@ -587,6 +587,8 @@ export interface Net {
   notes: HereNote[];
   /** 残り火から出た仇 */
   foe: { m: Mob; id: number } | null;
+  /** 残り火に触れて、討つと誓った物：その階に初めからいる主など（討てば、その残り火が報われる） */
+  vows: { m: Mob; id: number }[];
   /** 足元の書き置き */
   near: HereNote | null;
   /** これから残す書き置きの、文と言葉の番号 */
@@ -606,6 +608,7 @@ export const net: Net = {
   embers: [],
   notes: [],
   foe: null,
+  vows: [],
   near: null,
   pen: { t: 0, w: 0 },
 };

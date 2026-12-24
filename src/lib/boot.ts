@@ -234,9 +234,13 @@ export function boot(): void {
   loadLookset();
   loadPadset();
   // オンライン（つなぐと決めてある時だけ、今週の世界を読んでおく）。届いたら、今いる場所に置き、タイトルなら描き直す
+  let got = 0;
   initOnline(() => {
     settleEchoes();
-    if (!ui.started && (ui.introMode === 'world' || ui.introMode === 'main')) redrawIntroLater();
+    // タイトルに出るのは受け取った数だけなので、増えた時だけ描き直す（シードを打っている最中に描き直さないように）
+    const now = net.thanks + net.avenged;
+    if (!ui.started && (ui.introMode === 'world' || (ui.introMode === 'main' && now !== got))) redrawIntroLater();
+    got = now;
   });
   if (net.on) void loadWorld(weekOf(Date.now()));
   // 見た時の説明を出す所

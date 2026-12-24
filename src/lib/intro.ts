@@ -108,7 +108,7 @@ function buildWorldPanel(el: HTMLElement): void {
       ? [row(`${btn('worldOn', say('つないで入る'))}  ${btn('worldOff', say('つながずに入る'))}  ${btn('worldBack', say('もどる'))}`)]
       : [
           row(`${btn('worldGo', say('この世界に入る'))}  ${btn('worldBack', say('もどる'))}`),
-          ...(can && net.on ? [row(btn('forgetB', ui.forget || say('自分の記録を消す')))] : []),
+          ...(can ? [row(btn('forgetB', ui.forget || say('自分の記録を消す')))] : []),
         ]),
     f('+---'),
   ]);

@@ -22,12 +22,12 @@ import { dyn, spawn } from './particles.ts';
 import { expNeed } from './progress.ts';
 import { keyedRand, look, mr } from './random.ts';
 import { RUNE_DEF } from './runes.ts';
-import { type HereEmber, type HereNote, adv, clock, gear, here, net, player, ui, vfx } from './state.ts';
+import { type HereEmber, type HereNote, type Mob, adv, clock, gear, here, net, player, ui, vfx } from './state.ts';
 import { renderStatus } from './status.ts';
 import { byInput } from './touch.ts';
 import { takeRune } from './altars.ts';
 import { tracePack, traceReset, traceStep } from './trace.ts';
-import { ACT, STEP_SEC, TRACE_SEC, okGift } from './wire.ts';
+import { ACT, STEP_SEC, TRACE_SEC, okGift, okKiller } from './wire.ts';
 import { CELL, LQ_DEEP, LQ_LAVA, MW, NCELL, TF, cpos } from './world.ts';
 
 /** 1つの階に見せる、残り火と書き置きの数 */
@@ -54,7 +54,8 @@ export function enterEchoes(shape: number): void {
   traceReset();
   net.shape = shape;
   net.foe = null;
-  net.near = null;
+  net.vows = [];
+  setNear(null);
   net.embers = [];
   net.notes = [];
   if (adv.week === undefined) return;
@@ -75,12 +76,18 @@ export function settleEchoes(): void {
   // 階段・門・落ちている物と祭壇のある所には、重ねない
   for (const o of D.items) used.add(o.i);
   for (const c of [D.stairs, D.bstairs?.cell, D.portal?.cell]) if (c !== undefined) used.add(c);
-  // 人が立てる床で、入ってすぐの所と、ほかの物のある所を除く
-  const free = (o: { place: string; h: number; cell: number }): boolean => {
+  // 人が立てる床で、入ってすぐの所（落ちて倒れた人だけは、そこが倒れた所）と、ほかの物のある所を除く
+  const free = (o: { place: string; h: number; cell: number; by?: string }): boolean => {
     if (o.place !== place || o.h !== net.shape || used.has(o.cell)) return false;
     const [x, z] = cpos(o.cell),
       lq = D.liquid[o.cell];
-    if (D.tile[o.cell] !== TF || lq === LQ_DEEP || lq === LQ_LAVA || D.solid.has(o.cell) || Math.hypot(x - sx, z - sz) < CELL * 2.5)
+    if (
+      D.tile[o.cell] !== TF ||
+      lq === LQ_DEEP ||
+      lq === LQ_LAVA ||
+      D.solid.has(o.cell) ||
+      (o.by !== '@fall' && Math.hypot(x - sx, z - sz) < CELL * 2.5)
+    )
       return false;
     used.add(o.cell);
     return true;
@@ -100,11 +107,20 @@ export function settleEchoes(): void {
 
 const done = (k: string): boolean => !!adv.echo?.has(k);
 const mark = (k: string): void => void (adv.echo ??= new Set()).add(k);
-/** 残り火の主を倒した生き物の種類（この階に出せない物・生き物でない死因なら null） */
-const foeType = (by: string) => {
-  const ty = by.startsWith('@') ? undefined : MTYPES[by];
-  return ty && !ty.critter && !ty.peaceful && ty.form !== 'eel' ? ty : null;
+/** 残り火の主を倒した生き物の種類（生き物でない死因なら undefined） */
+const typeOf = (by: string) => (by.startsWith('@') ? undefined : MTYPES[by]);
+/** 主・王の影・忘れられた獣など、その階に決まった1体だけの物か（写しを出すと、褒美や話の流れが二重になるので、仇として新しくは出さない） */
+const lone = (by: string): boolean => {
+  const ty = typeOf(by);
+  return ['lord', 'X', 'final'].includes(by) || !!(ty && (ty.boss || ty.beast || ty.lord));
 };
+/** 仇として、残り火のそばに出せる種類（水や溶岩にしかいられない物は、床では動けないので出せない） */
+const foeType = (by: string) => {
+  const ty = typeOf(by);
+  return ty && !lone(by) && !ty.critter && !ty.peaceful && ty.form !== 'eel' && (!ty.habitat || ty.habitat === 'amph') ? ty : null;
+};
+/** この階に初めからいる、その1体（倒れていれば undefined） */
+const loneHere = (by: string): Mob | undefined => (lone(by) ? here.monsters.find((m) => m.key === by && !m.dead) : undefined);
 
 /** 毎フレーム（探索中）：足どりを覚え、近い残り火の跡を読み、触れた残り火・倒した仇・足元の書き置きを見る */
 export function updateEchoes(dt: number): void {
@@ -121,9 +137,13 @@ export function updateEchoes(dt: number): void {
       void loadTrace(e.id).then((t) => (e.trace = t));
     }
     if (d < 11 && e.trace) e.play = (e.play + dt) % (TRACE_SEC + 2);
-    if (d < TOUCH && !net.foe && !done('d' + e.id)) touch(e);
+    if (d < TOUCH && !net.foe && !done('d' + e.id) && !net.vows.some((v) => v.id === e.id)) touch(e);
   }
   if (net.foe?.m.dead) avenged(net.foe.id);
+  for (const v of net.vows) if (v.m.dead) avenged(v.id);
+  net.vows = net.vows.filter((v) => !v.m.dead);
+  // 初めに読めなかった時も、同じ階にいる間に、ときどき読み直す（間をあけるのは loadWorld の側）
+  if (net.on && !net.world && !net.loading && clock.time % 5 < dt) void loadWorld(adv.week);
   setNear(net.notes.find((n) => Math.hypot(n.x - player.x, n.z - player.z) < READ) ?? null);
 }
 /** 光が散る（見た目だけ） */
@@ -159,6 +179,14 @@ function touch(e: HereEmber): void {
     burst(e.x, e.z, EMBER_COL, 22);
     gainExp(Math.max(1, Math.round(expNeed(adv.lvl.n) * 0.08)));
   }
+  const real = loneHere(e.by);
+  if (real) {
+    net.vows.push({ m: real, id: e.id });
+    msg(say`<b style="color:${cssOf(real.ty.col)}">${real.ty.ch}</b>仇は、この階の${real.ty.name}。討てば、残り火も報われる。`);
+    return;
+  }
+  // 王の影は、まだ立ち上がっていないだけなので、済ませずに待つ
+  if (e.by === 'final') return;
   const ty = foeType(e.by),
     cell = ty ? foeCell(e) : undefined;
   if (!ty || cell === undefined) {
@@ -167,8 +195,8 @@ function touch(e: HereEmber): void {
     return;
   }
   const m = makeMonster({ key: e.by, cx: cell % MW, cz: (cell / MW) | 0, g: -1, lead: true }, keyedRand('foe', levelSeed(), e.id));
-  // 主や獣が仇の時は、影として出す（主の間の外で、同じ強さの物とは戦わせない）
-  if (ty.boss || ty.beast || e.by === 'lord' || (m.maxHp ?? 0) > 60) m.hp = m.maxHp = Math.max(20, Math.round((m.maxHp ?? 60) * 0.3));
+  // 体力の多い物は、影として出す（出会うつもりの無い所で、同じ強さの物とは戦わせない）
+  if ((m.maxHp ?? 0) > 60) m.hp = m.maxHp = Math.max(20, Math.round((m.maxHp ?? 60) * 0.3));
   m.sleep = false;
   // 出会った時の一言は出さない（下の「仇が現れた」に代える）
   m.woke = m.noticed = m.seen = true;
@@ -211,7 +239,7 @@ function gift(e: HereEmber): boolean {
 }
 /** 仇を討った：遺した物か、多めの経験。傷も少し癒える。討たれた人に知らせる */
 function avenged(id: number): void {
-  net.foe = null;
+  if (net.foe?.id === id) net.foe = null;
   mark('d' + id);
   const e = net.embers.find((o) => o.id === id);
   if (!e) return;
@@ -247,20 +275,24 @@ export function thankNote(): void {
 }
 /** 見た時の説明：残り火 */
 export function emberLine(e: HereEmber): string {
-  const ty = e.by.startsWith('@') ? undefined : MTYPES[e.by],
+  const ty = typeOf(e.by),
     how = { '@fire': say('炎'), '@blast': say('爆発'), '@fall': say('落下'), '@rock': say('落石') }[e.by],
     who = ty
       ? say`Lv${e.lv} の誰かが、${ty.name}に倒された`
-      : how
-        ? say`Lv${e.lv} の誰かが、${how}で命を落とした`
-        : say`Lv${e.lv} の誰かが、ここで命を落とした`,
+      : e.by === 'final'
+        ? say`Lv${e.lv} の誰かが、王の影に倒された`
+        : how
+          ? say`Lv${e.lv} の誰かが、${how}で命を落とした`
+          : say`Lv${e.lv} の誰かが、ここで命を落とした`,
     now = done('d' + e.id)
       ? say('静かに燃えている')
-      : net.foe?.id === e.id
+      : net.foe?.id === e.id || net.vows.some((v) => v.id === e.id)
         ? say('仇はまだ立っている')
-        : foeType(e.by)
-          ? say('触れると、仇が現れる')
-          : say('触れると、温もりが残る');
+        : lone(e.by) && (e.by === 'final' || loneHere(e.by))
+          ? say('触れると、仇討ちを誓う')
+          : foeType(e.by)
+            ? say('触れると、仇が現れる')
+            : say('触れると、温もりが残る');
   return lookLine('*', [0.55, 0.82, 1], say('残り火'), `${who}　${now}${e.avenged ? say`　討たれた仇 ${e.avenged}` : ''}`);
 }
 /** 見た時の説明：書き置き */
@@ -413,7 +445,7 @@ export function killerOf(cause: string): string {
   if (Object.hasOwn(fixed, cause)) return must(fixed[cause], '死因');
   // 「名前」か「名前の技」で始まる。名前が、ほかの名前の頭と同じ事があるので、長い名前から比べる
   const hit = Object.entries(MTYPES)
-    .filter(([, ty]) => cause.startsWith(ty.name))
+    .filter(([k, ty]) => okKiller(k) && !k.startsWith('__') && cause.startsWith(ty.name))
     .sort((a, b) => b[1].name.length - a[1].name.length)[0];
   return hit ? hit[0] : '@?';
 }
@@ -443,8 +475,11 @@ export function leaveNote(): void {
   const s = spot(),
     { t, w } = net.pen;
   sendNote({ ...s, t, w });
-  net.notes = net.notes.filter((n) => !n.mine);
-  net.notes.push({ id: -Math.max(1, Math.round(clock.time * 1000)), ...s, t, w, thanks: 0, mine: true, x: player.x, z: player.z });
+  const n = { id: -Math.max(1, Math.round(clock.time * 1000)), ...s, t, w, thanks: 0, mine: true };
+  net.notes = net.notes.filter((o) => !o.mine);
+  net.notes.push({ ...n, x: player.x, z: player.z });
+  // 階を出て戻っても残るように、読んである世界にも入れる
+  if (net.world) net.world.notes = [...net.world.notes.filter((o) => !o.mine || o.place !== s.place), n];
   sChime(player.x, player.z, 0.3);
   burst(player.x, player.z, [2.2, 1.7, 0.8], 12);
   msg(say`<b style="color:#ffd98c">=</b>書き置きを残した：${noteText(t, w)}`);

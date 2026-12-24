@@ -1547,4 +1547,7 @@ export const EN: Readonly<Record<string, string>> = {
     '<button class="row" data-k="leave"><span class="mk"> </span>[Leave it here]</button>',
   '<span class="lab">もらった「助かった」 <b>{0}</b>　討ってもらった仇 <b>{1}</b>':
     '<span class="lab">Thanks received <b>{0}</b>   Times avenged <b>{1}</b>',
+  '仇は、この階の{0}。討てば、残り火も報われる。': 'Its killer still walks this floor: {0}. Slay it to avenge the ember.',
+  '触れると、仇討ちを誓う': 'Touch it to swear vengeance',
+  'Lv{0} の誰かが、王の影に倒された': 'Someone at Lv{0} was slain by the Shadow of the King',
 };
