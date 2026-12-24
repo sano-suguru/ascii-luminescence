@@ -11,6 +11,7 @@ import { initIntro, redrawIntroLater } from './intro.ts';
 import { newLevel } from './levels.ts';
 import { renderLog } from './log.ts';
 import { loadLookset } from './lookset.ts';
+import { loadPadset } from './padset.ts';
 import { applySize, frame } from './loop.ts';
 import { initLost } from './lost.ts';
 import { sizeMap } from './minimap.ts';
@@ -223,6 +224,7 @@ export function boot(): void {
   // 残した音量の段と、見回し方の設定
   loadSndLevel();
   loadLookset();
+  loadPadset();
   // 見た時の説明を出す所
   ui.lookEl = document.getElementById('look');
   window.addEventListener('resize', () => {

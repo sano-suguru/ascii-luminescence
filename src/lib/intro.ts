@@ -1,17 +1,19 @@
-// タイトルの画面：記録 META を読む loadMeta、解放の画面 buildUnlockPanel、タイトルの枠 buildIntroPanel（指で触る端末ではキーボードの操作の一覧を出さない）、
+// タイトルの画面：記録 META を読む loadMeta、解放の画面 buildUnlockPanel、設定の画面 buildSettingsPanel、タイトルの枠 buildIntroPanel（指で触る端末ではキーボードの操作の一覧を出さない）、
 // 後から描き直す redrawIntroLaterと、タイトルの画面を用意する initIntro（記録を読み、タイトルを描き、[迷宮に入る] を受け取る）。
 import { must, nth } from './array.ts';
-import { sChime, sndInit } from './audio.ts';
+import { sChime, sTick, sndInit } from './audio.ts';
 import { autoSt, canOfferAuto, startAuto } from './auto.ts';
 import { openBestiary, openRange } from './gallery.ts';
 import { resetRunes } from './gear.ts';
 import { initFitIntro } from './layout.ts';
 import { newLevel, showStratum } from './levels.ts';
 import { renderHotbar } from './hotbar.ts';
+import { padKey } from './padset.ts';
 import { type Meta, META_DEF, UNLOCKS } from './progress.ts';
 import { type RunSave, applyRun, dropRun, loadRun, restoreExtra, runLabel } from './runsave.ts';
 import { readRec, saveMeta } from './save.ts';
 import { tryLock, updateResume } from './screens.ts';
+import { settingRows, stepSetting } from './settings.ts';
 import { adv, clock, fight, gfx, here, placeMem, player, saved, ui } from './state.ts';
 import { renderStatus } from './status.ts';
 import { STRATA } from './strata.ts';
@@ -62,6 +64,29 @@ export function buildUnlockPanel(): void {
       buildUnlockPanel();
     });
 }
+/** 設定の画面（タイトルの［設定］）を #intropanel に描く。設定の一覧は、メニューの「設定」と同じ（src/lib/settings.ts） */
+function buildSettingsPanel(el: HTMLElement): void {
+  const f = (t: string) => `<span class="f">${t}</span>`;
+  el.innerHTML = boxText([
+    f('+-- 設定 ---'),
+    f('|'),
+    ...settingRows('sl', '').map((r) => `${f('|')} ${r}`),
+    f('|'),
+    `${f('|')} <button class="sl" id="setBack" type="button">[ もどる ]</button>`,
+    f('+---'),
+  ]);
+  must(document.getElementById('setBack'), '［もどる］').addEventListener('click', () => {
+    ui.introMode = 'main';
+    buildIntroPanel();
+  });
+  for (const b of el.querySelectorAll<HTMLElement>('button[data-set]'))
+    b.addEventListener('click', () => {
+      stepSetting(must(b.dataset['set'], '設定の名前'), 1);
+      sndInit();
+      sTick();
+      buildIntroPanel();
+    });
+}
 // 組み立て（vite.config.mjs の define）が埋め込む、版の表示と、licenses.txt を出したか。単体テストでは、どちらも無い
 declare const __AL_VER__: string | undefined;
 declare const __AL_LICENSES__: boolean | undefined;
@@ -86,20 +111,36 @@ export function buildIntroPanel(): void {
     buildUnlockPanel();
     return;
   }
-  const galRow = `${f('|')} <button class="sl" id="galB" type="button">[ 図鑑 ]</button>  <button class="sl" id="galR" type="button">[ 試しの間 ]</button>   `;
+  if (ui.introMode === 'set') {
+    buildSettingsPanel(el);
+    return;
+  }
+  const galRow = `${f('|')} <button class="sl" id="galB" type="button">[ 図鑑 ]</button>  <button class="sl" id="galR" type="button">[ 試しの間 ]</button>  <button class="sl" id="setB" type="button">[ 設定 ]</button>`;
   // 指で触る端末（スマホなど）では、キーボードの操作の一覧を出さない（使えない操作で、背の低い画面ではタイトルが収まらなくなるため）
-  const coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-  const keyList: [string, string][] = [
-    ['WASD', '移動'],
-    ['マウス', '視点'],
-    ['左クリック', '左手'],
-    ['右クリック', '右手'],
-    ['ホイール', 'ビルド切替'],
-    ['Space', '回避'],
-    ['Shift', '走る'],
-    ['Tab', '装備'],
-    ['Esc', 'メニュー'],
-  ];
+  const coarse = !ui.pad && !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  const keyList: [string, string][] = ui.pad
+    ? [
+        ['左スティック', '移動'],
+        ['右スティック', '視点'],
+        [padKey('LT'), '左手'],
+        [padKey('RT'), '右手'],
+        [padKey('RB'), 'ビルド切替'],
+        [padKey('LB'), '回避'],
+        [padKey('L3'), '走る'],
+        [padKey('Y'), '装備'],
+        [padKey('START'), 'メニュー'],
+      ]
+    : [
+        ['WASD', '移動'],
+        ['マウス', '視点'],
+        ['左クリック', '左手'],
+        ['右クリック', '右手'],
+        ['ホイール', 'ビルド切替'],
+        ['Space', '回避'],
+        ['Shift', '走る'],
+        ['Tab', '装備'],
+        ['Esc', 'メニュー'],
+      ];
   const cell = ([k, v]: [string, string]) => {
     const s = `<b>[${k}]</b> ${v}`;
     return s + ' '.repeat(Math.max(1, 24 - visW(s)));
@@ -125,7 +166,7 @@ export function buildIntroPanel(): void {
       ]
     : [];
   el.innerHTML = boxText([
-    f('+-- 地下迷宮へ（体験版） ---'),
+    f('+-- 地下迷宮へ ---'),
     `${f('|')} 壁も床も天井も、そこに棲むものも、`,
     `${f('|')} すべてが光る文字でできた地下迷宮。`,
     `${f('|')} 深く潜るほど闇は濃く、溶岩の光が強くなる。`,
@@ -159,16 +200,26 @@ export function buildIntroPanel(): void {
         ]
       : [`${f('|')}               <button id="enter" type="button">[ 迷宮に入る ]</button>`]),
     f('|'),
-    galRow + (devBtn ? `<button class="sl" id="galDev" type="button">[開発用モード：${devOn ? 'オン' : 'オフ'}]</button>` : ''),
-    // ［自動で試す］は［開発用モード］の真下に並べる
-    ...(autoBtn ? [`${f('|')}${' '.repeat(visW(galRow) - 1)}<button class="sl" id="autoB" type="button">[ 自動で試す ]</button>`] : []),
+    galRow,
+    // 開発用の物は、遊ぶ人には出ない1行にまとめる（上の行に足すと、小さいスマホの縦向きで横にはみ出す）
+    ...(devBtn || autoBtn
+      ? [
+          f('|') +
+            (devBtn ? ` <button class="sl" id="galDev" type="button">[開発用モード：${devOn ? 'オン' : 'オフ'}]</button>` : '') +
+            (autoBtn ? ' <button class="sl" id="autoB" type="button">[ 自動で試す ]</button>' : ''),
+        ]
+      : []),
     // 版（いつ・どのコミットを組み立てたか。不具合の知らせを受けた時に、どの版の話かを見分ける）と、フォントなどのライセンス（組み立てが出すファイル。Artifact 版には無い）
-    `${f('|')} <span class="lab">体験版 ${typeof __AL_VER__ === 'string' ? __AL_VER__ : ''}</span>${typeof __AL_LICENSES__ === 'boolean' && __AL_LICENSES__ ? `  <a class="sl" href="./licenses.txt" target="_blank" rel="noopener">[ ライセンス ]</a>` : ''}`,
+    `${f('|')} <span class="lab">版 ${typeof __AL_VER__ === 'string' ? __AL_VER__ : ''}</span>${typeof __AL_LICENSES__ === 'boolean' && __AL_LICENSES__ ? `  <a class="sl" href="./licenses.txt" target="_blank" rel="noopener">[ ライセンス ]</a>` : ''}`,
     f('+---'),
   ]);
   must(document.getElementById('galB'), '［図鑑］').addEventListener('click', () => {
     sndInit();
     openBestiary();
+  });
+  must(document.getElementById('setB'), '［設定］').addEventListener('click', () => {
+    ui.introMode = 'set';
+    buildIntroPanel();
   });
   must(document.getElementById('unlockB'), '［解放］').addEventListener('click', () => {
     ui.introMode = 'unlock';

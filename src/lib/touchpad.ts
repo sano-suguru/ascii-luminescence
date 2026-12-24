@@ -6,7 +6,7 @@
 // 描く画面と指の操作のボタンは touch-action を既定のままにし、touchmove の preventDefault で、ブラウザの送りと拡大を止める
 // （touch-action: none の上で指を動かすと、Chromium はその直後のボタンのタップを click にしない。[メニュー] などが1回効かなくなる）
 import { must, nth } from './array.ts';
-import { beginCast, fizzle, releaseCast, startRoll } from './chant.ts';
+import { dropCast, pressCast, releaseCast, startRoll } from './chant.ts';
 import type { Side } from './gear.ts';
 import { turnBy } from './lookset.ts';
 import { adv, gear, keys, thumb, ui } from './state.ts';
@@ -21,7 +21,7 @@ export const STICK = { dead: 10, run: 46, max: 44 };
  */
 export const TUNE = { look: 0.005, analog: false };
 /**
- * メニューで選べる見回す速さ（TUNE.look）と名前。手触りの試し打ち（node tools/feel.mjs aim）で、0.0035 より遅いと指の持ち替えが増え、
+ * 設定で選べる見回す速さ（TUNE.look）と名前。手触りの試し打ち（node tools/feel.mjs aim）で、0.0035 より遅いと指の持ち替えが増え、
  * 0.007 より速いと、合うまでの時間は縮まずに行き過ぎが増えたので、その間にした。選んだ段は localStorage の al_look に、段の番号で残す
  */
 export const LOOK = { speeds: [0.0035, 0.005, 0.007], names: ['遅い', 'ふつう', '速い'] };
@@ -33,9 +33,9 @@ export function lookLevel(): number {
   });
   return best;
 }
-/** 見回す速さを次の段にして（遅い・ふつう・速いの順に回る）、残す（残せなくても続ける） */
-export function cycleLook(): void {
-  const i = (lookLevel() + 1) % LOOK.speeds.length;
+/** 見回す速さを dir だけ隣の段にして（端を越えたら反対の端へ）、残す（残せなくても続ける） */
+export function stepLook(dir: number): void {
+  const i = (lookLevel() + dir + LOOK.speeds.length) % LOOK.speeds.length;
   TUNE.look = nth(LOOK.speeds, i);
   try {
     localStorage.setItem('al_look', String(i));
@@ -126,10 +126,7 @@ export function releaseTouch(): void {
   if (stickF) endStick();
   lookF = null;
   holds.clear();
-  if (gear.castSt) {
-    gear.castSt = null;
-    fizzle();
-  }
+  dropCast();
   if (galF.size) {
     galF.clear();
     galHold?.(false);
@@ -203,7 +200,7 @@ export function initTouchpad(act: PadActions): void {
       if (e.pointerType !== 'touch' || !canPlay() || !gear.hands) return;
       holds.set(e.pointerId, { id: e.pointerId, x: e.clientX, y: e.clientY, h });
       capture(b, e.pointerId);
-      beginCast(h);
+      pressCast(h);
     });
   }
   must(document.getElementById('rollB'), '#rollB').addEventListener('pointerdown', (e) => {

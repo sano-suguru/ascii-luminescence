@@ -12,6 +12,7 @@ import { renderHotbar } from './hotbar.ts';
 import { ALTAR_W } from './hud.ts';
 import { msg } from './log.ts';
 import { BL } from './monsters.ts';
+import { padKey } from './padset.ts';
 import { grabItem } from './pickup.ts';
 import { BLESS } from './progress.ts';
 import { keyedRand, shuffle } from './random.ts';
@@ -81,7 +82,7 @@ export function renderLevelUp(): void {
   for (let i = 0; i < 5; i++) rows.push(`${f('|')} <span class="ldet">${padTo('', ALTAR_W - 3)}</span>`);
   rows.push(
     f('|'),
-    `${f('|')} <span class="lab">${byInput('マウスを乗せると説明が出る。クリックで選ぶ', '1回押すと説明が出る。もう1回押すと決まる')}</span>`,
+    `${f('|')} <span class="lab">${byInput('マウスを乗せると説明が出る。クリックで選ぶ', '1回押すと説明が出る。もう1回押すと決まる', `上下で選び、${padKey('A')} で決める`)}</span>`,
     f('+---'),
   );
   el.innerHTML = boxText(rows, ALTAR_W);
@@ -117,7 +118,8 @@ export function setLevelDetail(o: LevelOpt | null | undefined): void {
   const el = document.getElementById('altarp');
   if (!el) return;
   let L: string[];
-  if (!o) L = [`<span class="lab">${byInput('選択肢にマウスを乗せると', '選択肢を押すと')}、ここに説明が出る</span>`, '', '', '', ''];
+  if (!o)
+    L = [`<span class="lab">${byInput('選択肢にマウスを乗せると', '選択肢を押すと', '選ぶと')}、ここに説明が出る</span>`, '', '', '', ''];
   else if (o.kind === 'bless') {
     const B = lookup(BLESS, o.k),
       l = BL(o.k) + 1,
@@ -203,11 +205,11 @@ export function renderAltar(): void {
   for (let i = 0; i < 5; i++) rows.push(`${f('|')} <span class="adet">${padTo('', ALTAR_W - 3)}</span>`);
   rows.push(
     f('|'),
-    `${f('|')} <span class="lab">${byInput('クリックで選ぶ　Esc・右クリックでやめる', '1回押すと説明、もう1回で決まる')}</span>　<button class="row" data-cancel="1">[やめる]</button>`,
+    `${f('|')} <span class="lab">${byInput('クリックで選ぶ　Esc・右クリックでやめる', '1回押すと説明、もう1回で決まる', `${padKey('A')} で決める　${padKey('B')} でやめる`)}</span>　<button class="row" data-cancel="1">[やめる]</button>`,
   );
   if (o0.opt !== 'open' && !o0.forge)
     rows.push(
-      `${f('|')} <span class="lab">ルーンは袋に入る。祭壇のそばでは、${byInput('Tab', '[装備]')} の付け替えに詠唱はいらない</span>`,
+      `${f('|')} <span class="lab">ルーンは袋に入る。祭壇のそばでは、${byInput('Tab', '[装備]', padKey('Y'))} の付け替えに詠唱はいらない</span>`,
     );
   rows.push(f('+---'));
   el.innerHTML = boxText(rows, ALTAR_W);

@@ -453,7 +453,7 @@ export async function introCases(F, seeds) {
         ui.startDepth = pick([1, 3, 6, here.depth]);
         const si = page.byId.get('seedIn');
         if (si) si.value = pick(['', '99', String(adv.runSeed), 'x1']);
-        if (!page.byId.get('enter')) c.call('click unlBack', () => page.byId.get('unlBack').click());
+        if (!page.byId.get('enter')) c.call('click back', () => (page.byId.get('unlBack') ?? page.byId.get('setBack')).click());
         c.call('enter', () => page.byId.get('enter').click());
         c.call('timers', () => c.runTimers());
         if (ui.started && chance(0.5)) break;

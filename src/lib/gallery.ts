@@ -13,6 +13,7 @@ import { G } from './glyphs.ts';
 import { renderHotbar } from './hotbar.ts';
 import { sndInit } from './audio.ts';
 import { newLevel } from './levels.ts';
+import { padKey } from './padset.ts';
 import { ceilAt } from './lightmap.ts';
 import { msg } from './log.ts';
 import { returnToTitle } from './menu.ts';
@@ -725,9 +726,16 @@ export function renderGallery(): void {
             `${f('|')} ${prev}   ${num}   ${next}`,
             `${f('|')} ${found}`,
             f('|'),
-            ...(ui.touch
-              ? [reset, back, lab('指で回す　つまんで寄る')]
-              : [back, lab('← → で切り替え　Esc で戻る'), lab('ドラッグで回す　ホイールで寄る'), lab('R で向きを戻す')]
+            ...(ui.pad
+              ? [
+                  back,
+                  lab(`十字キーの左右で切り替え　${padKey('B')} で戻る`),
+                  lab('右スティックで回す'),
+                  lab(`${padKey('LT')}・${padKey('RT')} で引く・寄る　${padKey('X')} で戻す`),
+                ]
+              : ui.touch
+                ? [reset, back, lab('指で回す　つまんで寄る')]
+                : [back, lab('← → で切り替え　Esc で戻る'), lab('ドラッグで回す　ホイールで寄る'), lab('R で向きを戻す')]
             ).map((l) => `${f('|')} ${l}`),
             f('+---'),
           ],
@@ -740,8 +748,8 @@ export function renderGallery(): void {
             ...desc,
             f('|'),
             `${f('|')} ${prev} ${num}  ${found} ${next}`,
-            `${f('|')} ${back}   ${lab(byInput('← → で切り替え　Esc で戻る', ''))}`,
-            `${f('|')} ${byInput(lab('ドラッグで回す　ホイールで寄る　R で戻す'), `${lab('指で回す　つまんで寄る')}  ${reset}`)}`,
+            `${f('|')} ${back}   ${lab(byInput('← → で切り替え　Esc で戻る', '', `十字キーの左右で切り替え　${padKey('B')} で戻る`))}`,
+            `${f('|')} ${byInput(lab('ドラッグで回す　ホイールで寄る　R で戻す'), `${lab('指で回す　つまんで寄る')}  ${reset}`, lab(`右スティックで回す　${padKey('LT')}・${padKey('RT')} で引く・寄る　${padKey('X')} で戻す`))}`,
             f('+---'),
           ],
           GAL_W,
@@ -847,7 +855,7 @@ export function openRange(): void {
   setTimeout(() => {
     msg(
       '<b style="color:#bfe4ff">+</b>試しの間。<b>' +
-        byInput('Tab', '[装備]') +
+        byInput('Tab', '[装備]', padKey('Y')) +
         '</b> で武器・ルーン・護符を自由に付け替えられる（ここでは付け替えが一瞬で済む）。',
     );
     msg(

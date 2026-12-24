@@ -52,7 +52,7 @@ describe('指紋', () => {
       cases.some((c) => c.calls.some((x) => x.grew === 16) && c.log.some((e) => e[1] === 'start')),
     ]).toEqual([true, true, true, true]);
     caseOut('screens-2', all);
-    expect([fnv(all), all.length]).toEqual(['c2497d7e', 779415]);
+    expect([fnv(all), all.length]).toEqual(['e2508498', 778869]);
   });
 });
 

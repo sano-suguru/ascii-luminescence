@@ -1,6 +1,6 @@
 // パネルの文字の幅と枠・幅に合わせて HTML を切る clipHtml。
 //
-// パネルのフォントは M PLUS 1 Code（半角は1マス、全角は2マス）。M PLUS 1 Code に無い文字（← → と全角の ！：？［］）は
+// パネルのフォントは M PLUS 1 Code（半角は1マス、全角は2マス）。M PLUS 1 Code に無い文字（← → ○ □ △ と全角の ！：？［］）は
 // BIZ UDGothic で補っていて、そこでも全角（2マス）。全角スペース（U+3000）は M PLUS 1 Code では半角なので1マス。
 // なので、列を揃える時は全角スペースで埋めず、visW で数えた半角スペースで埋める。
 // 新しい記号は、M PLUS 1 Code にあるかを tests/glyphs.mjs（pnpm check）で確かめ、無ければ別の文字にするか BIZ_CHARS と visW に足す。
@@ -11,10 +11,15 @@
  * M PLUS 1 Code に無く、BIZ UDGothic で補ってよい文字（どれも全角2マス）。ゲームの文言に使える文字は、M PLUS 1 Code にある文字とこれだけ。
  * 足す時は、BIZ UDGothic にあることと、visW の幅を合わせる（tests/glyphs.mjs と tests/panels.mjs が確かめる）
  */
-export const BIZ_CHARS = '←→！：？［］';
+export const BIZ_CHARS = '←→○□△！：？［］';
 
 const WIDE: readonly (readonly [number, number])[] = [
   [0x1100, 0x115f],
+  [0x2190, 0x2190],
+  [0x2192, 0x2192],
+  [0x25a1, 0x25a1],
+  [0x25b3, 0x25b3],
+  [0x25cb, 0x25cb],
   [0x2e80, 0xa4cf],
   [0xac00, 0xd7a3],
   [0xf900, 0xfaff],
@@ -37,7 +42,7 @@ export function visW(html: string): number {
   let w = 0;
   for (const ch of t) {
     const c = ch.codePointAt(0) ?? 0;
-    w += c === 0x3000 ? 1 : c === 0x2190 || c === 0x2192 ? 2 : WIDE.some(([a, b]) => c >= a && c <= b) ? 2 : 1;
+    w += c === 0x3000 ? 1 : WIDE.some(([a, b]) => c >= a && c <= b) ? 2 : 1;
   }
   return w;
 }

@@ -23,7 +23,7 @@
 | 3 | 描画の部品 `initRenderer`（WebGL を作れなければ、ここでやめる） |
 | 4 | 表に見た目を書き足す `addLooks` |
 | 5 | ミニマップ・伝言の描き直し・タイトルの画面の要素 |
-| 6 | 指の土台 `initPointer`（マウスとキーより先に登録する） |
+| 6 | 指とパッドの土台 `initPointer`（マウスとキーより先に登録する） |
 | 7 | タイトル `initIntro`（`saved.META`・`saved.DEVALL` を読む） |
 | 8 | マウスとキー `initInput` |
 | 9 | 探索のシード `adv.runSeed`、魔導書 `saved.BOOK` |
@@ -50,7 +50,7 @@
 ## 保存データ（localStorage）
 探索をまたいで残る物。鍵の名前を変えると、遊んでいる人の記録が消える。
 遊びの記録（`al_meta`・`al_book`・`al_beasts`・`al_runes`・`al_seen`・`al_run`）は、文字を化かして書く（`src/lib/save.ts` の `encode`。頭の印 `REC_PRE` が違う物と読めない物は、無かった事にする）。
-設定（`al_look`・`al_mouse`・`al_flip`・`al_snd`・`al_bgm`・`al_dev`）は、そのままの文字。化かした記録の中身は、開発用モードのコンソールで `dbg.saves()` を呼ぶと見られる。
+設定（下の表の `al_look` から後ろ）は、そのままの文字。化かした記録の中身は、開発用モードのコンソールで `dbg.saves()` を呼ぶと見られる。
 テストで記録を作る・読む時は、`encode`・`decode` を通す（単体テストは tests/unit/ui-cases.mjs の `sealed`・`plain`）。
 | 鍵 | 中身 |
 |---|---|
@@ -63,7 +63,8 @@
 | `al_pid` | 遊ぶ人ごとの名無しの番号（そのままの文字。今はどこにも送らない） |
 | `al_look` | 指で遊ぶ時の見回す速さの段 |
 | `al_mouse` | マウスの見回す速さの段 |
-| `al_flip` | 上下の見回しを逆にするか（指でもマウスでも） |
+| `al_flip` | 上下の見回しを逆にするか（指・マウス・パッドのどれでも） |
+| `al_padlook`・`al_padcurve`・`al_paddead`・`al_padassist`・`al_padrumble` | パッドの見回す速さ・スティックの効き方・遊び・狙いの手助け・振動の段 |
 | `al_snd` | 音量の段 |
 | `al_bgm` | 音楽の音量の段 |
 | `al_dev` | 開発用モード（オンだと全部解放済みに見えるので、解放を確かめる時は `0` にする） |

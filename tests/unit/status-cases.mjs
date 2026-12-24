@@ -200,7 +200,7 @@ export async function statusCases(F, seeds) {
             ['renderChron', () => []],
             ['renderHelp', () => []],
             ['setHelp', () => [r() < 0.5]],
-            ['renderBook', () => []],
+            ['bookRows', () => []],
             ['cycleUi', () => []],
             ['onNoticed', () => [m]],
             ['makeNoise', () => [m.x + (r() - 0.5) * 6, m.z + (r() - 0.5) * 6, 2 + r() * 10, r() * 0.8]],

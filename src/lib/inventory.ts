@@ -42,6 +42,7 @@ import {
   syncHand,
   weaponCol,
 } from './runes.ts';
+import { padKey } from './padset.ts';
 import { spawn } from './particles.ts';
 import { mr } from './random.ts';
 import { tryLock, updateResume } from './screens.ts';
@@ -111,7 +112,8 @@ export const handResult = (h: Side): string => {
 export function setPackDetail(ru: Rune | null | undefined): void {
   const el = document.getElementById('pack');
   if (!el) return;
-  const L = ru || !ui.touch ? detailLines(ru) : ['<span class="lab">武器・ルーン・護符を押すと、ここに説明が出る</span>', '', '', '', ''];
+  const none = byInput('武器・ルーン・護符にマウスを乗せると', '武器・ルーン・護符を押すと', '武器・ルーン・護符を選ぶと'),
+    L = ru ? detailLines(ru) : [`<span class="lab">${none}、ここに説明が出る</span>`, '', '', '', ''];
   el.querySelectorAll('.pdet').forEach((sp, i) => {
     sp.innerHTML = padTo(clipHtml(L[i] || '', PACK_W - 3), PACK_W - 2);
   });
@@ -239,7 +241,7 @@ export function renderInv(): void {
   }
   rows.push(
     f('|'),
-    `${f('|')} <span class="lab">${byInput('選んで、光る枠をクリック　ダブルクリックで自動ではめる　右クリックで取り消し', '選んで、光る枠を押す　続けて2回押すと自動ではめる　空いた所を押すと取り消し')}</span>`,
+    `${f('|')} <span class="lab">${byInput('選んで、光る枠をクリック　ダブルクリックで自動ではめる　右クリックで取り消し', '選んで、光る枠を押す　続けて2回押すと自動ではめる　空いた所を押すと取り消し', `${padKey('A')} で選んで、光る枠へ　${padKey('X')} で自動ではめる　${padKey('B')} で取り消し・閉じる`)}</span>`,
     `${f('|')} <span class="lab">閉じると付け替えの詠唱（約1.5秒）。石碑のそばなら一瞬</span>`,
     f('+---'),
   );

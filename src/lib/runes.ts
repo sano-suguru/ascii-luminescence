@@ -683,10 +683,9 @@ export const trDesc = (w: string, t: { k: string | undefined; lv: number | undef
     lv = TRAIT_LVS.find((x) => x === t.lv);
   return T && lv !== undefined ? T.d(lv) : '';
 };
-/** ルーン ru の説明の5行（装備の画面と祭壇の画面の下に出す。HTML の文字列。ru が無ければ、案内の1行） */
-export function detailLines(ru: Rune | null | undefined): string[] {
+/** ルーン ru の説明の5行（装備の画面と祭壇の画面の下に出す。HTML の文字列） */
+export function detailLines(ru: Rune): string[] {
   const W = PACK_W - 4;
-  if (!ru) return ['<span class="lab">武器・ルーン・護符にマウスを乗せると、ここに説明が出る</span>', '', '', '', ''];
   const d = lookup(RUNE_DEF, ru.type),
     desc = wrapPlain(String(d.desc), W - 4),
     g = `<b class="rn" style="color:${cssOf(runeCol(ru))}">${String(d.ch)}</b>`;

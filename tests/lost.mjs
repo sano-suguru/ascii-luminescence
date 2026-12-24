@@ -2,7 +2,7 @@
 // 描く画面が落ちた時（webglcontextlost）の立て直し（src/lib/lost.ts）と、マウスの見回し方の設定が本物のページで効くか。
 // 1. 探索中に落とすと、メニューが開いて止まり、一言が出る。戻すと一言が消え、止まったままでも描き直され、同じ画面が写る（落ちる前の画面写真と比べる。2枚は tests/out/lost/）。
 // 2. 戻らないまま LOST_WAIT 秒たつと、[読み直す] が出る。
-// 3. メニューの［見回す速さ］と［上下の見回し］を押すと、ドラッグで回る量が、段のとおりに変わる。
+// 3. 設定の［マウスの見回す速さ］と［上下の見回し］を押すと、ドラッグで回る量が、段のとおりに変わる。
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import pixelmatch from 'pixelmatch';
@@ -83,8 +83,8 @@ await withBrowser(async ({ browser, base }) => {
   };
   const [y0, d0] = await look();
   await p2.keyboard.press('Escape');
-  await menu(p2, 'mouse');
-  await menu(p2, 'flip');
+  await menu(p2, 'set');
+  for (const k of ['mouse', 'flip']) await p2.click(`#menu button[data-set="${k}"]`);
   await p2.keyboard.press('Escape');
   const [y1, d1] = await look();
   if (Math.abs(y1 / y0 - 1.4) > 0.02) errs.push(`3：見回す速さを1段上げても、回る量が 1.4 倍にならない（${y0} → ${y1}）`);

@@ -1,6 +1,5 @@
-// 画面の大きさに合わせる：タイトルの枠（#intropanel）と、指で遊ぶ時のパネル（装備・メニュー・祭壇とレベルアップ・結果）を、画面に収まるように縮める。
+// 画面の大きさに合わせる：タイトルの枠（#intropanel）と、パネル（装備・メニュー・祭壇とレベルアップ・結果）を、画面に収まるように縮める。
 // 文字の大きさを変えると枠の縦線がずれるので、CSS の zoom で丸ごと縮める（zoom は場所の大きさも縮むので、はみ出しのスクロールバーも消える）。
-import { ui } from './state.ts';
 
 /** これより小さくは縮めない（読めなくなるため）。収まらない分は、タイトルの画面（#intro。overflow:auto）やパネルの中で送る */
 export const FIT_MIN = 0.75;
@@ -36,7 +35,7 @@ export function initFitIntro(): void {
   fitIntro();
 }
 
-/** 指で遊ぶ時に収めるパネルと、出ているか（祭壇の画面は、選ぶ画面として開いている時だけ。近づいた時の下の小さな案内は収めない） */
+/** 収めるパネルと、出ているか（祭壇の画面は、選ぶ画面として開いている時だけ。近づいた時の下の小さな案内は収めない） */
 const PANELS: [string, (el: HTMLElement) => boolean][] = [
   ['pack', (el) => el.classList.contains('show')],
   ['menu', (el) => el.classList.contains('show')],
@@ -47,8 +46,8 @@ const PANELS: [string, (el: HTMLElement) => boolean][] = [
 const PANEL_GAP = 8;
 
 /**
- * 指で遊ぶ時、出ているパネル el を画面に収まる倍率（1 以下、FIT_MIN 以上）に縮め、それでも入らない分は、パネルの中を送れるように高さを決める
- * （送れるのは CSS の overflow-y:auto。src/index.html）。マウスの時と、出ていないパネルは元に戻す。
+ * 出ているパネル el を画面に収まる倍率（1 以下、FIT_MIN 以上）に縮め、それでも入らない分は、パネルの中を送れるように高さを決める
+ * （送れるのは CSS の overflow-y:auto。src/index.html）。出ていないパネルは元に戻す。
  * 測る間は高さの決まりを外すので、送った所（scrollTop）を覚えて戻す（中身を書き直すたびに呼ばれるので、戻さないと一番上へ跳ぶ）
  */
 function fitPanel(el: HTMLElement, shown: (el: HTMLElement) => boolean): void {
@@ -56,7 +55,7 @@ function fitPanel(el: HTMLElement, shown: (el: HTMLElement) => boolean): void {
   el.style.zoom = '';
   el.style.maxHeight = '';
   el.style.top = '';
-  if (!ui.touch || !shown(el)) return;
+  if (!shown(el)) return;
   const r = el.getBoundingClientRect();
   if (!(r.width > 0 && r.height > 0)) return;
   // 上の [装備] [メニュー]（#touchbar）が出ていれば、その下から画面の下の端までに収める

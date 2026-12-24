@@ -169,8 +169,8 @@ export function uiCases(F, seeds, clearLog, page) {
                 return [w.type, { k: r() < 0.9 ? pick(keys.length ? keys : ['count']) : 'nope', lv: Math.floor(r() * 6) }];
               },
             ],
-            ['detailLines', () => [r() < 0.1 ? null : rune()]],
-            ['altarDetail', () => [r() < 0.1 ? null : pick(here.D.items)]],
+            ['detailLines', () => [rune()]],
+            ['altarDetail', () => [r() < 0.1 ? null : pick(here.D.items.filter((o) => o.rune || o.opt))]],
             ['altarOpts', () => []],
             ['mergeMod', () => [r() < 0.7 ? rune('mod') : rune()]],
             ['placeChosen', () => [rune()]],

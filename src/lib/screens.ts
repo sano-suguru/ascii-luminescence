@@ -10,9 +10,9 @@ import { flashHint, isPaused } from './status.ts';
 /**
  * 捕まえる遊び方（一度でも捕まえていて、捕まえられないと決めていない）で、探索中なのにマウスが外れているか
  * （祭壇・装備の画面を Esc で閉じた後や、外した直後に掛け直して断られた後）。この時は「クリックで視点操作に戻る」を出し、
- * 描く画面のクリックは捕まえ直すだけにする（攻撃しない）
+ * 描く画面のクリックは捕まえ直すだけにする（攻撃しない）。パッドで遊んでいる間は、マウスが要らないので出さない
  */
-export const lockLost = (): boolean => ui.started && !adv.dead && ui.lockedOnce && !ui.plFailed && !ui.locked;
+export const lockLost = (): boolean => ui.started && !adv.dead && ui.lockedOnce && !ui.plFailed && !ui.locked && !ui.pad;
 
 /** 描く画面を押した時：lockLost なら捕まえ直すだけにして true を返す（攻撃・詠唱・ドラッグを始めない）。そうでなければ何もせず false */
 export function relockClick(): boolean {
@@ -56,11 +56,11 @@ export function lockFailed(): void {
 /**
  * マウスを捕まえる（描く画面 #gl で）。失敗したら lockFailed。捕まえられないと決めた後（ui.plFailed）は、捕まえようとしない。
  * Esc のキーを処理している間（ui.escKey）も捕まえにいかない（Esc のキーで掛けたロックは、ブラウザがすぐ外すため。次のクリックで捕まえる）
- * 指で遊んでいる間（ui.touch）も捕まえにいかない（指で見回すので要らない。失敗を数えると、マウスのドラッグの案内が出てしまう）
+ * 指かパッドで遊んでいる間（ui.touch・ui.pad）も捕まえにいかない（マウスで見回さないので要らない。失敗を数えると、マウスのドラッグの案内が出てしまう）
  */
 export function tryLock(): void {
   const canvas = must(document.getElementById('gl'), '#gl');
-  if (ui.plFailed || ui.escKey || ui.touch) return;
+  if (ui.plFailed || ui.escKey || ui.touch || ui.pad) return;
   // 外れてから1.5秒の間はブラウザが断ることがあるので、その間の分は数えない
   if (performance.now() - ui.unlockedAt > 1500) ui.lockTries++;
   // requestPointerLock が無いブラウザ（iPhone の Safari など。型には必ずある）
@@ -97,9 +97,9 @@ export function loadSndLevel(): void {
     // 読めない時（サンドボックスなど）は、初めの段のまま
   }
 }
-/** 音量を次の段にする（大・中・小・オフの順に回る）。音を鳴らし始めていれば、0.25秒かけて変える。画面の下に1.2秒（実時間）出す。選んだ段は al_snd に残す（残せなくても続ける） */
-export function sndToggle(): void {
-  SND.lv = (SND.lv + 1) % SND_LV.length;
+/** 音量を dir だけ隣の段にする（大・中・小・オフの順に回る）。音を鳴らし始めていれば、0.25秒かけて変える。画面の下に1.2秒（実時間）出す。選んだ段は al_snd に残す（残せなくても続ける） */
+export function stepSnd(dir = 1): void {
+  SND.lv = (SND.lv + dir + SND_LV.length) % SND_LV.length;
   SND.on = nth(SND_LV, SND.lv) > 0;
   try {
     localStorage.setItem('al_snd', String(SND.lv));
@@ -109,9 +109,9 @@ export function sndToggle(): void {
   if (SND.master) SND.master.gain.setTargetAtTime(nth(SND_LV, SND.lv), must(SND.ctx, 'SND.ctx').currentTime, 0.25);
   flashHint('音量：' + nth(SND_NAME, SND.lv), 1200);
 }
-/** 音楽の音量を次の段にする（大・中・小・オフの順に回る）。選んだ段は al_bgm に残す（残せなくても続ける） */
-export function musicToggle(): void {
-  MUS.lv = (MUS.lv + 1) % SND_LV.length;
+/** 音楽の音量を dir だけ隣の段にする（大・中・小・オフの順に回る）。選んだ段は al_bgm に残す（残せなくても続ける） */
+export function stepMusic(dir = 1): void {
+  MUS.lv = (MUS.lv + dir + SND_LV.length) % SND_LV.length;
   try {
     localStorage.setItem('al_bgm', String(MUS.lv));
   } catch {

@@ -1,4 +1,4 @@
-// 指で遊ぶ時の土台：指で触れたら指の遊び方（ui.touch。body.touch）にし、マウスを動かしたら戻す。
+// 今の遊び方（指 ui.touch・パッド ui.pad・どちらでもなければマウスとキーボード。最後に使った物。body.touch・body.pad）を決める setInput と、指で遊ぶ時の土台。
 // 指の遊び方では、マウスを捕まえない（src/lib/screens.ts の tryLock）。
 // ブラウザが指の後に出すマウスの事件（mousedown・mouseup・mousemove。描く画面では左手の詠唱を始め、装備の画面やメニューの外を押したら閉じる処理も動く）は止める。
 // Chromium は指の pointerdown の preventDefault で止まるが、iPhone（WebKit）は止まらないので、指の事件から COMPAT_MS 以内のマウスの事件も、
@@ -36,8 +36,8 @@ export function confirmTap(key: string): boolean {
 export const homeHint = (): boolean =>
   Reflect.get(navigator, 'standalone') === false && navigator.maxTouchPoints > 0 && window.top === window;
 
-/** 指で遊んでいる時は finger を、マウスとキーボードの時は mouse を返す（操作の説明を、遊び方で書き分ける） */
-export const byInput = (mouse: string, finger: string): string => (ui.touch ? finger : mouse);
+/** パッドで遊んでいる時は pad を、指の時は finger を、マウスとキーボードの時は mouse を返す（操作の説明を、遊び方で書き分ける） */
+export const byInput = (mouse: string, finger: string, pad: string): string => (ui.pad ? pad : ui.touch ? finger : mouse);
 
 /** 指で遊んでいて縦向きかを、画面の大きさから決め直す（止めるのは探索中だけ。src/lib/status.ts の isPaused） */
 export function updatePortrait(): void {
@@ -45,18 +45,41 @@ export function updatePortrait(): void {
   document.body.classList.toggle('portrait', ui.portrait);
 }
 
-/** 遊び方が変わった時に、文言を書き直す処理（initTouch が入れる。図鑑の案内など） */
+/** 遊び方が変わった時に、文言を書き直す処理（initTouch が入れる） */
 let inputChanged: () => void = () => undefined;
 
-/** 指の遊び方にする・戻す */
-export function setTouch(on: boolean): void {
-  if (ui.touch === on) return;
-  ui.touch = on;
-  document.body.classList.toggle('touch', on);
+/** 今の遊び方を、指 'touch'・パッド 'pad'・マウスとキーボード 'mouse' にする（最後に使った物。kind はパッドの種類） */
+export function setInput(by: 'touch' | 'pad' | 'mouse', kind: typeof ui.padKind = ui.padKind): void {
+  const touch = by === 'touch',
+    pad = by === 'pad';
+  if (pad) mouseGo = 0;
+  if (ui.touch === touch && ui.pad === pad && ui.padKind === kind) return;
+  ui.touch = touch;
+  ui.pad = pad;
+  ui.padKind = kind;
+  document.body.classList.toggle('touch', touch);
+  document.body.classList.toggle('pad', pad);
   updatePortrait();
   fitPanels();
+  if (pressing) redrawDue = true;
+  else inputChanged();
+}
+/**
+ * 指かマウスのボタンを押している間は、文言の書き直しを待たせる（redrawDue）。押した瞬間に描き直すと、押したボタンが別の物に入れ替わり、離した時の click が消えるため。
+ * 書き直すのは click の処理が済んだ後。click にならなかった時（なぞった・外で離した）は、離して CLICK_MS 後
+ */
+let pressing = false,
+  redrawDue = false;
+const CLICK_MS = 300;
+function redrawNow(): void {
+  pressing = false;
+  if (!redrawDue) return;
+  redrawDue = false;
   inputChanged();
 }
+/** パッドの遊び方にしてから、マウスが動いた px（MOUSE_BACK を越えたらマウスの遊び方に戻す。机に触れた揺れや、画面が変わった時にブラウザが出す動きの無い事件では戻さない） */
+let mouseGo = 0;
+const MOUSE_BACK = 12;
 
 /** 全画面のボタンを、全画面にできて、まだ全画面でない時だけ出す */
 export function updateFullscreenButton(): void {
@@ -101,13 +124,30 @@ export function initTouch(act: TouchActions): void {
   window.addEventListener(
     'pointerdown',
     (e) => {
-      if (e.pointerType === 'touch') setTouch(true);
+      pressing = true;
+      if (e.pointerType === 'touch') setInput('touch');
+      else if (ui.pad) setInput('mouse');
     },
     true,
   );
+  window.addEventListener('click', redrawNow);
+  for (const t of ['pointerup', 'pointercancel'] as const)
+    window.addEventListener(t, () => {
+      if (redrawDue) setTimeout(redrawNow, CLICK_MS);
+      else pressing = false;
+    });
   window.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'mouse') setTouch(false);
+    if (e.pointerType !== 'mouse' || (!ui.touch && !ui.pad)) return;
+    mouseGo += Math.abs(e.movementX) + Math.abs(e.movementY);
+    if (ui.touch || mouseGo > MOUSE_BACK) setInput('mouse');
   });
+  window.addEventListener(
+    'keydown',
+    () => {
+      if (ui.pad) setInput('mouse');
+    },
+    true,
+  );
   const stopCompat = (e: PointerEvent): void => {
     if (e.pointerType === 'touch') e.preventDefault();
   };

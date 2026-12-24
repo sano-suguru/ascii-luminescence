@@ -11,13 +11,14 @@ import { BL } from './monsters.ts';
 import { spawn } from './particles.ts';
 import { mpick, mr } from './random.ts';
 import { RUNE_DEF, TRAIT_V, elemCol } from './runes.ts';
-import { adv, clock, fight, gear, here, keys, player, ui } from './state.ts';
+import { adv, clock, fight, gear, here, player, ui } from './state.ts';
 import { isPaused } from './status.ts';
+import { steer } from './steer.ts';
 
 /** ゲームの時間の速さ（ヒットストップ中は 1/20、溜めている間は半分） */
 export const timeScale = (): number => (performance.now() < fight.hitStopUntil ? 0.05 : gear.castSt ? 0.5 : 1);
-/** 手 h で溜め始める（溜めの要らない武器と素手は、すぐ放つ）。詠唱の声を鳴らし始める */
-export function beginCast(h: Side): void {
+/** 手 h で溜め始める（溜めの要らない武器と素手は、すぐ放つ）。詠唱の声を鳴らし始める。始められない時（立ち直り・転がり・反対の手の詠唱の間など）は false */
+export function beginCast(h: Side): boolean {
   if (
     adv.dead ||
     here.trans ||
@@ -29,18 +30,18 @@ export function beginCast(h: Side): void {
     (player.netT ?? NaN) > 0 ||
     player.roll
   )
-    return;
-  if ((player.recover || 0) > 0) return;
+    return false;
+  if ((player.recover || 0) > 0) return false;
   const H = must(gear.hands)[h];
   if (!H.atk) {
     castNow(h);
-    return;
+    return true;
   }
   const at = atkType(h),
     def = lookup(RUNE_DEF, must(at));
   if ((def.chant ?? NaN) <= 0) {
     castNow(h);
-    return;
+    return true;
   }
   let needK = 1;
   if (clock.time < (player.qcUntil || 0)) {
@@ -61,6 +62,21 @@ export function beginCast(h: Side): void {
   };
   if (gear.humNode) gear.humNode.stop();
   gear.humNode = chantStart(H.elem ? H.elem.type : null);
+  return true;
+}
+/**
+ * 手 h のボタンを押した（マウス・指・パッド）：溜め始める。まだ始められない時は、押したままなら、始められるようになった時に溜め始める（gear.want。updateCast）。
+ * 放った直後の立ち直りの間や、反対の手を放つ前に押した分が無駄にならず、左右を休みなく続けられる
+ */
+export function pressCast(h: Side): void {
+  gear.want = beginCast(h) || isPaused() ? null : h;
+}
+/** 溜めている術と、押したままの手を、放たずに散らす（離した時のように放つと、狙っていない向きへ撃つ時に） */
+export function dropCast(): void {
+  gear.want = null;
+  if (!gear.castSt) return;
+  gear.castSt = null;
+  fizzle();
 }
 /** 溜めが散る（手の前に灰色の粒） */
 export function fizzle(): void {
@@ -87,6 +103,7 @@ export function fizzle(): void {
 }
 /** 手 h のボタンを離した（溜めきっていれば放つ。足りなければ散る） */
 export function releaseCast(h: Side): void {
+  if (gear.want === h) gear.want = null;
   if (!gear.castSt || gear.castSt.h !== h) return;
   const c = gear.castSt;
   gear.castSt = null;
@@ -129,6 +146,10 @@ export function updateCast(dt: number): void {
       gear.swapSt.last = (gear.swapSt.t * 10) | 0;
       renderHotbar();
     }
+  }
+  if (gear.want) {
+    if (!ui.started || adv.dead || here.trans) gear.want = null;
+    else if (beginCast(gear.want)) gear.want = null;
   }
   if (!gear.castSt) return;
   if (!ui.started || adv.dead || here.trans) {
@@ -184,9 +205,7 @@ export declare namespace updateCast {
 /** かわす転がり：動いている向き（止まっていれば前）へ素早く転がる。持ち替え・溜め・撃ち続ける光線は止める */
 export function startRoll(): void {
   if (adv.dead || here.trans || (player.rollCd || 0) > 0 || (player.netT ?? NaN) > 0 || player.roll) return;
-  const k = keys,
-    fw = (k['KeyW'] || k['ArrowUp'] ? 1 : 0) - (k['KeyS'] || k['ArrowDown'] ? 1 : 0),
-    st = (k['KeyD'] ? 1 : 0) - (k['KeyA'] ? 1 : 0),
+  const [st, fw] = steer(),
     sy = Math.sin(player.yaw),
     cy = Math.cos(player.yaw);
   let ix = -sy * fw + cy * st,

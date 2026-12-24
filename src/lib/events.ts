@@ -2,7 +2,7 @@
 // 部屋の出来事（src/lib/levels.ts の initEvents が作る）：目覚める像・崩れる床・神託・水攻めと溶岩・転移の陣・火口の噴き出し・墓の霊。
 // 罠：隠れた罠を見つける・踏む（鐘・落とし穴・網・水・沼のガス）、網から抜け出す、レバーで鉄格子を上げる。
 // 状態の入れ物 here（今の階・生き物・出来事・備品）・blaze（火と地面のマス）・player・adv（年代記）・clock・vfx（揺れ）・gfx（崩れた時刻 uCollT）・
-// stealth（忍び足）・keys（押しているキー）に頼る。見た目の乱数 mr() を引く順番を変えると、同じシードでも違う動きと見た目になるので、順番を変えないこと。
+// stealth（忍び足）に頼る。見た目の乱数 mr() を引く順番を変えると、同じシードでも違う動きと見た目になるので、順番を変えないこと。
 import { lookup, must, nth } from './array.ts';
 import { sAlarm, sBoom, sBubble, sChime, sFall, sGate, sHiss, sLever, sRumble, sSplash } from './audio.ts';
 import { css } from './color.ts';
@@ -16,7 +16,8 @@ import { canStep, summon } from './monsters.ts';
 import { TRAP_INFO, mname } from './names.ts';
 import { spawn } from './particles.ts';
 import { look, mpick, mr, sndRand } from './random.ts';
-import { type Mob, adv, blaze, clock, gfx, here, keys, player, stealth, vfx } from './state.ts';
+import { steer } from './steer.ts';
+import { type Mob, adv, blaze, clock, gfx, here, player, stealth, vfx } from './state.ts';
 import { clamp } from './rng.ts';
 import { makeNoise } from './status.ts';
 import { CELL, D4, LQ_LAVA, LQ_WATER, MW, NCELL, PROPHECIES, TC, TF, TW, cpos } from './world.ts';
@@ -638,7 +639,7 @@ export function updateTraps(dt: number): void {
     if (!tr.used && d < 0.6 && !here.trans) triggerTrap(tr);
   }
   if ((player.netT ?? NaN) > 0) {
-    const mv = keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD;
+    const mv = steer().some((v) => Math.abs(v) > 0.3);
     player.netT = (player.netT ?? NaN) - dt * (mv ? 1.6 : 1);
     if (player.netT <= 0) msg('網から抜け出した。');
   }
