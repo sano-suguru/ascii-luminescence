@@ -26,7 +26,7 @@
 - [x] 文字の大きさ（1280×800 で一番小さい文字が高さ9px以上）：[PR 233](https://github.com/sano-suguru/ascii-luminescence/pull/233)
 
 ### 段階3 英語
-- [x] 文言を切り替える仕組み・訳語の表・訳し忘れを見つけるテスト
+- [x] 文言を切り替える仕組み・訳語の表・訳し忘れを見つけるテスト：[PR 234](https://github.com/sano-suguru/ascii-luminescence/pull/234)
 - [x] 全部の文言の英語と、文字の幅
 
 ### 段階4 オンライン
