@@ -1,7 +1,20 @@
 // 王の影の二つの姿の構え（src/lib/bodies/lastking.ts の lastPose・poseAt）の単体テスト：どの技も、溜めの間に体がはっきり動くか、技ごとに違う構えか、
 // 終わると元に戻るか。見た目の良し悪しは、画面写真で見る。
 import { describe, expect, it } from 'vitest';
-import { type Pose, type Posed, lastPose, poseAt, shadowBeastForm, shadowKingForm } from '../../src/lib/bodies/lastking.ts';
+import {
+  type Pose,
+  type Posed,
+  beastShade,
+  gapeAt,
+  lastPose,
+  morphEase,
+  morphPairs,
+  poseAt,
+  shadowBeastForm,
+  shadowKingForm,
+  stained,
+  taintOf,
+} from '../../src/lib/bodies/lastking.ts';
 import type { Body } from '../../src/lib/bodies/kit.ts';
 import { MTYPES } from '../../src/lib/creatures.ts';
 import { lookup, nth } from '../../src/lib/array.ts';
@@ -72,4 +85,65 @@ describe('王の影の構え', () => {
       }
     });
   }
+});
+
+describe('王の影の二つの姿のつながり', () => {
+  const king = shadowKingForm(),
+    beast = shadowBeastForm(),
+    pairs = morphPairs(king, beast);
+  it('六本の首は、どれも別の1枚の羽から、左の首は左の羽、右の首は右の羽から伸びる。胸の剣は、王の剣から来る', () => {
+    const from = new Map<number, Set<string>>();
+    beast.forEach((p, i) => {
+      const j = nth(pairs, i),
+        q = j === -1 ? null : nth(king, j < 0 ? -2 - j : j);
+      if (p.part === 'blade') expect(q?.part).toBe('sword');
+      else if (p.part === 'hydra' && p.ti !== 6) {
+        if (!q) throw new Error('組が無い');
+        expect(q.part).toBe('feather');
+        const k = p.ti ?? -1;
+        from.set(k, (from.get(k) ?? new Set()).add(`${q.sd},${q.ti}`));
+        if (p.fh === 1) expect(Math.sign(q.sd ?? 0)).toBe(k % 2 ? 1 : -1);
+      } else expect(q).toBeNull();
+    });
+    expect([...from.values()].map((s) => s.size)).toEqual([1, 1, 1, 1, 1, 1]);
+    expect(new Set([...from.values()].flatMap((s) => [...s])).size).toBe(6);
+  });
+  it('変身の始めは何も動かず、終わりには全部の点が獣の所にある。首は番号の順に、一番大きな首は最後に伸びる', () => {
+    for (const p of beast) expect([morphEase(p, 0), morphEase(p, 1)]).toEqual([0, 1]);
+    const head = (k: number): number => {
+      const p = beast.find((q) => q.part === 'hydra' && q.ti === k && q.fh === 1);
+      if (!p) throw new Error('頭が無い');
+      let f = 0;
+      while (morphEase(p, f) < 0.5) f += 0.01;
+      return f;
+    };
+    const at = [0, 1, 2, 3, 4, 5, 6].map(head);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(new Set(at).size).toBe(7);
+  });
+  it('羽は、体力が満ちていれば染まらず口も開かない。半分に近づくと、付け根から先まで染まり、口が開いたり閉じたりする', () => {
+    expect([taintOf({ hp: 200, maxHp: 200 }), taintOf({ hp: 150, maxHp: 200 }), taintOf({ hp: 100, maxHp: 200 }), taintOf({})]).toEqual([
+      0, 0.5, 1, 0,
+    ]);
+    const f = king.filter((p) => p.part === 'feather'),
+      col = [0, 0, 1] as const,
+      dyed = (taint: number): number => f.filter((p) => stained(p, [...col], taint)[2] < 0.9).length / f.length;
+    expect(dyed(0)).toBe(0);
+    expect(dyed(0.5)).toBeGreaterThan(0.1);
+    expect(dyed(0.5)).toBeLessThan(dyed(1));
+    const jaw = king.find((p) => p.part === 'maw');
+    if (!jaw) throw new Error('羽の先の口が無い');
+    const gapes = (hp: number): number[] =>
+      Array.from({ length: 80 }, (_, i) => gapeAt(jaw, must(lastPose({ ...mob('shadowking'), hp, maxHp: 200 }, i * 0.1))));
+    expect(Math.max(...gapes(200))).toBe(0);
+    expect(Math.max(...gapes(105))).toBeGreaterThan(0.9);
+    expect(Math.min(...gapes(105))).toBe(0);
+  });
+  it('床の影は、頭が7つ（目が14）で、体の正面の側へ伸びる。文字は 1000 より少ない', () => {
+    const pts: { z: number; eye: boolean }[] = [];
+    beastShade(3, 0.5, (_x, z, _yaw, _b, eye) => pts.push({ z, eye }));
+    expect(pts.filter((p) => p.eye).length).toBe(14);
+    expect(pts.length).toBeLessThan(1000);
+    expect(pts.reduce((s, p) => s + p.z, 0) / pts.length).toBeGreaterThan(0.6);
+  });
 });

@@ -18,7 +18,20 @@ import { BASE_H, CELL, MW } from '../world.ts';
 import { buildForm } from './build.ts';
 import type { Body } from './kit.ts';
 import { salaBody, tailSwish } from './beasts.ts';
-import { BEAST_MOUTH, HIDDEN, shadowBeastScale, toward } from './lastking.ts';
+import {
+  BEAST_MOUTH,
+  BIG_ROOT,
+  HIDDEN,
+  beastShade,
+  isBig,
+  morphEase,
+  morphPairs,
+  morphSink,
+  shadowBeastScale,
+  stained,
+  taintOf,
+  toward,
+} from './lastking.ts';
 import { KRAKEN_T } from './lords.ts';
 
 /** まわりの飾りを付ける生き物（足もとの高さ y と向き yaw を持つ） */
@@ -200,7 +213,7 @@ export function dragonAura(m: Mon, _t: number): void {
 }
 
 /**
- * 王の影：暗い霧と、一つ目の姿は床を渡ってまわりの3方向へ流れる影の筋（傷つくほど、体から光のかけらもこぼれる）、
+ * 王の影：暗い霧と、一つ目の姿は床に落ちる七つ首の影（傷つくほど、体から光のかけらもこぼれる）、
  * 二つ目の姿は、炎の息を吐く時に一番大きな口から前へ流れる火の粒
  */
 export function shadowAura(m: Mon & Pick<Mob, 'act'>, t: number): void {
@@ -255,25 +268,26 @@ export function shadowAura(m: Mon & Pick<Mob, 'act'>, t: number): void {
       );
     }
   }
-  const targets: (readonly [number, number])[] = (m.phase2 ? [] : [0, 1, 2]).map((k) => {
-    const a = (k / 3) * Math.PI * 2 + 0.5;
-    return [m.x + Math.cos(a) * 4.5 * sc, m.z + Math.sin(a) * 4.5 * sc] as const;
-  });
-  for (const [tx, tz] of targets) {
-    const dx = tx - m.x,
-      dz = tz - m.z,
-      L = Math.hypot(dx, dz) || 1,
-      ux = dx / L,
-      uz = dz / L,
-      n = Math.round(L / 0.35);
-    for (let k = 2; k < n; k++) {
-      const f = k / n,
-        w = Math.sin(f * 9 - t * 2.2) * 0.22,
-        x = m.x + dx * f - uz * w,
-        z = m.z + dz * f + ux * w,
-        edge = (k + Math.floor(t * 6)) % 5 === 0;
-      dyn(x, 0.05, z, G(edge ? '.' : '~'), 0.2, edge ? 0.75 : 0.24, edge ? 0.72 : 0.16, edge ? 0.95 : 0.4);
-    }
+  // 一つ目の姿の足元からは、七つ首の獣の形の影が、体の正面へ伸びる（傷つくほど、赤く濃くなる。技の当たる所の印より目立たない明るさにする）
+  if (!m.phase2) {
+    const cy = Math.cos(m.yaw),
+      sy = Math.sin(m.yaw),
+      hurt = taintOf(m),
+      grow = Math.min(1, sc / 1.5);
+    beastShade(t, hurt, (x, z, yaw, b, eye) =>
+      dyn(
+        m.x + (x * cy + z * sy) * sc,
+        eye ? 0.08 : 0.05,
+        m.z + (z * cy - x * sy) * sc,
+        G(eye ? '*' : '#'),
+        (eye ? 0.42 : 0.27) * grow,
+        eye ? 1.3 + 0.9 * hurt : (0.2 + 0.2 * hurt) * b,
+        eye ? 0.3 : 0.025 * b,
+        eye ? 0.14 : (0.07 - 0.02 * hurt) * b,
+        1,
+        m.yaw + yaw,
+      ),
+    );
   }
   if (mr() < 0.2) {
     const a = mr() * 6.28,
@@ -296,15 +310,17 @@ export function shadowAura(m: Mon & Pick<Mob, 'act'>, t: number): void {
   }
 }
 
+/** 王の影の変身にかかる秒 */
+export const MORPH_SEC = 3.4;
 /**
- * 王の影の変身：六枚の羽が燃え落ち、一つ目の姿の文字が、2.5秒かけて二つ目の姿（MTYPES.final2）へ流れ込む。
- * その間は攻撃が効かない。地鳴りと揺れと光、飛び散るかけらと落ちる闇、低い和音。伝言は2つ（2つ目は1.5秒後）
+ * 王の影の変身：MORPH_SEC 秒かけて、六枚の羽が六本の首へ伸び、王は黒い海へ沈んで、一番大きな首になって上がる（MTYPES.final2）。
+ * その間は攻撃が効かない（技も出さない。src/lib/levels.ts の updateFinal）。地鳴りと揺れと光、飛び散るかけらと落ちる闇、低い和音。伝言は2つ（2つ目は、一番大きな首が上がる頃）
  */
 export function transformShadow(b: Monster & { form: Body }): void {
   const R = must(adv.HIST, '年代記 adv.HIST').rulers,
     last = nth(R, R.length - 1);
   b.phase2 = true;
-  b.invulnT = 2.5;
+  b.invulnT = MORPH_SEC;
   sRumble(1.0, 3.2);
   vfx.shake = Math.max(vfx.shake, 0.8);
   vfx.flash = Math.max(vfx.flash, 0.5);
@@ -367,12 +383,15 @@ export function transformShadow(b: Monster & { form: Body }): void {
   MTYPES['final2'] = final2;
   b.ty = final2;
   b.form = withMobRand(b, () => buildForm(b.ty));
-  b.morph = { from, t0: clock.time, dur: 2.5 };
-  msg(`<b style="color:#a98cff">&amp;</b>六枚の羽が燃え落ち、王の足もとから、黒い海が湧き上がってくる。`);
-  setTimeout(() => msg(`<b style="color:#a98cff">&amp;</b>${last.title}${last.name}の影が、七つの首をもたげた。`), 1500);
+  b.morph = { from, t0: clock.time, dur: MORPH_SEC, pairs: morphPairs(from, b.form) };
+  msg(`<b style="color:#a98cff">&amp;</b>六枚の羽が裂け、六本の首になって伸びていく。王は、黒い海へ沈んだ。`);
+  setTimeout(
+    () => msg(`<b style="color:#a98cff">&amp;</b>${last.title}${last.name}の影が、七本目の首になって、海から上がった。`),
+    MORPH_SEC * 600,
+  );
 }
 
-/** 姿を変える途中を描く：二つ目の姿の文字が、一つ目の姿の文字から飛んでくる（獣の首は、1本ずつ遅れて生える）。終わったら morph を消して false を返す（描いたら true） */
+/** 姿を変える途中を描く：次の姿の文字が、前の姿の文字から飛んでくる（王の影は shadowMorph）。終わったら morph を消して false を返す（描いたら true） */
 export function drawMorph(m: Mon & { form: Body }): boolean {
   const M = must(m.morph, '姿を変える途中 morph'),
     f = clamp((clock.time - M.t0) / M.dur, 0, 1);
@@ -380,36 +399,30 @@ export function drawMorph(m: Mon & { form: Body }): boolean {
     m.morph = null;
     return false;
   }
-  const ease = (v: number): number => (v < 0.5 ? 2 * v * v : 1 - Math.pow(-2 * v + 2, 2) / 2),
-    all = ease(f),
+  if (M.pairs) {
+    shadowMorph(m, M.from, M.pairs, f);
+    return true;
+  }
+  const e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2,
     sc = m.ty.scale,
     cy = Math.cos(m.yaw),
     sy = Math.sin(m.yaw),
     F = M.from,
-    n = F.length,
-    ex = gfx.camera.position.x - m.x,
-    ez = gfx.camera.position.z - m.z,
-    elx = ex * cy - ez * sy,
-    ely = gfx.camera.position.y - m.y,
-    elz = ex * sy + ez * cy;
+    n = F.length;
   for (let i = 0; i < m.form.length; i++) {
-    const p = nth(m.form, i);
-    const q = nth(F, (i * 7) % n);
-    // 首（獣）は、付け根から頭へ、1本ずつ順に
-    const late = p.part === 'hydra' ? (p.ti ?? 0) * 0.07 + (p.fh ?? 0) * 0.12 : 0,
-      e = late ? ease(clamp((f - late) / (1 - late), 0, 1)) : all;
-    if (p.n && e > 0.5 && toward(p.n, elx / sc - p.x, ely / sc - p.y, elz / sc - p.z) < HIDDEN) continue;
-    const lx = (q.x + (p.x - q.x) * e) * sc,
+    const p = nth(m.form, i),
+      q = nth(F, (i * 7) % n),
+      lx = (q.x + (p.x - q.x) * e) * sc,
       ly = (q.y + (p.y - q.y) * e) * sc + Math.sin(f * Math.PI) * 0.3 * sc * Math.sin(i),
       lz = (q.z + (p.z - q.z) * e) * sc,
       col = p.col || m.ty.col,
-      k = (e < 0.5 ? q.b : p.b) * 0.62 * (0.8 + 0.6 * Math.sin(f * Math.PI));
+      k = (f < 0.5 ? q.b : p.b) * 0.62 * (0.8 + 0.6 * Math.sin(f * Math.PI));
     dyn(
       m.x + lx * cy + lz * sy,
       m.y + ly,
       m.z - lx * sy + lz * cy,
-      e < 0.5 ? q.g : p.g,
-      (e < 0.5 ? q.s : p.s) * sc,
+      f < 0.5 ? q.g : p.g,
+      (f < 0.5 ? q.s : p.s) * sc,
       col[0] * k,
       col[1] * k,
       col[2] * k,
@@ -418,6 +431,64 @@ export function drawMorph(m: Mon & { form: Body }): boolean {
     );
   }
   return true;
+}
+/**
+ * 王の影の変身の途中（進み f）：羽が1枚ずつ、同じ側の首へ伸びる。王の体は床の下（黒い海）へ沈み、獣の胴と足が海から上がり、最後に一番大きな首が胸から伸びる。
+ * 床より下の点と、目の反対を向く面の点は描かない
+ */
+function shadowMorph(m: Mon & { form: Body }, from: Body, pairs: Int32Array, f: number): void {
+  const sc = m.ty.scale,
+    cy = Math.cos(m.yaw),
+    sy = Math.sin(m.yaw),
+    ex = gfx.camera.position.x - m.x,
+    ez = gfx.camera.position.z - m.z,
+    elx = (ex * cy - ez * sy) / sc,
+    ely = (gfx.camera.position.y - m.y) / sc,
+    elz = (ex * sy + ez * cy) / sc;
+  const put = (x: number, y: number, z: number, g: number, s: number, col: Color, k: number): void =>
+    dyn(m.x + (x * cy + z * sy) * sc, m.y + y * sc, m.z + (z * cy - x * sy) * sc, g, s * sc, col[0] * k, col[1] * k, col[2] * k, 0, 0);
+  // 沈む王
+  const down = morphSink(f);
+  if (down < 1)
+    for (const q of from) {
+      if (q.part !== 'king' && q.part !== 'skirt') continue;
+      const y = q.y - down * 4.6;
+      if (y < 0 || (q.n && toward(q.n, elx - q.x, ely - y, elz - q.z) < HIDDEN)) continue;
+      put(q.x, y, q.z, q.g, q.s, q.col ?? m.ty.col, q.b * 0.62 * (1 - 0.4 * down));
+    }
+  for (let i = 0; i < m.form.length; i++) {
+    const p = nth(m.form, i),
+      pi = nth(pairs, i),
+      e = morphEase(p, f),
+      col = p.col ?? m.ty.col;
+    let [x, y, z] = [p.x, p.y, p.z];
+    if (pi !== -1) {
+      if (pi < -1 && e < 0.04) continue;
+      const q = nth(from, pi < 0 ? -2 - pi : pi),
+        // 伸びる途中は、外と上へふくらむ弧を通る
+        arc = Math.sin(e * Math.PI) * 0.35;
+      x = q.x + (p.x - q.x) * e + Math.sign(q.x) * arc;
+      y = q.y + (p.y - q.y) * e + arc;
+      z = q.z + (p.z - q.z) * e + arc;
+      if (p.n && e > 0.3 && toward(p.n, elx - x, ely - y, elz - z) < HIDDEN) continue;
+      if (e < 0.5) {
+        const c = q.part === 'feather' ? stained(q, q.col ?? m.ty.col, 1) : (q.col ?? m.ty.col);
+        put(x, y, z, q.g, q.s, c, q.b * 0.62 * (1 + 2 * e));
+      } else put(x, y, z, p.g, p.s, col, p.b * 0.62 * (2 - e * 1.0));
+      continue;
+    }
+    if (e <= 0) continue;
+    if (isBig(p)) {
+      x = BIG_ROOT[0] + (x - BIG_ROOT[0]) * e;
+      y = BIG_ROOT[1] + (y - BIG_ROOT[1]) * e;
+      z = BIG_ROOT[2] + (z - BIG_ROOT[2]) * e;
+    } else if (p.part === 'sea') {
+      x *= e;
+      z *= e;
+    } else y -= (1 - e) * 2.6;
+    if (y < 0 || (p.n && toward(p.n, elx - x, ely - y, elz - z) < HIDDEN)) continue;
+    put(x, y, z, p.g, p.s, col, p.b * 0.62);
+  }
 }
 
 /** 深みの主の水：頭のまわりと、触手が水面を破る所の泡、波の輪、沈んだ神殿の灯り */

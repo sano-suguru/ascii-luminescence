@@ -3,8 +3,10 @@
 // 縁に見える点は縁の文字と色（eg・ec・eb）で描く（なので、どこから見ても輪郭が明るい）。
 // 構えは、今の技（m.act の名前と、溜めの進み）だけから決まる。技の名前は src/lib/moves.ts の final・final2 と同じ物を使う（lastking.test.ts が、
 // どの技にも、溜めの間に体が動く構えがあるかを確かめる）。乱数は引かない。
-// 部位（part）：王は king（体）・feather（羽。ti が 0 上・1 中・2 下、sd が左右）・sword（剣）・skirt（裾）。
-// 獣は torso（胴）・hydra（首と頭。ti が何本目か、fh が付け根 0 から頭 1）・paw（振り上げた前足）・stand（ほかの足。ti が何本目か）・lash（尾）・sea（足元の波）。
+// 二つの姿のつながり：六枚の羽が六本の首になり、王が一番大きな首になる（WING_OF）。一つ目の姿は、傷つくほど羽が付け根から赤く染まり（taintOf・stained）、
+// 羽の先の口（maw）が時々開く。変身（src/lib/bodies/auras.ts の drawMorph）は、羽の点と首の点の組（morphPairs）で動かす。獣には、王の冠・割れた光の輪・焼け残りの羽・剣が残る。
+// 部位（part）：王は king（体）・feather（羽。ti が 0 上・1 中・2 下、sd が左右）・maw（羽の先の口。動きは羽と同じ）・sword（剣）・skirt（裾）。
+// 獣は torso（胴）・hydra（首と頭。ti が何本目か、fh が付け根 0 から頭 1）・paw（振り上げた前足）・stand（ほかの足。ti が何本目か）・lash（尾）・blade（胸に刺さった王の剣）・sea（足元の波）。
 import { nth } from '../array.ts';
 import type { Color } from '../color.ts';
 import { G } from '../glyphs.ts';
@@ -12,6 +14,16 @@ import { mpick, mr } from '../random.ts';
 import { clamp } from '../rng.ts';
 import type { Mob } from '../state.ts';
 import type { Body, Extra, Glyph, Vec3 } from './kit.ts';
+
+/** 首になる羽（左右 sd と、上から何枚目か ti）。首 NECKS の番号の順。最後の一番大きい首は、王の体 */
+const WING_OF: readonly (readonly [number, number])[] = [
+  [-1, 0],
+  [1, 0],
+  [-1, 1],
+  [1, 1],
+  [-1, 2],
+  [1, 2],
+];
 
 // ---- 大きさ ----
 /** 王の影の大きさ：プレイヤーの目の高さの約4倍。天井が低い所だけ縮める（SHADOW_MIN_SC より小さくはしない。最深部は高い天井の所なので、そこまで低い天井は無い） */
@@ -219,6 +231,13 @@ const GOLD: Color = [1.0, 0.72, 0.28],
   SHINE: Color = [0.85, 0.88, 1.0],
   PLUME: Color = [0.24, 0.2, 0.62],
   TIP: Color = [0.6, 0.82, 1.0];
+// 二つ目の姿の色（一つ目の姿の、赤く染まる羽にも使う）
+const HIDE: Color = [0.3, 0.12, 0.13],
+  HIDE_EDGE: Color = [0.72, 0.38, 0.3],
+  FLESH: Color = [0.75, 0.07, 0.05],
+  BONE: Color = [0.66, 0.58, 0.45],
+  EMBER: Color = [1.0, 0.42, 0.12],
+  SCAR: Color = [1.0, 0.25, 0.2];
 /** 剣を握る手の所（剣はここを軸に回る）と、宙に浮く高さ */
 const FLOAT = 0.42,
   GRIP: Vec3 = [0, 1.62 + 0.06, 0.44];
@@ -253,6 +272,37 @@ function plume(B: Brush, P: readonly Vec3[], sd: number, a0: number, a1: number,
       }
       B.pt(flip(e), mpick(['*', '^', '+']), TIP, 1.5 * br, S * 0.9);
     }
+}
+/** 羽の先の口が向く方（右側の形） */
+const MAW_DIR: readonly Vec3[] = [
+  [0.62, 0.7, 0.35],
+  [0.9, -0.05, 0.42],
+  [0.6, -0.68, 0.42],
+];
+/** 羽の先に隠れている口：付け根 o0 から向き d0 へ、上下のあご・牙・目。下のあごは、開く時に動く向き（hx・hy）を持つ */
+function maw(B: Brush, o0: Vec3, d0: Vec3, sd: number): void {
+  const o: Vec3 = [o0[0] * sd, o0[1], o0[2] + 0.1],
+    d = unit([d0[0] * sd, d0[1], d0[2]]),
+    // 口の上の側（上向き。まっすぐ上へ伸びる羽では、外の側）
+    u0 = cross(cross(d, [0, 1, 0]), d),
+    u = unit(u0),
+    L = 0.62,
+    P = (x: number, y: number): Vec3 => add(o, add(mul(d, x * L), mul(u, y * L)));
+  for (const s of [1, -1]) {
+    const open = (x: number): Extra => ({ hx: u[0] * s * x * L * 0.42, hy: u[1] * s * x * L * 0.42, hz: u[2] * s * x * L * 0.42 });
+    for (let i = 0; i <= 12; i++) {
+      const x = i / 12,
+        p = P(x, s * (0.2 - 0.16 * x));
+      B.on('maw', open(x), () => {
+        B.pt(p, slant(d[0], d[1]), HIDE_EDGE, 1.5, S * 1.1);
+        B.pt(P(x * 0.96, s * (0.15 - 0.13 * x)), slant(d[0], d[1]), FLESH, 1.5);
+        if (i > 3 && i % 2 === 0) for (const q of [0.03, 0.09, 0.15]) B.pt(P(x, s * (0.03 - q)), '|', BONE, 1.3, S * 0.8);
+      });
+    }
+  }
+  for (let i = 0; i < 14; i++)
+    B.on('maw', { gl: 1 }, () => B.pt(P(0.1 + mr() * 0.55, (mr() - 0.5) * 0.16), mpick(['*', "'", '^']), EMBER, 1.6));
+  for (const x of [0.12, 0.17, 0.22]) B.on('maw', {}, () => B.pt(P(x, 0.27), '=', [1, 0.22, 0.1], 3));
 }
 /** 羽の付け根と形：上・中・下（骨の道、羽根の向きの範囲、長さの範囲、数、明るさ） */
 const PLUMES: readonly {
@@ -310,7 +360,10 @@ export function shadowKingForm(): Body {
     PLUMES.forEach((w, ti) => {
       const P = w.P.map((p) => add(p, [0, y, 0])),
         r = nth(P, 0);
-      B.on('feather', { ti, sd, cx: r[0] * sd, cy: r[1], cz: r[2] }, () => plume(B, P, sd, w.a[0], w.a[1], w.l[0], w.l[1], w.n, w.b));
+      B.on('feather', { ti, sd, cx: r[0] * sd, cy: r[1], cz: r[2] }, () => {
+        plume(B, P, sd, w.a[0], w.a[1], w.l[0], w.l[1], w.n, w.b);
+        maw(B, nth(P, P.length - 1), nth(MAW_DIR, ti), sd);
+      });
     });
   B.on('king', {}, () => {
     // 頭の後ろの光の輪
@@ -478,12 +531,6 @@ export function shadowKingForm(): Body {
 }
 
 // ---- 二つ目の姿：七つ首の獣 ----
-const HIDE: Color = [0.3, 0.12, 0.13],
-  HIDE_EDGE: Color = [0.72, 0.38, 0.3],
-  FLESH: Color = [0.75, 0.07, 0.05],
-  BONE: Color = [0.66, 0.58, 0.45],
-  EMBER: Color = [1.0, 0.42, 0.12],
-  SCAR: Color = [1.0, 0.25, 0.2];
 const hide = (eb: number, k: number): Skin => ({ col: HIDE, edge: HIDE_EDGE, eb, k });
 
 /** 七つの首：通り道 P（付け根から頭の付け根まで）、頭の向き f、頭の大きさ k、口の開き j、角の数 h（全部で10本）。1本ずつ、高さ・曲がり・向きを変える。最後の1本が一番大きい */
@@ -581,6 +628,11 @@ const NECKS: readonly { P: readonly Vec3[]; f: Vec3; k: number; j: number; h: 1 
     h: 2,
   },
 ];
+/** 向き d の所の、首の背の側（上。立っている所では、頭の向き f と反対の側） */
+function dorsal(d: Vec3, f: Vec3): Vec3 {
+  const w = unit(cross(d, [0, 0, 1]));
+  return w[1] < 0 || (Math.abs(w[1]) < 0.3 && w[0] * f[0] > 0) ? mul(w, -1) : w;
+}
 /** 一番大きい首の番号 */
 const BIG = NECKS.length - 1;
 /** 一番大きい頭の口の所（大きさ scale を掛ける前。炎の粒を出す所） */
@@ -696,6 +748,56 @@ function wyrm(B: Brush, o: Vec3, f0: Vec3, k: number, jaw: number, horns: 1 | 2,
     }
 }
 
+/** 一番大きい頭に残る王の物：冠と、割れて傾いた光の輪（o・f0・k は wyrm と同じ） */
+function regalia(B: Brush, o: Vec3, f0: Vec3, k: number): void {
+  const f = unit(f0),
+    r = unit(cross(f, [0, 1, 0])),
+    u = cross(r, f),
+    P = (x: number, y: number, z: number): Vec3 => add(o, add(mul(f, x * k), add(mul(u, y * k), mul(r, z * k))));
+  // 冠：額の上。片側の2本は折れて短い
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2,
+      [x, z] = [Math.cos(a) * 0.1 + 0.03, Math.sin(a) * 0.11],
+      tall = i === 3 || i === 4 ? 0.06 : 0.15 + 0.04 * Math.cos(a);
+    B.spike(P(x, 0.15, z), P(x * 1.25, 0.15 + tall, z * 1.35), 0.026, GOLD, 0.85);
+  }
+  // 光の輪：頭の後ろ。右上の3分の1が割れ、1かけらだけ離れて浮いている
+  const at = (R: number, a: number, dx = 0): Vec3 => P(-0.2 + dx, 0.12 + Math.sin(a) * R, Math.cos(a) * R);
+  for (let i = 0; i < 60; i++) {
+    const a = (i / 60) * Math.PI * 2;
+    if (a > 0.35 && a < 2.1 && !(a > 0.95 && a < 1.45)) continue;
+    const off = a > 0.35 && a < 2.1 ? 0.07 : 0;
+    for (const w of [0, 0.018]) B.pt(at(0.42 + off + w, a), slant(-Math.sin(a), Math.cos(a)), GOLD, 1.25);
+    if (i % 5 === 0) B.line(at(0.46 + off, a), at(0.46 + off + (i % 10 ? 0.09 : 0.19), a), GOLD, 1.4);
+  }
+}
+/** 首 P に残る、王の焼け残りの羽（背の側 w0 へ寝る）。先は焦げて赤い */
+function charred(B: Brush, P: readonly Vec3[], back: (f: number, d: Vec3) => Vec3): void {
+  for (let i = 0; i < 13; i++) {
+    const f = 0.1 + (i / 13) * 0.82,
+      p = path(P, f),
+      d = heading(P, f),
+      w = back(f, d);
+    for (const z of [-1, 1]) {
+      const a = add(p, add(mul(w, 0.13), [0, 0, z * 0.09])),
+        L = 0.3 + mr() * 0.16,
+        e = add(a, add(mul(w, L * 0.62), add(mul(d, -L * 0.75), [0, 0, z * 0.1]))),
+        burnt = mr() < 0.35;
+      for (let q = 0; q <= 7; q++) {
+        const t = q / 7;
+        if (burnt && t > 0.6) break;
+        B.on('hydra', { fh: f }, () =>
+          B.pt(
+            mix(a, e, t),
+            slant(e[0] - a[0], e[1] - a[1]),
+            t > 0.8 || (burnt && t > 0.45) ? EMBER : mix(PLUME, TIP, 0.25 + 0.7 * t),
+            0.75 + 0.7 * t,
+          ),
+        );
+      }
+    }
+  }
+}
 /** 振り上げた前足が回る軸（肩） */
 const SHOULDER: Vec3 = [0.45, 1.5, 0.3];
 
@@ -886,9 +988,7 @@ export function shadowBeastForm(): Body {
         const f = i / n,
           p = path(N.P, f),
           d = heading(N.P, f);
-        // 首の背の側（上。立っている所では、頭の向きと反対の側）
-        let w = unit(cross(d, [0, 0, 1]));
-        if (w[1] < 0 || (Math.abs(w[1]) < 0.3 && w[0] * N.f[0] > 0)) w = mul(w, -1);
+        const w = dorsal(d, N.f);
         const rr = (0.21 - 0.1 * f) * g;
         B.on('hydra', { fh: f }, () => {
           if (i % 2) B.spike(add(p, mul(w, rr * 0.9)), add(add(p, mul(w, rr + 0.1 * g)), mul(d, -0.09)), 0.024, BONE, 0.75);
@@ -906,9 +1006,28 @@ export function shadowBeastForm(): Body {
             );
         });
       }
-      B.on('hydra', { fh: 1 }, () => wyrm(B, nth(N.P, 4), N.f, N.k * 1.12, N.j, N.h, !!N.scar));
+      B.on('hydra', { fh: 1 }, () => {
+        wyrm(B, nth(N.P, 4), N.f, N.k * 1.12, N.j, N.h, !!N.scar);
+        if (ti === BIG) regalia(B, nth(N.P, 4), N.f, N.k * 1.12);
+      });
+      if (ti !== BIG) charred(B, N.P, (_f, d) => dorsal(d, N.f));
     }),
   );
+  // 王の剣：胸に斜めに刺さったまま光る（刃の半分が外に出ている）
+  B.on('blade', {}, () => {
+    const a: Vec3 = [-0.1, 1.42, 0.62],
+      d = unit([-0.5, 0.42, 0.75]),
+      n = unit(cross(d, [0.4, 0, 1])),
+      at = (x: number, y = 0): Vec3 => add(a, add(mul(d, x), mul(n, y))),
+      blade: Color = [0.85, 0.94, 1.0];
+    for (const w of [-0.07, 0.07]) B.line(at(-0.05, w), at(0.62, w), blade, 1.2);
+    B.line(at(-0.05), at(0.62), ICE, 1.6, 0.05);
+    B.line(at(0.64, -0.25), at(0.64, 0.25), GOLD, 1.3);
+    B.line(at(0.66), at(0.9), GOLD, 1.3);
+    B.pt(at(0.95), '@', ICE, 2, S * 1.3);
+    // 傷口
+    for (let i = 0; i < 12; i++) B.pt(add(at(0), [Math.cos(i * 0.52) * 0.13, Math.sin(i * 0.52) * 0.1, 0.02]), '*', SCAR, 1.3, S * 0.9);
+  });
   // 足元の波
   B.on('sea', {}, () => {
     for (let i = 0; i < 260; i++) {
@@ -941,7 +1060,7 @@ interface Beat {
   each: { pull: number; hit: number }[];
 }
 /** 構えを決めるのに使う、生き物の値 */
-export type Posed = Pick<Mob, 'ty' | 'act' | 'ph' | 'moving' | 'walk' | 'dizzyT'>;
+export type Posed = Pick<Mob, 'ty' | 'act' | 'ph' | 'moving' | 'walk' | 'dizzyT' | 'hp' | 'maxHp'>;
 function beatOf(m: Posed): Beat {
   const a = m.act;
   if (!a) return { name: '', wind: 0, since: -1, go: false, each: [] };
@@ -982,6 +1101,9 @@ export interface Pose {
   aim: number;
   pitch: number;
   sweep: number;
+  /** 王：羽が赤く染まった度合いと、羽の先の口の開き（WING_OF の順） */
+  taint: number;
+  gape: number[];
   /** 獣：沈む・前足を上げる・下ろす・後ろ足でかく・尾を上げる・首ごと */
   crouch: number;
   paw: number;
@@ -993,6 +1115,19 @@ export interface Pose {
 /** 続けて噛みつく首（1回目・2回目・3回目） */
 const BITERS = [3, 4, BIG];
 
+/** 王の羽が赤く染まった度合い：体力が満ちている時は 0、半分（変身する所）で 1 */
+export const taintOf = (m: Pick<Mob, 'hp' | 'maxHp'>): number =>
+  m.maxHp && m.hp !== undefined ? clamp((1 - m.hp / m.maxHp) * 2, 0, 1) : 0;
+/** 羽 k（WING_OF の順）の先の口の開き。染まるほど、1枚ずつ時々開く */
+export const gapeOf = (k: number, t: number, taint: number): number =>
+  smooth((Math.sin(t * 1.15 + k * 2.4) - 0.35) / 0.4) * smooth((taint - 0.2) / 0.35);
+/** 染まった羽の色：付け根から、染まった所まで、黒ずんだ赤にする（境目は燃える色） */
+export function stained(p: Glyph, col: Color, taint: number): Color {
+  const r = Math.hypot(p.x - (p.cx ?? 0), p.y - (p.cy ?? 0)) / 1.75,
+    d = taint * 1.15 - r;
+  if (d <= 0) return col;
+  return d < 0.09 ? EMBER : mix(col, r > 0.6 ? FLESH : [0.62, 0.12, 0.1], Math.min(0.88, d * 5));
+}
 /** 生き物 m の、時刻 t の構え（王の影の二つの姿だけ。ほかは null） */
 export function lastPose(m: Posed, t: number): Pose | null {
   const king = m.ty.form === 'shadowking';
@@ -1017,6 +1152,8 @@ export function lastPose(m: Posed, t: number): Pose | null {
     aim: 0,
     pitch: 0,
     sweep: 0,
+    taint: 0,
+    gape: [],
     crouch: 0,
     paw: 0,
     slam: 0,
@@ -1030,6 +1167,8 @@ export function lastPose(m: Posed, t: number): Pose | null {
       rain = is('羽の雨'),
       dart = is('羽の矢'),
       flick = Math.max(0, ...b.each.map((e) => e.hit));
+    pose.taint = taintOf(m);
+    pose.gape = WING_OF.map((_, k) => gapeOf(k, t, pose.taint));
     pose.rise += 0.22 * dive * (b.go ? 0 : 1) + 0.12 * rain - 0.3 * dizzy;
     pose.lean = b.go ? 0.55 : 0.12 * dive + 0.35 * dizzy;
     pose.fold = Math.max(dive, 0.6 * dizzy);
@@ -1090,13 +1229,21 @@ export function lastPose(m: Posed, t: number): Pose | null {
   return pose;
 }
 
+/** 羽の先の口の点 p の、口の開き（0 の時は描かない） */
+export const gapeAt = (p: Glyph, pose: Pose): number => pose.gape[(p.ti ?? 0) * 2 + ((p.sd ?? 1) > 0 ? 1 : 0)] ?? 0;
 /** 形の点 p を、構え pose の位置（大きさ scale を掛ける前）へ動かして out に入れる */
 export function poseAt(p: Glyph, pose: Pose, out: [number, number, number]): void {
   const { t, ph } = pose,
     f = p.fh ?? 0;
   let [x, y, z] = [p.x, p.y, p.z];
   if (pose.form === 'king') {
-    if (p.part === 'feather') {
+    if (p.part === 'feather' || p.part === 'maw') {
+      if (p.part === 'maw') {
+        const g = gapeAt(p, pose);
+        x += (p.hx ?? 0) * g;
+        y += (p.hy ?? 0) * g;
+        z += (p.hz ?? 0) * g;
+      }
       // 羽：付け根を軸に、羽ばたき・上げ・畳み・前へ向ける
       const sd = p.sd ?? 1,
         k = p.ti ?? 0,
@@ -1179,3 +1326,120 @@ export const toward = (n: Vec3, ex: number, ey: number, ez: number): number =>
 /** これより裏を向いた点は置かない・これより縁に近い点は縁の文字で描く */
 export const HIDDEN = 0.02,
   RIM = 0.17;
+
+// ---- 変身 ----
+/**
+ * 獣の点ごとの、変身の時に飛んでくる元の点（王の形の番号）。六本の首は対応する羽から（付け根どうし・先どうしが組になる）、胸の剣は王の剣から。
+ * ほかは -1（海から上がる）。1つの元の点から何本も出る時、2つ目からは -2 - 番号（動き出すまで描かない）
+ */
+export function morphPairs(king: Body, beast: Body): Int32Array {
+  const out = new Int32Array(beast.length).fill(-1);
+  const pair = (from: number[], to: number[]): void => {
+    let last = -1;
+    if (from.length)
+      to.forEach((i, n) => {
+        const j = nth(from, Math.floor((n / to.length) * from.length));
+        out[i] = j === last ? -2 - j : j;
+        last = j;
+      });
+  };
+  const pickOut = (body: Body, ok: (p: Glyph) => boolean, by: (p: Glyph) => number): number[] =>
+    body
+      .map((p, i) => [ok(p) ? by(p) : NaN, i] as const)
+      .filter(([v]) => !Number.isNaN(v))
+      .sort((a, b) => a[0] - b[0] || a[1] - b[1])
+      .map(([, i]) => i);
+  WING_OF.forEach(([sd, ti], k) => {
+    const o = nth(nth(NECKS, k).P, 4);
+    pair(
+      pickOut(
+        king,
+        (p) => p.part === 'feather' && p.sd === sd && p.ti === ti,
+        (p) => Math.hypot(p.x - (p.cx ?? 0), p.y - (p.cy ?? 0)),
+      ),
+      pickOut(
+        beast,
+        (p) => p.part === 'hydra' && p.ti === k,
+        (p) => (p.fh === 1 ? 1 + Math.hypot(p.x - o[0], p.y - o[1], p.z - o[2]) : (p.fh ?? 0)),
+      ),
+    );
+  });
+  pair(
+    pickOut(
+      king,
+      (p) => p.part === 'sword',
+      (p) => p.y,
+    ),
+    pickOut(
+      beast,
+      (p) => p.part === 'blade',
+      (p) => p.z,
+    ),
+  );
+  return out;
+}
+/** 変身の間の、点の動き方の決まり（f は変身の進み 0 から 1）：動き終わった度合いを返す */
+export const morphEase = (p: Glyph, f: number): number =>
+  p.part === 'hydra'
+    ? p.ti === BIG
+      ? smooth((f - 0.56) / 0.38)
+      : smooth((f - 0.03 - 0.075 * (p.ti ?? 0) - 0.06 * (p.fh ?? 0)) / 0.36)
+    : p.part === 'blade'
+      ? smooth((f - 0.3) / 0.35)
+      : smooth((f - 0.12) / 0.5);
+/** 変身の間に、王の体が海へ沈んだ度合い */
+export const morphSink = (f: number): number => smooth((f - 0.08) / 0.5);
+/** 一番大きい首が、胸から伸び出す所 */
+export const BIG_ROOT: Vec3 = nth(nth(NECKS, BIG).P, 0);
+export const isBig = (p: Glyph): boolean => p.part === 'hydra' && p.ti === BIG;
+
+// ---- 床に落ちる影 ----
+/** 影の1点：王の向きに合わせた床の上の位置（大きさを掛ける前）・文字の向き・明るさ・目かどうか */
+export type ShadePoint = [x: number, z: number, yaw: number, b: number, eye: boolean];
+/**
+ * 一つ目の姿の影：光の輪に照らされて前へ落ちる、七つ首の獣の形。胴から7本の首が扇に伸び、ゆっくりうねる。
+ * 六本は羽の口が開くと同じ首が口を開け、真ん中の1本は王の頭の影。床は浅い角度で見るので、頭は奥行きの向きに長くする。put に点を1つずつ渡す
+ */
+export function beastShade(t: number, taint: number, put: (...p: ShadePoint) => void): void {
+  // 胴
+  for (let r = 0; r <= 4; r++)
+    for (let i = 0; i < 3 + r * 5; i++) {
+      const a = (i / (3 + r * 5)) * Math.PI * 2;
+      put(Math.sin(a) * r * 0.16, 0.25 + Math.cos(a) * r * 0.12, a, 0.7, false);
+    }
+  for (let k = 0; k < 7; k++) {
+    const mid = k === BIG,
+      [sd, ti] = mid ? [0, 0] : nth(WING_OF, k),
+      a0 = mid ? 0 : sd * (0.44 + ti * 0.44),
+      L = mid ? 1.35 : 1.3 - ti * 0.05,
+      gape = mid ? 0.45 : 0.25 + 0.75 * gapeOf(k, t, taint),
+      g = mid ? 1.3 : 1,
+      at = (f: number): readonly [number, number, number] => {
+        const a = a0 + 0.2 * Math.sin(f * 4.6 - t * 0.8 + k * 1.7) * f;
+        return [Math.sin(a) * (0.4 + L * f) * 1.3, Math.cos(a) * (0.4 + L * f), a];
+      },
+      n = Math.round(L / 0.1);
+    for (let i = 0; i <= n; i++) {
+      const f = i / n,
+        [x, z, a] = at(f),
+        w = 0.1 * g * (1.5 - 0.7 * f);
+      for (const q of [-1, 0, 1]) put(x + Math.cos(a) * w * q, z - Math.sin(a) * w * q, a, 0.75, false);
+    }
+    // 頭：塗りつぶした上下のあご・後ろへ反る角・目
+    const [hx, hz, a] = at(1),
+      P = (x: number, y: number): readonly [number, number] => [
+        hx + (Math.sin(a) * y + Math.cos(a) * x) * g,
+        hz + (Math.cos(a) * y - Math.sin(a) * x) * g,
+      ];
+    for (const s of [-1, 1]) {
+      for (let i = 0; i <= 8; i++) {
+        const f = i / 8,
+          c = 0.05 + 0.36 * gape * f,
+          w = 0.17 * (1 - 0.75 * f);
+        for (const q of [0, 0.5, 1]) put(...P(s * (c + w * q), 0.05 + f * 0.8), a, 1.25, false);
+        if (i < 7) put(...P(s * (0.18 + 0.24 * f), -0.05 - 0.45 * f), a + s * 0.5, 1.1, false);
+      }
+      put(...P(s * 0.13, 0.17), a, 1, true);
+    }
+  }
+}

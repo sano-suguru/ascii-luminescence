@@ -91,6 +91,7 @@ describe('たくさんの場合', () => {
       ].filter((n) => !spawned(n)),
     ).toEqual([]);
     expect(['lichAura', 'nagaAura', 'transformShadow'].filter((n) => !sounded(n))).toEqual([]);
+    expect(of('drawMorph').some((c) => c.morph?.paired && c.dn > 1000)).toBe(true);
     expect([of('drawMorph').some((c) => c.ret === false), of('transformShadow').every((c) => c.msgs.length === 2 && c.final2)]).toEqual([
       true,
       true,

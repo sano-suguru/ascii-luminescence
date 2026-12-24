@@ -128,6 +128,7 @@ export const PARTS = [
   'pulse',
   'king',
   'feather',
+  'maw',
   'sword',
   'skirt',
   'torso',

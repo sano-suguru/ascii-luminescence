@@ -30,7 +30,7 @@ import {
 } from './auras.ts';
 import { KRAKEN, KRAKEN_SINK, KRAKEN_WATER, dragonSleepForm, krakenHead, tailSwish } from './beasts.ts';
 import type { Body } from './kit.ts';
-import { HIDDEN, RIM, lastPose, mawGlow, poseAt, toward } from './lastking.ts';
+import { HIDDEN, RIM, gapeAt, lastPose, mawGlow, poseAt, stained, toward } from './lastking.ts';
 import { beastSleep } from './lords.ts';
 
 /** 描く生き物（src/lib/monsters.ts の makeMonster が、足もとの高さ・向き・揺れと歩きの位相・歩いている度合い・明るさ・形を必ず入れる） */
@@ -333,6 +333,7 @@ export function drawMonster0(m: Mon, t: number): void {
     at: [number, number, number] = [0, 0, 0];
   for (const p of m.drawForm || m.form) {
     if (p.part === 'tongue' && Math.sin(t * 2.3 + m.ph) < 0.6) continue;
+    if (p.part === 'maw' && pose && gapeAt(p, pose) < 0.02) continue;
     if (sink > 0 && p.y - sink < KRAKEN_WATER) continue;
     let lx = p.x,
       ly = p.y - sink,
@@ -606,7 +607,7 @@ export function drawMonster0(m: Mon, t: number): void {
     let g = rim ? (p.eg ?? p.g) : p.g;
     if (!isCore && Math.sin(t * 0.8 + p.ph * 11.3) > 0.986) g = G(nth(SWAPSET, Math.floor(t * 3 + p.ph * 7) % SWAPSET.length));
     let k = (rim ? (p.eb ?? p.b) : p.b) * shim * m.glow * 0.62 * (isCore ? near : 1) * (sc < 0.9 ? 1.4 : 1);
-    if (pose) k *= mawGlow(p, pose);
+    if (pose) k *= p.part === 'maw' ? Math.min(1, gapeAt(p, pose) * 2.5) : mawGlow(p, pose);
     if (p.part === 'pulse') k *= 0.5 + 0.9 * Math.max(0, Math.sin(t * 2.5 + p.ph * 0.3));
     if (p.part === 'eye')
       k *= (1 + (2 * Math.max(0, Math.sin(t * 0.7 + m.ph) - 0.85)) / 0.15) * (ty.form === 'watcher' && m.noticed ? 1.8 : 1);
@@ -616,6 +617,7 @@ export function drawMonster0(m: Mon, t: number): void {
       k *= 0.12;
     }
     let cc: readonly [number, number, number] = (rim ? p.ec : p.col) || c;
+    if (pose?.taint && p.part === 'feather') cc = stained(p, cc, pose.taint);
     if (tChill > 0) cc = tintCol(cc, AIL_TINT.chill.col, tChill);
     if (tPoison > 0) {
       // 点ごとにずれて脈打つ（まだら）

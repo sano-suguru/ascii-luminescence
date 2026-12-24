@@ -8,13 +8,13 @@ import { applyElem, boom, burstFire, damageMonster, monsterStrike, updateLife } 
 import { MTYPES } from '../../src/lib/creatures.ts';
 import { updateFoeShots } from '../../src/lib/foeshots.ts';
 import { initFire } from '../../src/lib/ground.ts';
-import { openCell } from '../../src/lib/levels.ts';
+import { openCell, spawnFinalBoss, updateFinal } from '../../src/lib/levels.ts';
 import { bodyUnseen, makeMonster, updateMonster } from '../../src/lib/monsters.ts';
 import { MOVES, inShape, outline } from '../../src/lib/moves.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 import { HORDES, STRATA } from '../../src/lib/strata.ts';
 import { adv, blaze, clock, fight, gfx, here, player, ui } from '../../src/lib/state.ts';
-import { CELL, LQ_WATER, MW, NCELL, TF, TW } from '../../src/lib/world.ts';
+import { CELL, FINAL_DEPTH, LQ_WATER, MW, NCELL, TF, TW } from '../../src/lib/world.ts';
 import { fakeDom } from './fight-cases.mjs';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
 import { swapGlobals } from './ui-cases.mjs';
@@ -409,6 +409,49 @@ describe('主', () => {
     expect(m.dizzyT ?? 0).toBeLessThanOrEqual(0);
     webFell(m.x + 1, m.z);
     expect(m.dizzyT ?? 0).toBeLessThanOrEqual(0);
+  });
+});
+
+describe('王の影の変身', () => {
+  it('変身の間は、技をやめて動かず、攻撃も効かない。終わると、また傷つき、二つ目の姿の技を出す', () => {
+    // 少し後に出る伝言は、テストが終わった後に動かないように捨てる
+    const { depth, finalSt } = here,
+      back = swapGlobals({ setTimeout: () => 0 });
+    adv.HIST = { rulers: [{ title: '第一の王', name: 'アル' }] };
+    here.depth = FINAL_DEPTH;
+    here.finalSt = { c0: at(20, 20), boss: null, bossT: -1, summonT: 999, said: true };
+    spawnFinalBoss();
+    const b = here.finalSt.boss,
+      tick = () => {
+        step(b);
+        updateFinal(DT);
+      };
+    Object.assign(player, { x: b.x + 6, z: b.z });
+    b.maxHp = 200;
+    b.hp = 200;
+    for (let i = 0; i < 20 / DT && !b.act?.mv.name; i++) tick();
+    expect(b.act?.mv.name).toBeTruthy();
+    b.hp = 99;
+    tick();
+    expect([b.phase2, b.act?.mv.name]).toEqual([true, '']);
+    const { x, z } = b;
+    for (let i = 0; i < 3.2 / DT; i++) {
+      tick();
+      damageMonster(b, 10, 'blade');
+      expect([b.x, b.z, b.act?.mv.name, b.hp]).toEqual([x, z, '', 99]);
+    }
+    for (let i = 0; i < 0.5 / DT; i++) tick();
+    damageMonster(b, 10, 'blade');
+    expect(b.hp).toBeLessThan(99);
+    const second = new Set(MOVES.final2.map((mv) => mv.name));
+    let seen = false;
+    for (let i = 0; i < 20 / DT && !seen; i++) {
+      tick();
+      seen = second.has(b.act?.mv.name);
+    }
+    expect(seen).toBe(true);
+    back();
+    Object.assign(here, { depth, finalSt });
   });
 });
 

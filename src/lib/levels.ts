@@ -51,7 +51,8 @@ import { stairsGuarded } from './omens.ts';
 import { updatePlayer } from './player.ts';
 import { css } from './color.ts';
 import { G } from './glyphs.ts';
-import { transformShadow } from './bodies/auras.ts';
+import { standStill } from './acts.ts';
+import { MORPH_SEC, transformShadow } from './bodies/auras.ts';
 import { shadowKingScale } from './bodies/lastking.ts';
 import { dropRun } from './runsave.ts';
 
@@ -307,7 +308,10 @@ export function updateFinal(dt: number): void {
     if (here.finalSt.bossT <= 0) spawnFinalBoss();
   }
   const b = here.finalSt.boss;
-  if (b && !b.dead && !b.phase2 && (b.hp ?? NaN) < (b.maxHp ?? NaN) * 0.5) transformShadow(b);
+  if (b && !b.dead && !b.phase2 && (b.hp ?? NaN) < (b.maxHp ?? NaN) * 0.5) {
+    transformShadow(b);
+    standStill(b, MORPH_SEC);
+  }
   if (b && (b.invulnT ?? NaN) > 0) b.invulnT = (b.invulnT ?? NaN) - dt;
   if (b && !b.dead) {
     here.finalSt.summonT -= dt;
