@@ -12,7 +12,6 @@ CREATE TABLE embers (
   gift TEXT NOT NULL,
   lv INTEGER NOT NULL,
   avenged INTEGER NOT NULL DEFAULT 0,
-  made INTEGER NOT NULL,
   trace TEXT,
   UNIQUE (week, place, who)
 );
@@ -26,16 +25,15 @@ CREATE TABLE notes (
   t INTEGER NOT NULL,
   w INTEGER NOT NULL,
   thanks INTEGER NOT NULL DEFAULT 0,
-  made INTEGER NOT NULL,
   UNIQUE (week, place, who)
 );
--- 「助かった」と敵討ちの印（同じ人が、同じ物に1回だけ付けられるように）
+-- 「助かった」と敵討ちの印（同じ人が、同じ物に1回だけ付けられるように）。who が2つ目なので、自分の記録を消す時に、全部の行を読まなくてよい
 CREATE TABLE marks (
   week INTEGER NOT NULL,
   kind TEXT NOT NULL,
   id INTEGER NOT NULL,
   who TEXT NOT NULL,
-  PRIMARY KEY (week, kind, id, who)
+  PRIMARY KEY (week, who, kind, id)
 ) WITHOUT ROWID;
 -- 受け取った数の合計（書き置きや残り火が期限で消えた後も、タイトルに出すため）
 CREATE TABLE people (

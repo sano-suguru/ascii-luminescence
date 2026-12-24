@@ -1,13 +1,29 @@
 // オンラインの API（worker/index.ts）と、送る物・届く物の確かめ（src/lib/wire.ts）。データベースは tests/d1.mjs（Node の SQLite）。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import app from '../../worker/index.ts';
-import { ACT, BODY_MAX, PER_PLACE, okPlace, readEmber, readTrace, readWorld, weekEnd, weekOf, weekSeed } from '../../src/lib/wire.ts';
+import { interAt } from '../../src/lib/levels.ts';
+import { adv } from '../../src/lib/state.ts';
+import { SPECIALS, branchAtDepth } from '../../src/lib/strata.ts';
+import { BRANCHES, FINAL_DEPTH, REALMS } from '../../src/lib/world.ts';
+import {
+  ACT,
+  BODY_MAX,
+  PER_PLACE,
+  PLACES,
+  okPlace,
+  readEmber,
+  readTrace,
+  readWorld,
+  weekEnd,
+  weekOf,
+  weekSeed,
+} from '../../src/lib/wire.ts';
 import { fakeD1 } from '../d1.mjs';
 
 const NOW = Date.UTC(2027, 0, 6, 12),
   W = weekOf(NOW),
   pid = (n) => `player-number-${String(n).padStart(8, '0')}`;
-// サーバーが世界を覚えている間（2分）を、テストをまたいで残さないように、テストごとに1時間進める
+// サーバーが世界を覚えている間（5分）を、テストをまたいで残さないように、テストごとに1時間進める
 let db,
   errs,
   later,
@@ -39,9 +55,9 @@ const call = async (path, body, { env = { DB: db }, from = `10.0.0.${ip++}`, raw
 };
 const ember = (o = {}) => ({ pid: pid(1), week: W, place: 'd3', h: 123, cell: 400, by: 'K', gift: 'fire', lv: 4, trace: null, ...o }),
   note = (o = {}) => ({ pid: pid(1), week: W, place: 'd3', h: 123, cell: 400, t: 1, w: 2, ...o }),
-  // サーバーは世界を2分覚えるので、読む前に時計を進める
+  // サーバーは世界を5分覚えるので、読む前に時計を進める
   world = async (n, week = W) => {
-    vi.setSystemTime(Date.now() + 121000);
+    vi.setSystemTime(Date.now() + 301000);
     return (await call('/world', { pid: pid(n), week })).body;
   };
 
@@ -63,15 +79,19 @@ describe('週', () => {
 
 describe('送られた物の確かめ', () => {
   it('場所の名前', () => {
-    for (const p of ['d1', 'd13', 'd5.town', 'd4.ice', 'd2.crypt1', 'd3.crypt2']) expect(okPlace(p), p).toBe(true);
+    for (const p of ['d1', 'd13', 'd2.town', 'd4.ice', 'd2.crypt1', 'd3.crypt2']) expect(okPlace(p), p).toBe(true);
     for (const p of [
       'd0',
       'd14',
       'd01',
       'd5.',
-      'd5.crypt',
-      'd5.crypt3',
-      'd5.town1',
+      'd2.crypt',
+      'd2.crypt3',
+      'd4.crypt1',
+      'd5.town',
+      'd13.ice',
+      'd2.volcano',
+      'd2.town1',
       'd5.toString',
       'd5.constructor',
       ' d5',
@@ -80,6 +100,20 @@ describe('送られた物の確かめ', () => {
       null,
     ])
       expect(okPlace(p), String(p)).toBe(false);
+  });
+  it('場所の名前は、ゲームで行ける所と同じ（特別な階と支道の深さは、探索のシードで変わる）', () => {
+    const go = new Set();
+    for (let s = 0; s < 400; s++) {
+      adv.runSeed = weekSeed(W + s);
+      for (const k in SPECIALS) go.add(`d${interAt(k)}.${k}`);
+      for (let d = 1; d <= FINAL_DEPTH; d++) {
+        const b = branchAtDepth(d, adv.runSeed);
+        if (b) for (let l = 1; l <= BRANCHES[b].len; l++) go.add(`d${d}.${b}${l}`);
+      }
+    }
+    const realm = (p) => Object.hasOwn(REALMS, p.split('.')[1] ?? '');
+    expect(go).toEqual(new Set(PLACES.filter((p) => p.includes('.') && !realm(p))));
+    expect(new Set(PLACES).size).toBe(PLACES.length);
   });
   it.each([
     ['週が文字', { week: '1' }],
@@ -141,7 +175,7 @@ describe('API', () => {
     expect(readWorld(w, W).embers).toHaveLength(1);
     const t = await call('/trace/1');
     expect(t.body).toEqual(trace);
-    expect(t.head.get('cache-control')).toContain('max-age');
+    expect(t.head.get('cache-control')).toBe('no-store');
     expect(JSON.stringify([w, db.rows('SELECT * FROM embers')])).not.toContain(pid(1));
     expect(await call('/trace/2')).toMatchObject({ status: 404 });
     expect(await call('/trace/1%20OR%201')).toMatchObject({ status: 404 });
@@ -198,14 +232,80 @@ describe('API', () => {
     await Promise.all(later);
     expect(db.rows('SELECT * FROM embers')).toHaveLength(0);
   });
-  it('世界は2分だけ覚える（読む行を増やさない）。記録を消した時は、すぐ読み直す', async () => {
+  it('世界は5分だけ覚える（読む行を増やさない）。自分の記録を消した人の物は、覚えている分からもすぐ消える', async () => {
     await call('/ember', ember());
     expect((await world(2)).embers).toHaveLength(1);
     await call('/ember', ember({ pid: pid(3) }));
     const again = async () => (await call('/world', { pid: pid(2), week: W })).body.embers;
     expect(await again()).toHaveLength(1);
+    // 消しても、ほかの人のための読み直しは起きない（わざと繰り返すと、無料の枠が尽きるため）
     await call('/forget', { pid: pid(1) });
-    expect(await again()).toMatchObject([{ id: 2 }]);
+    expect(await again()).toEqual([]);
+    expect((await world(2)).embers).toMatchObject([{ id: 2 }]);
+  });
+  it('同じ時に何人が聞いても、世界を読むのは1回。読んでいる間に消した人の物は、答えに出ない', async () => {
+    await call('/ember', ember());
+    let open,
+      reads = 0;
+    const gate = new Promise((r) => (open = r)),
+      slow = {
+        ...db,
+        batch: async (list) => {
+          if (!list[0].sql.startsWith('SELECT id, who')) return db.batch(list);
+          reads++;
+          const rows = await db.batch(list);
+          await gate;
+          return rows;
+        },
+      };
+    vi.setSystemTime(Date.now() + 301000);
+    const all = Array.from({ length: 8 }, (_, k) => call('/world', { pid: pid(20 + k), week: W }, { env: { DB: slow } }));
+    await new Promise((r) => setTimeout(r, 20));
+    await call('/forget', { pid: pid(1) });
+    open();
+    expect((await Promise.all(all)).map((r) => r.body.embers)).toEqual(Array(8).fill([]));
+    expect(reads).toBe(1);
+  });
+  it('世界の読み出しの失敗は覚えず、次に読み直す', async () => {
+    vi.setSystemTime(Date.now() + 301000);
+    const bad = { ...db, batch: () => Promise.reject(new Error('x')) };
+    expect((await call('/world', { pid: pid(1), week: W }, { env: { DB: bad } })).status).toBe(503);
+    expect((await call('/world', { pid: pid(1), week: W })).status).toBe(200);
+  });
+  it('印：途中で失敗したら何も残らず、送り直せば付く', async () => {
+    await call('/note', note());
+    const half = { ...db, batch: (list) => db.batch([...list, { run: () => Promise.reject(new Error('x')) }]) },
+      thank = { pid: pid(2), kind: 'thank', id: 1 };
+    expect((await call('/mark', thank, { env: { DB: half } })).status).toBe(503);
+    expect(db.rows('SELECT * FROM people')).toEqual([]);
+    expect((await call('/mark', thank)).status).toBe(200);
+    await call('/mark', thank);
+    expect(await world(1)).toMatchObject({ thanks: 1, notes: [{ thanks: 1 }] });
+  });
+  it('階の形の違う版の人の物は、押し出さない。でたらめな形で増やしても、場所ごとの上限がある', async () => {
+    await call('/ember', ember({ pid: pid(1), h: 111 }));
+    for (let k = 2; k < 14; k++) await call('/ember', ember({ pid: pid(k), h: 222 }));
+    const hs = (await world(99)).embers.map((e) => e.h);
+    expect(hs.filter((h) => h === 111)).toHaveLength(1);
+    expect(hs.filter((h) => h === 222)).toHaveLength(PER_PLACE);
+    for (let k = 20; k < 60; k++) {
+      await call('/ember', ember({ pid: pid(k), h: k }));
+      await call('/note', note({ pid: pid(k), h: k }));
+    }
+    const w = await world(99);
+    expect([w.embers.length, w.notes.length]).toEqual([PER_PLACE * 3, PER_PLACE * 3]);
+  });
+  it('期限の切れた跡は、片付けの前でも読めず、印も付かない', async () => {
+    await call('/ember', ember({ trace: { p: [1, 2], a: [] } }));
+    vi.setSystemTime(start + 14 * 864e5);
+    expect((await call('/trace/1')).status).toBe(404);
+    await call('/mark', { pid: pid(2), kind: 'avenge', id: 1 });
+    expect(db.rows('SELECT * FROM marks')).toEqual([]);
+  });
+  it('用意の確かめ：表があれば ok、無ければ失敗', async () => {
+    expect((await call('/health')).body).toEqual({ ok: true });
+    const empty = { ...db, batch: () => Promise.reject(new Error('no such table: embers')) };
+    expect((await call('/health', undefined, { env: { DB: empty } })).status).toBe(503);
   });
   it('壊れた物・大きすぎる物・番号の無い物は捨て、何も書かない', async () => {
     for (const raw of [
@@ -231,6 +331,20 @@ describe('API', () => {
     expect((await call('/trace/9', undefined, { from: '192.0.2.2' })).status).toBe(404);
     vi.setSystemTime(start + 60000);
     expect((await call('/trace/9', undefined, { from: '192.0.2.1' })).status).toBe(404);
+    // IPv6 は、同じ回線の中で番号を変えても、同じ相手として数える
+    const six = [];
+    for (let k = 0; k < 70; k++)
+      six.push((await call('/trace/9', undefined, { from: k % 2 ? `2001:db8::${k}` : `2001:0db8:0:0:${k}::1` })).status);
+    expect(six.filter((s) => s === 429)).toHaveLength(10);
+    expect((await call('/trace/9', undefined, { from: '2001:db8:0:1::1' })).status).toBe(404);
+  });
+  it('書く物は、1時間の数も止める', async () => {
+    const st = [];
+    for (let k = 0; k < 130; k++) {
+      if (k % 50 === 0) vi.setSystemTime(Date.now() + 60000);
+      st.push((await call('/note', note({ t: 1 }), { from: '192.0.2.9' })).status);
+    }
+    expect(st.filter((s) => s === 429)).toHaveLength(10);
   });
   it('データベースの失敗は 503 にし、ログには、送られた物も番号も書かない', async () => {
     const bad = {
