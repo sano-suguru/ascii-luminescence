@@ -3,17 +3,18 @@
 // 「どの技もかわせる」は、技ごとに、(1) 溜めの間に歩いて外へ出る、(2) 放つ瞬間に転がる、の2通りで確かめる。
 // テストを .mjs で書くのは、偽の画面の部品を本物の型に合わせられないため。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { movesOf, startMove, webFell } from '../../src/lib/acts.ts';
+import { dizzy, movesOf, standStill, startMove, webFell } from '../../src/lib/acts.ts';
 import { applyElem, boom, burstFire, damageMonster, monsterStrike, updateLife } from '../../src/lib/combat.ts';
 import { MTYPES } from '../../src/lib/creatures.ts';
 import { updateFoeShots } from '../../src/lib/foeshots.ts';
-import { initFire } from '../../src/lib/ground.ts';
+import { initFire, stepFire } from '../../src/lib/ground.ts';
+import { shadowAura } from '../../src/lib/bodies/auras.ts';
 import { openCell, spawnFinalBoss, updateFinal } from '../../src/lib/levels.ts';
 import { bodyUnseen, makeMonster, updateMonster } from '../../src/lib/monsters.ts';
 import { MOVES, inShape, outline } from '../../src/lib/moves.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 import { HORDES, STRATA } from '../../src/lib/strata.ts';
-import { adv, blaze, clock, fight, gfx, here, player, ui } from '../../src/lib/state.ts';
+import { adv, blaze, buf, clock, fight, gfx, here, player, ui } from '../../src/lib/state.ts';
 import { CELL, FINAL_DEPTH, LQ_WATER, MW, NCELL, TF, TW } from '../../src/lib/world.ts';
 import { fakeDom } from './fight-cases.mjs';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
@@ -409,6 +410,46 @@ describe('主', () => {
     expect(m.dizzyT ?? 0).toBeLessThanOrEqual(0);
     webFell(m.x + 1, m.z);
     expect(m.dizzyT ?? 0).toBeLessThanOrEqual(0);
+  });
+});
+
+describe('王の影の二つの姿', () => {
+  const shadow = (form, sk) => {
+    const m = put('L', 7, { ...MTYPES.L, form, sk, boss: true, scale: 1.9 });
+    m.key = 'final';
+    m.maxHp = 320;
+    m.hp = 160;
+    return m;
+  };
+  it('獣は、自分の炎の息で床に残った火では傷つかない', () => {
+    const m = shadow('shadowbeast', 'final2'),
+      k = MOVES.final2.findIndex((mv) => mv.name === '炎の息');
+    here.monsters = [m];
+    startMove(m, MOVES.final2[k], k);
+    let lit = false;
+    for (let i = 0; i < 200 && m.act; i++) {
+      step(m);
+      updateLife(DT);
+      if (i % 3 === 0) stepFire();
+      lit ||= blaze.fire[at(m.cx, m.cz)] > 0.1;
+    }
+    expect([lit, m.hp]).toEqual([true, 160]);
+  });
+  it('目を回している間に変身が始まると、目を回した印は残らない', () => {
+    const m = shadow('shadowking', 'final');
+    dizzy(m, 2.4, '');
+    expect(m.dizzyT).toBe(2.4);
+    standStill(m, 3.4);
+    expect(m.dizzyT).toBe(0);
+  });
+  it('床の七つ首の影は、一つ目の姿だけに出る（phase2 を持たない図鑑の獣にも出ない）', () => {
+    const n = (form) => {
+      buf.dn = 0;
+      shadowAura(shadow(form, 'final'), 1);
+      return buf.dn;
+    };
+    expect(n('shadowking')).toBeGreaterThan(300);
+    expect(n('shadowbeast')).toBe(0);
   });
 });
 

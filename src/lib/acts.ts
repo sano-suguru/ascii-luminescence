@@ -368,6 +368,7 @@ function rage(m: Mob): void {
 /** 生き物 m が sec 秒、技をやめて動かない（目を回している間と、王の影の変身の間） */
 export function standStill(m: Mob, sec: number): void {
   if (m.act) dropAct(m);
+  m.dizzyT = 0;
   m.act = {
     mv: { name: '', near: 0, far: 0, tell: 0, rest: sec, cd: 0, dmg: [0, 0], ch: '*', col: m.ty.col },
     phase: 'rest',

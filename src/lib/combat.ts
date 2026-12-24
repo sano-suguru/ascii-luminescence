@@ -1245,8 +1245,8 @@ export function burstFire(i: number, r: number, str: number): void {
       if ((level().gas[j] ?? NaN) > 0.1) boom(j);
     }
 }
-/** 床の火とガスの爆発で傷を受けない生き物（溶岩に住む物と、炎のハウンド。自分の吐いた火で倒れない） */
-const fireproof = (m: Mob): boolean => m.ty.habitat === 'lava' || m.ty.hound === 'fire';
+/** 床の火とガスの爆発で傷を受けない生き物（溶岩に住む物・炎のハウンド・王の影の二つ目の姿。自分の吐いた火で倒れない） */
+const fireproof = (m: Mob): boolean => m.ty.habitat === 'lava' || m.ty.hound === 'fire' || m.ty.sk === 'final2';
 /** 続けて起きたガスの爆発を、1つの爆発と数える秒 */
 const BOOM_ONE = 1.5;
 /** 爆ぜた所のまわり（マス）の沼が、次のガスを出すまで黙る秒。火のそばの沼が、いつまでも爆ぜ続けて通れなくならないように */

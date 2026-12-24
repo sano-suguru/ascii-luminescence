@@ -172,8 +172,8 @@ export function auraCases(F, seeds) {
         pick = (a) => a[Math.floor(r() * a.length)];
       seeded(s, () => {
         const name = NAMES[(s - 1) % NAMES.length],
-          // 王の影の変身と姿を変える途中は、ほとんど王の影で
-          shadow = (name === 'transformShadow' || name === 'drawMorph') && r() < 0.8,
+          // 王の影の飾り・変身と、姿を変える途中は、ほとんど王の影で
+          shadow = ['shadowAura', 'transformShadow', 'drawMorph'].includes(name) && r() < 0.8,
           kind = name === 'houndAura' ? pick(['Zf', 'Zi', 'Zl']) : pick(['L', 'D', 'S', 'N', 'K', 'B', 'l']),
           base = shadow ? { ...MTYPES['L'], ch: '&', look: null, form: 'shadowking', sk: 'final', boss: true } : MTYPES[kind],
           ty = { ...base, scale: pick([1, 2.4, 3.6, 0]) };

@@ -269,7 +269,7 @@ export function shadowAura(m: Mon & Pick<Mob, 'act'>, t: number): void {
     }
   }
   // 一つ目の姿の足元からは、七つ首の獣の形の影が、体の正面へ伸びる（傷つくほど、赤く濃くなる。技の当たる所の印より目立たない明るさにする）
-  if (!m.phase2) {
+  if (m.ty.form === 'shadowking') {
     const cy = Math.cos(m.yaw),
       sy = Math.sin(m.yaw),
       hurt = taintOf(m),
