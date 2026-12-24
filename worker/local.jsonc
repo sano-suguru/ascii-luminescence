@@ -1,0 +1,11 @@
+// 手元で API を動かす時の設定（tools/api.mjs が使う）。公開には使わない。本番との違いは、データベースが手元の仮の物なことだけ。
+{
+  "name": "ascii-luminescence-local",
+  "main": "./index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "../dist",
+    "run_worker_first": ["/api/*"],
+  },
+  "d1_databases": [{ "binding": "DB", "database_name": "local", "database_id": "local", "migrations_dir": "./migrations" }],
+}
