@@ -224,7 +224,7 @@ export async function loopCases(F, seeds, page) {
       gfx.bloom = { enabled: true };
       // 粒子を描く形と属性（src/lib/motes.ts の updateParticles が数を書く）
       gfx.ptGeo = { setDrawRange: (a, b) => log.push(['ptRange', a, b]) };
-      for (const k of ['bpPos', 'bpCol', 'bpSize', 'bpGly']) gfx[k] = { updateRange: { offset: 0, count: 0 }, needsUpdate: false };
+      for (const k of ['bpPos', 'bpCol', 'bpSize', 'bpGly']) gfx[k] = new T.BufferAttribute(new Float32Array(3), 3);
       gfx.finalPass = {
         uniforms: Object.fromEntries(
           ['uTime', 'uFade', 'uHurt', 'uHurtDir', 'uExposure', 'uHeat', 'uSwim', 'uSlow']

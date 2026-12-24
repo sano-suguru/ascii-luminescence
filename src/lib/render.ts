@@ -8,7 +8,7 @@ import { RUNE_FONT } from './runes.ts';
 import { WATER_FS, WATER_VS } from './shaders.ts';
 import { buf, cellData, DLC, DLP, gfx, hudInfo, SL, SLP, ui } from './state.ts';
 import { fogCol, T } from './three.ts';
-import type { Camera } from 'three';
+import type { BufferGeometry, Camera } from 'three';
 import { CELL, MH, MW, NCELL } from './world.ts';
 
 // ---------------------------------------------------------------- glyph atlas
@@ -50,6 +50,14 @@ export function buildAtlas(): InstanceType<typeof T.CanvasTexture> {
   return tex;
 }
 
+/**
+ * 形 geo を囲む球を、原点の点にしておく。three.js は、描く順番を決めるために球の中心を使い、無ければ全部の頂点から計算する。
+ * 描く順番は renderOrder で決めていて（同じ番号の中は、場面に足した順）、見えるかどうかも自分で調べる（cullChunks）ので、計算は要らない
+ */
+export function noBounds(geo: BufferGeometry): void {
+  geo.boundingSphere = new T.Sphere(new T.Vector3(), 0);
+}
+
 // ---------------------------------------------------------------- dynamic glyph billboards
 /** 置いた文字の数（buf.dn）を、描く形と属性に渡す */
 export function flushDyn(): void {
@@ -59,8 +67,8 @@ export function flushDyn(): void {
     [must(gfx.aCol, '置いた文字の色'), 3],
     [must(gfx.aPar, '置いた文字の大きさなど'), 4],
   ] as const) {
-    a.updateRange.offset = 0;
-    a.updateRange.count = Math.max(1, buf.dn * s);
+    a.clearUpdateRanges();
+    a.addUpdateRange(0, Math.max(1, buf.dn * s)); // 0 を渡すと、配列の全部を送ってしまう
     a.needsUpdate = true;
   }
 }
@@ -95,10 +103,10 @@ export function makeWater(): void {
     polygonOffset: true,
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1,
-    extensions: { derivatives: true },
   });
   const geo = new T.PlaneGeometry(MW * CELL, MH * CELL);
   geo.rotateX(-Math.PI / 2);
+  noBounds(geo);
   gfx.waterMesh = new T.Mesh(geo, mat);
   gfx.waterMesh.position.set((MW * CELL) / 2, 0.06, (MH * CELL) / 2);
   gfx.waterMesh.frustumCulled = false;
@@ -143,8 +151,9 @@ export function initRenderer(): boolean {
       'WebG Lを初期化できませんでした。ハードウェアアクセラレーションを有効にしてください。'.replace('WebG L', 'WebGL');
     return false;
   }
-  const isGL2 = gfx.renderer.capabilities.isWebGL2;
   gfx.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+  // 色は自分のシェーダーで仕上げる（最後の後処理が、明るさの曲線まで掛ける）ので、three.js には変換させない
+  gfx.renderer.outputColorSpace = T.LinearSRGBColorSpace;
   gfx.renderer.setPixelRatio(gfx.pixelRatio);
   gfx.renderer.setSize(window.innerWidth, window.innerHeight, false);
   gfx.scene = new T.Scene();
@@ -154,7 +163,7 @@ export function initRenderer(): boolean {
 
   const rt = new T.WebGLRenderTarget(window.innerWidth * gfx.pixelRatio, window.innerHeight * gfx.pixelRatio, {
     type: T.HalfFloatType,
-    samples: isGL2 ? 4 : 0,
+    samples: 4,
   });
   gfx.composer = new T.EffectComposer(gfx.renderer, rt);
   gfx.composer.setPixelRatio(gfx.pixelRatio);
@@ -255,6 +264,7 @@ export function initRenderer(): boolean {
   gfx.dynGeo.setAttribute('iCol', gfx.aCol);
   gfx.dynGeo.setAttribute('iP', gfx.aPar);
   gfx.dynGeo.instanceCount = 0;
+  noBounds(gfx.dynGeo);
 
   // ---------------------------------------------------------------- particles
   gfx.ptGeo = new T.BufferGeometry();
@@ -266,6 +276,7 @@ export function initRenderer(): boolean {
   gfx.ptGeo.setAttribute('aCol', gfx.bpCol);
   gfx.ptGeo.setAttribute('aSize', gfx.bpSize);
   gfx.ptGeo.setAttribute('aGlyph', gfx.bpGly);
+  noBounds(gfx.ptGeo);
 
   return true;
 }

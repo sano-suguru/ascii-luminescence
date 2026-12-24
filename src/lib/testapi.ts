@@ -386,7 +386,7 @@ export function initTestApi(): void {
           lava: level().liquid[i] === LQ_LAVA,
           bog: level().liquid[i] === LQ_BOG,
           tall: tallAt(i),
-          wave: gfx.waterTex ? (gfx.waterTex.image.data[i * 4] ?? 0) : 0,
+          wave: gfx.waterTex ? (gfx.waterTex.image.data?.[i * 4] ?? 0) : 0,
           fire: +(blaze.fire[i] || 0).toFixed(3),
           fuel: +(blaze.fuel[i] || 0).toFixed(3),
         };

@@ -4,7 +4,7 @@
 // 1つの場合では、本物の階に、降る物（雪・灰・無し）・川のマス（水・深い水・溶岩・凍った水・流れの無い水、遠いマス）・ガスの濃さ（境の値 0.04・0.15・0.35 と、
 // 上限の GAS_N に届く濃い沼）・火の明かりを決め、塵を置き直して一部を遠く・天井より上・床の下へ動かし、動き方 0・1・2 の粒子（寿命が尽きる物・数の上限の近くも）を出して、
 // 何フレームか進める（止まっている dt=0 も）。ガスを止めた後の updateGasPoints と、川のさざ波だけを出す riverFX も直に呼ぶ。
-// 記録するのは、描く粒子の配列（塵・ガス・そのほかに分けて、数を丸めない文字列の指紋）・粒子と塵の配列・生きている粒子の数・GPU に渡す数（描く範囲・updateRange・版）・
+// 記録するのは、描く粒子の配列（塵・ガス・そのほかに分けて、数を丸めない文字列の指紋）・粒子と塵の配列・生きている粒子の数・GPU に渡す数（描く範囲・送る範囲・版）・
 // その後の見た目の乱数1つ（引いた回数の違いを見る）。書き換えた状態は、終わったら元に戻す。
 import * as THREE from 'three';
 import { P, initDust, spawn } from '../../src/lib/particles.ts';
@@ -60,7 +60,11 @@ export async function motesCases(F, A, seeds) {
       .join(' ');
     const gpu =
       `range=${geo.drawRange.start},${geo.drawRange.count} ` +
-      at.map((a) => `${a.updateRange.offset},${a.updateRange.count},v${a.version}`).join(' ');
+      at
+        .map(
+          (a) => `${a.updateRanges[0]?.start ?? 0},${a.updateRanges[0]?.count ?? -1}${a.updateRanges.length > 1 ? '+' : ''},v${a.version}`,
+        )
+        .join(' ');
     out.push(`${label} pN=${n} gas=${gasOn} ${arrs.join(' ')} ${ones.join(' ')} | P ${pf} | dust ${df} | ${gpu} | next=${mr()}`);
   };
   try {

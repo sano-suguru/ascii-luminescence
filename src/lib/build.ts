@@ -10,6 +10,7 @@ import { levelSeed } from './levels.ts';
 import { flowW, sstep } from './math.ts';
 import { setNoiseSeed, vnoise } from './noise.ts';
 import { R, RI, keyedRand, pick, rand, randAt, withRandAt, withVisualRand } from './random.ts';
+import { noBounds } from './render.ts';
 import { clamp } from './rng.ts';
 import { gfx, here, hudInfo, SLP } from './state.ts';
 import { T, fogCol } from './three.ts';
@@ -72,8 +73,8 @@ export function setFog(): void {
 }
 /** 水面の絵を書き直す（水のマスごとに、深さ・流れ・湖か・藻と、上から届く2つの灯りの番号と重み） */
 export function updateWater(): void {
-  const W2 = must(gfx.waterTex).image.data,
-    L2 = must(gfx.waterLTex).image.data;
+  const W2 = must(must(gfx.waterTex).image.data),
+    L2 = must(must(gfx.waterLTex).image.data);
   for (let i = 0; i < NCELL; i++) writeWater(i, W2, L2);
   // 階の灯りの位置（水面に映る灯りの筋）。灯りの番号は、水面の絵のマスごとの近い灯りの番号と同じ
   SLP.fill(0);
@@ -90,7 +91,7 @@ export function updateWater(): void {
 /** 水面の絵のマス i だけを書き直す（水が凍った・解けた・薄い氷が割れた時。水面の絵がまだ無い時（単体テスト）は何もしない） */
 export function updateWaterCell(i: number): void {
   if (!gfx.waterTex || !gfx.waterLTex) return;
-  writeWater(i, gfx.waterTex.image.data, gfx.waterLTex.image.data);
+  writeWater(i, must(gfx.waterTex.image.data), must(gfx.waterLTex.image.data));
   gfx.waterTex.needsUpdate = true;
   gfx.waterLTex.needsUpdate = true;
 }
@@ -2696,10 +2697,13 @@ export function buildWorld(): void {
       czw = (((c / CXN) | 0) + 0.5) * CHUNK * CELL,
       cyw = (ymin + ymax) / 2;
     const rad = Math.hypot(CHUNK * CELL * 0.5 + 0.6, CHUNK * CELL * 0.5 + 0.6, (ymax - ymin) / 2 + 0.6);
-    gfx.chunks.push({ mesh, count: cnt, sphere: new T.Sphere(new T.Vector3(cxw, cyw, czw), rad) });
+    const sphere = new T.Sphere(new T.Vector3(cxw, cyw, czw), rad);
+    geo.boundingSphere = sphere; // three.js は、これで近い区切りから描く
+    gfx.chunks.push({ mesh, count: cnt, sphere });
   }
   const og = new T.BufferGeometry();
   og.setAttribute('position', new T.Float32BufferAttribute(occ, 3));
+  noBounds(og);
   gfx.occMesh = new T.Mesh(og, gfx.occMat);
   gfx.occMesh.renderOrder = -10;
   gfx.occMesh.frustumCulled = false;
