@@ -14,6 +14,8 @@ allowBuilds:
   electron-winstaller: false
   esbuild: false
   workerd: false
-# electron-builder が使う tar の 7 系に、直った版の無い脆弱性がある（直っているのは 8 系だけ）。electron-builder が 8 系に上がったら消す
+# electron-builder の依存のうち、使っている系に、直った版の無い脆弱性がある物を、直った版にする（electron-builder が上がって要らなくなったら消す）
 overrides:
+  minimatch@>=7.0.0 <11.0.8: 11.0.22
+  semver@>=7.0.0 <7.8.6: 7.8.6
   tar@<8.0.2: 8.1.12
