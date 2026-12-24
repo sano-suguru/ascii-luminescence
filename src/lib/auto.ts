@@ -447,10 +447,14 @@ export const AUTO_STEPS: Step[] = [
       tap('#menuB');
       await wait(0.8);
       // 音量は押すたびに al_snd に書こうとする（autoGuard が止めるのを tests/auto.mjs が確かめる）。4段なので4回で元に戻る
-      for (const k of ['ui', 'ui', 'snd', 'snd', 'snd', 'snd']) {
-        tap(`#menu button[data-k="${k}"]`);
+      tap('#menu button[data-k="set"]');
+      await wait(0.8);
+      for (const k of ['ui', 'ui', 'ui', 'snd', 'snd', 'snd', 'snd']) {
+        tap(`#menu button[data-set="${k}"]`);
         await wait(0.8);
       }
+      tap('#menu button[data-k="back"]');
+      await wait(0.8);
       tap('#menu button[data-k="resume"]');
       await wait(1);
       return '';

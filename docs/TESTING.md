@@ -70,6 +70,7 @@
 - 溜めている間は、ゲームの時間が半分の速さで進む。ヒットストップ中は1/20。
 - 階に入ると、約1.25秒かけて明るくなる。写す前に `advance(2)` する。
 - 祭壇の画面は、祭壇の真ん中の台から1.5以内でないと開かず、プレイヤーが閉じると離れて戻るまで開かない。tests/lib.mjs の `nearAltar(pg)` を使う。
+- パッドは、tools/pad.mjs のまねのパッドで押す（tests/pad.mjs。`press`・`find` の書き方もそこ）。引き金の深さと振動の頼み方までは分かるが、手触りは分からない。
 - パネルの文字の幅を測る時は、`document.fonts.ready` を待つ（文字の範囲ごとのフォントは、使う時に読まれる）。
 - Playwright の版は、クラウド環境の /opt/pw-browsers の Chromium に合わせて固定している（package.json）。上げると描き方が少し変わりうるので、
   画面写真の違いを目視してから基準を作り直す（コミットを分ける）。
@@ -85,7 +86,7 @@
 | 迷宮の見た目（水・溶岩・茂み・灯りなど） | `pnpm scene` |
 | 攻撃・性質の見え方 | `pnpm glare`（眩しさ）・`pnpm zap`（雷と水）・`pnpm frost`（凍る）・`pnpm ailment`（状態異常） |
 | 迷宮の生成 | `node tests/levels.mjs --seed 番号` |
-| 手触り（見回す速さ・スティック） | `node tools/feel.mjs` |
+| 手触り（指の見回す速さ・スティック） | `node tools/feel.mjs` |
 | 本道で入る経験と、着いた場所ごとのレベル（`docs/DESIGN.md` の神託所の集計など） | `node tools/pace.mjs` |
 | 難しさ・武器の釣り合い・退屈な時間（1周を通して、変える前と後で同じシードを比べる） | `pnpm play`（自動で遊ぶ役。人にできる操作だけで遊ぶ。腕前は2つ。中身と使い方は `tools/play.mjs` の頭） |
 | 場面の切り替えの重さ・スマホの遅さ | `node tools/transitions.mjs`・`node tools/auto-run.mjs`、記録は `node tools/diag-report.mjs` |

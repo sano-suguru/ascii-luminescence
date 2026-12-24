@@ -140,7 +140,8 @@ export function testPage() {
 // iPhone はホーム画面のアイコンを apple-touch-icon から取り、アドレスバーを消すかを apple-mobile-web-app-capable で決める
 export const HOME_ICONS = [192, 512];
 /** 検索の結果と、SNS に貼った時に出る説明 */
-export const ABOUT = 'すべてが光る文字でできた地下迷宮を、1人称で潜るローグライト。ブラウザですぐ遊べる無料の体験版。';
+export const ABOUT =
+  'すべてが光る文字でできた地下迷宮を、1人称で潜るローグライト。入るたびに変わる迷宮を、武器とルーンを組み合わせて深く潜る。';
 // SNS の絵（og:image）は、絶対の URL でないと読まない所が多い。公開先の URL はリポジトリに無いので、組み立ての時の環境変数 AL_SITE（例 https://example.com）で渡す。
 // 無ければ相対のまま出す（docs/OPERATIONS.md の「Cloudflare に公開する」）
 const siteUrl = (path) => (process.env.AL_SITE ? new URL(path, `${process.env.AL_SITE.replace(/\/$/, '')}/`).href : `./${path}`);
@@ -169,7 +170,7 @@ export function homeScreen() {
           '<link rel="icon" type="image/png" href="./icon-192.png">',
           '<meta property="og:type" content="website">',
           '<meta property="og:site_name" content="ASCII LUMINESCENCE">',
-          '<meta property="og:title" content="ASCII LUMINESCENCE（体験版）">',
+          '<meta property="og:title" content="ASCII LUMINESCENCE">',
           `<meta property="og:description" content="${ABOUT}">`,
           '<meta property="og:locale" content="ja_JP">',
           ...(process.env.AL_SITE ? [`<meta property="og:url" content="${siteUrl('')}">`] : []),

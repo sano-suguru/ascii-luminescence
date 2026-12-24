@@ -49,7 +49,7 @@ describe('指紋', () => {
       body = panelText(all),
       calls = all.flatMap((c) => c.calls);
     caseOut('panels', body);
-    expect([fnv(body), body.length]).toEqual(['2b96bf4b', 1518900]);
+    expect([fnv(body), body.length]).toEqual(['f1932ed7', 1528919]);
     // 場合が中身を通っているか：確かめる関数が全部呼ばれ、どれも止まらず、待たせた処理も止まらない
     expect(new Set(calls.map((c) => c.name).filter((n) => NAMES.includes(n)))).toEqual(new Set(NAMES));
     expect(calls.filter((c) => c.threw).map((c) => [c.name, c.threw])).toEqual([]);
@@ -111,29 +111,25 @@ describe('王の影を倒した後', () => {
   });
 });
 
-describe('魔導書', () => {
-  it('操作の案内・年代記を出した後でも、メニューの「魔導書」を1回押すと魔導書が出る', async () => {
+describe('メニューの中に開く物', () => {
+  it('操作の案内・年代記・魔導書・設定は、どの遊び方でもメニューの中に開き、戻ると一覧になる', async () => {
     const M = await import('../../src/lib/menu.ts'),
-      S = await import('../../src/lib/status.ts'),
       page = panelDom(),
       keep = { ...ui },
       restore = swapGlobals({ document: page.document, performance: { now: () => 0 } });
     try {
-      const help = () => page.document.getElementById('help'),
-        shown = () => !help().classList.contains('off') && help().innerHTML.includes('魔導書');
-      const before = {
-        メニューの操作の案内: () => M.menuAct('help'),
-        メニューの年代記: () => M.menuAct('chron'),
-        '? キーの操作の案内': () => S.setHelp(true),
-        '案内を消す（タイトルに戻る時など）': () => S.setHelp(false),
-      };
-      for (const [name, f] of Object.entries(before)) {
-        Object.assign(ui, { started: true, touch: false, helpOn: false, chronOn: false, bookOn: false });
-        M.menuAct('book');
-        expect(shown(), `${name}の前`).toBe(true);
-        f();
-        M.menuAct('book');
-        expect(shown(), `${name}の後`).toBe(true);
+      const html = () => page.document.getElementById('menu').innerHTML;
+      for (const by of [{}, { touch: true }, { pad: true }]) {
+        Object.assign(ui, { started: true, touch: false, pad: false, ...by });
+        M.setMenu(true);
+        for (const [k, title] of Object.entries({ help: '操作', chron: '', book: '魔導書', set: '音量' })) {
+          M.menuAct(k);
+          expect(html(), k).toContain(title);
+          expect(html(), k).toContain('[戻る]');
+          M.menuAct('back');
+          expect(html(), k).toContain('探索を続ける');
+        }
+        M.setMenu(false);
       }
     } finally {
       restore();

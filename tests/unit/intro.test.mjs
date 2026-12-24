@@ -52,7 +52,7 @@ vi.mock('../../src/lib/screens.ts', async (orig) => ({
   tryLock: rec('tryLock'),
   updateResume: rec('updateResume'),
   relockClick: rec('relockClick', () => !!M.ret.relockClick),
-  sndToggle: rec('sndToggle'),
+  stepSnd: rec('stepSnd'),
   lockFailed: rec('lockFailed'),
 }));
 vi.mock('../../src/lib/took.ts', async (orig) => ({ ...(await orig()), took: rec('took') }));
@@ -92,7 +92,7 @@ vi.mock('../../src/lib/panels.ts', async (orig) => {
 vi.mock('../../src/lib/results.ts', async (orig) => ({ ...(await orig()), startNewRun: rec('startNewRun') }));
 vi.mock('../../src/lib/chant.ts', async (orig) => ({
   ...(await orig()),
-  beginCast: rec('beginCast'),
+  pressCast: rec('pressCast'),
   releaseCast: rec('releaseCast'),
   startRoll: rec('startRoll'),
 }));
@@ -175,7 +175,7 @@ describe('指紋', () => {
     expect(calls.filter((c) => c.name === 'enter' && c.mock.includes('took')).length).toBeGreaterThan(5);
     expect(calls.filter((c) => c.mock.includes('setDbg') || c.dom.includes('dbgp')).length).toBeGreaterThan(0);
     caseOut('intro', all);
-    expect([fnv(all), all.length]).toEqual(['744fc710', 3285681]);
+    expect([fnv(all), all.length]).toEqual(['8459cec4', 3359360]);
   }, 120000);
   it('開発用の命令（8の場合）の指紋', async () => {
     const all = await debugCases(F, 8),
@@ -187,6 +187,6 @@ describe('指紋', () => {
       ).toBe(true);
     expect(calls.filter((c) => c.threw).map((c) => `${c.name}:${c.threw}`)).toEqual([]);
     caseOut('debug', all);
-    expect([fnv(all), all.length]).toEqual(['3d68d1f3', 1183433]);
+    expect([fnv(all), all.length]).toEqual(['718d42b0', 1214114]);
   }, 120000);
 });

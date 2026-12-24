@@ -109,7 +109,7 @@ await withBrowser(async ({ browser, base }) => {
   if (other !== '1') errs.push('ゲームの物でない名前まで、localStorage に書けない');
   await pg.close();
 
-  // タイトルの［自動で試す］：持ち主なら、持ち主と分かった後に［開発用モード］の真下に出て、押すと始まる（URL に ?auto は付けない。claude.ai はリンクの ?auto をゲームのページに渡さないため）。
+  // タイトルの［自動で試す］：持ち主なら、持ち主と分かった後に［開発用モード］の横に出て、押すと始まる（URL に ?auto は付けない。claude.ai はリンクの ?auto をゲームのページに渡さないため）。
   // ［止める］：歩いている途中で押すと、台本が置いた指を離す（スティックが消え、記録は「止めた」）
   const st = await newPage(browser, errs, { width: 750, height: 312 });
   await st.addInitScript(fakeClaude, true);

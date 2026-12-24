@@ -5,6 +5,7 @@ import { sChime } from './audio.ts';
 import { css } from './color.ts';
 import { getLegend } from './legend.ts';
 import { LEGEND_KINDS, LEGEND_ORDER } from './names.ts';
+import { padKey } from './padset.ts';
 import { UNLOCKS } from './progress.ts';
 import { type Rune, serRune, thingLabel } from './runes.ts';
 import { saveMeta } from './save.ts';
@@ -14,6 +15,7 @@ import { dropRun } from './runsave.ts';
 import { placeLabel } from './status.ts';
 import { STRATA } from './strata.ts';
 import { boxText, clipHtml, padTo } from './text.ts';
+import { byInput } from './touch.ts';
 import { loreLeft, unlocked } from './unlocks.ts';
 import { FINAL_DEPTH } from './world.ts';
 
@@ -132,6 +134,9 @@ export function graveRows(f: (t: string) => string): string[] {
   ui.graveCands.forEach((ru, i) => rows.push(opt(i + 1, clipHtml(thingLabel(ru), 48))));
   return rows;
 }
+/** ［新しい探索へ］のボタン（頭に、キーかパッドのボタンの名前。指の時は押すだけなので付けない） */
+export const newRunButton = (): string =>
+  `<button class="row" id="newRunB">${byInput('<b>[Enter]</b> ', '', `<b>[${padKey('A')}]</b> `)}新しい探索へ</button>`;
 /** 勝った（王の影を倒した）時の画面（死んだ時の画面と同じ所に、明るく。墓は遺さない） */
 export function victory(): void {
   if (adv.won) return;
@@ -149,23 +154,27 @@ export function victory(): void {
   const R = awardLore(true);
   ui.graveCands = [];
   document.body.classList.add('over');
-  el.innerHTML = boxText([
-    f('+-- 光 は 戻 っ た ---'),
-    f('|'),
-    ...LEGEND_ORDER.map(
-      (k) =>
-        `${f('|')}  <b style="color:${css(lookup(LEGEND_KINDS, k).col)}">${lookup(LEGEND_KINDS, k).ch}</b> ${lookup(must(L, '伝説の物').items, k).name}`,
-    ),
-    f('|'),
-    `${f('|')}  Lv${adv.lvl.n}　倒した敵 ${adv.runStats.kills}　時間 ${mm}:${ss}　シード ${adv.runSeed}`,
-    f('|'),
-    ...loreRows(R, f),
-    f('|'),
-    `${f('|')}  ${must(adv.HIST).civ.name}の地の底に、ひとつの灯りがともった。`,
-    f('|'),
-    `${f('|')}  <button class="row" id="newRunB"><b>[Enter]</b> 新しい探索へ</button>`,
-    f('+---'),
-  ]);
+  const draw = () => {
+    el.innerHTML = boxText([
+      f('+-- 光 は 戻 っ た ---'),
+      f('|'),
+      ...LEGEND_ORDER.map(
+        (k) =>
+          `${f('|')}  <b style="color:${css(lookup(LEGEND_KINDS, k).col)}">${lookup(LEGEND_KINDS, k).ch}</b> ${lookup(must(L, '伝説の物').items, k).name}`,
+      ),
+      f('|'),
+      `${f('|')}  Lv${adv.lvl.n}　倒した敵 ${adv.runStats.kills}　時間 ${mm}:${ss}　シード ${adv.runSeed}`,
+      f('|'),
+      ...loreRows(R, f),
+      f('|'),
+      `${f('|')}  ${must(adv.HIST).civ.name}の地の底に、ひとつの灯りがともった。`,
+      f('|'),
+      `${f('|')}  ${newRunButton()}`,
+      f('+---'),
+    ]);
+  };
+  ui.endDraw = draw;
+  draw();
   // 指で遊ぶ時はキーが無いので、［新しい探索へ］を押して進む（死んだ時の画面と同じ）
   el.onclick = (e) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- 押された所は画面の部品（死んだ時の画面 die と同じ読み方）

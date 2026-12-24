@@ -1,6 +1,6 @@
 // 見回し方の設定（src/lib/lookset.ts）：速さの段で横も縦も同じだけ速くなり、反転は縦だけを逆にし、選んだ段が残って読める。
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { LOOKSET, MOUSE, cycleMouse, loadLookset, mouseK, toggleFlip, turnBy } from '../../src/lib/lookset.ts';
+import { LOOKSET, MOUSE, loadLookset, mouseK, stepMouse, toggleFlip, turnBy } from '../../src/lib/lookset.ts';
 import { player } from '../../src/lib/state.ts';
 
 const store = new Map<string, string>();
@@ -25,13 +25,13 @@ it('反転すると、縦だけが逆になる', () => {
 });
 it('段を回すと速くなり、端の次は一番遅い段に戻る', () => {
   const seen = MOUSE.speeds.map(() => {
-    cycleMouse();
+    stepMouse(1);
     return mouseK(1);
   });
   expect(seen).toEqual([1.4, 2, 0.5, 0.75, 1]);
 });
 it('選んだ段と反転は残り、次に開いた時に読める。壊れた値なら初めのまま', () => {
-  cycleMouse();
+  stepMouse(1);
   toggleFlip();
   Object.assign(LOOKSET, { mouse: 2, flip: false });
   loadLookset();

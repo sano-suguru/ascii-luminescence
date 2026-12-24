@@ -1,4 +1,4 @@
-// 状態の表示と、まわりへの気配（placeLabel・showHint・isPaused・renderBook・updateSearch も）。状態の入れ物 here・player・adv・ui・stealth・lantern・hudInfo・vfx・clock・keys・saved（魔導書）に頼り、画面の #status・#help・#hint に書く。
+// 状態の表示と、まわりへの気配（placeLabel・showHint・isPaused・updateSearch も）。状態の入れ物 here・player・adv・ui・stealth・lantern・hudInfo・vfx・clock・keys・saved（魔導書）に頼り、画面の #status・#help・#hint に書く。
 // 状態の表示（体力・経験・場所・明るさ・伝説の物・見つかっているか・速さ）、明るさと気配の範囲、年代記・操作の案内・魔導書、表示の量、
 // 生き物に見つかった時と物音、立ち止まって辺りを調べる、生き物の頭の上の印（世界の中に文字を置く）
 import { lookup, must, nth } from './array.ts';
@@ -12,6 +12,7 @@ import { cellLight } from './lightmap.ts';
 import { msg } from './log.ts';
 import { mname } from './names.ts';
 import { dyn } from './particles.ts';
+import { padKey } from './padset.ts';
 import { expNeed } from './progress.ts';
 import { clamp } from './rng.ts';
 import { REACT } from './runes.ts';
@@ -132,7 +133,7 @@ function sndLine(): string {
   return `\n<span class="lab">音の途切れ ${under}   曲の遅れ ${s.late}回 最大 ${s.lateMax}ms</span>`;
 }
 const f = (t: string): string => `<span class="f">${t}</span>`;
-/** 年代記の枠の行（この探索の文明と、王たちの出来事。年代記が無ければ空）。案内の欄 #help と、指で遊ぶ時のメニューの中に出す */
+/** 年代記の枠の行（この探索の文明と、王たちの出来事。年代記が無ければ空）。案内の欄 #help と、メニューの中に出す */
 export function chronRows(): string[] {
   const H = adv.HIST;
   if (!H) return [];
@@ -152,30 +153,40 @@ export function renderChron(): void {
   el.innerHTML = boxText(chronRows());
 }
 /**
- * 操作の案内の枠の行（操作と、今の深さ・場所・見たマスの割合・シード）。案内の欄 #help と、指で遊ぶ時のメニューの中に出す。
- * 指で遊んでいる時は、指の操作（src/lib/touchpad.ts）の説明にする
+ * 操作の案内の枠の行（操作と、今の深さ・場所・見たマスの割合・シード）。案内の欄 #help と、メニューの中に出す。
+ * 指とパッドで遊んでいる時は、それぞれの操作（src/lib/touchpad.ts・gamepad.ts）の説明にする
  */
 export function helpRows(): string[] {
   const K = (t: string): string => `<b>${t}</b>${' '.repeat(Math.max(1, 15 - visW(t)))}`;
-  const keysRows = ui.touch
+  const keysRows = ui.pad
     ? [
-        `${f('|')} ${K('左半分')}押すとスティック。倒して移動、端まで倒すと走る`,
-        `${f('|')} ${K('右半分')}なぞって視点`,
-        `${f('|')} ${K('[右手] [左手]')}押して詠唱、満ちたら離して放つ`,
-        `${f('|')} ${K('[回避]')}転がってかわす`,
-        `${f('|')} ${K('[持ち替え]')}次のビルドへ（2つ以上保存した時に出る）`,
-        `${f('|')} ${K('[装備]')}装備の画面`,
-        `${f('|')} ${K('[メニュー]')}メニュー`,
-        `${f('|')} 選ぶ画面は、1回押すと説明、もう1回で決まる`,
+        `${f('|')} ${K('左スティック')}移動。押し込むと走る（止まるまで）`,
+        `${f('|')} ${K('右スティック')}視点`,
+        `${f('|')} ${K(`${padKey('LT')} ${padKey('RT')}`)}左手と右手。引いて詠唱、満ちたら離して放つ`,
+        `${f('|')} ${K(`${padKey('LB')} か ${padKey('A')}`)}転がってかわす`,
+        `${f('|')} ${K(padKey('RB'))}次のビルドへ`,
+        `${f('|')} ${K(padKey('Y'))}装備の画面`,
+        `${f('|')} ${K(padKey('START'))}メニュー`,
       ]
-    : [
-        `${f('|')} <b>WASD</b>     移動        <b>マウス</b>  視点`,
-        `${f('|')} <b>左クリック</b> 左手      <b>右クリック</b> 右手`,
-        `${f('|')} 押して詠唱、満ちたら離して放つ`,
-        `${f('|')} <b>ホイール</b> ビルド切替  <b>Space</b>  回避`,
-        `${f('|')} <b>Shift</b>    走る`,
-        `${f('|')} <b>Tab</b>      装備        <b>Esc</b>    メニュー`,
-      ];
+    : ui.touch
+      ? [
+          `${f('|')} ${K('左半分')}押すとスティック。倒して移動、端まで倒すと走る`,
+          `${f('|')} ${K('右半分')}なぞって視点`,
+          `${f('|')} ${K('[右手] [左手]')}押して詠唱、満ちたら離して放つ`,
+          `${f('|')} ${K('[回避]')}転がってかわす`,
+          `${f('|')} ${K('[持ち替え]')}次のビルドへ（2つ以上保存した時に出る）`,
+          `${f('|')} ${K('[装備]')}装備の画面`,
+          `${f('|')} ${K('[メニュー]')}メニュー`,
+          `${f('|')} 選ぶ画面は、1回押すと説明、もう1回で決まる`,
+        ]
+      : [
+          `${f('|')} <b>WASD</b>     移動        <b>マウス</b>  視点`,
+          `${f('|')} <b>左クリック</b> 左手      <b>右クリック</b> 右手`,
+          `${f('|')} 押して詠唱、満ちたら離して放つ`,
+          `${f('|')} <b>ホイール</b> ビルド切替  <b>Space</b>  回避`,
+          `${f('|')} <b>Shift</b>    走る`,
+          `${f('|')} <b>Tab</b>      装備        <b>Esc</b>    メニュー`,
+        ];
   return [
     f('+-- 操作 ----------------------'),
     ...keysRows,
@@ -192,17 +203,16 @@ export function renderHelp(): void {
   if (!el || !here.D) return;
   el.innerHTML = boxText(helpRows());
 }
-/** 操作の案内を出す・消す（年代記と魔導書は閉じる） */
+/** 操作の案内を出す・消す（年代記は閉じる） */
 export function setHelp(on: boolean): void {
   ui.helpOn = on;
   ui.chronOn = false;
-  ui.bookOn = false;
   const el = document.getElementById('help');
   if (!el) return;
   if (on) renderHelp();
   el.classList.toggle('off', !on);
 }
-/** 魔導書の枠の行（見つけた反応と、まだ見ていない反応）。案内の欄 #help と、指で遊ぶ時のメニューの中に出す */
+/** 魔導書の枠の行（見つけた反応と、まだ見ていない反応）。メニューの中に出す */
 export function bookRows(): string[] {
   return [
     f('+-- 魔導書 ── 見つけた反応'),
@@ -217,15 +227,9 @@ export function bookRows(): string[] {
     f('+------------------------------'),
   ];
 }
-/** 魔導書を、案内の欄 #help に書く */
-export function renderBook(): void {
-  const el = document.getElementById('help');
-  if (!el) return;
-  el.innerHTML = boxText(bookRows());
-}
-/** 表示の量を、通常・最小・なしの順に変える（なし以外は、画面の下に少しの間だけ出す） */
-export function cycleUi(): void {
-  ui.uiMode = (ui.uiMode + 1) % 3;
+/** 表示の量を、通常・最小・なしの順に変える（dir が -1 なら逆に。なし以外は、画面の下に少しの間だけ出す） */
+export function cycleUi(dir = 1): void {
+  ui.uiMode = (ui.uiMode + dir + 3) % 3;
   document.body.classList.toggle('ui-min', ui.uiMode === 1);
   document.body.classList.toggle('ui-none', ui.uiMode === 2);
   if (ui.uiMode < 2) {

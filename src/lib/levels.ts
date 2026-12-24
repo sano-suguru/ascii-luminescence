@@ -39,7 +39,7 @@ import { SPECIALS } from './strata.ts';
 import { weaponPool, unlocked } from './unlocks.ts';
 import { BRANCHES, CELL, FINAL_DEPTH, MH, MW, NCELL, TF, TP, TW, LQ_DEEP, LQ_LAVA, LQ_WATER, REALMS, NSL, cpos } from './world.ts';
 import { LEGEND_ORDER, MACHINE_INFO } from './names.ts';
-import { awardLore, graveCandidates, graveRows, loreRows, resultPlace, saveGrave, startNewRun } from './results.ts';
+import { awardLore, graveCandidates, graveRows, loreRows, newRunButton, resultPlace, saveGrave, startNewRun } from './results.ts';
 import { boxText } from './text.ts';
 import { buildWorld, setFog, updateWater } from './build.ts';
 import { hurtPlayer } from './combat.ts';
@@ -862,13 +862,14 @@ export function die(cause: string): void {
         ...(ui.graveCands.length ? [...graveRows(f), f('|')] : []),
         `${f('|')}  ${adv.HIST ? adv.HIST.civ.name + 'の地に、またひとつ灯りが消えた。' : ''}`,
         f('|'),
-        `${f('|')}  <button class="row" id="newRunB"><b>[Enter]</b> 新しい探索へ</button>`,
+        `${f('|')}  ${newRunButton()}`,
         f('+---'),
       ],
       64,
     );
   };
   document.body.classList.add('over');
+  ui.endDraw = draw;
   draw();
   el.onclick = (e) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- 押された所は画面の部品
@@ -890,6 +891,7 @@ export function newRun(): void {
   document.body.classList.remove('over');
   const el = document.getElementById('death');
   if (el) el.classList.remove('show', 'won');
+  ui.endDraw = null;
   dropRun();
   adv.dead = false;
   adv.runSeed = (Math.random() * 1e9) >>> 0;

@@ -319,8 +319,8 @@ export async function screenCases(F, seeds, page) {
             F.updateResume();
             calls.push({ f: 'updateResume' });
           } else {
-            F.sndToggle();
-            calls.push({ f: 'sndToggle' });
+            F.stepSnd();
+            calls.push({ f: 'stepSnd' });
           }
         }
         // 捨てられた Promise の後始末と、待たせた物

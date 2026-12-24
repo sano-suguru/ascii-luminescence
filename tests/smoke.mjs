@@ -354,7 +354,8 @@ async function musicChecks(browser, base) {
     m2b = await musicAfter((m) => at(m) >= before + 2);
   if (!(at(m2b) >= before + 2)) errs.push(`11：メニューを開いている間に、曲が止まる：${before} → ${JSON.stringify(m2b)}`);
   if (m2b.late !== 0) errs.push(`11：遅れていないのに、予約の遅れを数えた：${JSON.stringify(m2b)}`);
-  for (let k = 0; k < 2; k++) await mu.click('button.row[data-k="bgm"]');
+  await mu.click('button.row[data-k="set"]');
+  for (let k = 0; k < 2; k++) await mu.click('button.row[data-set="bgm"]');
   await mu.keyboard.press('Escape');
   const m3 = await musicAfter((m) => m.scene === -1);
   if (!(m3.scene === -1 && m3.lv === 3)) errs.push(`11：音楽をオフにしても止まらない：${JSON.stringify(m3)}`);

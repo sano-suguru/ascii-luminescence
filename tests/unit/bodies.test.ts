@@ -99,15 +99,16 @@ describe('生き物の形', () => {
       ...TYS.flatMap((ty) => [false, true].map((sentry) => seeded(() => beasts.snapjawForm(ty, sentry)))),
       ...['fish', 'shroom', 'bug'].map((form) => seeded(() => small.critterForm({ form }))),
     ];
-    for (const b of bodies) {
-      expect(b.length).toBeGreaterThan(5);
-      for (const p of b) {
-        expect(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z)).toBe(true);
-        expect(p.g).toBeGreaterThanOrEqual(0);
-        expect(p.g).toBeLessThan(106);
-        expect(p.part.length).toBeGreaterThan(0);
-      }
-    }
+    // 点は数十万あるので、1点ずつ expect を呼ばず（呼ぶだけで何秒もかかる）、決まりに合わない点を集めて比べる
+    const bad = bodies.flatMap((b, i) =>
+      b
+        .filter(
+          (p) => !(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z) && p.g >= 0 && p.g < 106 && p.part.length > 0),
+        )
+        .map((p) => ({ i, ...p })),
+    );
+    expect(bad).toEqual([]);
+    expect(Math.min(...bodies.map((b) => b.length))).toBeGreaterThan(5);
   });
   it('死者（亡霊・幻影）だけが、飾りの点を足さない印を持つ', () => {
     const marked = TY_FORMS.filter((f) => seeded(() => f(nth(TYS, 0))).noExtra).map((f) => f.name);

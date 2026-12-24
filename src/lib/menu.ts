@@ -1,75 +1,82 @@
-// メニュー（Esc・[メニュー]）と、タイトルへ戻る処理（探索の途中を保存している時は、保存を残して戻る「中断」）。
-// 指で遊ぶ時は、操作の案内・年代記・魔導書をメニューの中に開き、[戻る] で一覧に戻る（ui.menuPage）。マウスの時は案内の欄 #help に出す
-// （狭い画面では #help を出さず、出してもゲームの画面に重なるため）。
-import { must, nth } from './array.ts';
+// メニュー（Esc・[メニュー]・パッドのメニューのボタン）と、タイトルへ戻る処理（探索の途中を保存している時は、保存を残して戻る「中断」）。
+// 操作の案内・年代記・魔導書・設定は、メニューの中に開き、[戻る] で一覧に戻る（ui.menuPage）。探索しながら見る操作の案内と年代記（? と J のキー）は、案内の欄 #help に出す。
+import { must } from './array.ts';
 import { sTick } from './audio.ts';
 import { resetRunes } from './gear.ts';
 import { renderHotbar } from './hotbar.ts';
 import { setInv } from './inventory.ts';
 import { redrawIntroLater } from './intro.ts';
 import { newLevel, newRun } from './levels.ts';
-import { LOOKSET, MOUSE, cycleMouse, toggleFlip } from './lookset.ts';
-import { musicToggle, sndToggle, tryLock } from './screens.ts';
-import { SND_NAME } from './sound.ts';
-import { MUS, SND, adv, gear, here, placeMem, player, saved, ui, vfx } from './state.ts';
-import { bookRows, chronRows, cycleUi, helpRows, isPaused, renderBook, renderChron, renderStatus, setHelp } from './status.ts';
+import { tryLock } from './screens.ts';
+import { settingRows, stepSetting } from './settings.ts';
+import { adv, gear, here, placeMem, player, saved, ui, vfx } from './state.ts';
+import { bookRows, chronRows, helpRows, isPaused, renderStatus, setHelp } from './status.ts';
 import { boxText } from './text.ts';
-import { LOOK, cycleLook, lookLevel } from './touchpad.ts';
 
-/** 指で遊ぶ時に、メニューの中に開く物を k にする（'' なら一覧）。送った所を一番上に戻す */
+/** メニューの中に開く物（操作の案内・年代記・魔導書・設定）を k にする（'' なら一覧）。送った所を一番上に戻す */
 export function menuGo(k: string): void {
   ui.menuPage = k;
   renderMenu();
   const el = document.getElementById('menu');
   if (el) el.scrollTop = 0;
 }
-/** メニューを描く（指で遊ぶ時に開いている物があれば、それと [戻る]） */
+const f = (t: string): string => `<span class="f">${t}</span>`;
+/** メニューの1行 */
+const row = (html: string): string => `${f('|')} ${html}`;
+/** メニューの中に開く物の行（終わりの枠を除く） */
+const pageRows = (k: string): string[] =>
+  k === 'set'
+    ? [f('+-- 設定 ----------------------'), ...settingRows('row', '<span class="mk"> </span>').map(row)]
+    : (k === 'help' ? helpRows() : k === 'chron' ? chronRows() : bookRows()).slice(0, -1);
+/** メニューを描く（開いている物があれば、それと [戻る]） */
 export function renderMenu(): void {
   const el = document.getElementById('menu');
   if (!el) return;
-  const f = (t: string): string => `<span class="f">${t}</span>`;
-  if (ui.menuPage && ui.touch) {
-    const rows = (ui.menuPage === 'help' ? helpRows() : ui.menuPage === 'chron' ? chronRows() : bookRows()).slice(0, -1);
+  if (ui.menuPage) {
+    const rows = pageRows(ui.menuPage);
     el.innerHTML = boxText([
       ...(rows.length ? rows : [f('+--')]),
       f('|'),
-      `${f('|')} <button class="row" data-k="back"><span class="mk"> </span>[戻る]</button>`,
+      row('<button class="row" data-k="back"><span class="mk"> </span>[戻る]</button>'),
       f('+---'),
     ]);
-    for (const b of el.querySelectorAll<HTMLElement>('button.row')) b.onclick = () => menuAct(b.dataset['k']);
-    return;
+  } else {
+    const items = [
+      ['resume', '探索を続ける'],
+      ['pack', '持ち物を見る'],
+      ['help', `操作の案内`],
+      ['chron', '年代記'],
+      ['book', '魔導書'],
+      ['set', '設定'],
+      ['new', ui.newRunArm > performance.now() ? '本当に最初からやり直す？（もう一度押す）' : '新しい探索を始める'],
+      [
+        'title',
+        ui.gallery
+          ? 'タイトルに戻る'
+          : saved.RUN_ON
+            ? '中断してタイトルへ'
+            : ui.titleArm > performance.now()
+              ? '本当にタイトルに戻る？（探索は終わる）'
+              : 'タイトルに戻る',
+      ],
+    ];
+    el.innerHTML = boxText([
+      f('+-- メニュー --------------------'),
+      ...items.map(([k, l]) => row(`<button class="row" data-k="${k}"><span class="mk"> </span>${l}</button>`)),
+      f('+--------------------------------'),
+    ]);
   }
-  const items = [
-    ['resume', '探索を続ける'],
-    ['pack', '持ち物を見る'],
-    ['help', `操作の案内`],
-    ['chron', '年代記'],
-    ['book', '魔導書'],
-    ['ui', `表示：${nth(['通常', '最小', 'なし'], ui.uiMode)}`],
-    ['snd', `音量：${nth(SND_NAME, SND.lv)}`],
-    ['bgm', `音楽：${nth(SND_NAME, MUS.lv)}`],
-    // 指とマウスで、別の段を持つ
-    ui.touch ? ['look', `見回す速さ：${nth(LOOK.names, lookLevel())}`] : ['mouse', `見回す速さ：${nth(MOUSE.names, LOOKSET.mouse)}`],
-    ['flip', `上下の見回し：${LOOKSET.flip ? '逆' : 'ふつう'}`],
-    ['perf', `速度の表示：${ui.perfOn ? 'オン' : 'オフ'}`],
-    ['new', ui.newRunArm > performance.now() ? '本当に最初からやり直す？（もう一度押す）' : '新しい探索を始める'],
-    [
-      'title',
-      ui.gallery
-        ? 'タイトルに戻る'
-        : saved.RUN_ON
-          ? '中断してタイトルへ'
-          : ui.titleArm > performance.now()
-            ? '本当にタイトルに戻る？（探索は終わる）'
-            : 'タイトルに戻る',
-    ],
-  ];
-  el.innerHTML = boxText([
-    f('+-- メニュー --------------------'),
-    ...items.map(([k, l]) => `${f('|')} <button class="row" data-k="${k}"><span class="mk"> </span>${l}</button>`),
-    f('+--------------------------------'),
-  ]);
-  for (const b of el.querySelectorAll<HTMLElement>('button.row')) b.onclick = () => menuAct(b.dataset['k']);
+  for (const b of el.querySelectorAll<HTMLElement>('button.row'))
+    b.onclick = () => {
+      if (b.dataset['set'] !== undefined) menuSet(b.dataset['set'], 1);
+      else menuAct(b.dataset['k']);
+    };
+}
+/** メニューの中の設定 k を dir だけ動かす */
+export function menuSet(k: string, dir: number): void {
+  stepSetting(k, dir);
+  sTick();
+  renderMenu();
 }
 /** メニューを開く・閉じる（開いている物は一覧に戻し、送った所を一番上に戻す。開け閉めが変わった時は小さな音） */
 export function setMenu(on: boolean): void {
@@ -96,52 +103,10 @@ export function menuAct(k: string | undefined): void {
     setMenu(false);
     setInv(true);
   } else if (k === 'back') menuGo('');
-  else if (ui.touch && (k === 'help' || k === 'chron' || k === 'book')) menuGo(k);
-  else if (k === 'help') {
-    setHelp(!ui.helpOn);
-    renderMenu();
-  } else if (k === 'chron') {
-    ui.chronOn = !ui.chronOn;
-    ui.helpOn = false;
-    ui.bookOn = false;
-    const el = document.getElementById('help');
-    if (el) {
-      if (ui.chronOn) renderChron();
-      el.classList.toggle('off', !ui.chronOn);
-    }
-    renderMenu();
-  } else if (k === 'book') {
-    const el = document.getElementById('help');
-    ui.chronOn = false;
-    ui.helpOn = false;
-    ui.bookOn = !ui.bookOn;
-    if (el) {
-      if (ui.bookOn) renderBook();
-      el.classList.toggle('off', !ui.bookOn);
-    }
-    renderMenu();
-  } else if (k === 'ui') {
-    cycleUi();
-    renderMenu();
-  } else if (k === 'look') {
-    cycleLook();
-    renderMenu();
-  } else if (k === 'mouse') {
-    cycleMouse();
-    renderMenu();
-  } else if (k === 'flip') {
-    toggleFlip();
-    renderMenu();
-  } else if (k === 'snd') {
-    sndToggle();
-    renderMenu();
-  } else if (k === 'bgm') {
-    musicToggle();
-    renderMenu();
-  } else if (k === 'perf') {
-    ui.perfOn = !ui.perfOn;
-    renderStatus();
-    renderMenu();
+  else if (k === 'help' || k === 'chron' || k === 'book' || k === 'set') {
+    // 案内の欄 #help に出したままの操作の案内は消す（メニューを閉じた後に、同じ物が残って見えるため）
+    if (k === 'help') setHelp(false);
+    menuGo(k);
   } else if (k === 'title') {
     // 探索の途中を保存している時は、確かめずに戻る（保存は残り、タイトルの［続きから］で続けられる）
     if (ui.gallery || saved.RUN_ON || ui.titleArm > performance.now()) {
@@ -198,6 +163,7 @@ export function returnToTitle(): void {
   document.body.classList.remove('started');
   const de = document.getElementById('death');
   if (de) de.classList.remove('show', 'won');
+  ui.endDraw = null;
   const gp = document.getElementById('gal');
   if (gp) gp.classList.remove('show');
   adv.runSeed = (Math.random() * 1e9) >>> 0;

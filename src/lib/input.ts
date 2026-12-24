@@ -2,21 +2,22 @@
 // マウスとキーの処理を用意する initInput（診断の記録もここで始める）、キーの処理 onKeyDown、次のビルドに持ち替える nextBuild（ホイールと、指の操作の [持ち替え]）、
 // 装備の画面とメニューを開け閉めする togglePack・toggleMenu（Tab・Esc とタッチのボタン）。
 import { must, nth } from './array.ts';
-import { beginCast, releaseCast, startRoll } from './chant.ts';
+import { pressCast, releaseCast, startRoll } from './chant.ts';
 import { setDbg } from './debug.ts';
 import { initDiag } from './diag.ts';
 import { galleryDrag, galleryHold, galleryReset, galleryView, galleryWheel, galleryZoom, renderGallery, showBeast } from './gallery.ts';
+import { initGamepad } from './gamepad.ts';
 import { snapHands } from './gear.ts';
 import { buildsHave, renderHotbar } from './hotbar.ts';
 import { redrawIntroLater } from './intro.ts';
-import { applyBuild, setInv, startSwap } from './inventory.ts';
+import { applyBuild, renderInv, setInv, startSwap } from './inventory.ts';
 import { mouseK, turnBy } from './lookset.ts';
-import { returnToTitle, setMenu } from './menu.ts';
-import { closeAltar } from './panels.ts';
+import { renderMenu, returnToTitle, setMenu } from './menu.ts';
+import { closeAltar, renderAltar, renderLevelUp } from './panels.ts';
 import { startNewRun } from './results.ts';
-import { lockFailed, menuOnHide, menuOnUnlock, relockClick, sndToggle, tryLock, updateResume } from './screens.ts';
-import { adv, clock, gear, gfx, keys, saved, ui } from './state.ts';
-import { cycleUi, flashHint, isPaused, renderChron, renderStatus, setHelp } from './status.ts';
+import { lockFailed, menuOnHide, menuOnUnlock, relockClick, stepSnd, tryLock, updateResume } from './screens.ts';
+import { adv, clock, gear, gfx, guide, keys, saved, ui } from './state.ts';
+import { clearHint, cycleUi, flashHint, isPaused, renderChron, renderHelp, renderStatus, setHelp } from './status.ts';
 import { initTouch } from './touch.ts';
 import { initTouchpad, releaseTouch } from './touchpad.ts';
 
@@ -48,16 +49,29 @@ export function initPointer(): void {
   initTouch({
     pack: togglePack,
     menu: toggleMenu,
-    changed: () => {
-      if (ui.gallery && ui.gallery.mode === 'beast') renderGallery();
-    },
+    changed: redrawKeys,
   });
+  initGamepad({ pack: togglePack, menu: toggleMenu, build: nextBuild });
   initTouchpad({
     build: nextBuild,
     gallery: { on: () => !!(ui.gallery && ui.gallery.mode === 'beast'), drag: galleryDrag, zoom: galleryZoom, hold: galleryHold },
   });
 }
-// 次のビルドに持ち替える（ホイールと、指の操作の [持ち替え]。続けて回した時は 0.35 秒あける）。buildsHave は src/lib/hotbar.ts
+/** 遊び方（マウス・指・パッド）が変わった時に、出ている物の操作の書き方を書き直す */
+function redrawKeys(): void {
+  updateResume();
+  if (ui.gallery && ui.gallery.mode === 'beast') renderGallery();
+  if (!ui.started) redrawIntroLater();
+  if (ui.menuOpen) renderMenu();
+  if (ui.invOpen) renderInv();
+  if (ui.lvlOpen) renderLevelUp();
+  else if (ui.altarOpen) renderAltar();
+  if (ui.helpOn) renderHelp();
+  if (adv.dead) ui.endDraw?.();
+  // 始めの案内は、消すと、次の一歩で今の書き方で出し直す（src/lib/guide.ts）
+  if (guide.id) clearHint(guide.n);
+}
+// 次のビルドに持ち替える（ホイール・パッドの RB・指の操作の [持ち替え]。続けて回した時は 0.35 秒あける）。buildsHave は src/lib/hotbar.ts
 export function nextBuild(): void {
   if (!ui.started || isPaused() || !gear.hands) return;
   const have = buildsHave();
@@ -94,7 +108,8 @@ function onKeyDown(e: KeyboardEvent): void {
   keys[e.code] = true;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
   if (!ui.started && (e.code === 'Enter' || e.code === 'Space')) {
-    must(document.getElementById('enter'), '［迷宮に入る］').click();
+    // 解放と設定の画面には、［迷宮に入る］が無い
+    document.getElementById('enter')?.click();
     return;
   }
   if (e.code === 'F2') {
@@ -133,7 +148,7 @@ function onKeyDown(e: KeyboardEvent): void {
   }
   if (isPaused()) return;
   if (ui.started && e.code === 'KeyM') {
-    sndToggle();
+    stepSnd();
   }
   if (ui.started && e.code === 'KeyH') {
     cycleUi();
@@ -152,7 +167,6 @@ function onKeyDown(e: KeyboardEvent): void {
   if (ui.started && e.code === 'KeyJ') {
     ui.chronOn = !ui.chronOn;
     ui.helpOn = false;
-    ui.bookOn = false;
     const el = document.getElementById('help');
     if (el) {
       if (ui.chronOn) renderChron();
@@ -273,14 +287,14 @@ export function initInput(): void {
       return;
     }
     if (e.button === 2) {
-      beginCast('R');
+      pressCast('R');
       return;
     }
     if (ui.locked && e.button === 0) {
-      beginCast('L');
+      pressCast('L');
       return;
     }
-    if (e.button === 0) beginCast('L');
+    if (e.button === 0) pressCast('L');
     ui.dragging = true;
     ui.lmx = e.clientX;
     ui.lmy = e.clientY;
@@ -324,6 +338,8 @@ export function initInput(): void {
   window.addEventListener('blur', () => {
     for (const k in keys) keys[k] = false;
     ui.dragging = false;
+    // 窓の外で離したボタンは伝わらないので、待っている手を忘れる（戻った時に、勝手に溜め始めないように）
+    gear.want = [];
   });
   // ページが隠れたら（アプリの切り替えなど）、押しているキーと指を離したことにし、溜めている詠唱を散らし、探索中ならメニューを開いて止める（src/lib/screens.ts の menuOnHide）
   document.addEventListener('visibilitychange', () => {

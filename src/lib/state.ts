@@ -262,9 +262,17 @@ export interface Ui {
   lmx: number;
   lmy: number;
   /** タイトルの画面に出している物（'main'：タイトル、'unlock'：解放の画面） */
-  introMode: 'main' | 'unlock';
+  introMode: 'main' | 'unlock' | 'set';
   /** 指で遊んでいるか（指で触れたら true、マウスを動かしたら false。src/lib/touch.ts。この間は tryLock が捕まえにいかない） */
   touch: boolean;
+  /** パッドで遊んでいるか（パッドを動かしたら true、マウス・キー・指を使ったら false。src/lib/gamepad.ts。ボタンの表示と、マウスを捕まえるかが変わる） */
+  pad: boolean;
+  /** パッドがつながっているか（設定の画面に、パッドの設定を出す） */
+  padOn: boolean;
+  /** つないだ機器の種類（ボタンの呼び名。src/lib/padset.ts の padKey） */
+  padKind: 'xbox' | 'ps' | 'nin' | 'deck';
+  /** 結果の画面を描き直す処理（遊び方が変わった時に、ボタンの表示を書き直す。無ければ null） */
+  endDraw: (() => void) | null;
   /** 指で遊んでいて、画面が縦向きか（探索中は止めて、横にする案内を出す。src/lib/touch.ts の updatePortrait） */
   portrait: boolean;
   /** タイトルに［開発用モード］を出すか（このページで一度でも開発用モードがオンだった時。オフに戻しても、そのページの間は出す。src/lib/intro.ts の buildIntroPanel） */
@@ -301,7 +309,7 @@ export interface Ui {
   hintHTML: string;
   /** 画面の下の一言を出した回数（showHint のたびに増える。後から別の一言が出たかを見分ける。src/lib/status.ts の clearHint） */
   hintSeq: number;
-  /** 指で遊ぶ時に、メニューの中に開いている物（'help' 操作の案内・'chron' 年代記・'book' 魔導書。'' ならメニューの一覧。src/lib/menu.ts） */
+  /** メニューの中に開いている物（'help' 操作の案内・'chron' 年代記・'book' 魔導書・'set' 設定。'' ならメニューの一覧。src/lib/menu.ts） */
   menuPage: string;
   /** タイトルの画面で選んだ、始める深さ（開発用モードの「開始する層」。ふだんは 1） */
   startDepth: number;
@@ -331,8 +339,6 @@ export interface Ui {
   dbgOpen: boolean;
   /** 年代記の画面 */
   chronOn: boolean;
-  /** 魔導書を案内の欄 #help に出しているか（マウスの時。メニューの「魔導書」で切り替え、操作の案内・年代記を出すと閉じる） */
-  bookOn: boolean;
   /** 表示の量（0：全部、1：少し、2：なし） */
   uiMode: number;
   /** 速さの表示 */
@@ -392,6 +398,10 @@ export const ui: Ui = {
   lmy: 0,
   introMode: 'main',
   touch: false,
+  pad: false,
+  padOn: false,
+  padKind: 'xbox',
+  endDraw: null,
   portrait: false,
   devSeen: false,
   owner: false,
@@ -428,7 +438,6 @@ export const ui: Ui = {
   enterArm: 0,
   dbgOpen: false,
   chronOn: false,
-  bookOn: false,
   uiMode: 0,
   perfOn: false,
   gallery: null,
@@ -535,7 +544,7 @@ export const adv: Adv = {
   shotN: 0,
 };
 
-/** 指の操作の入力（src/lib/touchpad.ts が書き、src/lib/player.ts が読む） */
+/** 指とパッドのスティックの入力（src/lib/touchpad.ts・gamepad.ts が書き、src/lib/player.ts・chant.ts が読む） */
 export const thumb: {
   /** スティックの倒し具合（アナログの時だけ。左右 x・前後 y、どちらも -1 から 1。前が -y。無ければ null で、キー WASD を使う） */
   stick: [number, number] | null;
@@ -696,6 +705,8 @@ export interface Gear {
   /** 持ち物のルーン */
   bag: Rune[];
   castSt: CastState | null;
+  /** ボタンを押したまま、まだ溜め始められずに待っている手（先に押した順。src/lib/chant.ts の pressCast） */
+  want: ('L' | 'R')[];
   swapSt: SwapState | null;
   builds: (Build | null)[];
   /** 今の組み合わせ（-1 はどれでもない） */
@@ -714,6 +725,7 @@ export const gear: Gear = {
   hands: null,
   bag: [],
   castSt: null,
+  want: [],
   swapSt: null,
   builds: [null, null],
   buildIdx: -1,

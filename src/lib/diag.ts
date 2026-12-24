@@ -211,7 +211,7 @@ export async function initDiag(onOwner: () => void): Promise<void> {
     (e) => {
       const b = e.target instanceof Element ? e.target.closest('button') : null;
       if (b) event('press', `${b.id || b.textContent?.trim().slice(0, 20) || 'button'} (${e.pointerType})`);
-      const k = b instanceof HTMLElement && b.closest('#menu') ? b.dataset['k'] : undefined;
+      const k = b instanceof HTMLElement && b.closest('#menu') ? (b.dataset['k'] ?? b.dataset['set']) : undefined;
       if (k && e.isTrusted) {
         const at = performance.now();
         push(rec.menu, KEEP.menu, {

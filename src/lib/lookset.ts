@@ -1,5 +1,5 @@
-// 見回し方の設定：マウスの見回す速さと、上下の反転（指で見回す時も効く）。メニュー（src/lib/menu.ts）で変え、localStorage に段の番号で残す。
-// 指の見回す速さは src/lib/touchpad.ts の LOOK（1px の重みがマウスと違うので、段も別に持つ）。
+// 見回し方の設定：マウスの見回す速さと、上下の反転（指とパッドで見回す時も効く）。設定の画面（src/lib/settings.ts）で変え、localStorage に段の番号で残す。
+// 指の見回す速さは src/lib/touchpad.ts の LOOK、パッドは src/lib/padset.ts（重みがマウスと違うので、段も別に持つ）。
 import { nth } from './array.ts';
 import { clamp } from './rng.ts';
 import { player } from './state.ts';
@@ -16,9 +16,9 @@ const keep = (key: string, v: number): void => {
     // 残せない時（プライベートモードなど）は、残さないだけ
   }
 };
-/** マウスの見回す速さを次の段にして（端まで行くと一番遅い段に戻る）、残す */
-export function cycleMouse(): void {
-  LOOKSET.mouse = (LOOKSET.mouse + 1) % MOUSE.speeds.length;
+/** マウスの見回す速さを dir だけ隣の段にして（端を越えたら反対の端へ）、残す */
+export function stepMouse(dir: number): void {
+  LOOKSET.mouse = (LOOKSET.mouse + dir + MOUSE.speeds.length) % MOUSE.speeds.length;
   keep('al_mouse', LOOKSET.mouse);
 }
 /** 上下の反転を切り替えて、残す */

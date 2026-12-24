@@ -1,5 +1,6 @@
 // プレイヤーの動き：通れない所の当たり判定、歩く・泳ぐ・滑る・転がる・
 // 突進、通れない所の一言、生き物に押されること、カメラ。状態の入れ物 player・here・ui・gfx・edge・keys に頼る。
+import { steer } from './steer.ts';
 import { must } from './array.ts';
 import { sFall, sRumble, sSplash, sStep } from './audio.ts';
 import { dashCuts } from './combat.ts';
@@ -112,9 +113,8 @@ export function updatePlayer(dt: number): void {
   } else {
     const k = keys,
       sk = thumb.stick;
-    // 指のアナログのスティック（thumb.stick）があれば、倒した向きと倒し具合で動く（倒し具合は、下の速さにも掛ける）
-    const fw = sk ? -sk[1] : (k.KeyW || k['ArrowUp'] ? 1 : 0) - (k.KeyS || k['ArrowDown'] ? 1 : 0),
-      st = sk ? sk[0] : (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0);
+    // スティック（thumb.stick。指のアナログとパッド）の時は、倒し具合を下の速さにも掛ける
+    const [st, fw] = steer();
     if (k['ArrowLeft']) player.yaw += dt * 2.0;
     if (k['ArrowRight']) player.yaw -= dt * 2.0;
     const sy = Math.sin(player.yaw),

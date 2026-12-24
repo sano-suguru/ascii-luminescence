@@ -597,25 +597,27 @@ await withBrowser(async ({ browser, base }) => {
       errs.push(`狭い画面：操作の案内が、指の操作の説明でない（${t.slice(0, 120)}）`);
     await tap('#menu button[data-k="back"]');
     if (!(await text('#menu')).includes('探索を続ける')) errs.push('狭い画面：操作の案内の [戻る] で、メニューの一覧に戻らない');
-    // 見回す速さ：押すたびに ふつう → 速い → 遅い → ふつう と回り、選んだ段は残って、開き直したページでも使う（src/lib/touchpad.ts の LOOK）
+    // 設定の見回す速さ：押すたびに ふつう → 速い → 遅い → ふつう と回り、選んだ段は残って、開き直したページでも使う（src/lib/touchpad.ts の LOOK）
     {
       const lookOf = () => E(() => __test.touchTune().look);
-      const label = () => text('#menu button[data-k="look"]');
-      if (!(await label()).includes('見回す速さ：ふつう') || (await lookOf()) !== 0.005)
+      const label = async () => (await text('#menu button[data-set="look"]')).replace(/\s+/g, ' ');
+      await tap('#menu button[data-k="set"]');
+      if (!(await label()).includes('見回す速さ < ふつう') || (await lookOf()) !== 0.005)
         errs.push(`見回す速さ：初めがふつうでない（${await label()}、${await lookOf()}）`);
-      await tap('#menu button[data-k="look"]');
-      if (!(await label()).includes('見回す速さ：速い') || (await lookOf()) !== 0.007)
+      await tap('#menu button[data-set="look"]');
+      if (!(await label()).includes('見回す速さ < 速い') || (await lookOf()) !== 0.007)
         errs.push(`見回す速さ：押しても速くならない（${await label()}、${await lookOf()}）`);
       const pg2 = await pg.context().newPage();
       await openTest(pg2, base, 'seed=202');
       const kept = await pg2.evaluate(() => __test.touchTune().look);
       await pg2.close();
       if (kept !== 0.007) errs.push(`見回す速さ：選んだ段が、開き直したページに残らない（${kept}）`);
-      await tap('#menu button[data-k="look"]');
-      if (!(await label()).includes('見回す速さ：遅い') || (await lookOf()) !== 0.0035)
+      await tap('#menu button[data-set="look"]');
+      if (!(await label()).includes('見回す速さ < 遅い') || (await lookOf()) !== 0.0035)
         errs.push(`見回す速さ：速いの次が遅いでない（${await label()}、${await lookOf()}）`);
-      await tap('#menu button[data-k="look"]');
-      await fits('#menu', '見回す速さの段を足したメニュー');
+      await tap('#menu button[data-set="look"]');
+      await fits('#menu', '設定');
+      await tap('#menu button[data-k="back"]');
     }
     await tap('#menu button[data-k="book"]');
     if (!(await text('#menu')).includes('魔導書')) errs.push('狭い画面：メニューの「魔導書」が、メニューの中に開かない');
@@ -1143,8 +1145,8 @@ await withBrowser(async ({ browser, base }) => {
     };
     await tapSel('#menuB');
     await advance(p, 0.5);
-    for (const k of ['ui', 'ui', 'help', 'back']) {
-      await tapSel(`#menu button[data-k="${k}"]`);
+    for (const k of ['[data-k="set"]', '[data-set="ui"]', '[data-set="ui"]', '[data-k="back"]', '[data-k="help"]', '[data-k="back"]']) {
+      await tapSel(`#menu button${k}`);
       await advance(p, 0.5);
     }
     // 閉じて、時計を進めずにすぐ開き直す（開き直した後の1回目は、前の項目を持たない）
@@ -1170,9 +1172,11 @@ await withBrowser(async ({ browser, base }) => {
         // メニューの押し方：項目と、その前の項目からの秒。閉じて開き直した後の1回目は、前の項目を持たない
         const menu = JSON.stringify(d.menu.map(({ k, prev, dt }) => [k, prev, dt]));
         const wantMenu = JSON.stringify([
-          ['ui', null, null],
+          ['set', null, null],
+          ['ui', 'set', 0.5],
           ['ui', 'ui', 0.5],
-          ['help', 'ui', 0.5],
+          ['back', 'ui', 0.5],
+          ['help', 'back', 0.5],
           ['back', 'help', 0.5],
           ['resume', null, null],
         ]);

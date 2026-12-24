@@ -1,6 +1,7 @@
 // 大きさとメインループ。
 // 画面の大きさに合わせる applySize、毎フレームの frame、テスト用モードの1歩 testTick、ゲームの一歩 stepTick・tick と、tick の段ごとの見た目の乱数
 // （keyedPhase・tickRandOn・inPhase・inMobPhase）、テスト用モードの __test.cam で置いたカメラ（placeTestCam・withTestCam）、画質を変える setQuality。
+import { padStep } from './gamepad.ts';
 import { must } from './array.ts';
 import { drawSwing } from './aim.ts';
 import { drawArrows } from './arrows.ts';
@@ -121,6 +122,7 @@ export function testTick(draw: boolean): void {
 export function stepTick(raw: number, draw: boolean): void {
   const g = ui.gallery,
     r = g && g.mode === 'beast' && g.m ? g.rnd : null;
+  padStep(raw);
   if (r) withVisualRand(r, () => tick(raw, draw));
   else tick(raw, draw);
   flushRun();

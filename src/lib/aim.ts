@@ -8,6 +8,7 @@ import { dyn } from './particles.ts';
 import { clamp } from './rng.ts';
 import { VM_MODELS, vmGauntPose, vmLowL, vmWandAt, vmWandPose, vmXbowPose } from './hands.ts';
 import { seekable } from './monsters.ts';
+import { padVal } from './padset.ts';
 import { type Mob, type Monster, clock, fight, gfx, here, player, ui, vmKick, vmKickLift, vmWandK } from './state.ts';
 import { CELL, MH, MW, NCELL, TW, TX } from './world.ts';
 
@@ -237,7 +238,8 @@ export function aimTarget(): Mob | null {
       d = Math.hypot(ax, ay, az);
     if (d > 28) continue;
     const ang = Math.acos(clamp((ax * vx + ay * vy + az * vz) / Math.max(d, 1e-3), -1, 1)),
-      tol = 0.08 + Math.atan2(0.6 * m.ty.scale, Math.max(d, 0.5));
+      // パッドは細かく合わせにくいので、狙いの手助けがあれば、少し広く取る
+      tol = (ui.pad && padVal('assist') ? 0.13 : 0.08) + Math.atan2(0.6 * m.ty.scale, Math.max(d, 0.5));
     if (ang > tol) continue;
     const score = ang / tol + d * 0.01;
     if (score < ba && losClear(ox, oy, oz, m.x, cy, m.z)) {

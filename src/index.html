@@ -53,8 +53,13 @@ body.touch.started:not(.over):not(.paused) #tctl{display:block;}
 /* 指で遊ぶ時は、左下の伝言を新しい物から2つだけ出し、横向きなら下の HUD の左端の手前までにする（狭い画面で重なるため。縦向きは幅が足りないので、幅は変えない） */
 @media (orientation:landscape){ body.touch #log{max-width:calc(50vw - 170px - env(safe-area-inset-left,0px))!important;} }
 body.touch #log .m:nth-last-child(n+3){display:none;}
-/* 指で遊ぶ時のパネル（装備・メニュー・祭壇とレベルアップ・結果）：画面に入るまで縮め、入らない分は中を送る（src/lib/layout.ts の fitPanels） */
-body.touch #pack,body.touch #menu,body.touch #altarp.open,body.touch #death{overflow-y:auto;overscroll-behavior:contain;}
+/* パネル（装備・メニュー・祭壇とレベルアップ・結果）：画面に入るまで縮め、入らない分は中を送る（src/lib/layout.ts の fitPanels） */
+#pack,#menu,#altarp.open,#death{overflow-y:auto;overscroll-behavior:contain;}
+/* パッドで遊ぶ時（body.pad。src/lib/gamepad.ts）：マウスの矢印を隠し、選んでいる物（.padsel。src/lib/padnav.ts）に印を付ける。隠れた矢印の下の物が、選んだように光らないようにする */
+body.pad,body.pad *{cursor:none!important;}
+body.pad :is(#pack,#menu,#altarp,#death,#gal,#intropanel,#lost) :is(button,a,input){pointer-events:none;}
+.padsel{color:#fff!important;background:rgba(150,120,255,.38)!important;box-shadow:0 0 0 .22em rgba(150,120,255,.38);border-radius:1px;text-shadow:0 0 8px rgba(190,170,255,.9)!important;}
+#intropanel input.typing{color:#9ff4ff!important;}
 /* 指の時の装備の画面：画面が狭いので、開いている間は、まわりの表示（状態・伝言・ミニマップ・下の HUD・照準・世界の中の名前）を隠す。
    説明の5行（.pdetbox。src/lib/inventory.ts の renderInv）は、中を送っても、パネルの下の端に見えたままにする */
 body.touch.inv :is(#status,#help,#log,#mapwrap,#hotbar,#look,#hint,#cross,#arrows){visibility:hidden;}
@@ -124,7 +129,8 @@ body.over::after{content:'';position:fixed;inset:0;background:rgba(0,0,0,.55);po
 #pack button.row:hover,#menu button.row:hover{color:#ffe9c8;text-shadow:0 0 8px rgba(255,170,80,.7);}
 #pack button.row:focus-visible,#menu button.row:focus-visible{outline:1px solid var(--cyan);outline-offset:2px;}
 body.ui-none #hotbar{display:none;}
-body.paused #help{opacity:0;}
+/* 止まっている間は、パネルの後ろに透けて読みにくくなる物を隠す */
+body.paused :is(#help,#look,#hint,#cross){opacity:0;}
 #gal{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:25;margin:0;white-space:pre;font-family:"M PLUS 1 Code","BIZ UDGothic","JetBrains Mono",ui-monospace,monospace;font-size:13px;line-height:1.7;color:var(--ink);background:rgba(4,3,12,.9);padding:2px 6px;display:none;pointer-events:auto;}
 #gal.show{display:block;}
 #gal .f{color:var(--shade);}
