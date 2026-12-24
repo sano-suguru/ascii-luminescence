@@ -11,6 +11,7 @@ import { drawMonster, drawMonster0, drawTentacles } from './bodies/draw.ts';
 import { buildWorld } from './build.ts';
 import { EYES_GRID, eyesMap, eyesNow, eyesTurn } from './eyes.ts';
 import { LESSONS } from './guide.ts';
+import { lang } from './lang.ts';
 import { openBestiary, showBeast } from './gallery.ts';
 import { applyOpen, canPutAt, equipWeapon, makeRune, slotSet, syncHands } from './gear.ts';
 import { chillArea, ignite, tallAt } from './ground.ts';
@@ -158,6 +159,10 @@ export function initTestApi(): void {
         return Object.keys(BLESS).length;
       },
       // how many columns the panels count for a piece of text (visW)
+      // the Japanese texts shown so far that had no entry in the current language's table (src/lib/lang.ts)
+      missing() {
+        return [...lang.missing];
+      },
       width(text: string) {
         return visW(text);
       },

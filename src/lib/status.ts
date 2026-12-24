@@ -7,6 +7,7 @@ import { cssOf } from './color.ts';
 import { G } from './glyphs.ts';
 import { bodyN } from './gear.ts';
 import { LIGHT_COLS, LIGHT_NAMES, markHeight } from './hud.ts';
+import { say, sayTitle } from './lang.ts';
 import { legendLine } from './legend.ts';
 import { cellLight } from './lightmap.ts';
 import { msg } from './log.ts';
@@ -36,9 +37,9 @@ export const isPaused = (): boolean =>
   (ui.portrait && ui.started && !adv.dead);
 /** 今いる場所の名前（特別な階・異界・支道とその階、ふつうの階は深さ） */
 export function placeLabel(): string {
-  if (here.inter) return lookup(SPECIALS, here.inter.key).name;
-  if (here.realm) return lookup(REALMS, here.realm.key).name;
-  if (here.branch) return `${lookup(BRANCHES, here.branch.key).name} ${here.branch.lvl}/${here.branch.len}`;
+  if (here.inter) return sayTitle(lookup(SPECIALS, here.inter.key).name);
+  if (here.realm) return sayTitle(lookup(REALMS, here.realm.key).name);
+  if (here.branch) return `${sayTitle(lookup(BRANCHES, here.branch.key).name)} ${here.branch.lvl}/${here.branch.len}`;
   return String(here.depth);
 }
 /** 画面の下の一言（同じなら書き直さない）。出した番号を返す（呼ぶたびに増える。clearHint に渡す） */
@@ -104,24 +105,24 @@ export function renderStatus(): void {
     .map((g, k) => (k <= lv ? `<span class="glow" style="color:${String(lc)}">${g}</span>` : `<span class="dim">${g}</span>`))
     .join(' ');
   let l4 = '';
-  if (stealth.seen) l4 += '<span class="glow" style="color:#ff6a4a">!</span> <span class="lab">見つかっている</span>';
+  if (stealth.seen) l4 += say('<span class="glow" style="color:#ff6a4a">!</span> <span class="lab">見つかっている</span>');
   const hp = player.hp || 0,
     hpR = clamp(hp / adv.PLAYER_MAX, 0, 1),
     hpN = Math.round(hpR * 20),
     rlN = Math.max(0, Math.min(20 - hpN, Math.round(clamp((hp + (player.rally || 0)) / adv.PLAYER_MAX, 0, 1) * 20) - hpN)),
     hpC = vfx.hpFlash > 0 ? '#fff0d8' : hpR > 0.5 ? '#ff8a7a' : hpR > 0.25 ? '#ffb05a' : '#ff4a3a';
-  const hpLine = `<span class="glow" style="color:${hpC}">${'#'.repeat(hpN)}</span><span style="color:#d9874a">${'='.repeat(rlN)}</span><span class="dim">${'.'.repeat(20 - hpN - rlN)}</span>  <span class="lab">体力 ${Math.ceil(hp)}/${adv.PLAYER_MAX}</span>`;
+  const hpLine = say`<span class="glow" style="color:${hpC}">${'#'.repeat(hpN)}</span><span style="color:#d9874a">${'='.repeat(rlN)}</span><span class="dim">${'.'.repeat(20 - hpN - rlN)}</span>  <span class="lab">体力 ${Math.ceil(hp)}/${adv.PLAYER_MAX}</span>`;
   const xf = Math.round(clamp(adv.lvl.exp / expNeed(adv.lvl.n), 0, 1) * 20),
     xpLine = `<span style="color:#c8b6ff">${'-'.repeat(xf)}</span><span class="dim">${'.'.repeat(20 - xf)}</span>  <span class="lab">Lv${adv.lvl.n}</span>`;
   el.innerHTML =
     hpLine +
     '\n' +
     xpLine +
-    `\n<span class="glow" style="color:#ffbf6a">&gt; ${placeLabel()}</span>\n${meter}  <span class="lab">${String(LIGHT_NAMES[lv])}</span>` +
+    `\n<span class="glow" style="color:#ffbf6a">&gt; ${placeLabel()}</span>\n${meter}  <span class="lab">${say(String(LIGHT_NAMES[lv]))}</span>` +
     (ui.started ? '\n' + legendLine() : '') +
     (l4 ? '\n' + l4 : '') +
     (ui.perfOn
-      ? `\n<span class="lab">${hudInfo.pfFps} fps   文字 ${(hudInfo.glyphCount / 10000).toFixed(1)}万   描画 ${(hudInfo.chunksDrawn / 10000).toFixed(1)}万   生き物 ${here.monsters.length}</span>` +
+      ? say`\n<span class="lab">${hudInfo.pfFps} fps   文字 ${(hudInfo.glyphCount / 10000).toFixed(1)}万   描画 ${(hudInfo.chunksDrawn / 10000).toFixed(1)}万   生き物 ${here.monsters.length}</span>` +
         sndLine()
       : '');
 }
@@ -129,19 +130,19 @@ export function renderStatus(): void {
 function sndLine(): string {
   const s = soundStats();
   if (!s) return '';
-  const under = s.under === null ? '-' : `${s.under}回 ${s.underMs ?? 0}ms`;
-  return `\n<span class="lab">音の途切れ ${under}   曲の遅れ ${s.late}回 最大 ${s.lateMax}ms</span>`;
+  const under = s.under === null ? '-' : say`${s.under}回 ${s.underMs ?? 0}ms`;
+  return say`\n<span class="lab">音の途切れ ${under}   曲の遅れ ${s.late}回 最大 ${s.lateMax}ms</span>`;
 }
 const f = (t: string): string => `<span class="f">${t}</span>`;
 /** 年代記の枠の行（この探索の文明と、王たちの出来事。年代記が無ければ空）。案内の欄 #help と、メニューの中に出す */
 export function chronRows(): string[] {
   const H = adv.HIST;
   if (!H) return [];
-  const lines = [f(`+-- 年代記 ── ${H.civ.name}（${H.civ.ep}）`)];
+  const lines = [f(say`+-- 年代記 ── ${H.civ.name}（${H.civ.ep}）`)];
   H.events.forEach((e) => {
     const r = nth(H.rulers, e.ruler);
-    lines.push(`${f('|')} <b>${r.title} ${r.name}</b>`);
-    lines.push(`${f('|')}   ${e.text}`);
+    lines.push(`${f('|')} <b>${say`${r.title} ${r.name}`}</b>`);
+    lines.push(`${f('|')}   ${say(e.text)}`);
   });
   lines.push(f('+------------------------------'));
   return lines;
@@ -158,42 +159,48 @@ export function renderChron(): void {
  */
 export function helpRows(): string[] {
   const K = (t: string): string => `<b>${t}</b>${' '.repeat(Math.max(1, 15 - visW(t)))}`;
+  // キーとマウスの案内は、2組ずつ並べる。列の幅は、今の言葉で一番長い物に合わせる
+  const keys = [
+      ['WASD', say('移動'), say('マウス'), say('視点')],
+      [say('左クリック'), say('左手'), say('右クリック'), say('右手')],
+      [say('ホイール'), say('次のビルド'), 'Space', say('回避')],
+      ['Shift', say('走る')],
+      ['Tab', say('装備'), 'Esc', say('メニュー')],
+    ],
+    wide = [0, 1, 2].map((c) => Math.max(...keys.map((r) => visW(r[c] ?? '')))),
+    keyRow = (i: number): string => {
+      const r = nth(keys, i);
+      return `${f('|')} ${r.map((t, c) => (c % 2 ? '' : '<b>') + t + (c % 2 ? '' : '</b>') + (c < r.length - 1 ? ' '.repeat(nth(wide, c) - visW(t) + (c % 2 ? 3 : 2)) : '')).join('')}`;
+    };
   const keysRows = ui.pad
     ? [
-        `${f('|')} ${K('左スティック')}移動。押し込むと走る（止まるまで）`,
-        `${f('|')} ${K('右スティック')}視点`,
-        `${f('|')} ${K(`${padKey('LT')} ${padKey('RT')}`)}左手と右手。引いて詠唱、満ちたら離して放つ`,
-        `${f('|')} ${K(`${padKey('LB')} か ${padKey('A')}`)}転がってかわす`,
-        `${f('|')} ${K(padKey('RB'))}次のビルドへ`,
-        `${f('|')} ${K(padKey('Y'))}装備の画面`,
-        `${f('|')} ${K(padKey('START'))}メニュー`,
+        say`${f('|')} ${K(say('左スティック'))}移動。押し込むと走る（止まるまで）`,
+        say`${f('|')} ${K(say('右スティック'))}視点`,
+        say`${f('|')} ${K(`${padKey('LT')} ${padKey('RT')}`)}左手と右手。引いて詠唱、満ちたら離して放つ`,
+        say`${f('|')} ${K(say`${padKey('LB')} か ${padKey('A')}`)}転がってかわす`,
+        say`${f('|')} ${K(padKey('RB'))}次のビルドへ`,
+        say`${f('|')} ${K(padKey('Y'))}装備の画面`,
+        say`${f('|')} ${K(padKey('START'))}メニュー`,
       ]
     : ui.touch
       ? [
-          `${f('|')} ${K('左半分')}押すとスティック。倒して移動、端まで倒すと走る`,
-          `${f('|')} ${K('右半分')}なぞって視点`,
-          `${f('|')} ${K('[右手] [左手]')}押して詠唱、満ちたら離して放つ`,
-          `${f('|')} ${K('[回避]')}転がってかわす`,
-          `${f('|')} ${K('[持ち替え]')}次のビルドへ（2つ以上保存した時に出る）`,
-          `${f('|')} ${K('[装備]')}装備の画面`,
-          `${f('|')} ${K('[メニュー]')}メニュー`,
-          `${f('|')} 選ぶ画面は、1回押すと説明、もう1回で決まる`,
+          say`${f('|')} ${K(say('左半分'))}押すとスティック。倒して移動、端まで倒すと走る`,
+          say`${f('|')} ${K(say('右半分'))}なぞって視点`,
+          say`${f('|')} ${K(say('[右手] [左手]'))}押して詠唱、満ちたら離して放つ`,
+          say`${f('|')} ${K(say('[回避]'))}転がってかわす`,
+          say`${f('|')} ${K(say('[持ち替え]'))}次のビルドへ（2つ以上保存した時に出る）`,
+          say`${f('|')} ${K(say('[装備]'))}装備の画面`,
+          say`${f('|')} ${K(say('[メニュー]'))}メニュー`,
+          say`${f('|')} 選ぶ画面は、1回押すと説明、もう1回で決まる`,
         ]
-      : [
-          `${f('|')} <b>WASD</b>     移動        <b>マウス</b>  視点`,
-          `${f('|')} <b>左クリック</b> 左手      <b>右クリック</b> 右手`,
-          `${f('|')} 押して詠唱、満ちたら離して放つ`,
-          `${f('|')} <b>ホイール</b> ビルド切替  <b>Space</b>  回避`,
-          `${f('|')} <b>Shift</b>    走る`,
-          `${f('|')} <b>Tab</b>      装備        <b>Esc</b>    メニュー`,
-        ];
+      : [keyRow(0), keyRow(1), say`${f('|')} 押して詠唱、満ちたら離して放つ`, keyRow(2), keyRow(3), keyRow(4)];
   return [
-    f('+-- 操作 ----------------------'),
+    f(say('+-- 操作 ----------------------')),
     ...keysRows,
-    `${f('|')} 立ち止まると、辺りを自動で調べる`,
+    say`${f('|')} 立ち止まると、辺りを自動で調べる`,
     f('|'),
-    `${f('|')} 深度 ${here.depth}${here.branch || here.realm ? `（${placeLabel()}）` : ''}    地図 ${hudInfo.explored}%`,
-    `${f('|')} シード ${adv.runSeed}`,
+    say`${f('|')} 深度 ${here.depth}${here.branch || here.realm ? say`（${placeLabel()}）` : ''}    地図 ${hudInfo.explored}%`,
+    say`${f('|')} シード ${adv.runSeed}`,
     f('+------------------------------'),
   ];
 }
@@ -215,15 +222,15 @@ export function setHelp(on: boolean): void {
 /** 魔導書の枠の行（見つけた反応と、まだ見ていない反応）。メニューの中に出す */
 export function bookRows(): string[] {
   return [
-    f('+-- 魔導書 ── 見つけた反応'),
+    f(say('+-- 魔導書 ── 見つけた反応')),
     ...Object.entries(REACT).map(([k, r]) =>
       saved.BOOK.has(k)
-        ? `${f('|')} <b>${r.name}</b>  <span class="lab">${r.pair}</span>\n${f('|')}   ${r.desc}`
-        : `${f('|')} <span class="dim">？？？　まだ見ていない</span>`,
+        ? `${f('|')} <b>${say(r.name)}</b>  <span class="lab">${say(r.pair)}</span>\n${f('|')}   ${say(r.desc)}`
+        : say`${f('|')} <span class="dim">？？？　まだ見ていない</span>`,
     ),
     f('|'),
-    `${f('|')} <span class="lab">両手に違う性質を宿し、同じ敵に重ねると何かが起きる</span>`,
-    `${f('|')} <span class="lab">記録は探索をまたいで残る</span>`,
+    say`${f('|')} <span class="lab">両手に違う性質を宿し、同じ敵に重ねると何かが起きる</span>`,
+    say`${f('|')} <span class="lab">記録は探索をまたいで残る</span>`,
     f('+------------------------------'),
   ];
 }
@@ -233,7 +240,7 @@ export function cycleUi(dir = 1): void {
   document.body.classList.toggle('ui-min', ui.uiMode === 1);
   document.body.classList.toggle('ui-none', ui.uiMode === 2);
   if (ui.uiMode < 2) {
-    flashHint(ui.uiMode === 0 ? '表示：通常' : '表示：最小', 1200);
+    flashHint(ui.uiMode === 0 ? say('表示：通常') : say('表示：最小'), 1200);
   }
 }
 /**
@@ -245,7 +252,7 @@ export function onNoticed(m: Mob): void {
     m.alarmed = true;
     sAlarm(m.x, m.z);
     vfx.shake = Math.max(vfx.shake, 0.15);
-    msg(`<b style="color:${cssOf(m.ty.col)}">R</b>${mname(m)}が赤い光を明滅させ、警報を鳴らした！`);
+    msg(say`<b style="color:${cssOf(m.ty.col)}">R</b>${mname(m)}が赤い光を明滅させ、警報を鳴らした！`);
     for (const o of here.monsters) {
       if (o === m || o.ty.critter || o.dead) continue;
       if (Math.hypot(o.x - m.x, o.z - m.z) < 22) {
@@ -257,7 +264,7 @@ export function onNoticed(m: Mob): void {
   if (m.ty.snap && !m.howled) {
     for (const o of here.monsters) if (o.ty.snap) o.howled = true;
     sHowl(m.x, m.z);
-    msg(`<b style="color:${cssOf(m.ty.col)}">s</b>${mname(m)}が遠吠えを上げた。野営地じゅうが、こちらを向く。`);
+    msg(say`<b style="color:${cssOf(m.ty.col)}">s</b>${mname(m)}が遠吠えを上げた。野営地じゅうが、こちらを向く。`);
     for (const o of here.monsters) {
       if (!o.ty.snap || o === m) continue;
       if (Math.hypot(o.x - m.x, o.z - m.z) < 30) {
@@ -277,8 +284,8 @@ export function onNoticed(m: Mob): void {
     m.aware = 1.25;
     vfx.shake = Math.max(vfx.shake, 0.6);
     sRoar();
-    msg(`<b style="color:${cssOf(m.ty.col)}">X</b>${mname(m)}が目を覚まし、こちらを見た。`);
-    msg(`<b style="color:${cssOf(m.ty.col)}">X</b>──年代記に記された、あの獣だ。${String(m.ty.lore)}`);
+    msg(say`<b style="color:${cssOf(m.ty.col)}">X</b>${mname(m)}が目を覚まし、こちらを見た。`);
+    msg(say`<b style="color:${cssOf(m.ty.col)}">X</b>──年代記に記された、あの獣だ。${String(m.ty.lore)}`);
     return;
   }
   const g = m.g ?? NaN,
@@ -292,7 +299,7 @@ export function onNoticed(m: Mob): void {
   const k = g >= 0 ? 'g' + g : 'm' + here.monsters.indexOf(m);
   if (clock.time - (ui.noticeMsgT[k] || -99) > 12) {
     ui.noticeMsgT[k] = clock.time;
-    msg(`<b style="color:#ff6a4a">!</b>${mname(m)}${grp.length > 1 ? 'の群れ' : ''}があなたに気づいた！`);
+    msg(say`<b style="color:#ff6a4a">!</b>${mname(m)}${grp.length > 1 ? 'の群れ' : ''}があなたに気づいた！`);
     sAlert(m.x, m.z);
   }
 }
@@ -349,7 +356,7 @@ export function updateSearch(dt: number): void {
   if (found || mim) {
     sChime(player.x, player.z, 0.2);
     msg(
-      `<b style="color:#bfe4ff">?</b>立ち止まって辺りを見回した。${found ? `隠された罠を${found}つ見つけた。` : ''}${mim ? '浮かんでいた巻物が、ぴくりと動いた。' : ''}`,
+      say`<b style="color:#bfe4ff">?</b>立ち止まって辺りを見回した。${found ? say`隠された罠を${found}つ見つけた。` : ''}${mim ? '浮かんでいた巻物が、ぴくりと動いた。' : ''}`,
     );
   }
 }

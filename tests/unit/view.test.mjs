@@ -112,7 +112,7 @@ describe('たくさんの場合', () => {
     expect(calls.filter((c) => c.threw).length).toBe(0);
     // 見た時の説明：look.ts に書いてある、決まった名前の説明（73 の lookLine のうち、名前が決まった文字の 53）が全部出る（見続けて画面に出た物も、たくさんある）
     const src = readFileSync(join(import.meta.dirname, '../../src/lib/look.ts'), 'utf8'),
-      want = [...src.matchAll(/lookLine\(\s*'[^']*',\s*(?:\[[^\]]*\]|[\w.()]+),\s*'([^']+)'/g)].map((m) => m[1]),
+      want = [...src.matchAll(/lookLine\(\s*'[^']*',\s*(?:\[[^\]]*\]|[\w.()]+),\s*say\('([^']+)'\)/g)].map((m) => m[1]),
       seen = new Set(calls.filter((c) => c.look).map((c) => lookName(c.look[2])));
     expect(want.length).toBe(53);
     expect(want.filter((w) => !seen.has(w))).toEqual([]);

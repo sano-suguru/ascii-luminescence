@@ -10,6 +10,7 @@ import { boom } from './combat.ts';
 import type { Trap } from './generate.ts';
 import { G } from './glyphs.ts';
 import { ignite, uploadCells } from './ground.ts';
+import { say } from './lang.ts';
 import { oracleLegendHints } from './legend.ts';
 import { msg } from './log.ts';
 import { canStep, summon } from './monsters.ts';
@@ -163,7 +164,7 @@ export function updateEvents(dt: number, t: number): void {
           ev.active = false;
           const key = here.depth >= 5 ? 'O' : here.depth >= 3 ? 'g' : 'k';
           const m = summon(key, ev.cell);
-          msg(`<b style="color:${css(m.ty.col)}">&</b>彫像が崩れ、${mname(m)}の姿へと組み直された！`);
+          msg(say`<b style="color:${css(m.ty.col)}">&</b>彫像が崩れ、${mname(m)}の姿へと組み直された！`);
         }
       }
     } else if (ev.type === 'collapse') {
@@ -178,7 +179,7 @@ export function updateEvents(dt: number, t: number): void {
           ev.state = 1;
           ev.t = 0;
           sRumble(0.45, 1.6);
-          msg('<b style="color:#ffa060">:</b>足元で低い地鳴りが響く。床のひび割れが広がっていく……');
+          msg(say('<b style="color:#ffa060">:</b>足元で低い地鳴りが響く。床のひび割れが広がっていく……'));
         }
       } else if (ev.state === 1) {
         ev.t += dt;
@@ -241,7 +242,7 @@ export function updateEvents(dt: number, t: number): void {
           }
           uploadCells();
           vfx.shake = 0.8;
-          msg('<b style="color:#ffa060">:</b>轟音とともに床が崩れ落ちた！ 穴の底に、下の階層の光が見える。');
+          msg(say('<b style="color:#ffa060">:</b>轟音とともに床が崩れ落ちた！ 穴の底に、下の階層の光が見える。'));
         }
       }
     } else if (ev.type === 'oracle') {
@@ -251,16 +252,16 @@ export function updateEvents(dt: number, t: number): void {
         ev.done = true;
         const ru = nth(must(adv.HIST).rulers, Math.floor(mr() * must(adv.HIST).rulers.length));
         const hp = [
-          `${ru.title}${ru.name}の名を口にする者は、もういない。`,
-          `${must(adv.HIST).civ.name}の民が最後に見たものを、お前もやがて見るだろう。`,
-          `${must(adv.HIST).beast}は、まだどこかで眠っている。`,
+          say`${ru.title}${ru.name}の名を口にする者は、もういない。`,
+          say`${must(adv.HIST).civ.name}の民が最後に見たものを、お前もやがて見るだろう。`,
+          say`${must(adv.HIST).beast}は、まだどこかで眠っている。`,
         ];
         const a = [nth(hp, Math.floor(mr() * hp.length)), nth(PROPHECIES, Math.floor(mr() * PROPHECIES.length))];
         sChime(ox2, oz2, 0.4);
         setTimeout(() => sChime(ox2, oz2, 0.3), 500);
-        msg('<b style="color:#bfe4ff">?</b>巻物の文字がひとりでに光り、声なき声が告げる──');
-        msg(`<b style="color:#bfe4ff">「</b>${nth(a, 0)}」`);
-        msg(`<b style="color:#bfe4ff">「</b>${nth(a, 1)}」`);
+        msg(say('<b style="color:#bfe4ff">?</b>巻物の文字がひとりでに光り、声なき声が告げる──'));
+        msg(say`<b style="color:#bfe4ff">「</b>${nth(a, 0)}」`);
+        msg(say`<b style="color:#bfe4ff">「</b>${nth(a, 1)}」`);
         oracleLegendHints();
         look(() => {
           for (let q = 0; q < 50; q++) {
@@ -311,10 +312,10 @@ export function updateEvents(dt: number, t: number): void {
           if (lava) {
             sRumble(0.5, 2);
             vfx.shake = Math.max(vfx.shake, 0.3);
-            msg('<b style="color:#ff7a3a">^</b>床の裂け目が割れ、溶岩がゆっくりとあふれ出した！');
+            msg(say('<b style="color:#ff7a3a">^</b>床の裂け目が割れ、溶岩がゆっくりとあふれ出した！'));
           } else {
             sSplash(0.4);
-            msg('<b style="color:#6ab4ff">~</b>壁の亀裂が崩れ、水が勢いよく噴き出した！');
+            msg(say('<b style="color:#6ab4ff">~</b>壁の亀裂が崩れ、水が勢いよく噴き出した！'));
           }
         }
       } else if (ev.state === 1) {
@@ -388,7 +389,7 @@ export function updateEvents(dt: number, t: number): void {
         sChime(tx2, tz2, 0.5);
         if (!level().teleMsg) {
           level().teleMsg = true;
-          msg('<b style="color:#ff7ae0">*</b>魔法陣が閃き、体が別の場所へと運ばれた。対になった陣が、どこかにもうひとつある。');
+          msg(say('<b style="color:#ff7ae0">*</b>魔法陣が閃き、体が別の場所へと運ばれた。対になった陣が、どこかにもうひとつある。'));
         }
       }
     } else if (ev.type === 'erupt') {
@@ -435,7 +436,7 @@ export function updateEvents(dt: number, t: number): void {
           vfx.shake = Math.max(vfx.shake, 0.5 * (1 - dd / 30));
         }
         if (dd < 24 && here.fovVis[ev.src] === here.fovStamp)
-          msg('<b style="color:#ff7a3a">^</b>火口が轟音とともに噴き上がり、溶岩があふれ出した！');
+          msg(say('<b style="color:#ff7a3a">^</b>火口が轟音とともに噴き上がり、溶岩があふれ出した！'));
         look(() => {
           for (let q = 0; q < 70; q++) {
             const an = mr() * 6.28,
@@ -552,7 +553,7 @@ export function updateEvents(dt: number, t: number): void {
             const nb = [c + 1, c - 1, c + MW, c - MW].find((j) => canStep({ ty: { form: '' } }, j));
             return summon('W', nb !== undefined ? nb : c);
           });
-          msg(`<b style="color:${css(nth(ms, 0).ty.col)}">W</b>墓石の間から、${mname(nth(ms, 0))}がゆらりと立ち上がった……`);
+          msg(say`<b style="color:${css(nth(ms, 0).ty.col)}">W</b>墓石の間から、${mname(nth(ms, 0))}がゆらりと立ち上がった……`);
         }
       }
     }
@@ -570,7 +571,7 @@ export function triggerTrap(tr: Trap): void {
     case 'alarm':
       sAlarm(x, z);
       vfx.shake = Math.max(vfx.shake, 0.2);
-      msg(tag + 'カチリ……鐘の音が響き渡った！ 辺りの獣が集まってくる。');
+      msg(tag + say('カチリ……鐘の音が響き渡った！ 辺りの獣が集まってくる。'));
       for (const m of here.monsters) {
         if (m.ty.critter || m.dead) continue;
         if (Math.hypot(m.x - x, m.z - z) < 32) {
@@ -585,18 +586,18 @@ export function triggerTrap(tr: Trap): void {
       sRumble(0.5, 1.2);
       vfx.shake = Math.max(vfx.shake, 0.4);
       sFall();
-      msg(tag + '床が抜けた！ 闇の中を、下の階へと落ちていく……');
+      msg(tag + say('床が抜けた！ 闇の中を、下の階へと落ちていく……'));
       here.trans = { phase: 'out', t: 0, regen: false };
       player.fall = true;
       break;
     case 'net':
       player.netT = 3.2;
       sHiss(x, z, 0.5);
-      msg(tag + '網が降ってきた！ もがいて抜け出そうとする……');
+      msg(tag + say('網が降ってきた！ もがいて抜け出そうとする……'));
       break;
     case 'flood':
       sSplash(0.5);
-      msg(tag + '床の穴から、水が勢いよく噴き出した！');
+      msg(tag + say('床の穴から、水が勢いよく噴き出した！'));
       here.events.push({
         type: 'flood',
         ri: -2,
@@ -609,7 +610,7 @@ export function triggerTrap(tr: Trap): void {
       break;
     case 'methane':
       sHiss(x, z, 1.2);
-      msg(tag + '床の穴から、沼のガスが噴き出した。火気に注意！');
+      msg(tag + say('床の穴から、沼のガスが噴き出した。火気に注意！'));
       for (let dy = -2; dy <= 2; dy++)
         for (let dx = -2; dx <= 2; dx++) {
           const j = tr.i + dx + dy * MW;
@@ -632,7 +633,7 @@ export function updateTraps(dt: number): void {
         tr.hidden = false;
         sChime(x, z, 0.15);
         msg(
-          `<b style="color:${lookup(TRAP_INFO, tr.type)[1]}">^</b>隠された${lookup(TRAP_INFO, tr.type)[0]}罠を見つけた。踏まないように気をつけよう。`,
+          say`<b style="color:${lookup(TRAP_INFO, tr.type)[1]}">^</b>隠された${lookup(TRAP_INFO, tr.type)[0]}罠を見つけた。踏まないように気をつけよう。`,
         );
       }
     }
@@ -641,7 +642,7 @@ export function updateTraps(dt: number): void {
   if ((player.netT ?? NaN) > 0) {
     const mv = steer().some((v) => Math.abs(v) > 0.3);
     player.netT = (player.netT ?? NaN) - dt * (mv ? 1.6 : 1);
-    if (player.netT <= 0) msg('網から抜け出した。');
+    if (player.netT <= 0) msg(say('網から抜け出した。'));
   }
   const G2 = level().gate;
   if (G2 && !G2.open) {
@@ -651,7 +652,7 @@ export function updateTraps(dt: number): void {
       G2.pulled = clock.time;
       sLever(lx, lz);
       sGate(...cpos(G2.cell), 0.35);
-      msg('<b style="color:#ffd48a">/</b>壁のレバーを引いた。どこか遠くで、鉄格子が軋みながら上がっていく音がした。');
+      msg(say('<b style="color:#ffd48a">/</b>壁のレバーを引いた。どこか遠くで、鉄格子が軋みながら上がっていく音がした。'));
     }
   }
   if (G2) G2.o = G2.o + ((G2.open ? 1 : 0) - G2.o) * Math.min(1, dt * 0.8);

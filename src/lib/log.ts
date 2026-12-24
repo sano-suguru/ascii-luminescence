@@ -1,12 +1,13 @@
 // 伝言。状態の入れ物 msgs（伝言の一覧）に頼り、画面の #log に書く。
 // 1秒ごとの描き直し（古い伝言を薄くして消す）は、src/lib/boot.ts の boot の setInterval が呼ぶ。
 import { must, nth } from './array.ts';
+import { say } from './lang.ts';
 import { clamp } from './rng.ts';
 import { msgs } from './state.ts';
 
 /** 伝言を出す（html。新しい3つまで残す） */
 export function msg(html: string): void {
-  msgs.push({ html, t: performance.now() });
+  msgs.push({ html: say(html), t: performance.now() });
   if (msgs.length > 3) msgs.shift();
   renderLog();
 }

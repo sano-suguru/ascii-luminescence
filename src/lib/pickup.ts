@@ -11,6 +11,7 @@ import { applyOpen, makeRune, randomRuneType } from './gear.ts';
 import { G } from './glyphs.ts';
 import { renderHotbar } from './hotbar.ts';
 import { renderInv } from './inventory.ts';
+import { jp, say } from './lang.ts';
 import { getLegend } from './legend.ts';
 import { levelSeed, settleSlotPick } from './levels.ts';
 import { msg } from './log.ts';
@@ -72,11 +73,11 @@ export function vaultSprung(it: Item): void {
       }
     }
     sRumble(0.4, 1.2);
-    msg('<b style="color:#ffb0a0">!</b>石像の目に光が灯った。宝の番人たちが、目を覚ます。');
+    msg(say('<b style="color:#ffb0a0">!</b>石像の目に光が灯った。宝の番人たちが、目を覚ます。'));
   } else if (room.cells.length) {
     fight.rockfall = { t: 0, dur: 9, cells: room.cells.filter((c) => level().tile[c] === TF), rocks: [], next: 0.2 };
     sRumble(0.5, 2.0);
-    msg('<b style="color:#ffd0a0">!</b>天井が軋み、崩れ始めた。早く外へ。');
+    msg(say('<b style="color:#ffd0a0">!</b>天井が軋み、崩れ始めた。早く外へ。'));
   }
 }
 
@@ -151,8 +152,8 @@ export function pickupItems(): void {
         sChime(lx, lz, 0.5);
         msg(
           it.elitePrize
-            ? '<b style="color:#ffd27a">*</b>番人が倒れた。守られていたルーンが、手の届く光になった。'
-            : '<b style="color:#ffd27a">_</b>祭壇に光が灯った。',
+            ? say('<b style="color:#ffd27a">*</b>番人が倒れた。守られていたルーンが、手の届く光になった。')
+            : say('<b style="color:#ffd27a">_</b>祭壇に光が灯った。'),
         );
       }
       it.wasGuarded = gd;
@@ -172,7 +173,7 @@ export function pickupItems(): void {
       if (Math.hypot(gx - player.x, gz - player.z) < 0.9) {
         it.taken = true;
         takeRune(must(it.rune));
-        msg(`<b style="color:#c8c8d8">+</b>先人の形見を、墓から拾った：${thingLabel(must(it.rune))}`);
+        msg(say`<b style="color:#c8c8d8">+</b>先人の形見を、墓から拾った：${thingLabel(must(it.rune))}`);
         saved.META.grave = null;
         saveMeta();
         sPickup(gx, gz);
@@ -189,7 +190,7 @@ export function pickupItems(): void {
         vfx.hpFlash = 0.6;
         renderStatus();
         sHeal(sx, sz);
-        msg('<b style="color:#8fe0ff">~</b>泉の光が体を満たし、傷がすっかり癒えた。泉は静かに光を失った。');
+        msg(say('<b style="color:#8fe0ff">~</b>泉の光が体を満たし、傷がすっかり癒えた。泉は静かに光を失った。'));
         for (let q = 0; q < 30; q++) {
           const a = mr() * 6.28;
           spawn(
@@ -274,7 +275,7 @@ export function grabItem(it: Item, k: number, x: number, z: number, dest?: unkno
       w.traits.push({ k: must(it.forgeK), lv: must(it.forgeTo) });
     }
     msg(
-      `<b style="color:#bcdcff">T</b>${lookup(RUNE_DEF, w.type).name}の「${trName(w.type, { k: must(it.forgeK) })}」が Lv${it.forgeTo} になった。`,
+      say`<b style="color:#bcdcff">T</b>${lookup(RUNE_DEF, w.type).name}の「${trName(w.type, { k: must(it.forgeK) })}」が Lv${it.forgeTo} になった。`,
     );
     sPickup(x, z);
     renderHotbar();
@@ -284,14 +285,14 @@ export function grabItem(it: Item, k: number, x: number, z: number, dest?: unkno
   if (it.opt === 'open') {
     applyOpen(must(it.target));
     if (adv.runState.slotPend === it.grp) adv.runState.slotPend = null;
-    msg(`<b style="color:#ffe3a0">{ }</b>${it.label}が開いた。`);
+    msg(say`<b style="color:#ffe3a0">{ }</b>${it.label}が開いた。`);
     sChoose();
     return;
   }
   if (it.opt === 'heal') {
     player.hp = healed();
     renderStatus();
-    msg('<b style="color:#ff9aa8">+</b>温かな光が、傷を塞いでいく。');
+    msg(say('<b style="color:#ff9aa8">+</b>温かな光が、傷を塞いでいく。'));
     sHeal(x, z);
     return;
   }
@@ -314,7 +315,7 @@ export function openSlot(cell: number): void {
   const opts: { target: string; label: string }[] = [];
   for (const h of ['R', 'L'] as const)
     if ((must(gear.hands)[h].slotN || 2) < SLOT_MAX)
-      opts.push({ target: 'slot' + h, label: `${h === 'L' ? '左' : '右'}手に、ルーンの枠をもう1つ` });
+      opts.push({ target: 'slot' + h, label: jp`${h === 'L' ? '左' : '右'}手に、ルーンの枠をもう1つ` });
   if ((adv.runState.bodyOpen || 0) < 2) opts.push({ target: 'body', label: '身の護符の枠' });
   sChime(player.x, player.z, 0.5);
   setTimeout(() => sChime(player.x, player.z, 0.4), 220);
@@ -338,13 +339,13 @@ export function openSlot(cell: number): void {
   }
   if (!opts.length) {
     const ru = makeRune(randomRuneType(keyedRand('slot', levelSeed(), cell)));
-    msg('<b style="color:#ffe3a0">{ }</b>空の枠を手にした。開ける枠はもうない。枠は、ひとつのルーンに姿を変えた。');
+    msg(say('<b style="color:#ffe3a0">{ }</b>空の枠を手にした。開ける枠はもうない。枠は、ひとつのルーンに姿を変えた。'));
     takeRune(ru);
     return;
   }
   if (opts.length === 1) {
     applyOpen(nth(opts, 0).target);
-    msg(`<b style="color:#ffe3a0">{ }</b>空の枠を手にした。${nth(opts, 0).label}が開いた。`);
+    msg(say`<b style="color:#ffe3a0">{ }</b>空の枠を手にした。${nth(opts, 0).label}が開いた。`);
     return;
   }
   const grp = 'slotpick' + ++adv.slotPickN;
@@ -363,7 +364,7 @@ export function openSlot(cell: number): void {
     }),
   );
   adv.runState.slotPend = grp;
-  msg('<b style="color:#ffe3a0">{ }</b>空の枠を手にした。どの枠を開けるか、選ぶ。');
+  msg(say('<b style="color:#ffe3a0">{ }</b>空の枠を手にした。どの枠を開けるか、選ぶ。'));
 }
 
 /** 伝説の物 it を手にした時（音と伝言。3つそろったら、底へ向かう一言） */
@@ -377,8 +378,8 @@ export function pickLegend(it: Item): void {
   sChime(player.x, player.z, 0.6);
   setTimeout(() => sChime(player.x, player.z, 0.5), 250);
   setTimeout(() => sChime(player.x, player.z, 0.4), 500);
-  msg(`<b style="color:${css(c)}">${kd.ch}</b><b style="color:${css(c)}">${lookup(L.items, k).name}</b>を手にした。`);
-  msg(`<span class="lab">${lookup(L.items, k).lore}</span>`);
+  msg(say`<b style="color:${css(c)}">${kd.ch}</b><b style="color:${css(c)}">${lookup(L.items, k).name}</b>を手にした。`);
+  msg(`<span class="lab">${say(lookup(L.items, k).lore)}</span>`);
   if (L.have.size === 3)
-    setTimeout(() => msg(`<b style="color:#ffe9b0">*</b>三つの光が、手の中で同じ方へ震えている。ずっと下の、闇の底へ。`), 1800);
+    setTimeout(() => msg(say`<b style="color:#ffe9b0">*</b>三つの光が、手の中で同じ方へ震えている。ずっと下の、闇の底へ。`), 1800);
 }

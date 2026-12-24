@@ -1,5 +1,6 @@
 // プレイヤーの動き：通れない所の当たり判定、歩く・泳ぐ・滑る・転がる・
 // 突進、通れない所の一言、生き物に押されること、カメラ。状態の入れ物 player・here・ui・gfx・edge・keys に頼る。
+import { say } from './lang.ts';
 import { steer } from './steer.ts';
 import { must } from './array.ts';
 import { sFall, sRumble, sSplash, sStep } from './audio.ts';
@@ -135,7 +136,9 @@ export function updatePlayer(dt: number): void {
         if (!ui.tallMsg) {
           ui.tallMsg = true;
           msg(
-            '<b style="color:#7ad86a">"</b>背の高い茂みを踏み分けた。茂みは視線を遮る。獣との間に挟めば、身を隠す壁になる。踏み分けた跡は、しばらくすると元に戻る。',
+            say(
+              '<b style="color:#7ad86a">"</b>背の高い茂みを踏み分けた。茂みは視線を遮る。獣との間に挟めば、身を隠す壁になる。踏み分けた跡は、しばらくすると元に戻る。',
+            ),
           );
         }
         trample(pci);
@@ -144,7 +147,7 @@ export function updatePlayer(dt: number): void {
     if (!lq) blaze.scent[pci] = clock.time;
     if (lq === LQ_DEEP && !level().swimMsg) {
       level().swimMsg = true;
-      msg('<b style="color:#5aa0ff">~</b>深い水に入った。足が届かない。ゆっくりと泳いで進む。');
+      msg(say('<b style="color:#5aa0ff">~</b>深い水に入った。足が届かない。ゆっくりと泳いで進む。'));
     }
     const ix = -sy * fw + cy * st,
       iz = -cy * fw - sy * st,
@@ -181,7 +184,7 @@ export function updatePlayer(dt: number): void {
     const onIce = level().surface[pci] === SF_ICE && !level().liquid[pci] && !level().bridge[pci];
     if (onIce && !level().iceMsg) {
       level().iceMsg = true;
-      msg('<b style="color:#b8e4ff">=</b>氷の上だ。足が滑る。止まるにも、曲がるにも時間がかかる。');
+      msg(say('<b style="color:#b8e4ff">=</b>氷の上だ。足が滑る。止まるにも、曲がるにも時間がかかる。'));
     }
     if (level().thin[pci] && !level().liquid[pci]) crackIce(pci, dt);
     const BSP = 1 + 0.15 * bodyN('swift'),
@@ -235,20 +238,20 @@ export function updatePlayer(dt: number): void {
       edge.idle = 0;
       if (blocked === 'chasm') {
         edge.hint = showHint(
-          `裂け目の縁だ。このまま進み続けると飛び降りる <b>[${'#'.repeat(Math.min(5, Math.floor(edge.t / 0.24)))}${'-'.repeat(5 - Math.min(5, Math.floor(edge.t / 0.24)))}]</b>`,
+          say`裂け目の縁だ。このまま進み続けると飛び降りる <b>[${'#'.repeat(Math.min(5, Math.floor(edge.t / 0.24)))}${'-'.repeat(5 - Math.min(5, Math.floor(edge.t / 0.24)))}]</b>`,
         );
         if (edge.t > 1.2 && !here.trans) {
           here.trans = { phase: 'out', t: 0, regen: false };
           player.fall = true;
           sRumble(0.5, 1.4);
           sFall();
-          msg('<b style="color:#9a7cff">:</b>裂け目へ身を投じ、闇の中を下の階層へと落ちていく……');
+          msg(say('<b style="color:#9a7cff">:</b>裂け目へ身を投じ、闇の中を下の階層へと落ちていく……'));
         }
       } else if (blocked === 'lava') {
-        edge.hint = showHint('溶岩の熱が行く手を阻んでいる。これ以上は近づけない');
+        edge.hint = showHint(say('溶岩の熱が行く手を阻んでいる。これ以上は近づけない'));
         must(must(gfx.finalPass).uniforms['uHeat']).value = Math.min(1.4, must(must(gfx.finalPass).uniforms['uHeat']).value + dt * 2);
-      } else if (blocked === 'gate') edge.hint = showHint('鉄格子が行く手を塞いでいる。どこかに開ける仕掛けがあるはずだ');
-      else if (blocked === 'xtal') edge.hint = showHint('結晶に行く手を塞がれている。光は通るが、体は通れない');
+      } else if (blocked === 'gate') edge.hint = showHint(say('鉄格子が行く手を塞いでいる。どこかに開ける仕掛けがあるはずだ'));
+      else if (blocked === 'xtal') edge.hint = showHint(say('結晶に行く手を塞がれている。光は通るが、体は通れない'));
     } else {
       edge.idle += dt;
       if (edge.idle > 0.15) edge.t = 0;

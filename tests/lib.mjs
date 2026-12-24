@@ -115,11 +115,11 @@ export async function withBrowser(fn, { prod = false, root = ROOT } = {}) {
 export async function newPage(
   browser,
   errs,
-  { width = 960, height = 540, still = false, realLock = false, device = null, hud = true } = {},
+  { width = 960, height = 540, still = false, realLock = false, device = null, hud = true, locale = 'ja-JP' } = {},
 ) {
   const pg = device
-    ? await (await browser.newContext({ ...must(devices[device], `端末 ${String(device)}`) })).newPage()
-    : await browser.newPage({ viewport: { width, height } });
+    ? await (await browser.newContext({ ...must(devices[device], `端末 ${String(device)}`), locale })).newPage()
+    : await browser.newPage({ viewport: { width, height }, locale });
   pg.on('pageerror', (e) => errs.push(annotate(String(e.stack || e)).slice(0, 600)));
   pg.on('requestfailed', (r) => console.log('request failed:', r.url(), r.failure()?.errorText || ''));
   if (!realLock)
@@ -405,3 +405,36 @@ export const setView = (pg, setup) =>
     __test.fov();
     return null;
   }, setup);
+
+// 部品 id の枠の行ごとの、最後の文字の右端（枠の行だけ）。どの行も同じなら、右の縦線が揃っている。
+// パネルのフォントは、文字の範囲ごとのファイルを使う時に読む。読み終わる前は代わりのフォントで描かれて幅が違うので、待ってから測る
+export const rightEdges = (pg, id) =>
+  pg.evaluate(async (id) => {
+    const el = document.getElementById(id),
+      rng = document.createRange(),
+      lines = [[]];
+    el.getBoundingClientRect();
+    await document.fonts.ready;
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = walk.nextNode()))
+      for (let i = 0; i < n.data.length; i++) {
+        if (n.data[i] === '\n') {
+          lines.push([]);
+          continue;
+        }
+        rng.setStart(n, i);
+        rng.setEnd(n, i + 1);
+        lines.at(-1).push([n.data[i], rng.getBoundingClientRect().right]);
+      }
+    return lines
+      .filter((l) => l.length)
+      .map((l) => {
+        const text = l
+          .map((c) => c[0])
+          .join('')
+          .trimEnd();
+        return { text, end: l.findLast((c) => c[0] !== ' ')[1], frame: /[|+]$/.test(text) };
+      })
+      .filter((l) => l.frame);
+  }, id);

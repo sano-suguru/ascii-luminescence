@@ -681,7 +681,6 @@ export interface SwapState {
 export interface Build {
   L: { atk: number; slots: number[] };
   R: { atk: number; slots: number[] };
-  label: string;
 }
 /** 始めの案内（src/lib/guide.ts）の途中（出している一言 id と、出してからの秒 t・#hint の番号 n、次を出すまでの秒 gap、歩いた道のり walked・走った秒 ran・溜めた秒 cast・放ったか shot） */
 export interface Guide {

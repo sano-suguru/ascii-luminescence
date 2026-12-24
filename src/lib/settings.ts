@@ -2,12 +2,15 @@
 // 設定を足す時は LIST に1行足す。値は、それぞれの持ち主（src/lib/screens.ts・lookset.ts・touchpad.ts・padset.ts・status.ts）が覚えて残す。
 // 押すと次の段になる。パッドでは、左右で前後の段に動かせる（src/lib/padnav.ts が data-set を見て stepSetting を呼ぶ）。
 import { nth } from './array.ts';
+import { LANGS, lang, say, stepLang } from './lang.ts';
+import { renderLog } from './log.ts';
 import { LOOKSET, MOUSE, stepMouse, toggleFlip } from './lookset.ts';
 import { type PadDial, padName, turnDial } from './padset.ts';
+import { renderHotbar } from './hotbar.ts';
 import { sizeMap } from './minimap.ts';
 import { stepMusic, stepSnd } from './screens.ts';
 import { SND_NAME } from './sound.ts';
-import { MUS, SND, ui } from './state.ts';
+import { MUS, SND, msgs, ui } from './state.ts';
 import { cycleUi, renderStatus } from './status.ts';
 import { padTo } from './text.ts';
 import { TEXT, stepText } from './textsize.ts';
@@ -32,9 +35,22 @@ const pad = (k: PadDial, name: string): Setting => ({
   when: () => ui.padOn,
 });
 const LIST: Setting[] = [
+  {
+    k: 'lang',
+    name: '言葉（Language）',
+    now: () => LANGS[lang.cur]?.name ?? '',
+    step: (dir) => {
+      stepLang(dir);
+      // 出ている伝言は、前の言葉のままなので消す
+      msgs.length = 0;
+      renderLog();
+      renderStatus();
+      renderHotbar();
+    },
+  },
   { k: 'snd', name: '音量', now: () => nth(SND_NAME, SND.lv), step: stepSnd },
   { k: 'bgm', name: '音楽', now: () => nth(SND_NAME, MUS.lv), step: stepMusic },
-  { k: 'ui', name: '画面の表示', now: () => nth(['通常', '最小', 'なし'], ui.uiMode), step: (dir) => cycleUi(dir) },
+  { k: 'ui', name: '画面の表示', now: () => nth([say('通常'), say('最小'), say('なし')], ui.uiMode), step: (dir) => cycleUi(dir) },
   {
     k: 'text',
     name: '文字の大きさ',
@@ -48,7 +64,7 @@ const LIST: Setting[] = [
   // 見回す速さは、マウス・指・パッドで別の段を持つ。使っている物だけを出す
   { k: 'mouse', name: 'マウスの見回す速さ', now: () => nth(MOUSE.names, LOOKSET.mouse), step: stepMouse, when: () => !ui.touch },
   { k: 'look', name: '指の見回す速さ', now: () => nth(LOOK.names, lookLevel()), step: stepLook, when: () => ui.touch },
-  { k: 'flip', name: '上下の見回し', now: () => (LOOKSET.flip ? '逆' : 'ふつう'), step: () => toggleFlip() },
+  { k: 'flip', name: '上下の見回し', now: () => (LOOKSET.flip ? say('逆') : say('ふつう')), step: () => toggleFlip() },
   pad('look', 'パッドの見回す速さ'),
   pad('curve', 'スティックの効き方'),
   pad('dead', 'スティックの遊び'),
@@ -57,7 +73,7 @@ const LIST: Setting[] = [
   {
     k: 'perf',
     name: '速度の表示',
-    now: () => (ui.perfOn ? 'オン' : 'オフ'),
+    now: () => (ui.perfOn ? say('オン') : say('オフ')),
     step: () => {
       ui.perfOn = !ui.perfOn;
       renderStatus();
@@ -69,7 +85,7 @@ const NAME_W = 20;
 /** 設定の行（cls はボタンのクラス、mark は行の頭の印の欄） */
 export const settingRows = (cls: string, mark: string): string[] =>
   LIST.filter((s) => !s.when || s.when()).map(
-    (s) => `<button class="${cls}" type="button" data-set="${s.k}">${mark}${padTo(s.name, NAME_W)}&lt; ${s.now()} &gt;</button>`,
+    (s) => `<button class="${cls}" type="button" data-set="${s.k}">${mark}${padTo(say(s.name), NAME_W)}&lt; ${say(s.now())} &gt;</button>`,
   );
 /** 設定 k を dir だけ動かす */
 export function stepSetting(k: string, dir: number): void {

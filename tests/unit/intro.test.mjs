@@ -175,7 +175,7 @@ describe('指紋', () => {
     expect(calls.filter((c) => c.name === 'enter' && c.mock.includes('took')).length).toBeGreaterThan(5);
     expect(calls.filter((c) => c.mock.includes('setDbg') || c.dom.includes('dbgp')).length).toBeGreaterThan(0);
     caseOut('intro', all);
-    expect([fnv(all), all.length]).toEqual(['81c15d58', 3359672]);
+    expect([fnv(all), all.length]).toEqual(['414ab62e', 3360023]);
   }, 120000);
   it('開発用の命令（8の場合）の指紋', async () => {
     const all = await debugCases(F, 8),

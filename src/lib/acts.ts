@@ -11,6 +11,7 @@ import { hurtPlayer, monsterStrike, onDodged } from './combat.ts';
 import { handOf } from './foeshots.ts';
 import { G } from './glyphs.ts';
 import { chillArea, ignite } from './ground.ts';
+import { jp, say } from './lang.ts';
 import { msg } from './log.ts';
 import { canStep, hostile, summon } from './monsters.ts';
 import { MOVES, type Move, inShape, outline } from './moves.ts';
@@ -188,11 +189,11 @@ function strike(m: Mob, mv: Move): boolean {
     onDodged(m);
     if (clock.time - (monsterStrike.mt || -9) > 2) {
       monsterStrike.mt = clock.time;
-      msg(`<b style="color:#9fe0ff">~</b>転がって${mname(m)}の${mv.name}をかわした！`);
+      msg(say`<b style="color:#9fe0ff">~</b>転がって${mname(m)}の${mv.name}をかわした！`);
     }
     return false;
   }
-  hurtPlayer(roll(mv.dmg[0], mv.dmg[1]), `${m.ty.name}の${mv.name}`, m);
+  hurtPlayer(roll(mv.dmg[0], mv.dmg[1]), jp`${m.ty.name}の${mv.name}`, m);
   if (mv.leave === 'ice') player.numbT = 2.2;
   return true;
 }
@@ -363,7 +364,7 @@ function rage(m: Mob): void {
       );
     }
   });
-  msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}の目の色が変わった。攻めが激しくなる！`);
+  msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}の目の色が変わった。攻めが激しくなる！`);
 }
 /** 生き物 m が sec 秒、技をやめて動かない（目を回している間と、王の影の変身の間） */
 export function standStill(m: Mob, sec: number): void {
@@ -389,7 +390,7 @@ export function webFell(x: number, z: number): void {
   for (const m of here.monsters) {
     if (m.dead || !m.noticed || !m.ty.boss || m.ty.sk !== 'S' || Math.hypot(m.x - x, m.z - z) > 9 || clock.time < (m.burnAt ?? 0)) continue;
     m.burnAt = clock.time + 9;
-    dizzy(m, 3, `糸を伝った火に巻かれて、${mname(m)}がもがいている！`);
+    dizzy(m, 3, say`糸を伝った火に巻かれて、${mname(m)}がもがいている！`);
   }
 }
 /** 技をやめる（崩された・相手がいなくなった） */
@@ -472,7 +473,7 @@ export function actStep(m: Mob, dt: number, dp: number): boolean {
         m.dizzyT = a.mv.crash;
         vfx.shake = Math.max(vfx.shake, 0.3);
         sBoom(0.4);
-        msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}は壁にぶつかり、目を回している！`);
+        msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}は壁にぶつかり、目を回している！`);
       }
     }
     return true;

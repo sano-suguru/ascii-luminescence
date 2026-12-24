@@ -52,7 +52,7 @@ const SKILL_NAME = { expert: '慣れた人', novice: '初めての人' };
 /** 1周 */
 async function play(browser, base, opt) {
   const errs = [],
-    ctx = await browser.newContext({ viewport: { width: 480, height: 270 } }),
+    ctx = await browser.newContext({ locale: 'ja-JP', viewport: { width: 480, height: 270 } }),
     pg = await newPage({ newPage: () => ctx.newPage() }, errs);
   // 音は作らせない：テスト用モードでは音の時計が止まっていて、鳴り終わらない音が溜まり、長い周でメモリが足りなくなる（遊びの中身は変わらない）
   if (!draw)

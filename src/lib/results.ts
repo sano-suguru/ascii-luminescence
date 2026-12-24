@@ -3,6 +3,7 @@
 import { lookup, must, nth } from './array.ts';
 import { sChime } from './audio.ts';
 import { css } from './color.ts';
+import { say, sayTitle } from './lang.ts';
 import { getLegend } from './legend.ts';
 import { LEGEND_KINDS, LEGEND_ORDER } from './names.ts';
 import { padKey } from './padset.ts';
@@ -30,8 +31,8 @@ export interface LoreResult {
 export function resultPlace(): string {
   const pl = placeLabel();
   return /^[0-9]+$/.test(String(pl).trim())
-    ? `深度${here.depth}（${(here.D && here.D.stratum && here.D.stratum.name) || ''}）`
-    : `${pl}（深度${here.depth}）`;
+    ? say`深度${here.depth}（${(here.D && here.D.stratum && here.D.stratum.name) || ''}）`
+    : say`${pl}（深度${here.depth}）`;
 }
 /** この探索で得る伝承（届いた深さ・倒した主・最深部へ持ち帰った伝説の物・王の影に勝った・上がったレベル・新しく記した反応・初めて会った忘れられた獣。試練で倍になる） */
 export function runLore(victory: boolean): LoreResult {
@@ -41,18 +42,18 @@ export function runLore(victory: boolean): LoreResult {
       if (v > 0) parts.push([lab, n, v]);
     },
     md = (adv.runStats && adv.runStats.maxDepth) || here.depth;
-  add('到達した深さ', `深度${md}`, md * 2);
+  add(say('到達した深さ'), say`深度${md}`, md * 2);
   const lords = adv.runState.lordsDone ? adv.runState.lordsDone.size : 0;
-  add('倒した支道の主', `${lords}体`, lords * 8);
+  add(say('倒した支道の主'), say`${lords}体`, lords * 8);
   const pl = L && md >= FINAL_DEPTH ? L.have.size : 0;
-  add('最深部へ持ち帰った伝説の物', `${pl}つ`, pl * 6); // only those brought to the bottom
-  if (victory) add('王の影に勝った', '', 30);
+  add(say('最深部へ持ち帰った伝説の物'), say`${pl}つ`, pl * 6); // only those brought to the bottom
+  if (victory) add(say('王の影に勝った'), '', 30);
   const lg = Math.max(0, (adv.lvl.n || 1) - 1);
-  add('上がったレベル', `${lg}つ`, lg);
+  add(say('上がったレベル'), say`${lg}つ`, lg);
   const nb = Math.max(0, saved.BOOK.size - ((adv.runStats && adv.runStats.book0) || 0));
-  add('新しく記した反応', `${nb}つ`, nb * 3);
+  add(say('新しく記した反応'), say`${nb}つ`, nb * 3);
   const nbe = (adv.runStats && adv.runStats.beastsNew) || 0;
-  add('初めて出会った忘れられた獣', `${nbe}体`, nbe * 4);
+  add(say('初めて出会った忘れられた獣'), say`${nbe}体`, nbe * 4);
   const base = parts.reduce((a, p) => a + p[2], 0),
     mult = 1 + 0.25 * adv.runTrials.length;
   return { parts, base, mult, total: Math.round(base * mult) };
@@ -70,21 +71,21 @@ export function awardLore(victory: boolean): LoreResult | null {
 /** 結果の画面の、伝承の行（f は枠の文字を包む関数） */
 export function loreRows(R: LoreResult | null, f: (t: string) => string): string[] {
   if (!R) return [];
-  const rows = [`${f('|')}  <b>伝承</b>`];
-  for (const [lab, n, v] of R.parts) rows.push(`${f('|')}    ${padTo(lab + (n ? `（${n}）` : ''), 34)}${String(v).padStart(4)}`);
+  const rows = [say`${f('|')}  <b>伝承</b>`];
+  for (const [lab, n, v] of R.parts) rows.push(`${f('|')}    ${padTo(lab + (n ? say`（${n}）` : ''), 34)}${String(v).padStart(4)}`);
   if (R.mult > 1)
     rows.push(
-      `${f('|')}    ${padTo(`試練（${adv.runTrials.map((k) => lookup({ dusk: '薄明', fury: '猛り' }, k)).join('・')}）`, 34)}  ×${R.mult.toFixed(2)}`,
+      `${f('|')}    ${padTo(say`試練（${adv.runTrials.map((k) => lookup({ dusk: say('薄明'), fury: say('猛り') }, k)).join(say('・'))}）`, 34)}  ×${R.mult.toFixed(2)}`,
     );
   rows.push(
-    `${f('|')}    ${padTo('合計', 34)}<b style="color:#ffe3a0">${String('+' + R.total).padStart(4)}</b>`,
-    `${f('|')}    <span class="lab">累計 ${saved.META.lore}　　使える伝承 ${loreLeft()}</span>`,
+    `${f('|')}    ${padTo(say('合計'), 34)}<b style="color:#ffe3a0">${String('+' + R.total).padStart(4)}</b>`,
+    say`${f('|')}    <span class="lab">累計 ${saved.META.lore}　　使える伝承 ${loreLeft()}</span>`,
   );
   if (UNLOCKS.some((u) => !unlocked(u.id) && u.cost <= loreLeft()))
-    rows.push(`${f('|')}    <span style="color:#ffe3a0">解放できるものがある（タイトルの［解放］から）</span>`);
+    rows.push(say`${f('|')}    <span style="color:#ffe3a0">解放できるものがある（タイトルの［解放］から）</span>`);
   else {
     const nx = UNLOCKS.filter((u) => !unlocked(u.id)).sort((a, b) => a.cost - b.cost)[0];
-    if (nx) rows.push(`${f('|')}    <span class="lab">次の解放まで あと ${nx.cost - loreLeft()}（${nx.name} ${nx.cost}）</span>`);
+    if (nx) rows.push(say`${f('|')}    <span class="lab">次の解放まで あと ${nx.cost - loreLeft()}（${nx.name} ${nx.cost}）</span>`);
   }
   return rows;
 }
@@ -127,16 +128,16 @@ export function saveGrave(): void {
 }
 /** 結果の画面の、墓に遺す物を選ぶ行（f は枠の文字を包む関数） */
 export function graveRows(f: (t: string) => string): string[] {
-  const rows = [`${f('|')}  <b>墓に遺すもの</b>　<span class="lab">（ひとつ選ぶ。次の探索で、同じ深さに墓が現れる）</span>`];
+  const rows = [say`${f('|')}  <b>墓に遺すもの</b>　<span class="lab">（ひとつ選ぶ。次の探索で、同じ深さに墓が現れる）</span>`];
   const opt = (i: number, label: string) =>
     `${f('|')}    <button class="row gv" data-gv="${i}"><span class="mk">${ui.graveSel === i ? '&gt;' : ' '}</span> ${label}</button>`;
-  rows.push(opt(0, '<span class="lab">遺さない</span>'));
+  rows.push(opt(0, say('<span class="lab">遺さない</span>')));
   ui.graveCands.forEach((ru, i) => rows.push(opt(i + 1, clipHtml(thingLabel(ru), 48))));
   return rows;
 }
 /** ［新しい探索へ］のボタン（頭に、キーかパッドのボタンの名前。指の時は押すだけなので付けない） */
 export const newRunButton = (): string =>
-  `<button class="row" id="newRunB">${byInput('<b>[Enter]</b> ', '', `<b>[${padKey('A')}]</b> `)}新しい探索へ</button>`;
+  say`<button class="row" id="newRunB">${byInput('<b>[Enter]</b> ', '', `<b>[${padKey('A')}]</b> `)}新しい探索へ</button>`;
 /** 勝った（王の影を倒した）時の画面（死んだ時の画面と同じ所に、明るく。墓は遺さない） */
 export function victory(): void {
   if (adv.won) return;
@@ -156,18 +157,18 @@ export function victory(): void {
   document.body.classList.add('over');
   const draw = () => {
     el.innerHTML = boxText([
-      f('+-- 光 は 戻 っ た ---'),
+      f(say('+-- 光 は 戻 っ た ---')),
       f('|'),
       ...LEGEND_ORDER.map(
         (k) =>
-          `${f('|')}  <b style="color:${css(lookup(LEGEND_KINDS, k).col)}">${lookup(LEGEND_KINDS, k).ch}</b> ${lookup(must(L, '伝説の物').items, k).name}`,
+          `${f('|')}  <b style="color:${css(lookup(LEGEND_KINDS, k).col)}">${lookup(LEGEND_KINDS, k).ch}</b> ${sayTitle(lookup(must(L, '伝説の物').items, k).name)}`,
       ),
       f('|'),
-      `${f('|')}  Lv${adv.lvl.n}　倒した敵 ${adv.runStats.kills}　時間 ${mm}:${ss}　シード ${adv.runSeed}`,
+      say`${f('|')}  Lv${adv.lvl.n}　倒した敵 ${adv.runStats.kills}　時間 ${mm}:${ss}　シード ${adv.runSeed}`,
       f('|'),
       ...loreRows(R, f),
       f('|'),
-      `${f('|')}  ${must(adv.HIST).civ.name}の地の底に、ひとつの灯りがともった。`,
+      say`${f('|')}  ${must(adv.HIST).civ.name}の地の底に、ひとつの灯りがともった。`,
       f('|'),
       `${f('|')}  ${newRunButton()}`,
       f('+---'),

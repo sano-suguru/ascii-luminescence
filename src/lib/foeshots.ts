@@ -12,6 +12,7 @@ import { css } from './color.ts';
 import { applyHit, hurtPlayer, onDodged } from './combat.ts';
 import type { Spec } from './gear.ts';
 import { G } from './glyphs.ts';
+import { jp, say } from './lang.ts';
 import { msg } from './log.ts';
 import { hostile, statOf } from './monsters.ts';
 import { mname } from './names.ts';
@@ -194,7 +195,7 @@ export function parryShots(sp: Spec, dir: readonly [number, number, number], rea
   }
   if (clock.time - ui.shotParryMsgT > 2) {
     ui.shotParryMsgT = clock.time;
-    msg(`<b style="color:#9fe0ff">/</b>刃で${mname(first.src)}の${first.name ?? '光の矢'}を斬り返した！`);
+    msg(say`<b style="color:#9fe0ff">/</b>刃で${mname(first.src)}の${first.name ?? '光の矢'}を斬り返した！`);
   }
   return n;
 }
@@ -258,14 +259,14 @@ export function updateFoeShots(dt: number): void {
         onDodged(s.src);
         if (clock.time - ui.shotDodgeMsgT > 2) {
           ui.shotDodgeMsgT = clock.time;
-          msg(`<b style="color:#9fe0ff">~</b>転がって${mname(s.src)}の${s.name ?? '光の矢'}をかわした！`);
+          msg(say`<b style="color:#9fe0ff">~</b>転がって${mname(s.src)}の${s.name ?? '光の矢'}をかわした！`);
         }
       } else {
-        hurtPlayer(s.dmg, `${s.src.ty.name}の${s.name ?? '光の矢'}`, s.src);
+        hurtPlayer(s.dmg, jp`${s.src.ty.name}の${s.name ?? '光の矢'}`, s.src);
         if (!s.name && clock.time - ui.shotHitMsgT > 4) {
           ui.shotHitMsgT = clock.time;
           msg(
-            `<b style="color:${css(s.src.ty.col)}">${s.src.ty.ch}</b>${mname(s.src)}の光の矢が刺さった。撃つ前の光を見て、転がってかわせる。`,
+            say`<b style="color:${css(s.src.ty.col)}">${s.src.ty.ch}</b>${mname(s.src)}の光の矢が刺さった。撃つ前の光を見て、転がってかわせる。`,
           );
         }
         continue;

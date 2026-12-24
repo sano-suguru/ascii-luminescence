@@ -47,9 +47,9 @@ export const MMC = 45,
   MPAD = 11;
 /** ミニマップの明るさ（0 から 1 より上）を、色の値（0 から 255）にする */
 export const tone = (v: number): number => Math.round(255 * (1 - Math.exp(-v * 1.7)));
-/** 装備の画面の幅 PACK_W、手の枠の幅 PACK_SLOT、袋の行の数 BAG_LINES */
+/** 装備の画面の幅 PACK_W、手の枠の幅 PACK_SLOT（身の護符の枠は、名前が長いので1つ半）、袋の行の数 BAG_LINES */
 export const PACK_W = 84,
-  PACK_SLOT = 14,
+  PACK_SLOT = 15,
   BAG_LINES = 2;
 /** 祭壇の画面の幅 */
 export const ALTAR_W = 72;

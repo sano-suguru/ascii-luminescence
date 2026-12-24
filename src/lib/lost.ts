@@ -2,6 +2,7 @@
 // 部品の作り直しは three.js がする（落ちた事件を止めて戻るのを待ち、戻ったら、文字の絵・動く物の形・シェーダーを次に描く時に送り直す）。
 // ここは、落ちている間に敵が動かないように止め、画面に一言出し、戻らなければ読み直しの案内を出す。
 import { must } from './array.ts';
+import { say } from './lang.ts';
 import { setMenu } from './menu.ts';
 import { rebuildWorld } from './build.ts';
 import { menuOnHide } from './screens.ts';
@@ -18,7 +19,7 @@ function notice(text: string, reload = false): void {
   el.classList.toggle('show', text !== '');
   if (!reload) return;
   const b = document.createElement('button');
-  b.textContent = '[読み直す]';
+  b.textContent = say('[読み直す]');
   b.onclick = () => location.reload();
   el.append(b);
 }
@@ -33,11 +34,14 @@ export function initLost(): void {
     if (menuOnHide()) setMenu(true);
     // 読み直しのボタンを押せるように、マウスを放す
     if (document.pointerLockElement) document.exitPointerLock();
-    notice('画面が途切れました。作り直しています…');
+    notice(say('画面が途切れました。作り直しています…'));
     setTimeout(() => {
       if (!lost || k !== n) return;
       const run = saved.RUN_ON && ui.started && !adv.dead;
-      notice('画面を作り直せませんでした。ページを読み直してください。' + (run ? '探索は、この階の入り口から続けられます。' : ''), true);
+      notice(
+        say('画面を作り直せませんでした。ページを読み直してください。') + (run ? say('探索は、この階の入り口から続けられます。') : ''),
+        true,
+      );
     }, LOST_WAIT * 1000);
   });
   gl.addEventListener('webglcontextrestored', () => {

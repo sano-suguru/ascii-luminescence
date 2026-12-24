@@ -116,7 +116,9 @@ await withBrowser(async ({ browser, base }) => {
   for (const device of ['iPhone SE landscape', 'iPhone 13 landscape', 'Pixel 7 landscape', '750x312']) {
     const pg =
       device === '750x312'
-        ? await (await browser.newContext({ viewport: { width: 750, height: 312 }, hasTouch: true, isMobile: true })).newPage()
+        ? await (
+            await browser.newContext({ locale: 'ja-JP', viewport: { width: 750, height: 312 }, hasTouch: true, isMobile: true })
+          ).newPage()
         : await newPage(browser, errs, { device });
     await openTest(pg, base, 'seed=202');
     await tapEnter(pg);
@@ -542,7 +544,9 @@ await withBrowser(async ({ browser, base }) => {
 
   // ---------------------------------------------------------------- 9. 狭い画面（本物の大きさ 750×312）：パネル・指の時の文言・[持ち替え]・始めの一言
   {
-    const pg = await (await browser.newContext({ viewport: { width: 750, height: 312 }, hasTouch: true, isMobile: true })).newPage();
+    const pg = await (
+      await browser.newContext({ locale: 'ja-JP', viewport: { width: 750, height: 312 }, hasTouch: true, isMobile: true })
+    ).newPage();
     pg.on('pageerror', (e) => errs.push(String(e.stack || e).slice(0, 600)));
     await openTest(pg, base, 'seed=202');
     const E = (f, a) => pg.evaluate(f, a);
@@ -1061,7 +1065,9 @@ await withBrowser(async ({ browser, base }) => {
   ]) {
     const pg = opts
       ? await newPage(browser, errs, opts)
-      : await (await browser.newContext({ viewport: { width: 750, height: 312 }, hasTouch: true, isMobile: true })).newPage();
+      : await (
+          await browser.newContext({ locale: 'ja-JP', viewport: { width: 750, height: 312 }, hasTouch: true, isMobile: true })
+        ).newPage();
     if (!opts) pg.on('pageerror', (e) => errs.push(String(e.stack || e).slice(0, 600)));
     if (standalone !== undefined)
       await pg.addInitScript(

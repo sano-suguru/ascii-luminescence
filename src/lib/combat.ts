@@ -46,6 +46,7 @@ import { type Spec, bodyN, type Side, atkType, heldWeapon, isTwo, specOf, turnEl
 import { G } from './glyphs.ts';
 import { VOLLEY_GAP, vmLowL } from './hands.ts';
 import { chillArea, chillMob, ignite } from './ground.ts';
+import { say } from './lang.ts';
 import { getLegend, legendOfBranch } from './legend.ts';
 import { msg } from './log.ts';
 import { foe, BL, canStep, hostile, seekable, shapeShift, statOf, summon } from './monsters.ts';
@@ -554,7 +555,9 @@ export function lordFell(m: Mob): void {
     });
     sChime(m.x, m.z, 0.6);
     setTimeout(() => sChime(m.x, m.z, 0.5), 300);
-    msg(`<b style="color:${css(c)}">${lookup(LEGEND_KINDS, k).ch}</b>${mname(m)}が崩れ落ちた。その胸の奥から、ひとつの光がこぼれ落ちた。`);
+    msg(
+      say`<b style="color:${css(c)}">${lookup(LEGEND_KINDS, k).ch}</b>${mname(m)}が崩れ落ちた。その胸の奥から、ひとつの光がこぼれ落ちた。`,
+    );
   }
 }
 /** 経験を得る（溜まればレベルが上がり、上がった数だけ選ぶ機会が増える。上がった時は音と光の輪） */
@@ -1308,7 +1311,7 @@ export function boom(i: number): void {
   }
   if (clock.time - blaze.lastBoom > 3 && dd < 34) {
     blaze.lastBoom = clock.time;
-    msg('<b style="color:#ffb347">*</b>沼のガスに火が回り、轟音とともに爆ぜた！');
+    msg(say('<b style="color:#ffb347">*</b>沼のガスに火が回り、轟音とともに爆ぜた！'));
   }
 }
 // 型だけの declare namespace で、関数の欄の型を付ける（組み立てで消える）
@@ -1435,7 +1438,7 @@ function clang(m: Mob): void {
   }
   if (clock.time - ui.clangMsgT > 4) {
     ui.clangMsgT = clock.time;
-    msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}の盾に弾かれた。横か背中を狙うか、上から落とすとよい。`);
+    msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}の盾に弾かれた。横か背中を狙うか、上から落とすとよい。`);
   }
 }
 /**
@@ -1845,7 +1848,7 @@ export function damageMonster(m: Mob, n: number, how: string): void {
     } else crumble(m, how);
     sWindupCut(m);
     sFell(m.x, m.z);
-    msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}を倒した。${how === 'fire' ? '炎に巻かれて崩れ落ちた。' : ''}`);
+    msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}を倒した。${how === 'fire' ? '炎に巻かれて崩れ落ちた。' : ''}`);
   }
 }
 /** 目を回している敵が受ける傷の倍率 */
@@ -1877,7 +1880,7 @@ function splitBody(m: Mob): void {
   sBubble(m.x, m.z, 0.4, true);
   if (clock.time - (splitBody.mt ?? -99) > 12) {
     splitBody.mt = clock.time;
-    msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}が、ぷつりと2つに分かれた！ 大きな一撃か、火なら分かれない。`);
+    msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}が、ぷつりと2つに分かれた！ 大きな一撃か、火なら分かれない。`);
   }
 }
 // 型だけの declare namespace で、関数の欄の型を付ける（組み立てで消える）
@@ -1903,7 +1906,7 @@ function collapse(m: Mob): void {
     const t = must(SND.ctx).currentTime;
     sEnv(sTone(t, 'square', 520, 140, 0.25, sOut(m.x, m.z, 0.25)), t, 0.004, 0.22);
   }
-  msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}が崩れ落ちた。骨はまだ、かすかに震えている。`);
+  msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}が崩れ落ちた。骨はまだ、かすかに震えている。`);
 }
 /**
  * プレイヤーが傷を受ける（from は傷の来た所。あれば、画面のその向きの縁が赤く光る。加護と護符で増減。受けた分の一部は取り戻せる。体が赤く光って揺れ、音と伝言（同じ原因は 0.8 秒あける）。
@@ -1929,7 +1932,7 @@ export function hurtPlayer(n: number, cause: string, from?: { x: number; z: numb
   if (clock.time - (hurtPlayer.mt || -9) > 0.8 || hurtPlayer.mc !== cause) {
     hurtPlayer.mt = clock.time;
     hurtPlayer.mc = cause;
-    msg(`<b style="color:#ff5a4a">-</b>${cause}で ${n} のダメージを受けた。`);
+    msg(say`<b style="color:#ff5a4a">-</b>${cause}で ${n} のダメージを受けた。`);
   }
   if (player.hp <= 0) player.hp = 0;
   renderStatus();
@@ -2008,7 +2011,7 @@ export function monsterStrike(m: Mob, dt: number, dp: number): void {
           onDodged(m);
           if (clock.time - (monsterStrike.mt || -9) > 2) {
             monsterStrike.mt = clock.time;
-            msg(`<b style="color:#9fe0ff">~</b>転がって${mname(m)}の攻撃をかわした！`);
+            msg(say`<b style="color:#9fe0ff">~</b>転がって${mname(m)}の攻撃をかわした！`);
           }
         } else hurtPlayer(roll(nth(st, 1), nth(st, 2)), m.ty.name, m);
       }

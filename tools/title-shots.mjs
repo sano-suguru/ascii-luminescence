@@ -39,7 +39,7 @@ const rows = [];
 try {
   for (const [scr, opts] of Object.entries(SCREENS))
     for (const [who, w] of Object.entries(WHO)) {
-      const ctx = await browser.newContext(opts);
+      const ctx = await browser.newContext({ locale: 'ja-JP', ...opts });
       const pg = await ctx.newPage();
       const errs = [];
       pg.on('pageerror', (e) => errs.push(String(e).slice(0, 300)));

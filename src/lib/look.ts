@@ -5,6 +5,7 @@
 import { lookup, must, nth } from './array.ts';
 import { guardedNow } from './altars.ts';
 import type { Door, Fixture, Item, Trap } from './generate.ts';
+import { say } from './lang.ts';
 import { ceilAt } from './lightmap.ts';
 import { DECO_K, DECO_NAMES, FIX_NAMES, TRAP_INFO, lookLine } from './names.ts';
 import { BRANCH_OMEN, REALM_OMEN, SPECIAL_OMEN, STRATUM_OMEN, omenOf, stairsGuarded } from './omens.ts';
@@ -233,7 +234,7 @@ export function look(): void {
     switch (best.k) {
       case 'item': {
         if (best.it.forge) {
-          h = lookLine('T', [0.7, 0.85, 1.0], '鍛えの祭壇', '今持っている武器を、ひとつ鍛えられる（特性を上げる、または足す）');
+          h = lookLine('T', [0.7, 0.85, 1.0], say('鍛えの祭壇'), say('今持っている武器を、ひとつ鍛えられる（特性を上げる、または足す）'));
           break;
         }
         if (best.it.kind === 'grave') {
@@ -241,29 +242,39 @@ export function look(): void {
           h = lookLine(
             '+',
             [0.78, 0.78, 0.9],
-            '先人の墓',
-            `深度${g.depth}で、${g.cause || '何か'}に倒れた。${thingLabel(must(best.it.rune, '墓のルーン'))}が眠っている`,
+            say('先人の墓'),
+            say`深度${g.depth}で、${g.cause || '何か'}に倒れた。${thingLabel(must(best.it.rune, '墓のルーン'))}が眠っている`,
           );
           break;
         }
         if (best.it.kind === 'spring') {
-          h = lookLine('~', [0.5, 0.9, 1], '癒しの泉', best.it.taken ? 'もう光は残っていない' : '触れると、傷がすっかり癒える。一度だけ');
+          h = lookLine(
+            '~',
+            [0.5, 0.9, 1],
+            say('癒しの泉'),
+            best.it.taken ? say('もう光は残っていない') : say('触れると、傷がすっかり癒える。一度だけ'),
+          );
           break;
         }
         if (best.it.guardG !== undefined && guardedNow(best.it)) {
           h = best.it.elitePrize
-            ? lookLine('*', [1, 0.5, 0.35], '守られた宝', '強いものが守っている。番人を倒せば、手に取れる')
-            : lookLine('_', [0.6, 0.55, 0.65], '眠っている祭壇', '光はまだ眠っている。この部屋に巣くうものを退ければ、灯るだろう');
+            ? lookLine('*', [1, 0.5, 0.35], say('守られた宝'), say('強いものが守っている。番人を倒せば、手に取れる'))
+            : lookLine(
+                '_',
+                [0.6, 0.55, 0.65],
+                say('眠っている祭壇'),
+                say('光はまだ眠っている。この部屋に巣くうものを退ければ、灯るだろう'),
+              );
           break;
         }
         const ru = best.it.rune;
         if (!ru) break;
         if (best.it.opt === 'open') {
-          h = lookLine('{', [1, 0.9, 0.6], best.it.label, '空の枠が開けられる所。祭壇と同じく、選んで決める');
+          h = lookLine('{', [1, 0.9, 0.6], best.it.label, say('空の枠が開けられる所。祭壇と同じく、選んで決める'));
           break;
         }
         if (best.it.opt === 'heal') {
-          h = lookLine('+', [1, 0.55, 0.6], '癒しの光', '傷が大きく癒える。祭壇の前で、数字キーで選ぶ');
+          h = lookLine('+', [1, 0.55, 0.6], say('癒しの光'), say('傷が大きく癒える。祭壇の前で、数字キーで選ぶ'));
           break;
         }
         if (best.it.vault) {
@@ -272,11 +283,11 @@ export function look(): void {
           h = lookLine(
             d.ch,
             runeCol(ru),
-            thingLabel(ru) + '（宝物庫の宝）',
-            d.desc +
-              (trs.length ? '。特性：' + trs.map((t) => `${trName(ru.type, t)} Lv${t.lv}`).join('・') : '') +
-              '。' +
-              (best.it.ev === 'guard' ? '周りの石像が、こちらを見ている気がする' : '頭上の天井に、深いひびが走っている'),
+            thingLabel(ru) + say('（宝物庫の宝）'),
+            say(String(d.desc)) +
+              (trs.length ? say('。特性：') + trs.map((t) => `${trName(ru.type, t)} Lv${t.lv}`).join(say('・')) : '') +
+              say('。') +
+              (best.it.ev === 'guard' ? say('周りの石像が、こちらを見ている気がする') : say('頭上の天井に、深いひびが走っている')),
           );
           break;
         }
@@ -286,9 +297,9 @@ export function look(): void {
           d.ch,
           runeCol(ru),
           thingLabel(ru),
-          d.desc +
-            (trs.length ? '。特性：' + trs.map((t) => `${trName(ru.type, t)} Lv${t.lv}`).join('・') : '') +
-            (best.it.grp ? '。ひとつ手に取ると、残りは消える' : ''),
+          say(String(d.desc)) +
+            (trs.length ? say('。特性：') + trs.map((t) => `${trName(ru.type, t)} Lv${t.lv}`).join(say('・')) : '') +
+            (best.it.grp ? say('。ひとつ手に取ると、残りは消える') : ''),
         );
         break;
       }
@@ -298,7 +309,7 @@ export function look(): void {
         h = lookLine(
           '^',
           [parseInt(c.slice(1, 3), 16) / 255, parseInt(c.slice(3, 5), 16) / 255, parseInt(c.slice(5, 7), 16) / 255],
-          `${inf[0]}罠${best.tr.used ? '（作動済み）' : ''}`,
+          say`${inf[0]}罠${best.tr.used ? '（作動済み）' : ''}`,
           inf[2],
         );
         break;
@@ -308,9 +319,9 @@ export function look(): void {
         h = lookLine(
           '#',
           [0.75, 0.72, 0.8],
-          '鉄格子',
-          '固く閉ざされている。どこかに開ける仕掛けがあるはずだ' +
-            (pr ? (pr.ev === 'guard' ? '。奥で、石像の目がかすかに光っている' : '。奥の天井に、大きなひびが走っている') : ''),
+          say('鉄格子'),
+          say('固く閉ざされている。どこかに開ける仕掛けがあるはずだ') +
+            (pr ? (pr.ev === 'guard' ? say('。奥で、石像の目がかすかに光っている') : say('。奥の天井に、大きなひびが走っている')) : ''),
         );
         break;
       }
@@ -318,45 +329,50 @@ export function look(): void {
         h = lookLine(
           '/',
           [1.0, 0.85, 0.5],
-          '壁のレバー',
-          must(level().gate, '鉄格子 gate').open ? 'もう引かれている' : '古いレバー。触れれば、引けそうだ',
+          say('壁のレバー'),
+          must(level().gate, '鉄格子 gate').open ? say('もう引かれている') : say('古いレバー。触れれば、引けそうだ'),
         );
         break;
       case 'web':
-        h = lookLine('%', [0.85, 0.8, 1.0], 'クモの巣', '光る糸が張りめぐらされている。触れると、巣の主に伝わる');
+        h = lookLine('%', [0.85, 0.8, 1.0], say('クモの巣'), say('光る糸が張りめぐらされている。触れると、巣の主に伝わる'));
         break;
       case 'ph':
-        h = lookLine('?', [0.7, 0.8, 1.0], '空気の揺らぎ', '人の形をした何かが、見えないままそこにいる');
+        h = lookLine('?', [0.7, 0.8, 1.0], say('空気の揺らぎ'), say('人の形をした何かが、見えないままそこにいる'));
         break;
       case 'm': {
         const m = best.m;
         if (m.hidden) {
-          h = lookLine('?', [1.0, 0.82, 0.42], '浮遊する巻物', 'ゆっくりと宙に浮かんでいる……よく見ると、わずかに震えている');
+          h = lookLine('?', [1.0, 0.82, 0.42], say('浮遊する巻物'), say('ゆっくりと宙に浮かんでいる……よく見ると、わずかに震えている'));
           break;
         }
         if (m.ty.critter) {
-          h = lookLine(m.ty.ch, m.ty.col, `${m.ty.name}（${m.ty.ch}）`, (m.flee ?? NaN) > 0 ? '驚いて逃げている' : m.ty.verb);
+          h = lookLine(m.ty.ch, m.ty.col, say`${m.ty.name}（${m.ty.ch}）`, (m.flee ?? NaN) > 0 ? say('驚いて逃げている') : m.ty.verb);
           break;
         }
         if ((m.hp ?? NaN) < (m.maxHp ?? NaN) && !m.ty.critter) {
-          const st2 = m.sleep ? '眠っている' : m.noticed ? 'こちらに気づいている' : 'こちらに気づいていない';
-          h = lookLine(m.ty.ch, m.ty.col, `${m.ty.name}（${m.ty.ch}）`, `${st2}　体力 ${Math.max(0, Math.ceil(m.hp ?? NaN))}/${m.maxHp}`);
+          const st2 = m.sleep ? say('眠っている') : m.noticed ? say('こちらに気づいている') : say('こちらに気づいていない');
+          h = lookLine(
+            m.ty.ch,
+            m.ty.col,
+            say`${m.ty.name}（${m.ty.ch}）`,
+            say`${st2}　体力 ${Math.max(0, Math.ceil(m.hp ?? NaN))}/${m.maxHp}`,
+          );
           break;
         }
         if (m.ty.beast) {
-          h = lookLine('X', m.ty.col, m.ty.name, m.sleep ? `眠っている。${m.ty.lore}` : `こちらを見ている。${m.ty.lore}`);
+          h = lookLine('X', m.ty.col, m.ty.name, m.sleep ? say`眠っている。${m.ty.lore}` : say`こちらを見ている。${m.ty.lore}`);
           break;
         }
         const st = m.ty.peaceful
-          ? '穏やかにこちらを見ている'
+          ? say('穏やかにこちらを見ている')
           : m.sleep
-            ? '眠っている'
+            ? say('眠っている')
             : m.noticed
-              ? 'こちらに気づいている'
+              ? say('こちらに気づいている')
               : (m.aware ?? NaN) > 0.35
-                ? '辺りを警戒している'
-                : 'こちらに気づいていない';
-        h = lookLine(m.ty.ch, m.ty.col, `${m.ty.name}（${m.ty.ch}）`, `${st}`);
+                ? say('辺りを警戒している')
+                : say('こちらに気づいていない');
+        h = lookLine(m.ty.ch, m.ty.col, say`${m.ty.name}（${m.ty.ch}）`, `${st}`);
         break;
       }
       case 'f': {
@@ -376,7 +392,7 @@ export function look(): void {
               '_',
               best.f.col,
               must(level().gate, '鉄格子 gate').heir,
-              '台座の上で、静かに光っている。年代記に記された王のものだ',
+              say('台座の上で、静かに光っている。年代記に記された王のものだ'),
             );
             break;
           }
@@ -385,8 +401,8 @@ export function look(): void {
           h = lookLine(
             '>',
             best.f.col,
-            `${lookup(BRANCHES, must(level().bstairs, '支道の階段 bstairs').key).name}への階段`,
-            '本道を外れて、脇道へと続く下り階段。' + lookup(BRANCH_OMEN, must(level().bstairs, '支道の階段 bstairs').key).look,
+            say`${lookup(BRANCHES, must(level().bstairs, '支道の階段 bstairs').key).name}への階段`,
+            say`本道を外れて、脇道へと続く下り階段。${lookup(BRANCH_OMEN, must(level().bstairs, '支道の階段 bstairs').key).look}`,
           );
           break;
         }
@@ -394,9 +410,8 @@ export function look(): void {
           h = lookLine(
             '0',
             best.f.col,
-            '揺らめく門',
-            `門の向こうに、${lookup(REALMS, must(level().portal, '異界の門 portal').key).name}が揺らいで見える。` +
-              lookup(REALM_OMEN, must(level().portal, '異界の門 portal').key).look,
+            say('揺らめく門'),
+            say`門の向こうに、${lookup(REALMS, must(level().portal, '異界の門 portal').key).name}が揺らいで見える。${lookup(REALM_OMEN, must(level().portal, '異界の門 portal').key).look}`,
           );
           break;
         }
@@ -404,8 +419,8 @@ export function look(): void {
           h = lookLine(
             '>',
             [1, 0.55, 0.6],
-            '封じられた下り階段',
-            '見えない封が下りを阻んでいる。控えの間に潜むものを退ければ、解けるだろう',
+            say('封じられた下り階段'),
+            say('見えない封が下りを阻んでいる。控えの間に潜むものを退ければ、解けるだろう'),
           );
           break;
         }
@@ -415,11 +430,13 @@ export function look(): void {
           if (st) {
             const look =
               st.kind === 'branch'
-                ? (st.strong ? '奥から、主の気配が濃く漂ってくる。' : '') + lookup(BRANCH_OMEN, st.key).look
+                ? st.strong
+                  ? say`奥から、主の気配が濃く漂ってくる。${lookup(BRANCH_OMEN, st.key).look}`
+                  : lookup(BRANCH_OMEN, st.key).look
                 : st.kind === 'special'
                   ? lookup(SPECIAL_OMEN, st.key).look
                   : lookup(STRATUM_OMEN, st.key).look;
-            h = lookLine('>', best.f.col, '下り階段', look);
+            h = lookLine('>', best.f.col, say('下り階段'), look);
             break;
           }
         }
@@ -428,10 +445,10 @@ export function look(): void {
         break;
       }
       case 'd':
-        h = lookLine('+', [0.95, 0.66, 0.38], '木の扉', '閉ざされている。近づけば開く');
+        h = lookLine('+', [0.95, 0.66, 0.38], say('木の扉'), say('閉ざされている。近づけば開く'));
         break;
       case 'dg':
-        h = lookLine(':', [0.45, 0.38, 0.34], '焼け落ちた扉の跡', '黒く焦げた枠だけが残っている');
+        h = lookLine(':', [0.45, 0.38, 0.34], say('焼け落ちた扉の跡'), say('黒く焦げた枠だけが残っている'));
         break;
       case 'wall': {
         if (best.prev >= 0) {
@@ -446,13 +463,13 @@ export function look(): void {
             eg = fi >= 0 && level().engr.get(best.prev * 4 + fi);
           const eg2 = eg && eg.skip ? level().engr.get(eg.mi * 4 + fi) : eg;
           if (eg2) {
-            h = lookLine('#', [1.0, 0.86, 0.6], '壁の彫刻', eg2.text);
+            h = lookLine('#', [1.0, 0.86, 0.6], say('壁の彫刻'), eg2.text);
             break;
           }
         }
         const fx = level().fixCell.get(must(i, 'マス i'));
         if (fx) {
-          h = lookLine('#', [1.0, 0.72, 0.32], '壁掛け松明', '壁に据えられた松明が、琥珀色の光を投げかけている');
+          h = lookLine('#', [1.0, 0.72, 0.32], say('壁掛け松明'), say('壁に据えられた松明が、琥珀色の光を投げかけている'));
           break;
         }
         const nearCave =
@@ -466,109 +483,117 @@ export function look(): void {
           h = lookLine(
             ve === 1 ? '$' : '*',
             VEIN_COL[ve],
-            `${VEIN_NAME[ve]}の鉱脈`,
-            `${must(level().rock, '岩 rock').name}の中を${VEIN_NAME[ve]}の鉱脈が走り、光を受けてきらめいている`,
+            say`${VEIN_NAME[ve]}の鉱脈`,
+            say`${must(level().rock, '岩 rock').name}の中を${VEIN_NAME[ve]}の鉱脈が走り、光を受けてきらめいている`,
           );
           break;
         }
         h = nearCave
-          ? lookLine('%', [0.75, 0.7, 0.9], `${must(level().rock, '岩 rock').name}の岩肌`, '光の届くところだけ、岩の筋が濃く浮かび上がる')
-          : lookLine('#', [0.72, 0.7, 1.0], `${must(level().rock, '岩 rock').name}の石壁`, '無数の紋様が刻み込まれた壁');
+          ? lookLine(
+              '%',
+              [0.75, 0.7, 0.9],
+              say`${must(level().rock, '岩 rock').name}の岩肌`,
+              say('光の届くところだけ、岩の筋が濃く浮かび上がる'),
+            )
+          : lookLine('#', [0.72, 0.7, 1.0], say`${must(level().rock, '岩 rock').name}の石壁`, say('無数の紋様が刻み込まれた壁'));
         break;
       }
       case 'gas':
-        h = lookLine('~', [0.6, 0.9, 0.3], '沼のガス', '鼻をつく臭気が低く漂っている。火気は禁物だ');
+        h = lookLine('~', [0.6, 0.9, 0.3], say('沼のガス'), say('鼻をつく臭気が低く漂っている。火気は禁物だ'));
         break;
       case 'xtal': {
         const xc = level().xtalCol.get(must(i, 'マス i')) || [0.6, 0.85, 1.0];
-        h = lookLine('#', xc, '結晶', '透き通った結晶が、内側から淡い光を放っている');
+        h = lookLine('#', xc, say('結晶'), say('透き通った結晶が、内側から淡い光を放っている'));
         break;
       }
       case 'pillar':
-        h = lookLine('0', [0.8, 0.78, 1.0], '石柱', '縦に連なる石が天井を支えている');
+        h = lookLine('0', [0.8, 0.78, 1.0], say('石柱'), say('縦に連なる石が天井を支えている'));
         break;
       case 'deco': {
         const dc = level().decoCell.get(must(i, 'マス i'));
         if (dc && dc.ch === '+') {
           if (must(i, 'マス i') % 3 === 0) {
             const ru = nth(must(adv.HIST, '年代記 HIST').rulers, must(i, 'マス i') % must(adv.HIST, '年代記 HIST').rulers.length);
-            h = lookLine('+', dc.col, `${ru.title}${ru.name}の墓`, 'R.I.P. の下に、王の名が刻まれている');
-          } else h = lookLine('+', dc.col, `${must(adv.HIST, '年代記 HIST').civ.name}の民の墓`, '名前は風化して、もう読めない');
+            h = lookLine('+', dc.col, say`${ru.title}${ru.name}の墓`, say('R.I.P. の下に、王の名が刻まれている'));
+          } else h = lookLine('+', dc.col, say`${must(adv.HIST, '年代記 HIST').civ.name}の民の墓`, say('名前は風化して、もう読めない'));
           break;
         }
         if (dc && dc.k === 'colossus') {
           const ru = nth(must(adv.HIST, '年代記 HIST').rulers, must(i, 'マス i') % must(adv.HIST, '年代記 HIST').rulers.length);
-          h = lookLine('&', dc.col, `${ru.title}${ru.name}の巨像`, 'その眼だけが、まだ光を宿している');
+          h = lookLine('&', dc.col, say`${ru.title}${ru.name}の巨像`, say('その眼だけが、まだ光を宿している'));
           break;
         }
         const n = dc && ((dc.k && DECO_K[dc.k]) || DECO_NAMES[dc.ch]);
         if (n) h = lookLine(n[0], must(dc, '飾り dc').col, n[1], n[2]);
-        else h = lookLine('_', [1.0, 0.82, 0.42], '祭壇', '石を積み上げた祭壇');
+        else h = lookLine('_', [1.0, 0.82, 0.42], say('祭壇'), say('石を積み上げた祭壇'));
         break;
       }
       case 'chasm':
-        h = lookLine(':', [0.6, 0.4, 1.0], '裂け目', '底知れぬ闇。遥か下で燃える火が見える');
+        h = lookLine(':', [0.6, 0.4, 1.0], say('裂け目'), say('底知れぬ闇。遥か下で燃える火が見える'));
         break;
       case 'ceil':
         h = cave
-          ? lookLine('*', [0.7, 0.65, 1.0], '岩の天蓋', '遥か頭上で、星のような光が瞬いている')
-          : lookLine('*', [0.7, 0.65, 1.0], '天井', 'まばらな光が、星のように瞬いている');
+          ? lookLine('*', [0.7, 0.65, 1.0], say('岩の天蓋'), say('遥か頭上で、星のような光が瞬いている'))
+          : lookLine('*', [0.7, 0.65, 1.0], say('天井'), say('まばらな光が、星のように瞬いている'));
         break;
       case 'floor': {
         const lq = level().liquid[must(i, 'マス i')],
           sf = level().surface[must(i, 'マス i')],
           dc = level().decoCell.get(must(i, 'マス i'));
         if ((blaze.fire[must(i, 'マス i')] ?? NaN) > 0.05)
-          h = lookLine('^', [1.0, 0.55, 0.2], '炎', '燃え移った炎が、隣の草へと広がっていく');
+          h = lookLine('^', [1.0, 0.55, 0.2], say('炎'), say('燃え移った炎が、隣の草へと広がっていく'));
         else if (level().pit && must(level().pit, '崩れた穴 pit')[must(i, 'マス i')])
-          h = lookLine(':', [1.0, 0.55, 0.3], '崩落した穴', '遥か下に、次の階層の光が見える。飛び込めば落ちていける');
+          h = lookLine(':', [1.0, 0.55, 0.3], say('崩落した穴'), say('遥か下に、次の階層の光が見える。飛び込めば落ちていける'));
         else if (blaze.burnt[must(i, 'マス i')] && !level().liquid[must(i, 'マス i')])
-          h = lookLine(',', [0.6, 0.55, 0.55], '灰', '燃え尽きた草の名残');
+          h = lookLine(',', [0.6, 0.55, 0.55], say('灰'), say('燃え尽きた草の名残'));
         else if (level().bridge[must(i, 'マス i')] === 1)
-          h = lookLine('=', [0.75, 0.55, 0.35], '吊り橋', '板の隙間から、足元の深淵が覗いている');
-        else if (level().bridge[must(i, 'マス i')] === 2) h = lookLine('=', [0.7, 0.7, 0.85], '石橋', '深い水の上に架けられた、古い石の道');
+          h = lookLine('=', [0.75, 0.55, 0.35], say('吊り橋'), say('板の隙間から、足元の深淵が覗いている'));
+        else if (level().bridge[must(i, 'マス i')] === 2)
+          h = lookLine('=', [0.7, 0.7, 0.85], say('石橋'), say('深い水の上に架けられた、古い石の道'));
         else if (lq === LQ_DEEP)
           h =
             level().algae && level().algae[must(i, 'マス i')]
-              ? lookLine('~', [0.3, 1.0, 0.65], '光る藻', '深い水の中で、藻がゆっくりと明滅している')
-              : lookLine('~', [0.2, 0.35, 0.9], '深い水', '暗い水底は見通せない。何かが潜んでいるかもしれない');
-        else if (lq === LQ_BOG) h = lookLine('~', [0.55, 0.6, 0.25], '沼', '泥の泡がはじけ、ガスが立ち昇っている');
-        else if (lq === LQ_LAVA) h = lookLine('~', [1.0, 0.45, 0.12], '溶岩', '灼熱の岩がゆっくりと流れ、空気が揺らいでいる');
-        else if (lq === LQ_WATER) h = lookLine('~', [0.35, 0.68, 1.0], '浅い水', '波紋が静かに揺れている');
+              ? lookLine('~', [0.3, 1.0, 0.65], say('光る藻'), say('深い水の中で、藻がゆっくりと明滅している'))
+              : lookLine('~', [0.2, 0.35, 0.9], say('深い水'), say('暗い水底は見通せない。何かが潜んでいるかもしれない'));
+        else if (lq === LQ_BOG) h = lookLine('~', [0.55, 0.6, 0.25], say('沼'), say('泥の泡がはじけ、ガスが立ち昇っている'));
+        else if (lq === LQ_LAVA) h = lookLine('~', [1.0, 0.45, 0.12], say('溶岩'), say('灼熱の岩がゆっくりと流れ、空気が揺らいでいる'));
+        else if (lq === LQ_WATER) h = lookLine('~', [0.35, 0.68, 1.0], say('浅い水'), say('波紋が静かに揺れている'));
         else if (dc && dc.k && DECO_K[dc.k])
           h = lookLine(lookup(DECO_K, dc.k)[0], dc.col, lookup(DECO_K, dc.k)[1], lookup(DECO_K, dc.k)[2]);
         else if ((level().darkMul[must(i, 'マス i')] ?? NaN) < 0.4)
-          h = lookLine('.', [0.4, 0.4, 0.55], '暗がり', '光を呑み込むような、不自然な闇');
+          h = lookLine('.', [0.4, 0.4, 0.55], say('暗がり'), say('光を呑み込むような、不自然な闇'));
         else if (dc && DECO_NAMES[dc.ch])
           h = lookLine(lookup(DECO_NAMES, dc.ch)[0], dc.col, lookup(DECO_NAMES, dc.ch)[1], lookup(DECO_NAMES, dc.ch)[2]);
-        else if (sf === SF_OBSIDIAN) h = lookLine(',', [0.9, 0.4, 0.3], '黒曜石', '冷え固まった溶岩。ひび割れから赤い光が漏れている');
-        else if (sf === SF_LUMEN) h = lookLine('"', [0.4, 0.95, 0.85], '発光する苔', '淡い燐光を放っている');
+        else if (sf === SF_OBSIDIAN)
+          h = lookLine(',', [0.9, 0.4, 0.3], say('黒曜石'), say('冷え固まった溶岩。ひび割れから赤い光が漏れている'));
+        else if (sf === SF_LUMEN) h = lookLine('"', [0.4, 0.95, 0.85], say('発光する苔'), say('淡い燐光を放っている'));
         else if (sf === SF_ICE)
           h = level().thin[must(i, 'マス i')]
-            ? lookLine('/', [0.6, 0.8, 1.0], '薄い氷', 'ひびが走っている。下には深い水が眠っている')
-            : lookLine('=', [0.7, 0.9, 1.0], '氷', '凍りついた水面。よく滑る');
-        else if (sf === SF_RUBBLE) h = lookLine(',', [0.75, 0.62, 0.5], '瓦礫', '崩れ落ちた壁と天井の欠片');
-        else if (sf === SF_DEAD) h = lookLine('"', [0.6, 0.5, 0.3], '枯れ草', '湿った沼の縁で朽ちかけている');
+            ? lookLine('/', [0.6, 0.8, 1.0], say('薄い氷'), say('ひびが走っている。下には深い水が眠っている'))
+            : lookLine('=', [0.7, 0.9, 1.0], say('氷'), say('凍りついた水面。よく滑る'));
+        else if (sf === SF_RUBBLE) h = lookLine(',', [0.75, 0.62, 0.5], say('瓦礫'), say('崩れ落ちた壁と天井の欠片'));
+        else if (sf === SF_DEAD) h = lookLine('"', [0.6, 0.5, 0.3], say('枯れ草'), say('湿った沼の縁で朽ちかけている'));
         else if (level().glyph && level().glyph[must(i, 'マス i')])
-          h = lookLine('*', [1.0, 0.9, 0.6], '聖なる紋様', '獣たちは、この紋様を越えようとしない');
+          h = lookLine('*', [1.0, 0.9, 0.6], say('聖なる紋様'), say('獣たちは、この紋様を越えようとしない'));
         else if (sf === SF_FOLIAGE)
           h =
             blaze.cellFlag[must(i, 'マス i')] === 20
-              ? lookLine(',', [0.3, 0.6, 0.3], '踏み分けられた茂み', 'しばらくすると、また伸びてくる')
-              : lookLine('"', [0.4, 0.9, 0.4], '背の高い茂み', '視線を遮る。踏み込むと倒れて、しばらくすると元に戻る');
+              ? lookLine(',', [0.3, 0.6, 0.3], say('踏み分けられた茂み'), say('しばらくすると、また伸びてくる'))
+              : lookLine('"', [0.4, 0.9, 0.4], say('背の高い茂み'), say('視線を遮る。踏み込むと倒れて、しばらくすると元に戻る'));
         else if (sf === SF_FUNGFOR)
           h =
             blaze.cellFlag[must(i, 'マス i')] === 20
-              ? lookLine(',', [0.4, 0.6, 0.7], '踏み分けられた茸の森', '倒れた茸が、まだ淡く光っている')
-              : lookLine('"', [0.5, 0.9, 1.0], '茸の森', '背の高い光る茸が林立し、視線を遮っている');
-        else if (sf === SF_BRIM) h = lookLine('*', [1.0, 0.82, 0.3], '硫黄', '踏むと燃え上がる。燃えた後は、しばらくすると元に戻る');
-        else if (sf === SF_MUD) h = lookLine('~', [0.6, 0.42, 0.25], '泥', '足を取られて、歩みが遅くなる');
-        else if (sf === SF_HAY) h = lookLine('"', [0.95, 0.8, 0.4], '干し草', '乾いていて、よく燃える');
-        else if (sf === SF_GRASS) h = lookLine('"', [0.35, 0.85, 0.5], '苔草', '湿った床にまばらに生えている');
+              ? lookLine(',', [0.4, 0.6, 0.7], say('踏み分けられた茸の森'), say('倒れた茸が、まだ淡く光っている'))
+              : lookLine('"', [0.5, 0.9, 1.0], say('茸の森'), say('背の高い光る茸が林立し、視線を遮っている'));
+        else if (sf === SF_BRIM)
+          h = lookLine('*', [1.0, 0.82, 0.3], say('硫黄'), say('踏むと燃え上がる。燃えた後は、しばらくすると元に戻る'));
+        else if (sf === SF_MUD) h = lookLine('~', [0.6, 0.42, 0.25], say('泥'), say('足を取られて、歩みが遅くなる'));
+        else if (sf === SF_HAY) h = lookLine('"', [0.95, 0.8, 0.4], say('干し草'), say('乾いていて、よく燃える'));
+        else if (sf === SF_GRASS) h = lookLine('"', [0.35, 0.85, 0.5], say('苔草'), say('湿った床にまばらに生えている'));
         else
           h = cave
-            ? lookLine(':', [0.7, 0.68, 0.85], '砂利の床', '砕けた岩が散らばっている')
-            : lookLine('.', [0.7, 0.7, 0.9], '石の床', '細かな石が敷き詰められている');
+            ? lookLine(':', [0.7, 0.68, 0.85], say('砂利の床'), say('砕けた岩が散らばっている'))
+            : lookLine('.', [0.7, 0.7, 0.9], say('石の床'), say('細かな石が敷き詰められている'));
         break;
       }
     }

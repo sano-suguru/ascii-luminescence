@@ -6,6 +6,7 @@ import { resetRunes } from './gear.ts';
 import { renderHotbar } from './hotbar.ts';
 import { setInv } from './inventory.ts';
 import { redrawIntroLater } from './intro.ts';
+import { say } from './lang.ts';
 import { newLevel, newRun } from './levels.ts';
 import { tryLock } from './screens.ts';
 import { settingRows, stepSetting } from './settings.ts';
@@ -26,7 +27,7 @@ const row = (html: string): string => `${f('|')} ${html}`;
 /** メニューの中に開く物の行（終わりの枠を除く） */
 const pageRows = (k: string): string[] =>
   k === 'set'
-    ? [f('+-- 設定 ----------------------'), ...settingRows('row', '<span class="mk"> </span>').map(row)]
+    ? [f(say('+-- 設定 ----------------------')), ...settingRows('row', '<span class="mk"> </span>').map(row)]
     : (k === 'help' ? helpRows() : k === 'chron' ? chronRows() : bookRows()).slice(0, -1);
 /** メニューを描く（開いている物があれば、それと [戻る]） */
 export function renderMenu(): void {
@@ -37,31 +38,31 @@ export function renderMenu(): void {
     el.innerHTML = boxText([
       ...(rows.length ? rows : [f('+--')]),
       f('|'),
-      row('<button class="row" data-k="back"><span class="mk"> </span>[戻る]</button>'),
+      row(say('<button class="row" data-k="back"><span class="mk"> </span>[戻る]</button>')),
       f('+---'),
     ]);
   } else {
     const items = [
-      ['resume', '探索を続ける'],
-      ['pack', '持ち物を見る'],
-      ['help', `操作の案内`],
-      ['chron', '年代記'],
-      ['book', '魔導書'],
-      ['set', '設定'],
-      ['new', ui.newRunArm > performance.now() ? '本当に最初からやり直す？（もう一度押す）' : '新しい探索を始める'],
+      ['resume', say('探索を続ける')],
+      ['pack', say('持ち物を見る')],
+      ['help', say`操作の案内`],
+      ['chron', say('年代記')],
+      ['book', say('魔導書')],
+      ['set', say('設定')],
+      ['new', ui.newRunArm > performance.now() ? say('本当に最初からやり直す？（もう一度押す）') : say('新しい探索を始める')],
       [
         'title',
         ui.gallery
-          ? 'タイトルに戻る'
+          ? say('タイトルに戻る')
           : saved.RUN_ON
-            ? '中断してタイトルへ'
+            ? say('中断してタイトルへ')
             : ui.titleArm > performance.now()
-              ? '本当にタイトルに戻る？（探索は終わる）'
-              : 'タイトルに戻る',
+              ? say('本当にタイトルに戻る？（探索は終わる）')
+              : say('タイトルに戻る'),
       ],
     ];
     el.innerHTML = boxText([
-      f('+-- メニュー --------------------'),
+      f(say('+-- メニュー --------------------')),
       ...items.map(([k, l]) => row(`<button class="row" data-k="${k}"><span class="mk"> </span>${l}</button>`)),
       f('+--------------------------------'),
     ]);

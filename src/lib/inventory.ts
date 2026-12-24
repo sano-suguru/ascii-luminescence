@@ -22,6 +22,7 @@ import {
 import { G } from './glyphs.ts';
 import { renderHotbar } from './hotbar.ts';
 import { BAG_LINES, PACK_SLOT, PACK_W } from './hud.ts';
+import { say } from './lang.ts';
 import {
   CAT_BR,
   CAT_NAME,
@@ -41,12 +42,13 @@ import {
   runeShort,
   syncHand,
   weaponCol,
+  type Hand,
 } from './runes.ts';
 import { padKey } from './padset.ts';
 import { spawn } from './particles.ts';
 import { mr } from './random.ts';
 import { tryLock, updateResume } from './screens.ts';
-import { type Hands, adv, fight, gear, player, ui } from './state.ts';
+import { type Build, type Hands, adv, fight, gear, player, ui } from './state.ts';
 import { isPaused } from './status.ts';
 import { boxText, clipHtml, padTo, visW } from './text.ts';
 import { byInput } from './touch.ts';
@@ -74,7 +76,7 @@ export function runeChip(ru: Rune, attrs: string): string {
   const d = lookup(RUNE_DEF, ru.type),
     br = CAT_BR[d.cat] || ['', ''];
   if (d.cat === 'atk')
-    return `<button class="row rs" data-u="${ru.uid}" ${attrs}><span class="mk"> </span><span${weaponCol(ru) ? ` style="color:${weaponCol(ru)}"` : ''}>${d.name}</span></button>`;
+    return `<button class="row rs" data-u="${ru.uid}" ${attrs}><span class="mk"> </span><span${weaponCol(ru) ? ` style="color:${weaponCol(ru)}"` : ''}>${say(d.name)}</span></button>`;
   return `<button class="row rs" data-u="${ru.uid}" ${attrs}><span class="mk"> </span>${br[0]}<b class="rn" style="color:${cssOf(runeCol(ru))}">${String(d.ch)}</b> <span${ru.strong ? ` style="color:${cssOf(TIER_COL[3])}"` : ''}>${runeShort(ru)}</span>${br[1]}</button>`;
 }
 /** 手 h が何をするか（性質と重ねた強さ・発動・その武器に効かない効き方のルーン） */
@@ -84,36 +86,47 @@ export function handSummary(h: Side): string {
   const rs = handRunes(H),
     els = [...new Set(rs.filter((r) => lookup(RUNE_DEF, r.type).cat === 'elem').map((r) => r.type))],
     parts: string[] = [];
-  const w = H.atk ? lookup(RUNE_DEF, H.atk.type).name : '素手';
+  const w = H.atk ? say(lookup(RUNE_DEF, H.atk.type).name) : say('素手');
   const pow = (n: number): number => Math.round(nth(ELEM_POW, Math.min(4, n)) * 100);
   const nm = (t: string): string => {
     const n = elemCount(H, t);
-    return lookup(RUNE_DEF, t).name + (n > 1 ? `×${n}（${pow(n)}%）` : '');
+    return say(lookup(RUNE_DEF, t).name) + (n > 1 ? say`×${n}（${pow(n)}%）` : '');
   };
   const e0 = els[0];
-  if (els.length === 2) parts.push(`${nm(nth(els, 0))}と${nm(nth(els, 1))}を、交互に撃つ${w}`);
+  if (els.length === 2) parts.push(say`${nm(nth(els, 0))}と${nm(nth(els, 1))}を、交互に撃つ${w}`);
   else if (els.length === 1 && e0 !== undefined) {
     const n = elemCount(H, e0);
-    parts.push(`${String(lookup(RUNE_DEF, e0).pre)}${w}` + (n > 1 ? `（${lookup(RUNE_DEF, e0).name} ×${n}：${pow(n)}%）` : ''));
+    parts.push(say`${String(lookup(RUNE_DEF, e0).pre)}${w}` + (n > 1 ? say`（${lookup(RUNE_DEF, e0).name} ×${n}：${pow(n)}%）` : ''));
   } else parts.push(w);
-  if (H.trig) parts.push(`${lookup(RUNE_DEF, H.trig.type).name}、ひとりでに撃つ`);
+  if (H.trig) parts.push(say`${lookup(RUNE_DEF, H.trig.type).name}、ひとりでに撃つ`);
   const no = rs
     .filter((r) => lookup(RUNE_DEF, r.type).cat === 'mod' && !modWorks(lookup(RUNE_DEF, r.type).mk ?? '', H))
     .map((r) => runeName(r));
-  if (no.length) parts.push(`<span class="dim">${no.join('・')}はこの手には効かない</span>`);
-  return parts.join('　');
+  if (no.length) parts.push(say`<span class="dim">${no.join(say('・'))}はこの手には効かない</span>`);
+  return parts.join(say('　'));
 }
-/** 手 h の名前（発動があれば、その名前を前に）。ビルドの名前に使う */
-export const handResult = (h: Side): string => {
-  const H = hands()[h];
-  return (H.trig ? `${lookup(RUNE_DEF, H.trig.type).name}：` : '') + handName(H);
-};
+/** 名前を付ける手（武器と、syncHand が決める性質・発動） */
+type Named = Hand & { atk: Rune | null; elem?: Rune | null | undefined; trig?: Rune | null | undefined };
+/** 手 H の名前（発動があれば、その名前を前に） */
+const handResult = (H: Named): string => (H.trig ? say`${lookup(RUNE_DEF, H.trig.type).name}：` : '') + handName(H);
+/** ビルド b の名前（両手の名前。番号 uid から今あるルーンを引く。文にして覚えると、言葉を変えた後も前の言葉のまま残るため） */
+function buildLabel(b: Build): string {
+  const pool = allRunes(),
+    byU = (u: number): Rune | null => (u ? (pool.find((r) => r.uid === u) ?? null) : null);
+  return [b.L, b.R]
+    .map((h) => {
+      const H: Named = { atk: byU(h.atk), slots: h.slots.map(byU), slotN: h.slots.length };
+      syncHand(H);
+      return handResult(H);
+    })
+    .join(' / ');
+}
 /** 下の説明の5行に、ルーン ru の説明を書く */
 export function setPackDetail(ru: Rune | null | undefined): void {
   const el = document.getElementById('pack');
   if (!el) return;
-  const none = byInput('武器・ルーン・護符にマウスを乗せると', '武器・ルーン・護符を押すと', '武器・ルーン・護符を選ぶと'),
-    L = ru ? detailLines(ru) : [`<span class="lab">${none}、ここに説明が出る</span>`, '', '', '', ''];
+  const none = byInput(say('武器・ルーン・護符にマウスを乗せると'), say('武器・ルーン・護符を押すと'), say('武器・ルーン・護符を選ぶと')),
+    L = ru ? detailLines(ru) : [say`<span class="lab">${none}、ここに説明が出る</span>`, '', '', '', ''];
   el.querySelectorAll('.pdet').forEach((sp, i) => {
     sp.innerHTML = padTo(clipHtml(L[i] || '', PACK_W - 3), PACK_W - 2);
   });
@@ -143,10 +156,11 @@ export function renderInv(): void {
   if (!el || !gear.hands) return;
   const hs = gear.hands,
     f = (t: string): string => `<span class="f">${t}</span>`,
-    W = PACK_SLOT;
+    W = PACK_SLOT,
+    bodyW = Math.floor(W * 1.5);
   const slot = (h: Side, s: string): string => {
     const ru = slotGet(h, s);
-    if (s !== 'atk' && +s.slice(1) >= (hs[h].slotN || 2)) return padTo(` <span class="dim">· 閉じ</span>`, W);
+    if (s !== 'atk' && +s.slice(1) >= (hs[h].slotN || 2)) return padTo(say` <span class="dim">· 閉じ</span>`, W);
     return padTo(
       ru ? runeChip(ru, `data-h="${h}" data-s="${s}"`) : emptyChip(s === 'atk' ? 'atk' : 'rune', `data-h="${h}" data-s="${s}"`),
       W,
@@ -157,38 +171,43 @@ export function renderInv(): void {
   const bslot = (i: number): string => {
     const s = 'b' + i,
       ru = bodyOf(B, s);
-    if (i >= bodyOpen) return padTo(` <span class="dim">" 閉じ</span>`, W);
-    return padTo(ru ? runeChip(ru, `data-h="B" data-s="${s}"`) : emptyChip('body', `data-h="B" data-s="${s}"`), W);
+    if (i >= bodyOpen) return padTo(say` <span class="dim">" 閉じ</span>`, bodyW);
+    return padTo(ru ? runeChip(ru, `data-h="B" data-s="${s}"`) : emptyChip('body', `data-h="B" data-s="${s}"`), bodyW);
   };
   const bodyFx = [0, 1]
     .slice(0, bodyOpen)
     .map((i) => bodyOf(B, 'b' + i))
     .filter((r): r is Rune => Boolean(r))
-    .map((r) => lookup(RUNE_DEF, r.type).name)
-    .join('・');
+    .map((r) => say(lookup(RUNE_DEF, r.type).name))
+    .join(say('・'));
+  // 行の見出し（左手・右手・身）の幅は、今の言葉で一番長い物に合わせる
+  const headW = Math.max(...[say('左手'), say('右手'), say('両手'), say('身')].map(visW)),
+    gap = ' '.repeat(headW + 3);
   const rows = [
-    f('+-- 装備 ---'),
-    `${f('|')}        ${padTo(' <span class="lab">武器</span>', W)}<span class="lab"> ルーン（性質は2つまで、発動は1つまで、同じ変化は2つまで）</span>`,
+    f(say('+-- 装備 ---')),
+    say`${f('|')} ${gap}${padTo(say(' <span class="lab">武器</span>'), W)}<span class="lab"> ルーン（性質は2つまで、発動は1つまで、同じ変化は2つまで）</span>`,
   ];
   const two = isTwo();
   for (const h of ['L', 'R'] as const) {
-    const wcell = two && h === 'R' ? padTo(' <span class="dim">（両手）</span>', W) : slot(h, 'atk');
+    const wcell = two && h === 'R' ? padTo(say(' <span class="dim">（両手）</span>'), W) : slot(h, 'atk');
     rows.push(
-      `${f('|')} ${two ? (h === 'L' ? '両手' : '　　') : h === 'L' ? '左手' : '右手'}   ${wcell}${slot(h, 's0')}${slot(h, 's1')}${slot(h, 's2')}${slot(h, 's3')}`,
+      `${f('|')} ${padTo(two ? (h === 'L' ? say('両手') : '') : h === 'L' ? say('左手') : say('右手'), headW)}   ${wcell}${slot(h, 's0')}${slot(h, 's1')}${slot(h, 's2')}${slot(h, 's3')}`,
     );
-    if (!two || h === 'R') rows.push(`${f('|')}        ` + clipHtml(`<span class="lab">→ ${handSummary(h)}</span>`, PACK_W - 11));
+    if (!two || h === 'R') rows.push(`${f('|')} ${gap}` + clipHtml(`<span class="lab">→ ${handSummary(h)}</span>`, PACK_W - headW - 7));
   }
-  if (two) rows.push(`${f('|')}        <span class="dim">両手で持つ間、両手のルーンの枠は合わせて${TWO_SLOTS}つまで使える</span>`);
+  if (two) rows.push(say`${f('|')}        <span class="dim">両手で持つ間、両手のルーンの枠は合わせて${TWO_SLOTS}つまで使える</span>`);
   rows.push(
-    `${f('|')} 身     ${bslot(0)}${bslot(1)}${padTo('', W)} <span class="lab">→</span> ${bodyFx || '<span class="dim">護符なし</span>'}`,
+    say`${f('|')} ${padTo(say('身'), headW)}   ${bslot(0)}${bslot(1)} <span class="lab">→</span> ${bodyFx || '<span class="dim">護符なし</span>'}`,
   );
-  rows.push(f('|'), `${f('|')} 袋`);
-  for (const cat of ['atk', 'elem', 'trig', 'mod', 'body']) {
+  rows.push(f('|'), say`${f('|')} 袋`);
+  const cats = ['atk', 'elem', 'trig', 'mod', 'body'],
+    catW = Math.max(...cats.map((c) => visW(say(String(CAT_NAME[c])))));
+  for (const cat of cats) {
     const list = gear.bag.filter((r) => lookup(RUNE_DEF, r.type).cat === cat).sort((a, b) => a.type.localeCompare(b.type));
     // ページは BAG_LINES 行ずつ。最後の行には、ページ送りのボタンの場所を空けておく
-    const head = `${f('|')}   <span class="lab">${String(CAT_NAME[cat])}</span>  `,
-      cont = `${f('|')}         `,
-      lim = PACK_W - 6,
+    const head = `${f('|')}   <span class="lab">${padTo(say(String(CAT_NAME[cat])), catW)}</span>  `,
+      cont = `${f('|')}   ${' '.repeat(catW)}  `,
+      lim = PACK_W - 2,
       pagerW = 16;
     const pages: { c: string; li: number }[][] = [];
     let cur: { c: string; li: number }[] = [],
@@ -236,13 +255,13 @@ export function renderInv(): void {
   for (const k of unlocked('build3') ? [0, 1, 2] : [0, 1]) {
     const b = gear.builds[k];
     rows.push(
-      `${f('|')} ビルド${k + 1} <button class="row" data-save="${k}">[保存]</button> <button class="row${b ? '' : ' off'}" data-load="${k}">[呼び出す]</button>  <span class="lab">${b && b.label ? b.label : '-'}</span>`,
+      say`${f('|')} ビルド${k + 1} <button class="row" data-save="${k}">[保存]</button> <button class="row${b ? '' : ' off'}" data-load="${k}">[呼び出す]</button>  <span class="lab">${b ? buildLabel(b) : '-'}</span>`,
     );
   }
   rows.push(
     f('|'),
-    `${f('|')} <span class="lab">${byInput('選んで、光る枠をクリック　ダブルクリックで自動ではめる　右クリックで取り消し', '選んで、光る枠を押す　続けて2回押すと自動ではめる　空いた所を押すと取り消し', `${padKey('A')} で選んで、光る枠へ　${padKey('X')} で自動ではめる　${padKey('B')} で取り消し・閉じる`)}</span>`,
-    `${f('|')} <span class="lab">閉じると付け替えの詠唱（約1.5秒）。石碑のそばなら一瞬</span>`,
+    `${f('|')} <span class="lab">${byInput(say('選んで、光る枠をクリック　ダブルクリックで自動ではめる　右クリックで取り消し'), say('選んで、光る枠を押す　続けて2回押すと自動ではめる　空いた所を押すと取り消し'), say`${padKey('A')} で選んで、光る枠へ　${padKey('X')} で自動ではめる　${padKey('B')} で取り消し・閉じる`)}</span>`,
+    say`${f('|')} <span class="lab">閉じると付け替えの詠唱（約1.5秒）。石碑のそばなら一瞬</span>`,
     f('+---'),
   );
   // 説明の5行は1つの塊に包む（指の時は、送っても画面の下に見えたままにする。src/index.html の .pdetbox）。
@@ -353,7 +372,6 @@ function onPackClick(e: MouseEvent): void {
     gear.builds[k] = {
       L: { atk: uid(hs.L.atk), slots: hs.L.slots.map(uid) },
       R: { atk: uid(hs.R.atk), slots: hs.R.slots.map(uid) },
-      label: `${handResult('L')} / ${handResult('R')}`,
     };
     gear.buildIdx = k;
     sSwap();

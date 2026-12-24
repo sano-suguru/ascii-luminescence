@@ -64,7 +64,7 @@ const median = (a) => {
 const f2 = (v) => (Number.isFinite(v) ? v.toFixed(2) : '-');
 
 await withBrowser(async ({ browser, base }) => {
-  const ctx = await browser.newContext({ viewport: { width: W, height: H }, hasTouch: true, isMobile: true });
+  const ctx = await browser.newContext({ locale: 'ja-JP', viewport: { width: W, height: H }, hasTouch: true, isMobile: true });
   const pg = await ctx.newPage();
   const errs = [];
   pg.on('pageerror', (e) => errs.push(String(e).slice(0, 300)));

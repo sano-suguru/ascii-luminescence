@@ -1,6 +1,7 @@
 // マウスを捕まえる（ポインタロック）・音量と音楽の音量。状態の入れ物 ui・SND・MUS に頼る。
 // ポインタロックの変わり目（pointerlockchange・pointerlockerror）を受け取る登録は、src/lib/input.ts の initPointer にある。
 import { must, nth } from './array.ts';
+import { say } from './lang.ts';
 import { msg } from './log.ts';
 import { SND_LV, SND_NAME } from './sound.ts';
 import { musicLevel } from './music.ts';
@@ -50,7 +51,7 @@ export function lockFailed(): void {
   }
   ui.plFailed = true;
   updateResume();
-  msg('<b style="color:#8fe9ff">i</b>マウスをドラッグして視点を動かせます。');
+  msg(say('<b style="color:#8fe9ff">i</b>マウスをドラッグして視点を動かせます。'));
 }
 
 /**
@@ -107,7 +108,7 @@ export function stepSnd(dir = 1): void {
     // 残せない時は、残さないだけ
   }
   if (SND.master) SND.master.gain.setTargetAtTime(nth(SND_LV, SND.lv), must(SND.ctx, 'SND.ctx').currentTime, 0.25);
-  flashHint('音量：' + nth(SND_NAME, SND.lv), 1200);
+  flashHint(say`音量：${nth(SND_NAME, SND.lv)}`, 1200);
 }
 /** 音楽の音量を dir だけ隣の段にする（大・中・小・オフの順に回る）。選んだ段は al_bgm に残す（残せなくても続ける） */
 export function stepMusic(dir = 1): void {
@@ -118,5 +119,5 @@ export function stepMusic(dir = 1): void {
     // 残せない時は、残さないだけ
   }
   musicLevel();
-  flashHint('音楽：' + nth(SND_NAME, MUS.lv), 1200);
+  flashHint(say`音楽：${nth(SND_NAME, MUS.lv)}`, 1200);
 }

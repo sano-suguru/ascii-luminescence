@@ -84,7 +84,7 @@ describe('値が思わず変わっていないか', () => {
       R.RUNE_FONT,
       ['atk', 'body', 'rune', 'elem', 'zzz'].map((c) => R.emptyChip(c, 'x')),
     ];
-    expect(fingerprint(v)).toEqual(['22938d37', 9420]);
+    expect(fingerprint(v)).toEqual(['f8be1b73', 9042]);
   });
   it('経験・伝承・解放', () => {
     expect(fingerprint([META_DEF, UNLOCKS, Array.from({ length: 12 }, (_, n) => expNeed(n))])).toEqual(['a59fe1d0', 1301]);
@@ -228,7 +228,7 @@ describe('タイトル・文字の並び・シェーダー・小さな関数：�
       W.FIRE_TYPES,
       LANTERN,
     ]);
-    expect(fingerprint(v)).toEqual(['ef3acd39', 3144]);
+    expect(fingerprint(v)).toEqual(['fc18f770', 3144]);
   });
   it('小さな関数（たくさんの入力で）', () => {
     const out: unknown[] = [];

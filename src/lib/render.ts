@@ -3,6 +3,7 @@
 // 描画の部品そのもの（描く画面・描画する部品・場面・カメラ・後処理・置いた文字と粒子の形と属性）を作って gfx に入れる initRenderer。
 import { must, nth } from './array.ts';
 import { RAMP_CH, RUNE_CHARS } from './glyphs.ts';
+import { say } from './lang.ts';
 import { dCol, dPar, dPos, ptCol, ptGly, ptPos, ptSize } from './particles.ts';
 import { RUNE_FONT } from './runes.ts';
 import { WATER_FS, WATER_VS } from './shaders.ts';
@@ -147,8 +148,9 @@ export function initRenderer(): boolean {
       stencil: false,
     });
   } catch (e) {
-    must(ui.errEl, 'エラーを出す所 #err').textContent =
-      'WebG Lを初期化できませんでした。ハードウェアアクセラレーションを有効にしてください。'.replace('WebG L', 'WebGL');
+    must(ui.errEl, 'エラーを出す所 #err').textContent = say(
+      'WebG Lを初期化できませんでした。ハードウェアアクセラレーションを有効にしてください。',
+    ).replace('WebG L', 'WebGL');
     return false;
   }
   gfx.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);

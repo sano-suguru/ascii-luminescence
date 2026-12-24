@@ -104,7 +104,13 @@ const vclock = ({ K, capMs }) => {
 
 /** iPhone の横向きの大きさのページ（CPU を遅くしてから開く） */
 async function phonePage(query, init) {
-  const ctx = await browser.newContext({ viewport: { width: 750, height: 312 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 });
+  const ctx = await browser.newContext({
+    locale: 'ja-JP',
+    viewport: { width: 750, height: 312 },
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 3,
+  });
   const pg = await ctx.newPage();
   for (const [fn, a] of init) await pg.addInitScript(fn, a);
   const cdp = await ctx.newCDPSession(pg);

@@ -3,6 +3,7 @@
 // 一言を足す時は LESSONS に1行足す（上にある物ほど先に出す。急ぐ物を上に置く）。文は、遊び方（マウス・指・パッド）に合わせて byInput で分ける。
 import { must } from './array.ts';
 import { losClear } from './aim.ts';
+import { say } from './lang.ts';
 import { padKey } from './padset.ts';
 import { saveMeta } from './save.ts';
 import { type Guide, adv, gear, guide, here, keys, player, saved, ui } from './state.ts';
@@ -54,7 +55,7 @@ export const LESSONS: Lesson[] = [
     when: () => foeNear(6, (m) => (m.wind ?? 0) > 0),
     done: () => !!player.roll,
     text: () =>
-      `<b>!</b> が出たら、攻撃が来る合図。${byInput('<b>Space</b>', '<b>[回避]</b>', `<b>${padKey('LB')}</b>`)} で転がって、かわす`,
+      say`<b>!</b> が出たら、攻撃が来る合図。${byInput('<b>Space</b>', say('<b>[回避]</b>'), `<b>${padKey('LB')}</b>`)} で転がって、かわす`,
     max: 6,
   },
   {
@@ -62,21 +63,22 @@ export const LESSONS: Lesson[] = [
     when: () => foeNear(14, (m) => m.aware > 0.5),
     done: (g) => g.shot,
     text: () =>
-      `${armed() === 'R' ? byInput('<b>右クリック</b>', '<b>[右手]</b>', `<b>${padKey('RT')}</b>`) : byInput('<b>左クリック</b>', '<b>[左手]</b>', `<b>${padKey('LT')}</b>`)} を押し続けて溜め、照準が満ちたら離して放つ`,
+      say`${armed() === 'R' ? byInput(say('<b>右クリック</b>'), say('<b>[右手]</b>'), `<b>${padKey('RT')}</b>`) : byInput(say('<b>左クリック</b>'), say('<b>[左手]</b>'), `<b>${padKey('LT')}</b>`)} を押し続けて溜め、照準が満ちたら離して放つ`,
     max: 14,
   },
   {
     id: 'hide',
     when: () => foeNear(16, (m) => m.aware <= 0 && !m.noticed),
     done: () => false,
-    text: () => `まだ気づかれていない。暗い所にいるほど見つかりにくく、先に仕掛けられる`,
+    text: () => say`まだ気づかれていない。暗い所にいるほど見つかりにくく、先に仕掛けられる`,
     max: 6,
   },
   {
     id: 'pack',
     when: () => gear.bag.length > 0,
     done: () => ui.invOpen,
-    text: () => `${byInput('<b>Tab</b>', '<b>[装備]</b>', `<b>${padKey('Y')}</b>`)} で装備の画面。拾ったルーンを、手や枠に付け替える`,
+    text: () =>
+      say`${byInput('<b>Tab</b>', say('<b>[装備]</b>'), `<b>${padKey('Y')}</b>`)} で装備の画面。拾ったルーンを、手や枠に付け替える`,
     max: 12,
   },
   {
@@ -85,9 +87,9 @@ export const LESSONS: Lesson[] = [
     done: (g) => g.walked > 5,
     text: () =>
       byInput(
-        '<b>WASD</b> で歩く。<b>マウス</b>で見回す',
-        '画面の<b>左半分</b>を押して倒すと歩く。<b>右半分</b>をなぞって見回す',
-        '<b>左スティック</b>で歩く。<b>右スティック</b>で見回す',
+        say('<b>WASD</b> で歩く。<b>マウス</b>で見回す'),
+        say('画面の<b>左半分</b>を押して倒すと歩く。<b>右半分</b>をなぞって見回す'),
+        say('<b>左スティック</b>で歩く。<b>右スティック</b>で見回す'),
       ),
     max: 20,
   },
@@ -95,14 +97,15 @@ export const LESSONS: Lesson[] = [
     id: 'stairs',
     when: () => !here.branch && !here.realm && level().stairs >= 0 && far(level().stairs) < 7 * CELL && seen(level().stairs),
     done: () => false,
-    text: () => `<b>&gt;</b> は下り階段。降りると、この階には戻れない。先に見て回ってもいい`,
+    text: () => say`<b>&gt;</b> は下り階段。降りると、この階には戻れない。先に見て回ってもいい`,
     max: 7,
   },
   {
     id: 'run',
     when: (g) => g.walked > 14 && !foeNear(18, () => true),
     done: (g) => g.ran > 0.8,
-    text: () => byInput('<b>Shift</b> を押しながら歩くと走る', 'スティックを端まで倒すと走る', '<b>左スティック</b>を押し込むと走る'),
+    text: () =>
+      byInput(say('<b>Shift</b> を押しながら歩くと走る'), say('スティックを端まで倒すと走る'), say('<b>左スティック</b>を押し込むと走る')),
     max: 8,
   },
   {
@@ -111,9 +114,9 @@ export const LESSONS: Lesson[] = [
     done: () => ui.helpOn || ui.menuOpen,
     text: () =>
       byInput(
-        '操作の一覧は <b>?</b> で開く。立ち止まると、辺りを調べて隠れた物に気づく',
-        '操作の一覧は <b>[メニュー]</b> にある。立ち止まると、辺りを調べて隠れた物に気づく',
-        `操作の一覧は <b>${padKey('START')}</b> の中にある。立ち止まると、辺りを調べて隠れた物に気づく`,
+        say('操作の一覧は <b>?</b> で開く。立ち止まると、辺りを調べて隠れた物に気づく'),
+        say('操作の一覧は <b>[メニュー]</b> にある。立ち止まると、辺りを調べて隠れた物に気づく'),
+        say`操作の一覧は <b>${padKey('START')}</b> の中にある。立ち止まると、辺りを調べて隠れた物に気づく`,
       ),
     max: 7,
   },

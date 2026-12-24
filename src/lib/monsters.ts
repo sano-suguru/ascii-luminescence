@@ -10,6 +10,7 @@ import { buildForm } from './bodies/build.ts';
 import { css } from './color.ts';
 import { LORD_HP, type MonsterType, MSTAT, MTYPES } from './creatures.ts';
 import type { Spawn } from './generate.ts';
+import { say } from './lang.ts';
 import { levelSeed } from './levels.ts';
 import { msg } from './log.ts';
 import { mname } from './names.ts';
@@ -248,7 +249,7 @@ export function chooseNext(m: Mob): void {
     m.flee = 1.6;
     if (m.visible && clock.time - ui.fleeMsgT > 6) {
       ui.fleeMsgT = clock.time;
-      msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}が炎から逃げ出した。`);
+      msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}が炎から逃げ出した。`);
     }
     return;
   }
@@ -280,7 +281,7 @@ export function chooseNext(m: Mob): void {
           m.tracked = true;
           if (clock.time - (houndScent.msgT || -99) > 20) {
             houndScent.msgT = clock.time;
-            msg(`<b style="color:${css(m.ty.col)}">Z</b>どこかで${mname(m)}の群れが、あなたの匂いを嗅ぎつけた。`);
+            msg(say`<b style="color:${css(m.ty.col)}">Z</b>どこかで${mname(m)}の群れが、あなたの匂いを嗅ぎつけた。`);
             sHowl(m.x, m.z);
           }
         }
@@ -490,7 +491,7 @@ export function shapeShift(m: Mob): void {
   });
   vfx.shake = Math.max(vfx.shake, 0.22);
   sHowl(m.x, m.z);
-  msg(`<b style="color:${css(ty.col)}">${ty.ch}</b>${was}が天を仰いで吠え、狼の姿に変わった！`);
+  msg(say`<b style="color:${css(ty.col)}">${ty.ch}</b>${was}が天を仰いで吠え、狼の姿に変わった！`);
   // 吠え声で、まわりの敵が起きて気づく
   for (const o of here.monsters)
     if (o !== m && hostile(o) && Math.hypot(o.x - m.x, o.z - m.z) < 16) {
@@ -515,7 +516,7 @@ function downStep(m: Mob, dt: number, inView: boolean): void {
   m.wait = 0.4;
   m.atkCd = Math.max(m.atkCd ?? 0, 0.8);
   if (inView) {
-    msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>骨が組み上がり、${mname(m)}が立ち上がった！`);
+    msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>骨が組み上がり、${mname(m)}が立ち上がった！`);
     sChime(m.x, m.z, 0.3);
   }
 }
@@ -546,14 +547,14 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
       });
       if (m.rise > 0.3 && !m.riseMsg && inView) {
         m.riseMsg = true;
-        msg(`<b style="color:${css(ty.col)}">B</b>沼が盛り上がり、${mname(m)}が姿を現した！`);
+        msg(say`<b style="color:${css(ty.col)}">B</b>沼が盛り上がり、${mname(m)}が姿を現した！`);
         sBubble(m.x, m.z, 0.5, false);
       }
     } else {
       m.y = -0.7;
       if (m.rise > 0.3 && !m.riseMsg && inView) {
         m.riseMsg = true;
-        msg(`<b style="color:${css(ty.col)}">K</b>水面が割れ、${mname(m)}の触手が立ち上がった！`);
+        msg(say`<b style="color:${css(ty.col)}">K</b>水面が割れ、${mname(m)}の触手が立ち上がった！`);
         sSplash(0.5);
         vfx.shake = Math.max(vfx.shake, 0.2);
       }
@@ -579,16 +580,16 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
       m.talkT = clock.time;
       const ru = nth(must(adv.HIST).rulers, Math.floor(mr() * must(adv.HIST).rulers.length));
       const L = [
-        `昔々、この上には${must(adv.HIST).civ.name}の都があったんだとさ。`,
-        `${ru.title}${ru.name}の巨像を見たかい？ 眼だけは、まだ光ってるんだ。`,
-        '溶岩の海の先には、何もない闇があるって話だ。',
-        '灯りを絞って歩けば、獣にも見つからないよ。',
-        '神殿の巻物は、近づくと勝手にしゃべるんだ。',
-        `${must(adv.HIST).beast}の話を聞くと、子どもたちは眠れなくなる。`,
-        '壁の彫刻を読んでごらん。この世界の昔話が刻んであるよ。',
+        say`昔々、この上には${must(adv.HIST).civ.name}の都があったんだとさ。`,
+        say`${ru.title}${ru.name}の巨像を見たかい？ 眼だけは、まだ光ってるんだ。`,
+        say('溶岩の海の先には、何もない闇があるって話だ。'),
+        say('灯りを絞って歩けば、獣にも見つからないよ。'),
+        say('神殿の巻物は、近づくと勝手にしゃべるんだ。'),
+        say`${must(adv.HIST).beast}の話を聞くと、子どもたちは眠れなくなる。`,
+        say('壁の彫刻を読んでごらん。この世界の昔話が刻んであるよ。'),
       ];
       msg(
-        `<b style="color:${css(ty.col)}">G</b><span style="color:${css(ty.col)}">ノーム</span>「${nth(L, Math.floor(mr() * L.length))}」`,
+        say`<b style="color:${css(ty.col)}">G</b><span style="color:${css(ty.col)}">ノーム</span>「${nth(L, Math.floor(mr() * L.length))}」`,
       );
     }
   } else if (ty.form !== 'eel' || m.surf > 0) {
@@ -772,14 +773,14 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
     });
     sBubble(m.x, m.z, 0.5, true);
     sSplash(0.2);
-    msg(`<b style="color:${css(c)}">b</b>${mname(m)}が弾け、腐食性のガスが広がった。`);
+    msg(say`<b style="color:${css(c)}">b</b>${mname(m)}が弾け、腐食性のガスが広がった。`);
     return;
   }
   if (ty.conj) {
     const hunt = m.noticed && dp < 10;
     if (hunt && !m.bladeMsg) {
       m.bladeMsg = true;
-      msg(`<b style="color:${css(c)}">g</b>${mname(m)}の霊剣が、あなたの周りを旋回し始めた。`);
+      msg(say`<b style="color:${css(c)}">g</b>${mname(m)}の霊剣が、あなたの周りを旋回し始めた。`);
     }
     for (const b of must(m.blades)) {
       b.a += dt * (hunt ? 2.6 : 1.6);
@@ -801,19 +802,19 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
   if (!m.seen) {
     if (m.visible && dp < 22 && ty.boss) {
       m.seen = true;
-      msg(`<b style="color:${css(c)}">${ty.ch}</b>${mname(m)}がいる。この地の主だ。`);
+      msg(say`<b style="color:${css(c)}">${ty.ch}</b>${mname(m)}がいる。この地の主だ。`);
       sRumble(0.25, 1.6);
     } else if (m.visible && dp < 16 && ty.beast) {
       m.seen = true;
-      msg(`<b style="color:${css(c)}">X</b>${mname(m)}が、洞窟の奥で眠っている。`);
+      msg(say`<b style="color:${css(c)}">X</b>${mname(m)}が、洞窟の奥で眠っている。`);
     } else if (m.visible && dp < 13) {
       m.seen = true;
       msg(
-        `<b style="color:${css(c)}">${ty.ch}</b>${mname(m)}が${m.sleep ? '眠っている。忍び寄れば、気づかれずに通り抜けられるかもしれない' : ty.verb}。`,
+        say`<b style="color:${css(c)}">${ty.ch}</b>${mname(m)}が${m.sleep ? '眠っている。忍び寄れば、気づかれずに通り抜けられるかもしれない' : ty.verb}。`,
       );
     } else if (ty.invisible && inView && dp < 7) {
       m.seen = true;
-      msg(`<b style="color:${css(c)}">?</b>何かが、すぐ近くで空気を揺らしている……。`);
+      msg(say`<b style="color:${css(c)}">?</b>何かが、すぐ近くで空気を揺らしている……。`);
     }
   }
   if (!m.hold && !actStep(m, dt, dp)) (ty.shooter ? shooterStep : monsterStrike)(m, dt, dp);

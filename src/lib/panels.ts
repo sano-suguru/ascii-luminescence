@@ -10,6 +10,7 @@ import { makeRune, makeStrong, randomRuneType } from './gear.ts';
 import type { Item } from './generate.ts';
 import { renderHotbar } from './hotbar.ts';
 import { ALTAR_W } from './hud.ts';
+import { say } from './lang.ts';
 import { msg } from './log.ts';
 import { BL } from './monsters.ts';
 import { padKey } from './padset.ts';
@@ -65,24 +66,24 @@ export function lvlLine(o: LevelOpt): string {
   if (o.kind === 'bless') {
     const B = lookup(BLESS, o.k),
       l = BL(o.k) + 1;
-    return `${K(B.cost ? '恩恵（代償）' : '恩恵')}<span style="color:${B.cost ? '#ff9a8a' : '#ffe3a0'}">${B.name}${l > 1 ? ' II' : ''}</span>`;
+    return `${K(B.cost ? say('恩恵（代償）') : say('恩恵'))}<span style="color:${B.cost ? '#ff9a8a' : '#ffe3a0'}">${say(B.name)}${l > 1 ? ' II' : ''}</span>`;
   }
   const d = lookup(RUNE_DEF, o.ru.type),
     br = CAT_BR[d.cat] || ['', ''];
-  return `${K(d.cat === 'body' ? '護符' : 'ルーン')}${br[0]}<b class="rn" style="color:${cssOf(runeCol(o.ru))}">${d.ch}</b> ${runeName(o.ru)}${br[1]}　<span class="lab">${CAT_NAME[d.cat]}</span>`;
+  return say`${K(d.cat === 'body' ? say('護符') : say('ルーン'))}${br[0]}<b class="rn" style="color:${cssOf(runeCol(o.ru))}">${d.ch}</b> ${runeName(o.ru)}${br[1]}　<span class="lab">${CAT_NAME[d.cat]}</span>`;
 }
 /** レベルアップの画面を描く（初めて描く時に、マウスを乗せた時とクリックの処理を付ける） */
 export function renderLevelUp(): void {
   const el = document.getElementById('altarp');
   if (!el) return;
   const f = (t: string): string => `<span class="f">${t}</span>`,
-    rows = [f(`+-- レベルが上がった（Lv${adv.lvl.n - adv.lvl.pending + 1}） ---`), f('|')];
+    rows = [f(say`+-- レベルが上がった（Lv${adv.lvl.n - adv.lvl.pending + 1}） ---`), f('|')];
   ui.lvlOpts.forEach((o, i) => rows.push(`${f('|')}  <button class="row ao" data-lk="${i}">${clipHtml(lvlLine(o), ALTAR_W - 6)}</button>`));
   rows.push(f('|'));
   for (let i = 0; i < 5; i++) rows.push(`${f('|')} <span class="ldet">${padTo('', ALTAR_W - 3)}</span>`);
   rows.push(
     f('|'),
-    `${f('|')} <span class="lab">${byInput('マウスを乗せると説明が出る。クリックで選ぶ', '1回押すと説明が出る。もう1回押すと決まる', `上下で選び、${padKey('A')} で決める`)}</span>`,
+    `${f('|')} <span class="lab">${byInput(say('マウスを乗せると説明が出る。クリックで選ぶ'), say('1回押すと説明が出る。もう1回押すと決まる'), say`上下で選び、${padKey('A')} で決める`)}</span>`,
     f('+---'),
   );
   el.innerHTML = boxText(rows, ALTAR_W);
@@ -119,13 +120,19 @@ export function setLevelDetail(o: LevelOpt | null | undefined): void {
   if (!el) return;
   let L: string[];
   if (!o)
-    L = [`<span class="lab">${byInput('選択肢にマウスを乗せると', '選択肢を押すと', '選ぶと')}、ここに説明が出る</span>`, '', '', '', ''];
+    L = [
+      say`<span class="lab">${byInput(say('選択肢にマウスを乗せると'), say('選択肢を押すと'), say('選ぶと'))}、ここに説明が出る</span>`,
+      '',
+      '',
+      '',
+      '',
+    ];
   else if (o.kind === 'bless') {
     const B = lookup(BLESS, o.k),
       l = BL(o.k) + 1,
       w = wrapPlain(B.d(l), ALTAR_W - 10);
     L = [
-      `<span style="color:${B.cost ? '#ff9a8a' : '#ffe3a0'}">${B.name}${l > 1 ? ' II（2回目で強まる）' : ''}</span>　<span class="lab">（恩恵${B.cost ? '・代償あり' : ''}）</span>`,
+      say`<span style="color:${B.cost ? '#ff9a8a' : '#ffe3a0'}">${B.name}${l > 1 ? ' II（2回目で強まる）' : ''}</span>　<span class="lab">（恩恵${B.cost ? '・代償あり' : ''}）</span>`,
       ...w.slice(0, 4).map((t) => `    <span class="lab">${t}</span>`),
     ];
   } else L = detailLines(o.ru);
@@ -164,7 +171,7 @@ export function chooseLevel(i: number): void {
       adv.PLAYER_MAX += 6;
       player.hp = Math.min(adv.PLAYER_MAX, player.hp + 6);
     }
-    msg(`<b style="color:#ffe3a0">+</b>恩恵「${lookup(BLESS, o.k).name}」を得た。${lookup(BLESS, o.k).d(BL(o.k))}。`);
+    msg(say`<b style="color:#ffe3a0">+</b>恩恵「${lookup(BLESS, o.k).name}」を得た。${lookup(BLESS, o.k).d(BL(o.k))}。`);
   } else takeRune(o.ru);
   adv.lvl.pending = Math.max(0, adv.lvl.pending - 1);
   renderStatus();
@@ -197,7 +204,15 @@ export function renderAltar(): void {
   const o0 = nth(opts, 0);
   const f = (t: string): string => `<span class="f">${t}</span>`,
     rows = [
-      f(o0.lord ? '+-- 主の祭壇 ---' : o0.opt === 'open' ? '+-- 空の枠 ---' : o0.forge ? '+-- 鍛えの祭壇 ---' : '+-- ルーンの祭壇 ---'),
+      f(
+        o0.lord
+          ? say('+-- 主の祭壇 ---')
+          : o0.opt === 'open'
+            ? say('+-- 空の枠 ---')
+            : o0.forge
+              ? say('+-- 鍛えの祭壇 ---')
+              : say('+-- ルーンの祭壇 ---'),
+      ),
       f('|'),
     ];
   for (const o of opts) rows.push(`${f('|')}  <button class="row ao" data-k="${o.slot}">${clipHtml(altarLine(o), ALTAR_W - 6)}</button>`);
@@ -205,11 +220,11 @@ export function renderAltar(): void {
   for (let i = 0; i < 5; i++) rows.push(`${f('|')} <span class="adet">${padTo('', ALTAR_W - 3)}</span>`);
   rows.push(
     f('|'),
-    `${f('|')} <span class="lab">${byInput('クリックで選ぶ　Esc・右クリックでやめる', '1回押すと説明、もう1回で決まる', `${padKey('A')} で決める　${padKey('B')} でやめる`)}</span>　<button class="row" data-cancel="1">[やめる]</button>`,
+    say`${f('|')} <span class="lab">${byInput(say('クリックで選ぶ　Esc・右クリックでやめる'), say('1回押すと説明、もう1回で決まる'), say`${padKey('A')} で決める　${padKey('B')} でやめる`)}</span>　<button class="row" data-cancel="1">[やめる]</button>`,
   );
   if (o0.opt !== 'open' && !o0.forge)
     rows.push(
-      `${f('|')} <span class="lab">ルーンは袋に入る。祭壇のそばでは、${byInput('Tab', '[装備]', padKey('Y'))} の付け替えに詠唱はいらない</span>`,
+      say`${f('|')} <span class="lab">ルーンは袋に入る。祭壇のそばでは、${byInput('Tab', say('[装備]'), padKey('Y'))} の付け替えに詠唱はいらない</span>`,
     );
   rows.push(f('+---'));
   el.innerHTML = boxText(rows, ALTAR_W);

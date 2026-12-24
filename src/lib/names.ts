@@ -1,5 +1,6 @@
 // 名前と説明の表：見た時の説明、罠・伝説の物・主の名前、試しの間の的、部屋の仕掛けの伝言。
 import { type Color, cssOf } from './color.ts';
+import { say, sayTitle } from './lang.ts';
 
 /** 見た時の説明の1行（文字 ch を色 col で、名前 name と説明 desc。色は3つの数。無い・足りない時は止まる。文字・名前・説明が無い時は undefined と書く） */
 export const lookLine = (
@@ -7,10 +8,10 @@ export const lookLine = (
   col: readonly number[] | undefined,
   name: string | undefined,
   desc: string | undefined,
-): string => `<b style="color:${cssOf(col)}">${ch}</b>${name}<span>${desc}</span>`;
+): string => `<b style="color:${cssOf(col)}">${ch}</b>${sayTitle(name)}<span>${say(String(desc))}</span>`;
 /** 生き物の名前（色付き、文字を添えて） */
 export const mname = (m: { ty: { col: readonly number[]; name: string; ch: string } }): string =>
-  `<span style="color:${cssOf(m.ty.col)}">${m.ty.name}（${m.ty.ch}）</span>`;
+  say`<span style="color:${cssOf(m.ty.col)}">${m.ty.name}（${m.ty.ch}）</span>`;
 /** 備品の、見た時の説明（[文字, 名前, 説明]） */
 export const FIX_NAMES: Readonly<Record<string, readonly [string, string, string]>> = {
   brazier: ['*', '火鉢', '炎が揺れ、壁に火影を落としている'],

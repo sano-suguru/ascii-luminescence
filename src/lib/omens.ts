@@ -6,6 +6,7 @@
 import { lookup, must } from './array.ts';
 import { sBubble, sChime, sDrip, sHiss, sRumble, sndReady } from './audio.ts';
 import { G } from './glyphs.ts';
+import { say } from './lang.ts';
 import { interAfter } from './levels.ts';
 import { msg } from './log.ts';
 import { dyn, spawn } from './particles.ts';
@@ -333,7 +334,7 @@ export function drawStairSeal(t: number): void {
     }
   } else if (!D.sealOpenMsg) {
     D.sealOpenMsg = true;
-    msg('<b style="color:#ffd27a">=</b>階段を閉ざしていた封が、静かに解けた。');
+    msg(say('<b style="color:#ffd27a">=</b>階段を閉ざしていた封が、静かに解けた。'));
     sChime(x, z, 0.4);
   }
 }

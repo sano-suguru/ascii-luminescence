@@ -3,6 +3,7 @@
 import { lookup } from './array.ts';
 import { cssOf } from './color.ts';
 import { type Side, effHand } from './gear.ts';
+import { say } from './lang.ts';
 import { RUNE_DEF, TIER_COL, elemCol, handName, handRunes, syncHand } from './runes.ts';
 import { gear } from './state.ts';
 import { unlocked } from './unlocks.ts';
@@ -35,14 +36,14 @@ export function renderHotbar(): void {
     if (gear.castSt && gear.castSt.h === h) {
       const k = Math.min(1, gear.castSt.t / Math.max(0.01, gear.castSt.need)),
         n = Math.round(k * 8);
-      bar = `\n<span style="color:${cssOf(c)}">${'='.repeat(n)}</span><span class="dim">${'-'.repeat(8 - n)}</span>`;
+      bar = `<span class="bar"><span style="color:${cssOf(c)}">${'='.repeat(n)}</span><span class="dim">${'-'.repeat(8 - n)}</span></span>`;
     }
-    return `<span class="${gear.castSt && gear.castSt.h === h ? 'on' : ''}"><span class="dim">${h === 'L' ? '左' : '右'}</span> ${gl || '<span class="dim">-</span>'} <span style="color:${cssOf(c)}">${handName(H)}</span>${tg}${bar}</span>`;
+    return `<span class="hand${gear.castSt && gear.castSt.h === h ? ' on' : ''}"><span class="dim">${h === 'L' ? say('左') : say('右')}</span> ${gl || '<span class="dim">-</span>'} <span style="color:${cssOf(c)}">${handName(H)}</span>${tg}${bar}</span>`;
   };
   let sw = '';
   if (gear.swapSt) {
     const n = Math.round((gear.swapSt.t / gear.swapSt.dur) * 10);
-    sw = `\n<span class="lab">付け替え</span> ${'='.repeat(n)}<span class="dim">${'-'.repeat(10 - n)}</span>`;
+    sw = `<span class="bar">${say`<span class="lab">付け替え</span> ${'='.repeat(n)}<span class="dim">${'-'.repeat(10 - n)}</span>`}</span>`;
   }
   el.innerHTML = part('L') + '      ' + part('R') + sw;
   // [持ち替え] は、ビルドを2つ以上保存した時だけ出す（1つなら、押しても同じビルドに戻るだけ）
