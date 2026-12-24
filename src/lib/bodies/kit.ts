@@ -51,25 +51,25 @@ export interface Glyph {
   /** 点の色（無い時と null の時は、生き物の色で描く） */
   col?: Color | null | undefined;
   // 部位ごとの動きの値（翼の向き・半径、ひびの閾値、回る物の中心と速さ、触手の番号、炎の高さ）
-  sd?: number;
+  sd?: number | undefined;
   r?: number;
   th?: number;
   sp?: number;
-  cx?: number;
-  cy?: number;
-  cz?: number;
+  cx?: number | undefined;
+  cy?: number | undefined;
+  cz?: number | undefined;
   ti?: number | undefined;
-  fh?: number;
+  fh?: number | undefined;
   // 王の影の二つ目の姿の下あご：口を開ける時に動く向きと長さ。gl は、炎を溜めると光る口の中の点
-  hx?: number;
-  hy?: number;
-  hz?: number;
-  gl?: number;
+  hx?: number | undefined;
+  hy?: number | undefined;
+  hz?: number | undefined;
+  gl?: number | undefined;
   // 面の点（王の影の二つの姿）：面の向き n（目の反対を向く時は描かない）と、縁に見える時の文字 eg・色 ec・明るさ eb
-  n?: Vec3;
-  eg?: number;
-  ec?: Color;
-  eb?: number;
+  n?: Vec3 | undefined;
+  eg?: number | undefined;
+  ec?: Color | undefined;
+  eb?: number | undefined;
   /** 回る物（orbit）の位相のずれ */
   da?: number;
 }

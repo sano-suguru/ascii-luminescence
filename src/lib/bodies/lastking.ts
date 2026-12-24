@@ -98,6 +98,26 @@ interface Skin {
   eb: number;
   k: number;
 }
+/**
+ * どの点にも、使わない欄まで同じ順で持たせる（値は undefined）。欄のそろわない点が混じると、点を読む所（poseAt と src/lib/bodies/draw.ts の drawMonster0）が、
+ * 毎フレーム1万を越える点で遅くなる
+ */
+const BLANK = {
+  n: undefined,
+  eg: undefined,
+  ec: undefined,
+  eb: undefined,
+  sd: undefined,
+  ti: undefined,
+  fh: undefined,
+  cx: undefined,
+  cy: undefined,
+  cz: undefined,
+  hx: undefined,
+  hy: undefined,
+  hz: undefined,
+  gl: undefined,
+} satisfies { [K in keyof Glyph]?: undefined };
 /** 形を描く筆。on で部位（と動きの値）を、facing で面の向き（その向きの側からだけ見える）を決めてから、点・線・管・玉を置く */
 function brush() {
   const pts: Body = [];
@@ -131,7 +151,8 @@ function brush() {
       piv: 0,
       pz: 0,
       col,
-      ...(front ? { n: front } : {}),
+      ...BLANK,
+      n: front ?? undefined,
       ...tag,
       ...more,
     });
@@ -1235,7 +1256,9 @@ export const gapeAt = (p: Glyph, pose: Pose): number => pose.gape[(p.ti ?? 0) * 
 export function poseAt(p: Glyph, pose: Pose, out: [number, number, number]): void {
   const { t, ph } = pose,
     f = p.fh ?? 0;
-  let [x, y, z] = [p.x, p.y, p.z];
+  let x = p.x,
+    y = p.y,
+    z = p.z;
   if (pose.form === 'king') {
     if (p.part === 'feather' || p.part === 'maw') {
       if (p.part === 'maw') {
@@ -1250,12 +1273,13 @@ export function poseAt(p: Glyph, pose: Pose, out: [number, number, number]): voi
         dx = (x - (p.cx ?? 0)) * sd,
         dy = y - (p.cy ?? 0),
         dz = z - (p.cz ?? 0),
-        r = Math.hypot(dx, dy),
+        r = Math.sqrt(dx * dx + dy * dy),
         a =
           0.07 * Math.sin(t * 1.3 + ph - k * 0.7 - r * 0.9) +
           (sd < 0 ? pose.lift[0] : pose.lift[1]) * (k ? 1 : 0.35) -
           pose.fold * (k === 0 ? 1.5 : k === 1 ? 0.8 : 0.2),
-        [c, s] = [Math.cos(a), Math.sin(a)],
+        c = Math.cos(a),
+        s = Math.sin(a),
         rx = (dx * c - dy * s) * (1 - 0.6 * pose.fold) * (1 - 0.35 * Math.max(0, pose.aim));
       x = (p.cx ?? 0) + sd * rx;
       y = (p.cy ?? 0) + dx * s + dy * c;
@@ -1264,8 +1288,10 @@ export function poseAt(p: Glyph, pose: Pose, out: [number, number, number]): voi
       // 剣：手の所を軸に、前へ起こしてから、横へ振る
       const dy = y - GRIP[1],
         dz = z - GRIP[2],
-        [c, s] = [Math.cos(pose.pitch), Math.sin(pose.pitch)],
-        [c2, s2] = [Math.cos(pose.sweep), Math.sin(pose.sweep)],
+        c = Math.cos(pose.pitch),
+        s = Math.sin(pose.pitch),
+        c2 = Math.cos(pose.sweep),
+        s2 = Math.sin(pose.sweep),
         fz = dz * c - dy * s;
       y = GRIP[1] + dy * c + dz * s;
       z = GRIP[2] + fz * c2 - x * s2;
@@ -1276,7 +1302,8 @@ export function poseAt(p: Glyph, pose: Pose, out: [number, number, number]): voi
     }
     if (pose.lean) {
       const dy = y - 1.5,
-        [c, s] = [Math.cos(pose.lean), Math.sin(pose.lean)];
+        c = Math.cos(pose.lean),
+        s = Math.sin(pose.lean);
       y = 1.5 + dy * c - z * s;
       z = z * c + dy * s;
     }
@@ -1286,7 +1313,7 @@ export function poseAt(p: Glyph, pose: Pose, out: [number, number, number]): voi
     const bob = 0.04 * Math.abs(Math.sin(pose.walk)) * pose.moving;
     if (p.part === 'hydra') {
       const n = nth(pose.necks, p.ti ?? 0),
-        q = Math.pow(f, 1.5);
+        q = f * Math.sqrt(f);
       x += n.d[0] * q + (p.hx ?? 0) * n.open;
       y += n.d[1] * q + (p.hy ?? 0) * n.open + bob;
       z += n.d[2] * q + (p.hz ?? 0) * n.open;
@@ -1294,7 +1321,8 @@ export function poseAt(p: Glyph, pose: Pose, out: [number, number, number]): voi
       const a = 1.0 * pose.paw - 0.3 * pose.slam + 0.06 * Math.sin(t * 1.1 + ph),
         dy = y - SHOULDER[1],
         dz = z - SHOULDER[2],
-        [c, s] = [Math.cos(a), Math.sin(a)];
+        c = Math.cos(a),
+        s = Math.sin(a);
       y = SHOULDER[1] + dy * c + dz * s - 0.42 * pose.slam * f + bob;
       z = SHOULDER[2] + dz * c - dy * s;
     } else if (p.part === 'stand') {
@@ -1322,7 +1350,7 @@ export function poseAt(p: Glyph, pose: Pose, out: [number, number, number]): voi
 export const mawGlow = (p: Glyph, pose: Pose): number => (p.gl && pose.form === 'beast' ? 1 + 1.6 * nth(pose.necks, p.ti ?? 0).glow : 1);
 /** 向き n を持つ点の、目への向き加減（1 で真正面、0 で縁、負で裏）。(ex, ey, ez) は点から目への向き */
 export const toward = (n: Vec3, ex: number, ey: number, ez: number): number =>
-  (n[0] * ex + n[1] * ey + n[2] * ez) / (Math.hypot(ex, ey, ez) || 1);
+  (n[0] * ex + n[1] * ey + n[2] * ez) / (Math.sqrt(ex * ex + ey * ey + ez * ez) || 1);
 /** これより裏を向いた点は置かない・これより縁に近い点は縁の文字で描く */
 export const HIDDEN = 0.02,
   RIM = 0.17;

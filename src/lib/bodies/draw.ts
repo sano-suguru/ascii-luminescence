@@ -340,7 +340,9 @@ export function drawMonster0(m: Mon, t: number): void {
       lz = p.z;
     if (pose) {
       poseAt(p, pose, at);
-      [lx, ly, lz] = at;
+      lx = at[0];
+      ly = at[1];
+      lz = at[2];
     }
     switch (p.part) {
       case 'tent': {
