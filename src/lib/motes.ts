@@ -163,8 +163,8 @@ export function updateParticles(dt: number, t: number): void {
     [must(gfx.bpSize), 1],
     [must(gfx.bpGly), 1],
   ] as const) {
-    a.updateRange.offset = 0;
-    a.updateRange.count = total * s;
+    a.clearUpdateRanges();
+    a.addUpdateRange(0, Math.max(1, total * s)); // 0 を渡すと、配列の全部を送ってしまう
     a.needsUpdate = true;
   }
 }

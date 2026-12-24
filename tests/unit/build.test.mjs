@@ -83,9 +83,10 @@ describe('Vite の組み立て（公開用と同じ設定）', () => {
       expect(map.sources.filter((f) => !OURS.test(f) && !THREE_SRC.test(f))).toEqual([]);
       expect(map.sources).toContain('src/lib/text.ts');
       expect(map.sources.some((f) => THREE_SRC.test(f))).toBe(true);
-      // 関数の名前（function xx）は、元のファイルの同じ場所に戻る（three.js の物は除く）
+      // 関数の名前（function xx）は、元のファイルの同じ場所に戻る（three.js の物は除く。three.js の説明のコメントの行 * … は飛ばす）
       let checked = 0;
       lines.forEach((l, i) => {
+        if (/^\s*\*/.test(l)) return;
         for (const m of l.matchAll(/function ([A-Za-z_$][\w$]*)/g)) {
           const at = m.index + 9,
             p = originalPosition(map, i + 1, at);

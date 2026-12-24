@@ -12,7 +12,7 @@
 - [ ] `.claude/skills/verify/SKILL.md`（まっさらな状態から動かせた手順だけを書く）。Web 版は [PR 228](https://github.com/sano-suguru/ascii-luminescence/pull/228)。API・アプリ・速さの手順は、それぞれを作る時に足す
 - [x] `pnpm verify` と CI の時間を測り、速くする。わざと壊して、同じ間違いを見つけられることを確かめる（[PR 228](https://github.com/sano-suguru/ascii-luminescence/pull/228)）
 - [ ] 長い通しと計測を、別のコマンドに分ける
-- [ ] ツール・ランタイム・ライブラリを最新にする（途中で足された依頼。Playwright は、クラウド環境の Chromium の版に合わせる物なので除く）。続けて three.js も r147 から上げる
+- [x] ツール・ランタイム・ライブラリを最新にする（途中で足された依頼。Playwright は、クラウド環境の Chromium の版に合わせる物なので除く）：[PR 229](https://github.com/sano-suguru/ascii-luminescence/pull/229) と、three.js r188 の PR。この後も、足す物と上げられる物は最新にする
 
 ### 段階1 処理の速さ
 - [ ] 重い場面の計測の道具と、前の数字

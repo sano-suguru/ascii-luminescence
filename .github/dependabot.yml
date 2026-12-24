@@ -19,7 +19,7 @@ updates:
         patterns: ['@fontsource/*', 'dejavu-fonts-ttf']
     # 大きな更新（minor・major）だけ止める。patch の更新とセキュリティの更新は来る（update-types はバージョンの更新だけに効く）
     ignore:
-      # three.js は r147 に固定（0.147 → 0.148 は minor。上げると見た目が変わるので、別の作業として行う）
+      # three.js は、minor が版ごとの大きな更新。色の扱いや後処理が変わることがあるので、画面写真を見比べながら手で上げる
       - dependency-name: three
         update-types: ['version-update:semver-major', 'version-update:semver-minor']
       # Playwright は、クラウド環境の Chromium（/opt/pw-browsers）と版を合わせているので、minor 以上は手で上げる。
