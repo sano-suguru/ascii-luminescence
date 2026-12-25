@@ -32,7 +32,7 @@
 ### 段階4 オンライン
 - [x] API（Hono・D1・版・検査・期限・回数）と、そのテスト：https://github.com/sano-suguru/ascii-luminescence/pull/235
 - [x] 同じ世界（週ごとの種）
-- [x] 残り火・敵討ち
+- [x] 残り火・敵討ち：[PR 236](https://github.com/sano-suguru/ascii-luminescence/pull/236)
 - [x] 書き置き・助かった
 - [x] 最期の幻
 - [x] 設定・何を送るかの説明・自分の記録を消す
@@ -47,7 +47,7 @@
 - [ ] 難しさの目標を、使っていないシードで測る
 
 ### 段階6 Steam 用のアプリ
-- [x] Electron の殻（全画面・窓・終了・一時停止・保存のファイル・App ID の場所）
+- [x] Electron の殻（全画面・窓・終了・一時停止・保存のファイル・App ID の場所）：[PR 237](https://github.com/sano-suguru/ascii-luminescence/pull/237)
 - [x] ライセンスを、ゲームの中で読めるようにする
 - [x] Linux 版の起動・保存・再開、Windows 版の組み立て（CI は Windows でも起動する）
 

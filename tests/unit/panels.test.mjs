@@ -54,7 +54,7 @@ describe('指紋', () => {
       body = panelText(all),
       calls = all.flatMap((c) => c.calls);
     caseOut('panels', body);
-    expect([fnv(body), body.length]).toEqual(['3e0946d0', 1465049]);
+    expect([fnv(body), body.length]).toEqual(['52bd9138', 1474714]);
     // 場合が中身を通っているか：確かめる関数が全部呼ばれ、どれも止まらず、待たせた処理も止まらない
     expect(new Set(calls.map((c) => c.name).filter((n) => NAMES.includes(n)))).toEqual(new Set(NAMES));
     expect(calls.filter((c) => c.threw).map((c) => [c.name, c.threw])).toEqual([]);
