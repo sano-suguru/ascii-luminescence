@@ -118,7 +118,7 @@ void main(){
     wp.y+=sin(uTime*1.3+ph*30.0)*0.02;
   }
   vCol=iColor*(lit+vec3(emis));
-  // 戻ってくる光（src/lib/ending.ts。uDay は中心の x・z、広がり、縁の強さ＝設定の「揺れと光」）：波の縁は金色に光って化け、通った後は、夜明けの空の色（低い所は金、高い所は青）が残る
+  // 戻ってくる光（src/lib/ending.ts。uDay は中心の x・z、広がり、縁の強さ：設定の「揺れと光」）：波の縁は金色に光って化け、通った後は、夜明けの空の色（低い所は金、高い所は青）が残る
   if(uDay.w>0.0){
     float dy=uDay.z-length(ctr.xz-uDay.xy)-ctr.y*0.6-(fract(ph*37.7)-0.5)*3.0;
     float edge=exp(-dy*dy/4.0), day=smoothstep(0.0,9.0,dy);
