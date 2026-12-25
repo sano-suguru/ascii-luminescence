@@ -39,7 +39,7 @@ import type { EffectComposer } from 'three/examples/jsm/postprocessing/EffectCom
 import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { QualityRun } from './quality.ts';
 import { DUST_N } from './shaders.ts';
-import { NCELL, NDL, NSL } from './world.ts';
+import { NCELL, NDL, NFOOT, NSH, NSL } from './world.ts';
 import type { Ember, Note, Trace, World } from './wire.ts';
 
 /** 稲妻の光り（灯りの1つとして描く。t は残りの秒。900 より大きいと消えない） */
@@ -1832,6 +1832,10 @@ export interface Uniforms {
   uSL: { value: Float32Array };
   uDLP: { value: Float32Array };
   uDLC: { value: Float32Array };
+  uSh: { value: Float32Array };
+  uShN: { value: number };
+  uFoot: { value: Float32Array };
+  uFootN: { value: number };
   uCamP: { value: Vector3 };
   uCutP: { value: Vector3 };
   uCut: { value: number };
@@ -1904,6 +1908,12 @@ export const SL = new Float32Array(NSL * 3),
   SLP = new Float32Array(NSL * 4),
   DLP = new Float32Array(NDL * 4),
   DLC = new Float32Array(NDL * 3);
+/** 影を描画に渡す配列（src/lib/shades.ts の updateShades が毎フレーム書く）。丸ごと入れ替えない。
+ * SHA：灯りと体の部分の組（1つに12：楕円体の真ん中と灯りの番号、横向きの縮め方 cos・sin と縦の縮め方と濃さ、楕円体から見た灯りの位置と奥行きの縮め方）、
+ * FOOT：足もとの影（1つに4つ：x・z・半径・濃さ）、shadeN：その数 */
+export const SHA = new Float32Array(NSH * 12),
+  FOOT = new Float32Array(NFOOT * 4),
+  shadeN = { sh: { value: 0 }, foot: { value: 0 } };
 /** 押しているキー（キーの code → 押しているか）。丸ごと入れ替えない */
 export const keys: { KeyW?: boolean; KeyA?: boolean; KeyS?: boolean; KeyD?: boolean; [code: string]: boolean | undefined } = {};
 /** 手元の武器が跳ねたゲームの時刻（術を放った時。src/lib/held.ts の drawViewWeapons が読む）。丸ごと入れ替えない */

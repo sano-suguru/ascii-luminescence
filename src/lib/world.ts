@@ -17,6 +17,9 @@ export const TW = 0,
   TX = 4;
 export const NSL = 96,
   NDL = 6;
+/** 一度に描く影の数の上限：灯りと体の部分の組 NSH・足もとの影 NFOOT（頂点シェーダーに渡せる値の数は、少ない端末で 256 個。src/lib/shades.ts） */
+export const NSH = 24,
+  NFOOT = 12;
 export const PR = 0.3;
 /** 一番深い階（王の影がいる最深部） */
 export const FINAL_DEPTH = 13;

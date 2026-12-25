@@ -1,6 +1,6 @@
 // 描画のシェーダーのソース（GLSL の文字列）と、描画用の配列の大きさ。
 // シェーダーのソースは、three.js の ShaderMaterial に渡す GLSL。迷宮の大きさ（MW・MH・CELL）と灯りの数（NSL・NDL）をソースに埋め込む。
-import { CELL, MH, MW, NDL, NSL } from './world.ts';
+import { CELL, MH, MW, NDL, NFOOT, NSH, NSL } from './world.ts';
 
 /**
  * どのシェーダーも使う関数（hash と、文字の絵の表の中の座標 glyphUV）と、測る描画の値。
@@ -49,6 +49,7 @@ export const STATIC_VS = `
 #define NSL ${NSL}
 #define NDL ${NDL}
 attribute vec4 iRot; attribute vec4 iLight; attribute vec4 iCol; attribute vec2 iEmit; attribute vec4 iId; attribute vec4 iKind;
+uniform vec4 uSh[${NSH * 3}]; uniform int uShN; uniform vec4 uFoot[${NFOOT}]; uniform int uFootN;
 uniform float uTime; uniform vec3 uSL[NSL]; uniform vec4 uDLP[NDL]; uniform vec3 uDLC[NDL]; uniform float uFogDen; uniform float uRamp[16]; uniform float uAmb; uniform sampler2D uCell; uniform float uCollT; uniform vec4 uDay; uniform vec3 uCamP; uniform vec3 uCutP; uniform float uCut;
 varying vec2 vUv; varying vec3 vCol; varying float vFog; varying float vPick;
 ${GLSL_COMMON}
@@ -83,16 +84,35 @@ void main(){
   if(kind>12.5&&kind<13.5){ if(cs.b>0.5||(evf>40.0&&evf<80.0)) wp.xyz=vec3(0.0,-1000.0,0.0); else { wp.x+=sin(uTime*0.9+ctr.z*0.6+ph*9.0)*0.035*ctr.y; if(evf>15.0&&evf<25.0) wp.y*=0.16; } }
   if(evf>40.0&&evf<80.0){ if(kind>4.5&&kind<5.5) wp.xyz=vec3(0.0,-1000.0,0.0); else if(isFloor) wp.y+=0.05+sin(uTime*1.5+ctr.x*1.7)*0.015; }
   if(kind>2.5&&kind<3.5){ wp.y+=(sin(ctr.x*1.7+uTime*1.6)+sin(ctr.z*1.3-uTime*1.1))*0.018; }
-  vec3 lit=vec3(0.0);
-  for(int k=0;k<3;k++){ int id=int(iId[k+1]+0.5); if(id>0) lit+=uSL[id-1]*(iLight[k]*${PACK.weight}.0); }
+  // 影（src/lib/shades.ts）：文字から灯りまでの線が体の楕円体を通る時、その灯りの残る割合 open3（階の灯り3つ）・openD（動く灯り）を減らす。体から離れるほど、縁がぼける
+  vec3 open3=vec3(1.0); float openD[NDL]; for(int i=0;i<NDL;i++) openD[i]=1.0;
+  for(int i=0;i<uShN;i++){
+    vec4 a=uSh[i*3]; bvec3 mine=equal(iId.yzw,vec3(a.w));
+    if(a.w<float(NSL)+0.5&&!any(mine)) continue;
+    vec4 b=uSh[i*3+1], c=uSh[i*3+2];
+    vec3 e=ctr-a.xyz, p=vec3(e.x*b.x-e.z*b.y,e.y*b.z,(e.x*b.y+e.z*b.x)*c.w/length(b.xy)), d=c.xyz-p;
+    float t=clamp(-dot(p,d)/max(dot(d,d),1e-4),0.0,1.0), w=0.12+0.35*t;
+    float s=1.0-b.w*(1.0-smoothstep(1.0-w,1.0+w,length(p+d*t)));
+    if(a.w>float(NSL)+0.5) openD[int(a.w)-NSL-1]*=s; else open3*=mix(vec3(1.0),vec3(s),vec3(mine));
+  }
+  vec3 lit=vec3(0.0), hid=vec3(0.0);
+  for(int k=0;k<3;k++){ int id=int(iId[k+1]+0.5); if(id>0){ vec3 q=uSL[id-1]*(iLight[k]*${PACK.weight}.0); lit+=q*open3[k]; hid+=q*(1.0-open3[k]); } }
   for(int i=0;i<NDL;i++){
     if(uDLP[i].w<=0.0) continue; // 使っていない灯り
     vec3 d=uDLP[i].xyz-ctr; float dist=length(d); float x=clamp(1.0-dist/max(uDLP[i].w,0.001),0.0,1.0);
     float ndl=max(dot(n,d/max(dist,0.001))*0.6+0.4,0.0);
-    lit+=uDLC[i]*x*x*ndl;
+    vec3 q=uDLC[i]*x*x*ndl; lit+=q*openD[i]; hid+=q*(1.0-openD[i]);
   }
   // light of burning cells (kept moderate: walls and floor behind a creature in a fire would bloom over its body and wash it out)
   lit+=vec3(1.0,0.45,0.12)*fireL*1.7*(0.85+0.15*sin(uTime*11.0+ctr.x*3.0));
+  // さえぎられた分が多い所ほど、残った光も少し抑える（色はそのまま。影の形が、残りの灯りにまぎれないように）
+  float hm=max(max(hid.r,hid.g),hid.b); lit*=1.0-0.78*hm/(hm+max(max(lit.r,lit.g),lit.b)+0.02);
+  // 足もとの影：灯りによらず暗くし、床の文字は、真ん中の芯だけ消す（溶岩・水面・草は消さない）
+  if(ctr.y<0.6) for(int i=0;i<uFootN;i++){
+    vec4 f=uFoot[i]; float q=length(ctr.xz-f.xy)/f.z;
+    lit*=1.0-0.88*f.w*(1.0-smoothstep(0.55,1.7,q));
+    if(q<0.62&&f.w>0.55&&isFloor&&kind!=5.0) wp.xyz=vec3(0.0,-1000.0,0.0);
+  }
   // soft knee: lifts dim light, compresses hot spots near light sources while keeping hue
   float lm=max(max(lit.r,lit.g),lit.b);
   lit*=1.55/(1.0+lm*0.8);

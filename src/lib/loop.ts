@@ -28,6 +28,7 @@ import { drawLegendWorld } from './legend.ts';
 import { advance, checkEvents, computeFOV, levelSeed, newLevel, newRun, updateFinal } from './levels.ts';
 import { flushRun } from './runsave.ts';
 import { updateLights } from './lightmap.ts';
+import { updateShades } from './shades.ts';
 import { look } from './look.ts';
 import { renderLog } from './log.ts';
 import { drawMap } from './minimap.ts';
@@ -278,6 +279,7 @@ export function tick(raw: number, draw: boolean): void {
   });
   inPhase('lights', () => {
     updateLights(t);
+    updateShades();
     updateAtmosphere(dt);
     updateSectionAir(dt);
   });
