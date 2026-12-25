@@ -326,7 +326,7 @@ export function extraLook(ty: { look?: string | null | undefined }, pts: Body): 
 }
 
 // ---- 人型（作り直した物）：材料ごとに陰を付けた、読める文字の体。割合は種類ごと、種類ごとの特徴も
-/** 人型の形（ノーム。ショウジョウは beasts.ts の shojoForm、コボルトは beasts.ts の koboldForm、ゴブリンは goblinForm、呪術師は beasts.ts の conjurerForm、スナップジョーは snapjawForm） */
+/** 人型の形（ノーム。ショウジョウは beasts.ts の shojoForm、コボルトは beasts.ts の koboldForm、ゴブリンは goblinForm、呪術師は beasts.ts の conjurerForm、ハイエナびとは snapjawForm） */
 export function humanoid2(ty: FormType): Body {
   const look = ty.look,
     P = propOf(look),

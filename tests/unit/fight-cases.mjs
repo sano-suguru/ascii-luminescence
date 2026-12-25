@@ -127,6 +127,7 @@ export const NAMES = [
   'saveGrave',
   'graveRows',
   'victory',
+  'winRun',
   'solidAt',
   'updatePlayer',
   'updateMonster',
@@ -1049,6 +1050,7 @@ export async function fightCases(F, seeds, page) {
       call('saveGrave');
       adv.won = chance(0.3);
       saved.LEGEND = null;
+      adv.dead = chance(0.3);
       if (chance(0.5)) call('victory');
       adv.won = false;
       adv.dead = false;
@@ -1118,14 +1120,20 @@ export async function fightCases(F, seeds, page) {
         call('applyOpen', 'slotL');
         ui.invOpen = false;
         page.hide.add('death');
-        adv.won = false;
+        adv.dead = false;
         call('victory');
         page.hide.delete('death');
-        adv.won = true;
+        // もう終わった探索では、何もしない
         call('victory');
+        // 倒した瞬間：勝ちを決めて、伝承を受け取る。2度目は何もしない
+        adv.won = false;
+        call('winRun', { x: player.x, z: player.z }); // 倒れた後は、勝ちにしない
+        adv.dead = false;
+        call('winRun', { x: player.x, z: player.z });
+        call('winRun', { x: player.x, z: player.z });
         // 勝った時の画面の［新しい探索へ］（指で遊ぶ時はキーが無いので押して進む）：暗くし始める（真っ暗になった時に tick が newRun を呼ぶ）
         {
-          adv.won = false;
+          adv.dead = false;
           here.trans = null;
           here.fade = 1;
           call('victory');

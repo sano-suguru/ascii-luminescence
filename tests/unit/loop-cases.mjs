@@ -40,7 +40,7 @@ import { MH, MW, NCELL } from '../../src/lib/world.ts';
 import { fakeAudioClass } from './fake-audio.mjs';
 import { fakeTimers, fakeUniforms, fnv, hashArr } from './fight-cases.mjs';
 import { swapGlobals } from './ui-cases.mjs';
-import { advance, newLevel, showStratum } from '../../src/lib/levels.ts';
+import { advance, newLevel } from '../../src/lib/levels.ts';
 import { boom, hurtPlayer, monsterStrike } from '../../src/lib/combat.ts';
 import { houndScent } from '../../src/lib/monsters.ts';
 import { updatePlayer } from '../../src/lib/player.ts';
@@ -69,7 +69,6 @@ const FN_FIELDS = [
   [updatePlayer, 'sealT'],
   [houndScent, 'msgT'],
   [advance, 'bounced'],
-  [showStratum, 't'],
 ];
 /** 値を1つの文字列にする（生き物は種類と位置、配列の型は指紋、関数は fn。見た目だけの欄（VISUAL_KEYS）は書かない） */
 const text = (v) =>
@@ -203,6 +202,7 @@ export async function loopCases(F, seeds, page) {
         ...fakeUniforms(),
         uFogDen: { value: 0.05 },
         uDawn: { value: { x: -1, y: 1 } },
+        uDay: { value: { x: 0, y: 0, z: 0, w: 0 } },
         uAtlas: { value: null },
         uSL: { value: null },
         uDLP: { value: null },

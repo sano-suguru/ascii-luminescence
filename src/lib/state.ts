@@ -1447,6 +1447,8 @@ export interface FinalState {
   bossT: number;
   summonT: number;
   said: boolean;
+  /** 王の影を倒した後：倒した所と、それからの秒（src/lib/ending.ts） */
+  won?: { x: number; z: number; t: number };
 }
 export const here: Here = {
   monsters: [],
@@ -1814,6 +1816,8 @@ export interface Uniforms {
   uCollT: { value: number };
   /** 灯る波：広がり（m。負なら無い）と、縁の強さ（src/lib/dawn.ts） */
   uDawn: { value: { x: number; y: number } };
+  /** 戻ってくる光：波の真ん中（x・y は迷宮の x・z）、広がり z（m）、強さ w（0 なら無い。src/lib/ending.ts） */
+  uDay: { value: { x: number; y: number; z: number; w: number } };
   uAtlas: { value: Texture | null };
   uTime: { value: number };
   uSL: { value: Float32Array };

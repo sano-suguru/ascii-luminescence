@@ -171,7 +171,7 @@ try {
     pg = await open('seed=202&depth=13&god=1');
     await advance(pg, 1);
     await pg.evaluate(() => dbg.give('legends'));
-    await advance(pg, 4);
+    await advance(pg, 7);
     await check(pg, '王の影');
     await pg.evaluate(() =>
       __test.hurt(
@@ -180,6 +180,8 @@ try {
       ),
     );
     await advance(pg, 4);
+    await check(pg, '光が戻る場面');
+    await advance(pg, 8);
     await check(pg, '結果（勝った時）', 'death');
     await pg.close();
 

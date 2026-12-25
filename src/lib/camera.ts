@@ -17,7 +17,10 @@ export function updateAtmosphere(dt: number): void {
   const pc = Math.floor(player.z / CELL) * MW + Math.floor(player.x / CELL),
     ri = nth(level().roomOf, pc);
   const inCave = ri >= 0 && nth(level().rooms, ri).cave;
-  const fogT = inCave ? (level().stratum.k === 'cavern' ? 0.032 : 0.03) : level().stratum.k === 'ruins' ? 0.04 : gfx.fogBase;
+  // 王の影を倒した後は、霧が晴れる
+  const fogT =
+    (inCave ? (level().stratum.k === 'cavern' ? 0.032 : 0.03) : level().stratum.k === 'ruins' ? 0.04 : gfx.fogBase) *
+    (here.finalSt?.won ? 0.45 : 1);
   must(gfx.U).uFogDen.value += (fogT - must(gfx.U).uFogDen.value) * (1 - Math.exp(-dt * 0.9));
   const l = cellLight(player.x, player.z);
   let B = 0.3 * l[0] + 0.55 * l[1] + 0.15 * l[2];
