@@ -9,7 +9,7 @@ import { textScale } from './textsize.ts';
 import { must, nth } from './array.ts';
 import { aimOrigin, losClear, viewDir } from './aim.ts';
 import { clamp } from './rng.ts';
-import { adv, gfx, here, player, ui } from './state.ts';
+import { type Mob, adv, gfx, here, player, ui } from './state.ts';
 import { isPaused } from './status.ts';
 import { CELL, MW, cpos } from './world.ts';
 
@@ -81,21 +81,42 @@ export function inPlainSight(t: ArrowTarget): boolean {
 export const ARROW_TILT = [0.55, 1.15],
   ARROW_TILT0 = 0.8;
 
-/** 画面の外にいて、こちらへの攻撃を溜めている敵：照準から見た向き th（右が正、真後ろは、右回りでも左回りでも半回転）と、放つまでの秒 left */
+/** 敵 m の次の一撃までの秒（溜めていなければ 0）：技の続けて当たる分は、まだ当てていない一番早い物。技・ふつうの攻撃・撃つ前の溜めのどれも */
+function nextHit(m: Mob): number {
+  if ((m.charge ?? 0) > 0) return m.charge ?? 0;
+  if (!((m.wind ?? 0) > 0)) return 0;
+  if (!m.act) return m.noticed ? (m.wind ?? 0) : 0; // 見失った敵は、溜めの途中で止まっている
+  const left = m.act.zones.filter((zn) => zn.left > 0).map((zn) => Math.max(0, zn.delay) + zn.left);
+  return left.length ? Math.min(...left) : (m.wind ?? 0);
+}
+/** 画面の外（左右でも上下でも）にいて、こちらへの攻撃を溜めている敵：向いている方から見た向き th（右が正、真後ろは半回転）と、次の一撃までの秒 left */
 export function threats(): { th: number; left: number }[] {
   const out: { th: number; left: number }[] = [],
-    half = Math.atan(Math.tan((gfx.camera.fov * Math.PI) / 360) * gfx.camera.aspect);
+    { position: eye, fov, aspect } = gfx.camera,
+    tanV = Math.tan((fov * Math.PI) / 360) * 0.92,
+    tanH = tanV * aspect,
+    cp = Math.cos(player.pitch),
+    sp = Math.sin(player.pitch);
   for (const m of here.monsters) {
-    if (m.dead || !((m.wind ?? 0) > 0) || Math.hypot(m.x - player.x, m.z - player.z) > 12) continue;
-    const dx = m.x - player.x,
-      dz = m.z - player.z,
-      th = Math.atan2(dx * Math.cos(player.yaw) - dz * Math.sin(player.yaw), -dx * Math.sin(player.yaw) - dz * Math.cos(player.yaw));
-    if (Math.abs(th) > half * 0.92) out.push({ th, left: m.wind ?? 0 });
+    const left = nextHit(m),
+      dx = m.x - player.x,
+      dz = m.z - player.z;
+    if (m.dead || !(left > 0) || Math.hypot(dx, dz) > 12) continue;
+    const right = dx * Math.cos(player.yaw) - dz * Math.sin(player.yaw),
+      ahead = -dx * Math.sin(player.yaw) - dz * Math.cos(player.yaw);
+    // 体の真ん中か、頭の上の印が写っていれば、画面の中
+    const seen = [0.55, 1.15].some((k) => {
+      const up = (m.y ?? 0) + m.ty.scale * k - eye.y,
+        z = ahead * cp + up * sp;
+      return z > 0 && Math.abs(right) < z * tanH && Math.abs(up * cp - ahead * sp) < z * tanV;
+    });
+    if (!seen) out.push({ th: Math.atan2(right, ahead), left });
   }
   return out;
 }
 /** 画面の外の敵の合図を描く：照準を囲む横長の輪の、敵のいる側（真後ろは下）に ! を置く。放つ時が近いほど、濃く大きく */
 function drawThreats(c: CanvasRenderingContext2D, W: number, H: number, ts: { th: number; left: number }[]): void {
+  const rx = Math.min(H * 0.42, W * 0.4); // 縦長の窓でも、横の印が外に出ない
   c.save();
   c.textAlign = 'center';
   c.textBaseline = 'middle';
@@ -109,8 +130,8 @@ function drawThreats(c: CanvasRenderingContext2D, W: number, H: number, ts: { th
       [0.2, '-', 0.7],
     ] as const) {
       const a = t.th + da;
-      c.setTransform(1, 0, 0, 1, W / 2 + Math.sin(a) * H * 0.42, H / 2 - Math.cos(a) * H * 0.27);
-      if (ch === '-') c.rotate(Math.atan2(Math.sin(a) * 0.27, Math.cos(a) * 0.42));
+      c.setTransform(1, 0, 0, 1, W / 2 + Math.sin(a) * rx, H / 2 - Math.cos(a) * H * 0.27);
+      if (ch === '-') c.rotate(Math.atan2(Math.sin(a) * H * 0.27, Math.cos(a) * rx));
       c.font = `bold ${size * k}px "M PLUS 1 Code","BIZ UDGothic",monospace`;
       c.lineWidth = Math.max(2, size * 0.2);
       c.strokeStyle = 'rgba(4,3,10,0.85)';
