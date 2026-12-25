@@ -292,7 +292,8 @@ await withBrowser(async ({ browser, base }) => {
   is(await open('altarp', 'open'), 'レベルアップ：開いた直後の A で決まってしまう');
   await advance(pg, 0.6);
   await press('DOWN');
-  is(!(await text('#altarp .ldet')).includes('ここに説明が出る'), 'レベルアップ：選んだ物の説明が出ない');
+  // どれも選んでいない時の1行目は「名前：効き目」、選んだ時の1行目は名前だけ
+  is(!(await text('#altarp .ldet')).includes('：'), 'レベルアップ：選んだ物の詳しい説明が出ない');
   for (let i = 0; i < 6 && (await open('altarp', 'open')); i++) {
     await press('A');
     await advance(pg, 0.6);

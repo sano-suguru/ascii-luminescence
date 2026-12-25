@@ -347,7 +347,8 @@ export function buildWorld(): void {
     FGL = '##H=+#|#=#';
   let faceStyle: { wall: string; wcol: readonly number[] } | null = null,
     faceSkip: ((u: number, yc: number) => boolean) | null = null,
-    faceVein = 0;
+    faceVein = 0,
+    faceWindow = false; // 町の家の外の壁：真ん中に、灯った窓を付ける（乱数は引かない）
   const face = (
     pcx: number,
     pcz: number,
@@ -424,6 +425,14 @@ export function buildWorld(): void {
               bb = vc[2];
               emis = 0.35 + rand() * 0.25;
               kind = 7;
+            }
+            if (faceWindow && L === 0 && Math.abs(u) < 0.65 && yc > 1.2 && yc < 2.3) {
+              r = 1;
+              g = 0.72;
+              bb = 0.34;
+              emis = 1.7;
+              kind = 0;
+              ch = Math.abs(u) < 0.2 ? '|' : '#';
             }
             push(pcx + tX * u + nX * dp, yc, pcz + tZ * u + nZ * dp, 0, yaw, sz, G(ch), r, g, bb, emis, kind, ref, nX, 0, nZ);
           }
@@ -886,6 +895,7 @@ export function buildWorld(): void {
                 : tint;
             let eg: Engraving | null | undefined = level().engr.get(i * 4 + fi);
             faceVein = level().vein[j] || 0;
+            faceWindow = Boolean(vj && nth(VAULTS, vj - 1).roof && !level().vaultCell[i] && j % 3);
             const tX = Math.cos(yaw),
               tZ = -Math.sin(yaw);
             if (eg && eg.skip) {
@@ -2130,6 +2140,20 @@ export function buildWorld(): void {
         );
       }
   }
+  // 大広間の天井に、同じ間を空けて並ぶ灯（光るだけで、まわりは照らさない。乱数は引かない）
+  if (level().stratum.k === 'bigroom')
+    for (let i = 0; i < NCELL; i++) {
+      const cx = i % MW,
+        cz = (i / MW) | 0,
+        h = ceil[i] ?? 0;
+      if (tile[i] === TW || h < 9 || cx % 3 || cz % 3) continue;
+      const x = (cx + 0.5) * CELL,
+        z = (cz + 0.5) * CELL,
+        y = h - 2.2,
+        c: Color = (cx + cz) % 2 ? [1.0, 0.74, 0.4] : [0.72, 0.7, 1.0];
+      for (let k = 0; k < 4; k++) pushX(x, y + 0.5 + k * 0.45, z, 0.22, G('|'), [0.5, 0.45, 0.42], 0.06, 8, i);
+      pushX(x, y, z, 0.7, G('*'), c, 3.2, 0, i);
+    }
   // fortress furniture: stone tables and anvils
   rooms.forEach((r) => {
     for (const i of r.tables || []) {

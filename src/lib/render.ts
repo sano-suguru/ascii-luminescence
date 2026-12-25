@@ -177,6 +177,12 @@ export function initRenderer(): boolean {
   [gfx.bloom.renderTargetBright, ...gfx.bloom.renderTargetsHorizontal, ...gfx.bloom.renderTargetsVertical].forEach((t) => {
     if (t) t.texture.type = T.HalfFloatType;
   });
+  // 重なって強くなったにじみを、色を保ったまま縮める（弱いにじみはそのまま）。縮めないと、近くで火花や術が重なった時に、画面の全体が灰色に浮き、
+  // まわりの生き物と合図が読めなくなる
+  gfx.bloom.compositeMaterial.fragmentShader = gfx.bloom.compositeMaterial.fragmentShader.replace(
+    /}\s*$/,
+    'vec3 b=gl_FragColor.rgb; float m=max(b.r,max(b.g,b.b)),o=max(0.0,m-0.1); gl_FragColor.rgb=b*((m-o+o/(1.0+4.0*o))/max(m,1e-4)); }',
+  );
   gfx.composer.addPass(gfx.bloom);
   const FinalShader = {
     uniforms: {
@@ -205,6 +211,7 @@ export function initRenderer(): boolean {
       vec2 off=c*(0.0008+r2*0.0045);
       vec3 col=vec3(texture2D(tDiffuse,uv0+off).r,texture2D(tDiffuse,uv0).g,texture2D(tDiffuse,uv0-off).b);
       col*=uExposure;
+      float mx=max(col.r,max(col.g,col.b)); col*=mix(1.0,1.6/max(mx,1.6),0.75); // keep the hue of the brightest glyphs
       col=aces(col);
       col=mix(col,col*vec3(0.5,0.75,1.0)+vec3(0.0,0.015,0.04),uSwim*(0.25+0.6*smoothstep(0.6,0.3,vUv.y)));
       col=pow(col,vec3(0.4545));
