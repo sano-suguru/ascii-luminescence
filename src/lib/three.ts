@@ -43,6 +43,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -65,6 +66,7 @@ export const T = {
   Float32BufferAttribute,
   FloatType,
   Frustum,
+  FullScreenQuad,
   HalfFloatType,
   InstancedBufferAttribute,
   InstancedBufferGeometry,

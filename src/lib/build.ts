@@ -12,7 +12,7 @@ import { setNoiseSeed, vnoise } from './noise.ts';
 import { R, RI, keyedRand, pick, rand, randAt, withRandAt, withVisualRand } from './random.ts';
 import { noBounds } from './render.ts';
 import { clamp } from './rng.ts';
-import { PACK } from './shaders.ts';
+import { FINE_SIZE, PACK } from './shaders.ts';
 import { gfx, here, hudInfo, SLP } from './state.ts';
 import { T, fogCol } from './three.ts';
 import { ARTS, VAULTS } from './vaults.ts';
@@ -161,7 +161,13 @@ const GLYPH_CAP = 360000;
 const KEEP = 0,
   BACK = 1,
   FINE = 2,
-  RANKS = 3;
+  RANKS = 3,
+  /** KEEP と同じ段で、細かい文字に囲まれている文字（近くでは縮み、細かい文字が消える所から先では元の大きさに戻る） */
+  SWELL = 3;
+/** 床に足す文字の、マスの中の位置：6x6 の目のうち、初めの 3x3 の文字がある所のほか（端の列は、隣のマスの物と重ならない側だけ） */
+const FINER: readonly (readonly [number, number])[] = Array.from({ length: 36 }, (_, k) => [k % 6, Math.floor(k / 6)] as const)
+  .filter(([a, b]) => !(a % 2 && b % 2))
+  .map(([a, b]) => [Math.max(0.02, a / 6), Math.max(0.02, b / 6)] as const);
 /** 文字を置く間の、文字ごとの値（位置・向きの cos と sin・大きさ・文字・色・光り・灯り・区切り・照らすマス・遠くで省く段）。cap は入る文字の数 */
 interface GlyphWork {
   cap: number;
@@ -343,6 +349,48 @@ export function buildWorld(): void {
     const cx = Math.floor(x / CELL),
       cz = Math.floor(z / CELL);
     return cx < 0 || cz < 0 || cx >= MW || cz >= MH ? -1 : cz * MW + cx;
+  };
+
+  /**
+   * マス i の床の文字を細かくする：from 番目から置いた 3x3 の床の文字の、間を埋める文字を足す（近くだけ。遠くでは縮んで消え、代わりに初めの文字が元の大きさに戻る）。
+   * 足す文字は、初めの文字の種類・色・光りから選ぶ。迷宮の乱数は、マスごとの別の並びから引く（後に続く物の並びをずらさない）
+   */
+  const fineFloor = (i: number, from: number): void => {
+    const base: number[] = [];
+    for (let k = from; k < n && base.length < 9; k++) {
+      const kd = nth(EM, k * 4 + 2);
+      if (nth(RO, k * 4 + 3) < -0.9 && (kd === 1 || kd === 7 || kd === 9 || kd === 11)) base.push(k);
+    }
+    if (base.length < 9) return;
+    for (const k of base) RK[k] = SWELL;
+    const cx = i % MW,
+      cz = (i / MW) | 0;
+    rank = FINE;
+    withRandAt(Math.imul(i + 1, 0x9e3779b1) ^ levelSeed(), () => {
+      for (const [u, v] of FINER) {
+        const k = nth(base, Math.floor(rand() * 9)),
+          s = 0.8 + rand() * 0.35;
+        push(
+          (cx + u) * CELL + R(-0.07, 0.07),
+          nth(PO, k * 3 + 1),
+          (cz + v) * CELL + R(-0.07, 0.07),
+          -Math.PI / 2,
+          R(0, 6.28),
+          nth(SZ, k) * FINE_SIZE,
+          nth(GL, k),
+          nth(CO, k * 3) * s,
+          nth(CO, k * 3 + 1) * s,
+          nth(CO, k * 3 + 2) * s,
+          nth(EM, k * 4),
+          nth(EM, k * 4 + 2),
+          i,
+          0,
+          1,
+          0,
+        );
+      }
+    });
+    rank = KEEP;
   };
 
   // masonry wall face for ordinary rooms and corridors (layered glyphs receding into the stone)
@@ -1077,6 +1125,7 @@ export function buildWorld(): void {
             );
           }
       }
+      const floorFrom = n;
       if (ti === TC) {
         // 裂け目のマスには、床の物を置かない
       } else if (level().bridge[i]) {
@@ -1456,9 +1505,8 @@ export function buildWorld(): void {
       } else {
         for (let a = 0; a < 3; a++)
           for (let bb = 0; bb < 3; bb++) {
-            const r0 = rand(),
-              ch = r0 < 0.62 ? '.' : r0 < 0.72 ? ',' : r0 < 0.8 ? '`' : r0 < 0.87 ? "'" : r0 < 0.94 ? ':' : '-',
-              v = 0.7 + rand() * 0.5;
+            rand(); // 前はここで文字を選んでいた（文字は、受けた光の強さでシェーダーが選ぶ）。後に続く物の並びをずらさないように、引くだけ引く
+            const v = 0.7 + rand() * 0.5;
             push(
               (cx + (a + 0.5) / 3) * CELL + R(-0.12, 0.12),
               0.02,
@@ -1466,12 +1514,12 @@ export function buildWorld(): void {
               -Math.PI / 2,
               (Math.floor(rand() * 4) * Math.PI) / 2,
               0.5,
-              G(ch),
-              0.34 * v,
-              0.35 * v,
-              0.56 * v,
-              0.025 + rand() * 0.035,
-              1,
+              G('.'),
+              0.44 * v,
+              0.44 * v,
+              0.66 * v,
+              0.02 + rand() * 0.025,
+              9,
               i,
               0,
               1,
@@ -1479,6 +1527,7 @@ export function buildWorld(): void {
             );
           }
       }
+      if (ti !== TC && !level().bridge[i] && (!liquid[i] || surface[i] === SF_ICE || surface[i] === SF_OBSIDIAN)) fineFloor(i, floorFrom);
       if (surface[i] === SF_DEAD) {
         for (let j = 0; j < RI(3, 5); j++) {
           const sz = R(0.3, 0.6);
@@ -2667,7 +2716,7 @@ export function buildWorld(): void {
   }
   // ---- split into spatial chunks so whole regions can be culled each frame. Inside a chunk the glyphs are ordered by rank, so far chunks draw a shorter range
   const NK = CXN * CZN * RANKS,
-    keyOf = (k: number): number => nth(CK, k) * RANKS + nth(RK, k),
+    keyOf = (k: number): number => nth(CK, k) * RANKS + (nth(RK, k) % RANKS),
     start = new Int32Array(NK + 1);
   // oxlint-disable-next-line typescript/consistent-type-assertions -- 区切りの番号と段から作る番号は 0 から NK-1 なので、要素はいつもある
   for (let k = 0; k < n; k++) (start[keyOf(k) + 1] as number)++;
