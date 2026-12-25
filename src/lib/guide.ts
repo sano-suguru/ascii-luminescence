@@ -60,7 +60,8 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: 'cast',
-    when: () => foeNear(14, (m) => m.aware > 0.5),
+    // 眠っている敵のそばでも出す（初めの一撃を、眠っている相手で試せる）
+    when: (g) => foeNear(14, (m) => m.aware > 0.5) || (g.walked > 3 && foeNear(8, (m) => !!m.sleep)),
     done: (g) => g.shot,
     text: () =>
       say`${armed() === 'R' ? byInput(say('<b>右クリック</b>'), say('<b>[右手]</b>'), `<b>${padKey('RT')}</b>`) : byInput(say('<b>左クリック</b>'), say('<b>[左手]</b>'), `<b>${padKey('LT')}</b>`)} を押し続けて溜め、照準が満ちたら離して放つ`,
@@ -68,9 +69,9 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: 'hide',
-    when: () => foeNear(16, (m) => m.aware <= 0 && !m.noticed),
+    when: (g) => g.walked > 3 && foeNear(16, (m) => m.aware <= 0 && !m.noticed),
     done: () => false,
-    text: () => say`まだ気づかれていない。暗い所にいるほど見つかりにくく、先に仕掛けられる`,
+    text: () => say`まだ気づかれていない。眠っている敵には、一撃が3倍効く。暗い所ほど見つかりにくい`,
     max: 6,
   },
   {

@@ -1,5 +1,6 @@
 // タイトルの画面：記録 META を読む loadMeta、解放の画面 buildUnlockPanel、設定の画面 buildSettingsPanel、タイトルの枠 buildIntroPanel（指で触る端末ではキーボードの操作の一覧を出さない）、
 // 後から描き直す redrawIntroLaterと、タイトルの画面を用意する initIntro（記録を読み、タイトルを描き、[迷宮に入る] を受け取る）。
+import { startDawn } from './dawn.ts';
 import { must, nth } from './array.ts';
 import { sChime, sTick, sndInit } from './audio.ts';
 import { autoSt, canOfferAuto, startAuto } from './auto.ts';
@@ -482,6 +483,7 @@ function beginPlay(): void {
   ui.started = true;
   document.body.classList.add('started');
   if (here.D) showStratum(here.D.stratum);
+  startDawn();
   must(ui.introEl, 'タイトルの画面 #intro').classList.add('gone');
   must(gfx.canvas, '描く画面 gfx.canvas').focus();
   tryLock();

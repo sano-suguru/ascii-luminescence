@@ -1125,6 +1125,8 @@ export interface Omen {
 export interface LogMsg {
   html: string;
   t: number;
+  /** 同じ伝言が続いた数（1つだけなら無い） */
+  n?: number;
 }
 /** 画面の伝言（新しい物が後ろ。src/lib/log.ts の msg が足し、renderLog が古い物を消す）。丸ごと入れ替えない */
 export const msgs: LogMsg[] = [];
@@ -1810,6 +1812,8 @@ export interface Gfx {
 export interface Uniforms {
   uCell: { value: unknown };
   uCollT: { value: number };
+  /** 灯る波：広がり（m。負なら無い）と、縁の強さ（src/lib/dawn.ts） */
+  uDawn: { value: { x: number; y: number } };
   uAtlas: { value: Texture | null };
   uTime: { value: number };
   uSL: { value: Float32Array };

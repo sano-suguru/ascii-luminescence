@@ -25,7 +25,7 @@ describe('指紋', () => {
     const fake = fakeCanvas();
     Object.assign(ui, { mapC: fake.canvas, mctx: fake.ctx });
     const body = await minimapCases(MM, fake, 120);
-    expect([fnv(body), body.length]).toEqual(['651c4e09', 21729721]);
+    expect([fnv(body), body.length]).toEqual(['7ce16b59', 19350992]);
     // 場合が中身を通っているか：マスの分かれ道と、上に重ねる物の文字が全部出る
     const drawn = new Set([...body.matchAll(/^fillText\((.),/gm)].map((m) => m[1]));
     expect('#0:=~,"*^\'+.$%?@/'.split('').filter((ch) => !drawn.has(ch))).toEqual([]);
@@ -120,7 +120,8 @@ describe('見えていない所の明るさ', () => {
         fovVis: new Uint32Array(NCELL),
         fovStamp: 1,
       });
-      Object.assign(player, { x: (MW / 2) * CELL, z: (MH / 2) * CELL, yaw: 0 });
+      // 階段が地図の窓に入るように、階段のそばに立つ
+      Object.assign(player, { x: ((D.stairs % MW) + 3) * CELL, z: Math.floor(D.stairs / MW) * CELL, yaw: 0 });
       MM.drawMap();
       const lin = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4),
         lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b),

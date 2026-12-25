@@ -12,6 +12,7 @@ import { stepMusic, stepSnd } from './screens.ts';
 import { SND_NAME } from './sound.ts';
 import { MUS, SND, msgs, net, ui } from './state.ts';
 import { canOnline, setOnline } from './online.ts';
+import { CALM, stepCalm } from './calm.ts';
 import { appShell } from './shell.ts';
 import { cycleUi, renderStatus } from './status.ts';
 import { padTo } from './text.ts';
@@ -70,6 +71,7 @@ const LIST: Setting[] = [
     },
     when: () => !ui.touch,
   },
+  { k: 'calm', name: '揺れと光', now: () => say(nth(CALM.names, CALM.lv)), step: stepCalm },
   // 見回す速さは、マウス・指・パッドで別の段を持つ。使っている物だけを出す
   { k: 'mouse', name: 'マウスの見回す速さ', now: () => nth(MOUSE.names, LOOKSET.mouse), step: stepMouse, when: () => !ui.touch },
   { k: 'look', name: '指の見回す速さ', now: () => nth(LOOK.names, lookLevel()), step: stepLook, when: () => ui.touch },

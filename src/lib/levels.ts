@@ -2,6 +2,7 @@
 // 階を移る処理の部品（場所の名前・次の場所へ進む・階を作る・最深部の支度と、最深部を進める updateFinal・王の影を立ち上がらせる spawnFinalBoss・層の名前・部屋の出来事・見えるマス）。
 // 状態の入れ物 adv（探索）・here（今いる場所）・player・ui に頼る物。
 import { lookup, must, nth } from './array.ts';
+import { startDawn } from './dawn.ts';
 import { MTYPES } from './creatures.ts';
 import { makeRune, applyOpen, resetRunes } from './gear.ts';
 import { type Level, generateLevel } from './generate.ts';
@@ -61,6 +62,8 @@ import { weekOf, weekSeed } from './wire.ts';
 
 /** 今の階 */
 const level = () => must(here.D, '今の階 here.D');
+/** 1階目で、始まりからこの近さ（m）にいる群れは眠っている */
+const CALM_START = 24;
 
 /** 今の階のシード（探索のシード・深さ・支道・異界・特別な階から決める。0 にはならない） */
 export const levelSeed = (): number =>
@@ -726,6 +729,14 @@ export function newLevel(seedOverride?: number): void {
     const asleep = new Set();
     for (const m of here.monsters) if (m.isLead && (m.g ?? NaN) >= 0 && m.ty.form !== 'eel' && sr() < 0.1) asleep.add(m.g);
     for (const m of here.monsters) if (asleep.has(m.g)) m.sleep = true;
+    // 1階目の始まりに近い群れは眠らせる。入ってすぐ、周りを見る前に囲まれないように。初めての一撃（眠っている物には3倍）の見せ場にもなる
+    if (here.depth === 1 && !here.branch && !here.realm && !here.inter) {
+      const s0 = level().start,
+        near = new Set(
+          here.monsters.filter((m) => m.isLead && Math.hypot(m.cx - (s0 % MW), m.cz - ((s0 / MW) | 0)) * CELL < CALM_START).map((m) => m.g),
+        );
+      for (const m of here.monsters) if (near.has(m.g) && !m.ty.critter && !m.ty.peaceful && m.ty.form !== 'eel') m.sleep = true;
+    }
   }
   // 前に倒した物は除く（眠りを決めた後で除く。先に除くと、眠りを決める乱数を引く数が変わり、残った物の眠りが変わる）
   {
@@ -829,6 +840,7 @@ export function newLevel(seedOverride?: number): void {
   if (level().stratum !== here.lastStratum) {
     if (here.lastStratum !== null) {
       showStratum(level().stratum);
+      startDawn();
       if (level().stratum.msg) msg(`<b style="color:#c9b8ff">=</b>${level().stratum.msg}`);
     }
     here.lastStratum = level().stratum;
@@ -928,5 +940,6 @@ export function newRun(): void {
   adv.runStats = { kills: 0, t0: clock.time, maxDepth: here.depth, book0: saved.BOOK.size, beastsNew: 0 };
   resetRunes();
   newLevel();
+  startDawn();
   took('newRun', t0);
 }

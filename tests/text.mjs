@@ -32,7 +32,10 @@ const smallest = (pg) =>
     const map = document.getElementById('map');
     if (map.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && document.body.classList.contains('started')) {
       cv.font = '700 100px "JetBrains Mono"';
-      const h = (cv.measureText('H').actualBoundingBoxAscent / 100) * 13 * (map.getBoundingClientRect().width / 382);
+      const h =
+        (cv.measureText('H').actualBoundingBoxAscent / 100) *
+        13 *
+        (map.getBoundingClientRect().width / (map.width / map.getContext('2d').getTransform().a));
       if (h < min.h) min = { h, t: 'ミニマップ' };
     }
     return min;

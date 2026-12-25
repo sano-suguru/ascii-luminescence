@@ -1,6 +1,7 @@
 // 大きさとメインループ。
 // 画面の大きさに合わせる applySize、毎フレームの frame、テスト用モードの1歩 testTick、ゲームの一歩 stepTick・tick と、tick の段ごとの見た目の乱数
 // （keyedPhase・tickRandOn・inPhase・inMobPhase）、テスト用モードの __test.cam で置いたカメラ（placeTestCam・withTestCam）、画質を変える setQuality。
+import { stepDawn } from './dawn.ts';
 import { padStep } from './gamepad.ts';
 import { must } from './array.ts';
 import { drawSwing } from './aim.ts';
@@ -327,6 +328,7 @@ export function tick(raw: number, draw: boolean): void {
     if (ui.uiMode === 0) inPhase('map', () => drawMap());
   }
   updateGuide(dt);
+  stepDawn(dt);
   must(must(gfx.finalPass, '後処理').uniforms['uTime']).value = t;
   must(must(gfx.finalPass, '後処理').uniforms['uFade']).value = clamp(here.fade, 0, 1);
   must(must(gfx.finalPass, '後処理').uniforms['uHurtDir']).value = { x: vfx.hurtX, y: vfx.hurtY };

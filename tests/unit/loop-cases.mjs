@@ -202,6 +202,7 @@ export async function loopCases(F, seeds, page) {
       gfx.U = {
         ...fakeUniforms(),
         uFogDen: { value: 0.05 },
+        uDawn: { value: { x: -1, y: 1 } },
         uAtlas: { value: null },
         uSL: { value: null },
         uDLP: { value: null },

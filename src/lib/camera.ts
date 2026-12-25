@@ -1,5 +1,6 @@
 // 霧と目の慣れと、その点が岩の中か（updateAtmosphere・rockAt）と、
 // 階の場所ごとの空気（updateSectionAir）。
+import { flashK } from './calm.ts';
 import { must, nth } from './array.ts';
 import { cellLight } from './lightmap.ts';
 import { bodyUnseen } from './monsters.ts';
@@ -42,7 +43,7 @@ export function updateAtmosphere(dt: number): void {
   }
   vfx.expo += (target - vfx.expo) * (1 - Math.exp(-dt * (target < vfx.expo ? 2.5 : 1.0)));
   vfx.flash = Math.max(0, vfx.flash - dt * 2.5);
-  must(must(gfx.finalPass).uniforms['uExposure']).value = vfx.expo * (1 + vfx.flash * 1.6);
+  must(must(gfx.finalPass).uniforms['uExposure']).value = vfx.expo * (1 + vfx.flash * 1.6 * flashK());
   let heat = 0;
   for (const f of here.fixtures) {
     if (f.type !== 'lava' && !(f.type === 'crater' && f.active)) continue;

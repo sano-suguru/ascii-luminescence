@@ -810,7 +810,7 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
     } else if (m.visible && dp < 13) {
       m.seen = true;
       msg(
-        say`<b style="color:${css(c)}">${ty.ch}</b>${mname(m)}が${m.sleep ? '眠っている。忍び寄れば、気づかれずに通り抜けられるかもしれない' : ty.verb}。`,
+        say`<b style="color:${css(c)}">${ty.ch}</b>${mname(m)}が${m.sleep ? '眠っている。忍び寄って深い一撃を入れるか、そっと通り抜けるか' : ty.verb}。`,
       );
     } else if (ty.invisible && inView && dp < 7) {
       m.seen = true;

@@ -40,8 +40,8 @@ const markTable: Readonly<Record<string, number>> = MARK_H;
 export const markHeight = (ty: { look?: string | null | undefined; form: string; scale: number }): number =>
   (markTable[ty.look ?? ''] || markTable[ty.form] || 1.5) * ty.scale + 0.25;
 /** ミニマップの大きさ：マスの数（横 MMC・縦 MMR）、1マスの幅 MCW・高さ MCH、余白 MPAD */
-export const MMC = 45,
-  MMR = 27,
+export const MMC = 33,
+  MMR = 19,
   MCW = 8,
   MCH = 13,
   MPAD = 11;

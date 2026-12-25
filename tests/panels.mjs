@@ -4,8 +4,9 @@
 //      （ルーン文字は、パネルと同じく <b class="rn"> の中で測る）
 //   2. 実際の画面（操作・装備・メニュー・レベルアップ・祭壇・結果）で、右の縦線が全部の行で同じ位置にあるか
 //      レベルアップと祭壇は、一覧の見出しの後ろの名前の列も揃っているか
-//   3. 十字の下：「クリックで視点操作に戻る」は、照準の先の説明があってもなくても同じ場所に出て、説明はその下に、一言（#hint）はさらにその下に、
-//      8px ずつあけて並ぶ（重ならない）。説明だけの時は十字の下 22px、説明が1行なら一言はほぼ決まった所（十字の下 51px から 2px 以内）に出る
+//   3. 十字の下：「クリックで視点操作に戻る」は、照準の先の説明があってもなくても同じ場所に出て、説明は 8px あけてその下に出る。
+//      説明だけの時は十字の下 22px。一言（#hint）は、狙っている敵に重ならないように離れた、いつも同じ所（十字の下 22px から、さらに画面の高さの 24% − 56px 下）に出て、
+//      長い説明とも、下の持ち物の表示とも、左下の5行の伝言とも（一番大きな文字でも）重ならない
 //   4. 十字の下の一言（#hint）が消える時：表示・音量・ビルドの持ち替えの一言は、塞がれていない間も自分の時計まで残り、時計の後に消える。
 //      後から別の一言が出たら、前の一言の時計はそれを消さない。行く手を塞がれた時の一言は、塞がれなくなってから 0.9 秒ほどで消える
 import { withBrowser, newPage, openTest, advance, nearAltar, gameText, rightEdges } from './lib.mjs';
@@ -38,13 +39,14 @@ await withBrowser(async ({ browser, base }) => {
       const alone = r(res);
       look.innerHTML = long;
       hint.innerHTML = '鉄格子が行く手を塞いでいる';
-      const both = { res: r(res), look: r(look), hint: r(hint) };
+      const both = { res: r(res), look: r(look), hint: r(hint) },
+        bar = r(document.getElementById('hotbar'));
       res.style.display = 'none';
       const lookOnly = r(look);
       look.innerHTML = '<b>骸骨の戦士</b>眠っている';
       const oneLine = { look: r(look), hint: r(hint) };
       [res.style.display, look.innerHTML, hint.innerHTML] = keep;
-      return { alone, both, lookOnly, oneLine, mid: innerHeight / 2 };
+      return { alone, both, lookOnly, oneLine, bar, mid: innerHeight / 2 };
     });
     const near = (a, b) => Math.abs(a - b) < 0.5,
       n0 = errs.length;
@@ -55,14 +57,34 @@ await withBrowser(async ({ browser, base }) => {
     if (!near(m.lookOnly.top, m.mid + 22))
       errs.push(`十字の下：説明だけの時、十字の下 22px に出ない（${m.lookOnly.top}、真ん中 ${m.mid}）`);
     if (!near(m.alone.top, m.mid + 22)) errs.push(`十字の下：一言が十字の下 22px に出ない（${m.alone.top}）`);
-    const hgap = m.both.hint.top - m.both.look.bottom;
-    if (!near(hgap, 8)) errs.push(`十字の下：説明と、行く手を塞がれた時などの一言の間が 8px でない（${hgap}）`);
-    if (Math.abs(m.oneLine.hint.top - (m.mid + 51)) > 2)
-      errs.push(
-        `十字の下：説明が1行の時、行く手を塞がれた時などの一言が、決まった場所（十字の下 51px）から 2px より離れた（${m.oneLine.hint.top}）`,
-      );
+    const hgap = m.both.hint.top - m.both.look.bottom,
+      hintTop = m.mid + 22 + m.mid * 2 * 0.24 - 56;
+    if (hgap < 8) errs.push(`十字の下：長い説明と、行く手を塞がれた時などの一言が近すぎるか、重なる（間 ${hgap}px）`);
+    if (m.both.hint.bottom > m.bar.top) errs.push(`十字の下：一言が、下の持ち物の表示に重なる（${m.both.hint.bottom} > ${m.bar.top}）`);
+    for (const big of [1, 1.5]) {
+      const o = await pg.evaluate((ts) => {
+        const log = document.getElementById('log'),
+          hint = document.getElementById('hint'),
+          keep = [log.innerHTML, hint.innerHTML, document.documentElement.style.getPropertyValue('--ts')];
+        document.documentElement.style.setProperty('--ts', ts);
+        log.innerHTML = ('<div>' + 'あ'.repeat(20) + '</div>').repeat(5);
+        hint.innerHTML = '眠っている敵には、一撃が3倍効く。';
+        const at = {
+          log: log.getBoundingClientRect().top,
+          hint: hint.getBoundingClientRect().bottom,
+          h: log.getBoundingClientRect().height,
+        };
+        [log.innerHTML, hint.innerHTML] = keep;
+        document.documentElement.style.setProperty('--ts', keep[2]);
+        return at;
+      }, big);
+      if (o.hint > o.log)
+        errs.push(`十字の下：文字の大きさ ${big} で、一言が左下の5行の伝言と同じ高さに来る（${o.hint} > ${o.log}、伝言の高さ ${o.h}）`);
+    }
+    for (const top of [m.both.hint.top, m.oneLine.hint.top])
+      if (Math.abs(top - hintTop) > 1) errs.push(`十字の下：一言が、決まった所（${hintTop}）に出ない（${top}）`);
     console.log(
-      `${errs.length > n0 ? '✗' : '✓'} 十字の下：一言は同じ場所、説明はその下に ${gap}px、行く手を塞がれた時などの一言はさらに ${hgap}px あけて並ぶ`,
+      `${errs.length > n0 ? '✗' : '✓'} 十字の下：一言は同じ場所、説明はその下に ${gap}px、行く手を塞がれた時などの一言はさらに ${hgap}px 下の決まった所`,
     );
   }
 
