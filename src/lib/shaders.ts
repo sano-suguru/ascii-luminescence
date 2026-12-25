@@ -84,6 +84,10 @@ void main(){
   if(kind>12.5&&kind<13.5){ if(cs.b>0.5||(evf>40.0&&evf<80.0)) wp.xyz=vec3(0.0,-1000.0,0.0); else { wp.x+=sin(uTime*0.9+ctr.z*0.6+ph*9.0)*0.035*ctr.y; if(evf>15.0&&evf<25.0) wp.y*=0.16; } }
   if(evf>40.0&&evf<80.0){ if(kind>4.5&&kind<5.5) wp.xyz=vec3(0.0,-1000.0,0.0); else if(isFloor) wp.y+=0.05+sin(uTime*1.5+ctr.x*1.7)*0.015; }
   if(kind>2.5&&kind<3.5){ wp.y+=(sin(ctr.x*1.7+uTime*1.6)+sin(ctr.z*1.3-uTime*1.1))*0.018; }
+  // 消した文字と、画面の外の文字は、ここで終わる（この先の灯りの計算が、頂点の手間のほとんど）。四隅で答えが割れないように、文字の真ん中と大きさで決める。落ちていく床は除く
+  vec4 cc=projectionMatrix*viewMatrix*vec4(ctr,1.0); float rim=size+0.3;
+  bool off=cc.w<-rim||abs(cc.x)>cc.w+rim*(projectionMatrix[0][0]+1.0)||abs(cc.y)>cc.w+rim*(projectionMatrix[1][1]+1.0);
+  if(wp.y<-500.0||size<=0.0||(off&&evf<150.0)){ vUv=vec2(0.0); vCol=vec3(0.0); vFog=1.0; vPick=0.0; gl_Position=vec4(2.0,2.0,2.0,1.0); return; }
   // 影（src/lib/shades.ts）：文字から灯りまでの線が体の楕円体を通る時、その灯りの残る割合 open3（階の灯り3つ）・openD（動く灯り）を減らす。体から離れるほど、縁がぼける
   vec3 open3=vec3(1.0); float openD[NDL]; for(int i=0;i<NDL;i++) openD[i]=1.0;
   for(int i=0;i<uShN;i++){
