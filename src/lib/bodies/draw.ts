@@ -11,7 +11,9 @@ import { MARK_H, markHeight } from '../hud.ts';
 import { cellLight, litScale } from '../lightmap.ts';
 import { dyn, spawn } from '../particles.ts';
 import { clamp } from '../rng.ts';
+import { wave } from '../math.ts';
 import { mr, withMobRand } from '../random.ts';
+import { inSight } from '../sight.ts';
 import { type Mob, clock, gfx, player, ui } from '../state.ts';
 import { bodyUnseen } from '../monsters.ts';
 import { SHOT_CHARGE, handOf } from '../foeshots.ts';
@@ -260,11 +262,13 @@ export function drawMonster1(m: Mon, t: number, hitK = 1): void {
 }
 /** 形ごとの、足もとから一番遠い点までの長さ（大きさ scale を掛ける前） */
 const reachOf = new WeakMap<Body, number>();
+/** 構えで動かす前の、面の点の目への向き加減がこれより小さければ、動かした後も裏を向いているとみなす */
+const AWAY = -0.45;
 /**
- * 体が丸ごと目の後ろにあるか（置いても写らない）。構えや羽ばたきで動く分として、体の大きさの半分と 1 を余分に見る。
+ * 体が丸ごと目の後ろか、壁の向こうにあるか（置いても写らない）。構えや羽ばたきで動く分として、体の大きさの半分と 1 を余分に見る。
  * 体だけを写し取る時（崩れる体など）と、カメラを別の所に置いた時は、いつも偽
  */
-function behindEye(m: Mon, form: Body): boolean {
+function unseen(m: Mon, form: Body): boolean {
   if (gfx.drawBodyOnly || gfx.testCam) return false;
   let r = reachOf.get(form);
   if (r === undefined) {
@@ -276,7 +280,7 @@ function behindEye(m: Mon, form: Body): boolean {
   const { position: c, rotation: o } = gfx.camera,
     k = Math.cos(o.x),
     ahead = -(m.x - c.x) * Math.sin(o.y) * k + (m.y - c.y) * Math.sin(o.x) - (m.z - c.z) * Math.cos(o.y) * k;
-  return ahead < -(r * 1.5 * m.ty.scale + 1);
+  return ahead < -(r * 1.5 * m.ty.scale + 1) || !inSight(m.x, m.z, r * m.ty.scale + 0.5);
 }
 /**
  * 生き物の体を描く：眠っている姿と目覚める変身（竜と忘れられた獣）、まわりの飾りと強い個体の輪（体だけを描く時は描かない）、化けた巻物、
@@ -356,7 +360,7 @@ export function drawMonster0(m: Mon, t: number): void {
     shimCore = 0.85 + 0.15 * Math.sin(t * 2.3 + m.ph), // 芯の揺らぎ（どの点も同じ）
     form = m.drawForm || m.form;
   // 点ごとに見た目の乱数を引く時（ひるみ・見えない敵）は、乱数の並びを変えないように省かない
-  for (const p of !fj && !m.ty.invisible && behindEye(m, form) ? [] : form) {
+  for (const p of !fj && !m.ty.invisible && unseen(m, form) ? [] : form) {
     if (p.part === 'tongue' && Math.sin(t * 2.3 + m.ph) < 0.6) continue;
     if (p.part === 'maw' && pose && gapeAt(p, pose) < 0.02) continue;
     if (sink > 0 && p.y - sink < KRAKEN_WATER) continue;
@@ -364,6 +368,8 @@ export function drawMonster0(m: Mon, t: number): void {
       ly = p.y - sink,
       lz = p.z;
     if (pose) {
+      // 構えで動いても目の側へは回って来ないほど、裏を向いた面の点（動かす前に省く）
+      if (p.n && toward(p.n, elx - lx * sc, ey - ly * sc, elz - lz * sc) < AWAY) continue;
       poseAt(p, pose, at);
       lx = at[0];
       ly = at[1];
@@ -630,9 +636,9 @@ export function drawMonster0(m: Mon, t: number): void {
       continue;
     }
     const isCore = p.part === 'core' || p.part === 'shead';
-    const shim = isCore ? shimCore : 0.62 + 0.38 * Math.sin(t * 3.1 + p.ph * 7);
+    const shim = isCore ? shimCore : 0.62 + 0.38 * wave(t * 3.1 + p.ph * 7);
     let g = rim ? (p.eg ?? p.g) : p.g;
-    if (!isCore && Math.sin(t * 0.8 + p.ph * 11.3) > 0.986) g = G(nth(SWAPSET, Math.floor(t * 3 + p.ph * 7) % SWAPSET.length));
+    if (!isCore && wave(t * 0.8 + p.ph * 11.3) > 0.986) g = G(nth(SWAPSET, Math.floor(t * 3 + p.ph * 7) % SWAPSET.length));
     let k = (rim ? (p.eb ?? p.b) : p.b) * shim * m.glow * 0.62 * (isCore ? near : 1) * (sc < 0.9 ? 1.4 : 1);
     if (pose) k *= p.part === 'maw' ? Math.min(1, gapeAt(p, pose) * 2.5) : mawGlow(p, pose);
     if (p.part === 'pulse') k *= 0.5 + 0.9 * Math.max(0, Math.sin(t * 2.5 + p.ph * 0.3));

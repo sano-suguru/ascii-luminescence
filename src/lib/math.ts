@@ -49,3 +49,10 @@ export const mCenter = (m: { x: number; y: number; z: number; ty: { scale: numbe
   m.y + 0.6 * m.ty.scale,
   m.z,
 ];
+
+/** wave の表の長さ（2の冪） */
+const WAVES = 4096;
+const waves = new Float32Array(WAVES);
+for (let i = 0; i < WAVES; i++) waves[i] = Math.sin(((i + 0.5) / WAVES) * Math.PI * 2);
+/** 表で引く Math.sin（誤差は 0.001 まで）。1フレームに何千回も引く、文字の揺らぎと塵の漂い（見た目だけ）に使う */
+export const wave = (x: number): number => waves[(x * (WAVES / (Math.PI * 2))) & (WAVES - 1)] ?? 0;

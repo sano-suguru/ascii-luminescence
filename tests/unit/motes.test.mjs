@@ -22,7 +22,7 @@ describe('指紋', () => {
   it('塵・ガスの粒・川のさざ波・粒子（40の場合）の指紋', { timeout: 60000 }, async () => {
     const body = await motesCases(F, A, 40);
     caseOut('motes', body);
-    expect([fnv(body), body.length]).toEqual(['10b39127', 162810]);
+    expect([fnv(body), body.length]).toEqual(['cfc832c2', 161536]);
     // 場合が中身を通っているか：ガスの粒が上限まで出る・止めると消える、粒子が尽きて減る、川のさざ波が出る
     expect(body).toMatch(/ gas=700 /);
     expect(body).toMatch(/^gasoff pN=\d+ gas=0 /m);

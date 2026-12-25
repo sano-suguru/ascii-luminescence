@@ -12,6 +12,7 @@ import { setNoiseSeed, vnoise } from './noise.ts';
 import { R, RI, keyedRand, pick, rand, randAt, withRandAt, withVisualRand } from './random.ts';
 import { noBounds } from './render.ts';
 import { clamp } from './rng.ts';
+import { PACK } from './shaders.ts';
 import { gfx, here, hudInfo, SLP } from './state.ts';
 import { T, fogCol } from './three.ts';
 import { ARTS, VAULTS } from './vaults.ts';
@@ -125,31 +126,19 @@ const statueForm = (kind: string, cell: number) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- 石像の形を選ぶだけの種類（大きさと色の欄は、人型の形を作る時に読まない。元の渡し方のまま）
   withVisualRand(keyedRand('statue ' + kind, levelSeed(), cell), () => buildForm({ ch: '&', form: 'humanoid' } as FormType));
 
-// 文字1つの四角（three.js の PlaneGeometry(1, 1) と同じ頂点の位置・uv・三角形の並び）。
-// 区切りの文字は、インスタンス（文字1つを1つのインスタンスにする描き方）にしない。頂点が4つしかないインスタンスを何万も描くと、
+// 区切りの文字は、文字1つを四角1枚（頂点4つ。角の位置はシェーダーが頂点の番号から決める）にして、文字ごとの値を4つの頂点に写す。
+// インスタンス（文字1つを1つのインスタンスにする描き方）にはしない。頂点が4つしかないインスタンスを何万も描くと、
 // CPU で描く SwiftShader（テストと CI）では文字1つごとに決まった手間がかかり、6倍ほど遅いため
-const QUAD_POS = [-0.5, 0.5, 0, 0.5, 0.5, 0, -0.5, -0.5, 0, 0.5, -0.5, 0],
-  QUAD_UV = [0, 1, 1, 1, 0, 0, 1, 0];
-/** 四角の形 one（1文字ぶん）を cnt 個並べる（書いた所を倍々に写す） */
-function repeatQuad(one: readonly number[], cnt: number): Float32Array {
-  const out = new Float32Array(cnt * one.length);
-  out.set(one);
-  for (let k = one.length; k < out.length; k *= 2) out.copyWithin(k, 0, k);
-  return out;
-}
-/** 文字ごとの値 src の from から size 個を、dst の a 番目の文字の4つの頂点に写す */
-function toQuad(dst: Float32Array, a: number, size: number, src: Float32Array, from: number): void {
-  // 範囲はここで1回だけ確かめ、中では nth を使わない（文字1つに9回呼ぶので、nth だと区切りに分ける時間が2割から3割長い）
-  if (from + size > src.length) throw new RangeError(`文字ごとの値の ${from + size - 1} 番目が無い（長さ ${src.length}）`);
+/** 文字ごとの値の型：位置は小数、ほかは小さな整数に縮める（頂点1つが 48 バイト。値の幅は PACK） */
+type Packed = Float32Array | Int16Array | Uint16Array | Uint8Array;
+/** dst の a 番目の文字の、1つ目の頂点に書いた size 個の値を、残りの3つの頂点にも写す */
+function toQuad(dst: Packed, a: number, size: number): void {
   const o = a * 4 * size;
-  for (let i = 0; i < size; i++) {
-    const v = src[from + i] ?? 0;
-    dst[o + i] = v;
-    dst[o + size + i] = v;
-    dst[o + 2 * size + i] = v;
-    dst[o + 3 * size + i] = v;
-  }
+  dst.copyWithin(o + size, o, o + size);
+  dst.copyWithin(o + 2 * size, o, o + 2 * size);
 }
+/** 0 から max の値 v を、16ビットの整数に縮める（シェーダーの側で max を掛けて戻す。src/lib/shaders.ts の PACK） */
+const u16 = (v: number, max: number): number => Math.max(0, Math.min(65535, Math.round((v / max) * 65535)));
 /**
  * cnt 個の文字の四角を三角形にする、頂点の番号。16ビットの 65535 は、WebGL2 では線を切る印として読まれ、頂点の番号にならないので、
  * 一番大きい番号（頂点の数 - 1）が 65535 以上なら32ビットにする
@@ -168,45 +157,59 @@ export function quadIndex(cnt: number): Uint16Array | Uint32Array {
 }
 /** 1つの階に置ける文字の数の上限 */
 const GLYPH_CAP = 360000;
-/** 文字を置く間の、文字ごとの値（置き方の行列・文字・色・光り・灯り・区切り・高さ）。cap は入る文字の数 */
+/** 遠くで省く文字の段：いつも描く・奥の層（壁の奥に重ねた文字）・細かい文字（床に足した文字）。この順に並べ、遠い区切りでは後ろを描かない（src/lib/render.ts の cullChunks） */
+const KEEP = 0,
+  BACK = 1,
+  FINE = 2,
+  RANKS = 3;
+/** 文字を置く間の、文字ごとの値（位置・向きの cos と sin・大きさ・文字・色・光り・灯り・区切り・照らすマス・遠くで省く段）。cap は入る文字の数 */
 interface GlyphWork {
   cap: number;
-  M: Float32Array;
+  PO: Float32Array;
+  RO: Float32Array;
+  SZ: Float32Array;
   GL: Float32Array;
   CO: Float32Array;
   EM: Float32Array;
   LI: Float32Array;
   LW: Float32Array;
   CK: Int16Array;
-  PY: Float32Array;
+  RF: Int16Array;
+  RK: Uint8Array;
 }
 const makeWork = (cap: number): GlyphWork => ({
   cap,
-  M: new Float32Array(cap * 16),
+  PO: new Float32Array(cap * 3),
+  RO: new Float32Array(cap * 4),
+  SZ: new Float32Array(cap),
   GL: new Float32Array(cap),
   CO: new Float32Array(cap * 3),
   EM: new Float32Array(cap * 4),
   LI: new Float32Array(cap * 3),
   LW: new Float32Array(cap * 3),
   CK: new Int16Array(cap),
-  PY: new Float32Array(cap),
+  RF: new Int16Array(cap),
+  RK: new Uint8Array(cap),
 });
 /** 入りきらなくなった時に、倍の大きさ（上限 GLYPH_CAP）にして、書いた n 個を写す */
 function growWork(w: GlyphWork, n: number): GlyphWork {
   const g = makeWork(Math.min(GLYPH_CAP, w.cap * 2));
-  g.M.set(w.M.subarray(0, n * 16));
+  g.PO.set(w.PO.subarray(0, n * 3));
+  g.RO.set(w.RO.subarray(0, n * 4));
+  g.SZ.set(w.SZ.subarray(0, n));
   g.GL.set(w.GL.subarray(0, n));
   g.CO.set(w.CO.subarray(0, n * 3));
   g.EM.set(w.EM.subarray(0, n * 4));
   g.LI.set(w.LI.subarray(0, n * 3));
   g.LW.set(w.LW.subarray(0, n * 3));
   g.CK.set(w.CK.subarray(0, n));
-  g.PY.set(w.PY.subarray(0, n));
+  g.RF.set(w.RF.subarray(0, n));
+  g.RK.set(w.RK.subarray(0, n));
   return g;
 }
 /**
- * 文字を置く間の作業用の配列。階を組み立てるたびには作らず、使い回す（上限の大きさで毎回作ると約46MB になり、0 で埋める時間とごみ集めで、
- * 階を移る時に止まる時間が長くなるため）。持ち続けるのは 13万字分（約17MB）の baseWork だけ。それより文字の多い階では、組み立ての間だけ
+ * 文字を置く間の作業用の配列。階を組み立てるたびには作らず、使い回す（上限の大きさで毎回作ると約37MB になり、0 で埋める時間とごみ集めで、
+ * 階を移る時に止まる時間が長くなるため）。持ち続けるのは 13万字分（約13MB）の baseWork だけ。それより文字の多い階では、組み立ての間だけ
  * 倍の大きさに伸ばし（growWork）、組み立てが終わったら手放す（スマホのメモリを、大きい階の分まで持ち続けないため）。
  * 文字ごとの値は push が全部書き、読むのは書いた n 個だけなので、前の階の値が残っていても使わない
  */
@@ -222,8 +225,8 @@ const SENT = new Float32Array(0);
  * 区切りの頂点の値。GPU に送った後は、JS の側の配列を捨てる（頂点4つ分の値は大きいので、JS と GPU の両方に持つとメモリが倍になる。
  * three.js は、送った後は配列を読まない（型と数は送る前に覚える）。描く画面が落ちて戻った時は、送り直す元が無いので、rebuildWorld で組み立て直す）
  */
-function sentAttr(a: Float32Array | Uint16Array | Uint32Array, size: number) {
-  const b = new T.BufferAttribute(a, size);
+function sentAttr(a: Packed | Uint32Array, size: number, normalized = false) {
+  const b = new T.BufferAttribute(a, size, normalized);
   b.onUpload(() => {
     b.array = SENT;
   });
@@ -253,14 +256,11 @@ export function buildWorld(): void {
   }
   const { tile, liquid, surface, roomOf, rooms, lights, ceil } = level();
   setNoiseSeed(level().noiseSeed);
-  let { cap, M, GL, CO, EM, LI, LW, CK, PY } = glyphWork;
+  let { cap, PO, RO, SZ, GL, CO, EM, LI, LW, CK, RF, RK } = glyphWork;
   let n = 0;
   const occ: number[] = [];
-  const m4 = new T.Matrix4(),
-    q = new T.Quaternion(),
-    e = new T.Euler(0, 0, 0, 'YXZ'),
-    p = new T.Vector3(),
-    s = new T.Vector3();
+  // 今置いている文字の、遠くで省く段
+  let rank = KEEP;
   let litRef = NaN,
     lit: readonly number[] = [];
   const push = (
@@ -284,14 +284,16 @@ export function buildWorld(): void {
     if (n >= cap) {
       if (cap >= GLYPH_CAP) return;
       glyphWork = growWork(glyphWork, n);
-      ({ cap, M, GL, CO, EM, LI, LW, CK, PY } = glyphWork);
+      ({ cap, PO, RO, SZ, GL, CO, EM, LI, LW, CK, RF, RK } = glyphWork);
     }
-    e.set(ex, ey, 0, 'YXZ');
-    q.setFromEuler(e);
-    p.set(x, y, z);
-    s.set(size, size, size);
-    m4.compose(p, q, s);
-    m4.toArray(M, n * 16);
+    PO[n * 3] = x;
+    PO[n * 3 + 1] = y;
+    PO[n * 3 + 2] = z;
+    RO[n * 4] = Math.cos(ey);
+    RO[n * 4 + 1] = Math.sin(ey);
+    RO[n * 4 + 2] = Math.cos(ex);
+    RO[n * 4 + 3] = Math.sin(ex);
+    SZ[n] = size;
     GL[n] = g;
     CO[n * 3] = r;
     CO[n * 3 + 1] = gg;
@@ -318,7 +320,8 @@ export function buildWorld(): void {
       }
     }
     CK[n] = clamp(Math.floor(x / (CELL * CHUNK)), 0, CXN - 1) + clamp(Math.floor(z / (CELL * CHUNK)), 0, CZN - 1) * CXN;
-    PY[n] = y;
+    RF[n] = ref >= 0 ? ref : cellOf(x, z);
+    RK[n] = rank;
     n++;
   };
   const pushX = (
@@ -381,6 +384,7 @@ export function buildWorld(): void {
         const yc = a + (row + 0.5) * sp;
         const lyr = (ruinW || fortW) && (a >= BASE_H - 0.01 || !rmF) ? 1 : layers;
         for (let L = 0; L < lyr; L++) {
+          rank = L ? BACK : KEEP;
           const off = L % 2 ? (CELL / cols) * 0.5 : 0,
             sz = size * (1 - 0.15 * L),
             dim = 1 - 0.36 * L;
@@ -437,6 +441,7 @@ export function buildWorld(): void {
             push(pcx + tX * u + nX * dp, yc, pcz + tZ * u + nZ * dp, 0, yaw, sz, G(ch), r, g, bb, emis, kind, ref, nX, 0, nZ);
           }
         }
+        rank = KEEP;
       }
     }
     if (ruinW && y1 > 2 && rand() < (rmF && rmF.rkind === 'garden' ? 0.55 : 0.16)) {
@@ -707,6 +712,7 @@ export function buildWorld(): void {
       const yaw = Math.atan2(nx, nz),
         pitch = -Math.asin(clamp(ny, -1, 1));
       for (let L = 0; L < layers; L++) {
+        rank = L ? BACK : KEEP;
         const d = L * 0.27,
           sz = size * (1 - 0.14 * L),
           dim = 1 - 0.33 * L;
@@ -787,6 +793,7 @@ export function buildWorld(): void {
           nz,
         );
       }
+      rank = KEEP;
     };
     // cavern walls and vault
     if (!r.noShell) {
@@ -2658,72 +2665,99 @@ export function buildWorld(): void {
         push(x0 + nx * 0.62, yy, z0 + nz * 0.62, 0, Math.atan2(nx, nz), 0.34, G('='), 0.7, 0.66, 0.95, 0.06, 6, i, nx, 0, nz);
       }
   }
-  // ---- split into spatial chunks so whole regions can be culled each frame
-  const count = new Int32Array(CXN * CZN);
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- 区切りの番号は 0 から CXN*CZN-1 なので、要素はいつもある（元の数え方のまま）
-  for (let k = 0; k < n; k++) (count[nth(CK, k)] as number)++;
+  // ---- split into spatial chunks so whole regions can be culled each frame. Inside a chunk the glyphs are ordered by rank, so far chunks draw a shorter range
+  const NK = CXN * CZN * RANKS,
+    keyOf = (k: number): number => nth(CK, k) * RANKS + nth(RK, k),
+    start = new Int32Array(NK + 1);
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- 区切りの番号と段から作る番号は 0 から NK-1 なので、要素はいつもある
+  for (let k = 0; k < n; k++) (start[keyOf(k) + 1] as number)++;
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- 上と同じ
+  for (let c = 0; c < NK; c++) (start[c + 1] as number) += nth(start, c);
   const order = new Int32Array(n),
-    start = new Int32Array(CXN * CZN + 1);
-  for (let c = 0; c < CXN * CZN; c++) start[c + 1] = nth(start, c) + nth(count, c);
-  const fill = start.slice(0, CXN * CZN);
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- 区切りの番号は 0 から CXN*CZN-1 なので、要素はいつもある（元の数え方のまま）
-  for (let k = 0; k < n; k++) order[(fill[nth(CK, k)] as number)++] = k;
+    fill = start.slice(0, NK);
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- 上と同じ
+  for (let k = 0; k < n; k++) order[(fill[keyOf(k)] as number)++] = k;
+  const inRefs = new Int16Array(NCELL).fill(-1);
   for (let c = 0; c < CXN * CZN; c++) {
-    const cnt = count[c];
+    const from = nth(start, c * RANKS),
+      cnt = nth(start, (c + 1) * RANKS) - from;
     if (!cnt) continue;
-    // 文字1つは四角1枚（頂点4つ）。文字ごとの値（置き方の行列の列・文字・色など）は、4つの頂点に同じ値を写す
+    // 文字1つは四角1枚（頂点4つ）。文字ごとの値は、4つの頂点に同じ値を写す
     const nv = cnt * 4,
-      pos = repeatQuad(QUAD_POS, cnt),
-      uv = repeatQuad(QUAD_UV, cnt),
-      gl = new Float32Array(nv),
-      co = new Float32Array(nv * 3),
-      em = new Float32Array(nv * 4),
-      li = new Float32Array(nv * 3),
-      lw = new Float32Array(nv * 3),
-      m0 = new Float32Array(nv * 3),
-      m1 = new Float32Array(nv * 3),
-      m2 = new Float32Array(nv * 3),
-      m3 = new Float32Array(nv * 3),
-      idx = quadIndex(cnt);
-    let ymin = 1e9,
-      ymax = -1e9;
+      pos = new Float32Array(nv * 3),
+      rot = new Int16Array(nv * 4),
+      lw = new Uint16Array(nv * 4),
+      co = new Uint16Array(nv * 4),
+      em = new Uint16Array(nv * 2),
+      id = new Uint8Array(nv * 4),
+      kd = new Uint8Array(nv * 4),
+      refs: number[] = [],
+      box = new T.Box3();
+    let big = 0;
     for (let a = 0; a < cnt; a++) {
-      const k = nth(order, nth(start, c) + a);
-      toQuad(gl, a, 1, GL, k);
-      toQuad(co, a, 3, CO, k * 3);
-      toQuad(em, a, 4, EM, k * 4);
-      toQuad(li, a, 3, LI, k * 3);
-      toQuad(lw, a, 3, LW, k * 3);
-      toQuad(m0, a, 3, M, k * 16);
-      toQuad(m1, a, 3, M, k * 16 + 4);
-      toQuad(m2, a, 3, M, k * 16 + 8);
-      toQuad(m3, a, 3, M, k * 16 + 12);
-      if (nth(PY, k) < ymin) ymin = nth(PY, k);
-      if (nth(PY, k) > ymax) ymax = nth(PY, k);
+      const k = nth(order, from + a),
+        k3 = k * 3,
+        k4 = k * 4,
+        o2 = a * 8,
+        o3 = a * 12,
+        o4 = a * 16;
+      const x = nth(PO, k3),
+        y = nth(PO, k3 + 1),
+        z = nth(PO, k3 + 2),
+        size = nth(SZ, k),
+        ref = nth(RF, k);
+      pos[o3] = x;
+      pos[o3 + 1] = y;
+      pos[o3 + 2] = z;
+      for (let i = 0; i < 4; i++) rot[o4 + i] = Math.round((RO[k4 + i] ?? 0) * 32767);
+      for (let i = 0; i < 3; i++) {
+        lw[o4 + i] = u16(LW[k3 + i] ?? 0, PACK.weight);
+        co[o4 + i] = u16(CO[k3 + i] ?? 0, PACK.color);
+        id[o4 + 1 + i] = (LI[k3 + i] ?? -1) + 1;
+      }
+      lw[o4 + 3] = u16(size, PACK.size);
+      co[o4 + 3] = u16(EM[k4 + 1] ?? 0, 1);
+      id[o4] = GL[k] ?? 0;
+      em[o2] = u16(EM[k4] ?? 0, PACK.emis);
+      em[o2 + 1] = u16(EM[k4 + 3] ?? 0, 1);
+      kd[o4] = EM[k4 + 2] ?? 0;
+      kd[o4 + 1] = RK[k] ?? 0;
+      toQuad(pos, a, 3);
+      toQuad(rot, a, 4);
+      toQuad(lw, a, 4);
+      toQuad(co, a, 4);
+      toQuad(em, a, 2);
+      toQuad(id, a, 4);
+      toQuad(kd, a, 4);
+      if (x < box.min.x) box.min.x = x;
+      if (y < box.min.y) box.min.y = y;
+      if (z < box.min.z) box.min.z = z;
+      if (x > box.max.x) box.max.x = x;
+      if (y > box.max.y) box.max.y = y;
+      if (z > box.max.z) box.max.z = z;
+      if (size > big) big = size;
+      if (ref >= 0 && inRefs[ref] !== c) {
+        inRefs[ref] = c;
+        refs.push(ref);
+      }
     }
+    // 文字の大きさの分と、揺れる・浮き沈みする分
+    box.expandByScalar(big * 0.75 + 0.15);
     const geo = new T.BufferGeometry();
     geo.setAttribute('position', sentAttr(pos, 3));
-    geo.setAttribute('uv', sentAttr(uv, 2));
-    geo.setAttribute('iGlyph', sentAttr(gl, 1));
-    geo.setAttribute('iColor', sentAttr(co, 3));
-    geo.setAttribute('iEmit', sentAttr(em, 4));
-    geo.setAttribute('iLI', sentAttr(li, 3));
-    geo.setAttribute('iLW', sentAttr(lw, 3));
-    geo.setAttribute('iM0', sentAttr(m0, 3));
-    geo.setAttribute('iM1', sentAttr(m1, 3));
-    geo.setAttribute('iM2', sentAttr(m2, 3));
-    geo.setAttribute('iM3', sentAttr(m3, 3));
-    geo.setIndex(sentAttr(idx, 1));
+    geo.setAttribute('iRot', sentAttr(rot, 4, true));
+    geo.setAttribute('iLight', sentAttr(lw, 4, true));
+    geo.setAttribute('iCol', sentAttr(co, 4, true));
+    geo.setAttribute('iEmit', sentAttr(em, 2, true));
+    geo.setAttribute('iId', sentAttr(id, 4));
+    geo.setAttribute('iKind', sentAttr(kd, 4));
+    geo.setIndex(sentAttr(quadIndex(cnt), 1));
     const mesh = new T.Mesh(geo, gfx.staticMat);
     mesh.frustumCulled = false;
     must(gfx.scene).add(mesh);
-    const cxw = ((c % CXN) + 0.5) * CHUNK * CELL,
-      czw = (((c / CXN) | 0) + 0.5) * CHUNK * CELL,
-      cyw = (ymin + ymax) / 2;
-    const rad = Math.hypot(CHUNK * CELL * 0.5 + 0.6, CHUNK * CELL * 0.5 + 0.6, (ymax - ymin) / 2 + 0.6);
-    const sphere = new T.Sphere(new T.Vector3(cxw, cyw, czw), rad);
-    geo.boundingSphere = sphere; // three.js は、これで近い区切りから描く
-    gfx.chunks.push({ mesh, count: cnt, sphere });
+    geo.boundingSphere = box.getBoundingSphere(new T.Sphere()); // three.js は、これで近い区切りから描く
+    const upTo = (r: number): number => nth(start, c * RANKS + r + 1) - from;
+    gfx.chunks.push({ mesh, box, ends: [upTo(KEEP), upTo(BACK), upTo(FINE)], refs: Int16Array.from(refs), seen: true });
   }
   const og = new T.BufferGeometry();
   og.setAttribute('position', new T.Float32BufferAttribute(occ, 3));

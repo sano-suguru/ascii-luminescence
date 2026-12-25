@@ -21,6 +21,7 @@ import type { FoeShot } from './foeshots.ts';
 import type { Body, Glyph } from './bodies/kit.ts';
 import { type Rune } from './runes.ts';
 import type {
+  Box3,
   BufferAttribute,
   BufferGeometry,
   InstancedBufferAttribute,
@@ -29,7 +30,6 @@ import type {
   Mesh,
   Scene,
   ShaderMaterial,
-  Sphere,
   Texture,
   WebGLRenderer,
 } from 'three';
@@ -1796,8 +1796,8 @@ export interface Gfx {
   waterMesh: Mesh | null;
   /** テスト用モードの __test.cam で置いたカメラ（位置 pos・見る点 at・置いた時の階 lvl。null ならふだんどおり。src/lib/loop.ts の withTestCam） */
   testCam: { pos: [number, number, number]; at: [number, number, number]; lvl: Level | null } | null;
-  /** 階の文字を区切りごとにまとめた物（区切りの文字の数 count と、区切りを包む球 sphere。球で、見えない区切りを描かない）と、壁の向こうを隠す板（src/lib/build.ts の buildWorld が作る） */
-  chunks: { mesh: Mesh; count: number; sphere: Sphere }[];
+  /** 階の文字を区切りごとにまとめた物と、壁の向こうを隠す板（src/lib/build.ts の buildWorld が作る） */
+  chunks: Chunk[];
   occMesh: Mesh | null;
   /** 水面の絵（マスごとの水の深さ・流れ・湖か・藻と、灯りの番号と重み。src/lib/render.ts の makeWater（src/lib/boot.ts の init が呼ぶ）が作り、src/lib/build.ts の updateWater が書く） */
   waterTex: DataTexture | null;
@@ -1809,8 +1809,15 @@ export interface Gfx {
   ptGeo: BufferGeometry | null;
   bpPos: BufferAttribute | null;
   bpCol: BufferAttribute | null;
-  bpSize: BufferAttribute | null;
   bpGly: BufferAttribute | null;
+}
+/** 区切り1つ：文字を包む箱 box と、遠くで省く段ごとの文字の数 ends（その段までの合計。最後が全部の数）、文字に面した床のマス refs（どれも見通せなければ描かない）、見通せるか seen */
+export interface Chunk {
+  mesh: Mesh;
+  box: Box3;
+  ends: [number, number, number];
+  refs: Int16Array;
+  seen: boolean;
 }
 /** 描画の部品が分け合う値（シェーダーの uniform。src/lib/render.ts の initRenderer が作る） */
 export interface Uniforms {
@@ -1884,7 +1891,6 @@ export const gfx: Gfx = {
   ptGeo: null,
   bpPos: null,
   bpCol: null,
-  bpSize: null,
   bpGly: null,
 };
 /** マスの絵 gfx.cellTex の中身（マス1つに4つ：火の明かり・火の強さ・灰か・変わり方の種類。src/lib/ground.ts の uploadCells が書く）。丸ごと入れ替えない */

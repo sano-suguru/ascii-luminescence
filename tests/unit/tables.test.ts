@@ -64,7 +64,7 @@ describe('値が思わず変わっていないか', () => {
       [0, 1, 2, 3, 4, 5].map(W.blocksWalk),
       Array.from({ length: 14 }, (_, d) => W.depthProfile(d)),
     ];
-    expect(fingerprint(v)).toEqual(['bbeb36b3', 6423]);
+    expect(fingerprint(v)).toEqual(['82422ba2', 6425]);
   });
   it('特性の値と説明・反応・装備の画面の括弧', () => {
     const texts: string[] = [];
@@ -194,7 +194,7 @@ describe('タイトル・文字の並び・シェーダー・小さな関数：�
       SH.PT_TOTAL,
       SH.P0,
     ];
-    expect(fingerprint(v)).toEqual(['14055321', 21115]);
+    expect(fingerprint(v)).toEqual(['ea6ed6b', 21378]);
   });
   it('表示の大きさ・名前と説明・音・ルーンの表', () => {
     const v = asJson([
