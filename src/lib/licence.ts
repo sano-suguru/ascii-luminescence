@@ -11,7 +11,7 @@ interface Doc {
   title: string;
   body: string;
 }
-/** 読んだ文（null は読んでいる途中、読めなければ空の並び）と、開いている物・画面の番号 */
+/** 読んだ文（null は読んでいる途中、読めなければ空の並び）、読み始めたか（asked）と、開いている物・画面の番号 */
 const book: { docs: Doc[] | null; asked: boolean; at: number; page: number } = { docs: null, asked: false, at: -1, page: 0 };
 
 /** licenses.txt を、見出し（= の線で挟んだ行）ごとに分ける */
@@ -58,7 +58,9 @@ export function buildLicencePanel(el: HTMLElement, redraw: () => void, back: () 
       f(say('+-- ライセンス ---')),
       row(say('<span class="lab">このゲームに入っている、ほかの人が作った物のライセンス。</span>')),
       f('|'),
-      ...(book.docs ? docs.map((d, i) => row(btn('lic' + i, plain(d.title)))) : [row(say('読んでいる…'))]),
+      ...(docs.length
+        ? docs.map((d, i) => row(btn('lic' + i, plain(d.title))))
+        : [row(book.docs ? say('読めなかった。少し待って、もう一度開いてください。') : say('読んでいる…'))]),
       ...(appShell()
         ? [f('|'), row(say('<span class="lab">Electron と Chromium の分は、ゲームのフォルダーの</span>')), row('LICENSES.chromium.html')]
         : []),
@@ -72,7 +74,14 @@ export function buildLicencePanel(el: HTMLElement, redraw: () => void, back: () 
         book.page = 0;
       }),
     );
-    document.getElementById('licBack')?.addEventListener('click', back);
+    document.getElementById('licBack')?.addEventListener('click', () => {
+      // 読めなかった時は、次に開いた時にもう一度読む
+      if (book.docs && !book.docs.length) {
+        book.docs = null;
+        book.asked = false;
+      }
+      back();
+    });
     return;
   }
   // 狭い画面（スマホの縦向き）では、短く折る

@@ -1,1 +1,2 @@
-*.png binary
+# 改行は、どの OS で取り出しても LF（Windows の Git が CRLF に変えると、組み立ての道具が src/index.html などの目印を見つけられない）
+* text=auto eol=lf

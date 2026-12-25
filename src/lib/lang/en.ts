@@ -417,6 +417,7 @@ export const EN: Readonly<Record<string, string>> = {
   '<span class="lab">このゲームに入っている、ほかの人が作った物のライセンス。':
     '<span class="lab">Licenses of the fonts and code in this game.',
   '読んでいる…': 'Loading...',
+  '読めなかった。少し待って、もう一度開いてください。': 'Couldn’t load. Wait a moment and open this again.',
   '<span class="lab">Electron と Chromium の分は、ゲームのフォルダーの':
     '<span class="lab">For Electron and Chromium, see this file in the game folder:',
   次へ: 'Next',
