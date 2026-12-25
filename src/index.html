@@ -94,7 +94,9 @@ body.touch #status .lab{font-size:11px;}
 #help .f{color:var(--shade);}
 #help.off{opacity:0;}
 #mapwrap{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:calc(12px + env(safe-area-inset-right,0px));}
-#map{display:block;width:min(392px*var(--ts,1),34vw);height:auto;}
+#map{display:block;width:min(294px*var(--ts,1),26vw);height:auto;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent),linear-gradient(transparent,#000 9%,#000 91%,transparent);-webkit-mask-composite:source-in;
+  mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent),linear-gradient(transparent,#000 9%,#000 91%,transparent);mask-composite:intersect;}
 /* 背の低い画面（スマホの横向きなど）では、ミニマップを高さでも抑える（横幅の 34% だと、縦に画面の半分を越える） */
 @media (max-height:520px){ #map{width:min(34vw,42vh);} }
 #log{position:absolute;left:calc(18px + env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));max-width:min(640px,60vw);font-size:calc(13px*var(--ts,1));line-height:1.7;}
@@ -174,7 +176,7 @@ body.paused :is(#help,#look,#hint,#cross,#stratum){opacity:0!important;}
 #intro.sub #intropanel{background:rgba(4,3,12,.88);}
 #logo.dots pre{margin:0;white-space:pre;line-height:.62;font-weight:800;letter-spacing:0;text-shadow:0 0 3px currentColor,0 0 12px rgba(150,120,255,.45);}
 #logo:not(.dots){position:relative;font-family:"JetBrains Mono","DejaVu Sans Mono",Menlo,Consolas,monospace!important;line-height:1;font-weight:400;}
-#logo:not(.dots) pre{margin:0;white-space:pre;font:inherit;line-height:1;letter-spacing:0;}
+#logo:not(.dots) pre{margin:0;text-align:left;white-space:pre;font:inherit;line-height:1;letter-spacing:0;}
 #logo .lg-face{background:linear-gradient(100deg,#a98cff 0%,#c79bff 30%,#ff9fd0 55%,#ffc27a 78%,#ffe3a6 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 5px rgba(190,150,255,.55)) drop-shadow(0 0 18px rgba(255,170,110,.25));}
 #logo .lg-shade{position:absolute;inset:0;background:linear-gradient(100deg,#4d3f86 0%,#5f4688 30%,#7a4a6c 55%,#80603c 78%,#8a7350 100%);-webkit-background-clip:text;background-clip:text;color:transparent;}
 #logo .lg-shine{position:absolute;inset:0;background:linear-gradient(105deg,transparent 0%,transparent 44%,rgba(255,250,235,.95) 50%,transparent 56%,transparent 100%);background-size:280% 100%;background-position:120% 0;-webkit-background-clip:text;background-clip:text;color:transparent;animation:lgshine 7s ease-in-out infinite;}

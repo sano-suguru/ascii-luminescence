@@ -92,6 +92,7 @@ export function makeWater(): void {
       uFogColor: must(gfx.U, '分け合う値').uFogColor,
       uPick: must(gfx.U, '分け合う値').uPick,
       uPickMask: must(gfx.U, '分け合う値').uPickMask,
+      uDawn: must(gfx.U, '分け合う値').uDawn,
       uSLP: { value: SLP },
       uWater: { value: gfx.waterTex },
       uWaterL: { value: gfx.waterLTex },
@@ -233,6 +234,7 @@ export function initRenderer(): boolean {
   gfx.U = {
     uCell: { value: gfx.cellTex },
     uCollT: { value: -100 },
+    uDawn: { value: new T.Vector2(-1, 1) },
     uAtlas: { value: null },
     uTime: { value: 0 },
     uSL: { value: SL },

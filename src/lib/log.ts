@@ -7,7 +7,17 @@ import { msgs } from './state.ts';
 
 /** 伝言を出す（html。新しい3つまで残す） */
 export function msg(html: string): void {
-  msgs.push({ html: say(html), t: performance.now() });
+  const text = say(html),
+    now = performance.now(),
+    last = msgs[msgs.length - 1];
+  // 群れの一体ずつが同じ文を出す時は、1行にまとめて数を添える
+  if (last?.html === text && now - last.t < 6000) {
+    last.n = (last.n ?? 1) + 1;
+    last.t = now;
+    renderLog();
+    return;
+  }
+  msgs.push({ html: text, t: now });
   if (msgs.length > 3) msgs.shift();
   renderLog();
 }
@@ -20,7 +30,7 @@ export function renderLog(): void {
       const age = (now - m.t) / 1000,
         rank = msgs.length - 1 - i;
       const o = (1 - rank * 0.3) * clamp(1 - (age - 7) / 5, 0, 1);
-      return `<div class="m" style="opacity:${o.toFixed(2)}">${m.html}</div>`;
+      return `<div class="m" style="opacity:${o.toFixed(2)}">${m.html}${m.n ? ` <span class="lab">x${m.n}</span>` : ''}</div>`;
     })
     .join('');
 }

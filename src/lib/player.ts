@@ -1,5 +1,6 @@
 // プレイヤーの動き：通れない所の当たり判定、歩く・泳ぐ・滑る・転がる・
 // 突進、通れない所の一言、生き物に押されること、カメラ。状態の入れ物 player・here・ui・gfx・edge・keys に頼る。
+import { shakeK } from './calm.ts';
 import { say } from './lang.ts';
 import { steer } from './steer.ts';
 import { must } from './array.ts';
@@ -275,7 +276,7 @@ export function updatePlayer(dt: number): void {
     player.bob += dt * Math.hypot(player.vx, player.vz) * 2.1;
   }
   const spd = Math.min(1, Math.hypot(player.vx, player.vz) / 3.2);
-  const sk = vfx.shake * 0.08;
+  const sk = vfx.shake * 0.08 * shakeK();
   vfx.shake = Math.max(0, vfx.shake - dt * 1.2);
   {
     const pci = Math.floor(player.z / CELL) * MW + Math.floor(player.x / CELL),
@@ -292,7 +293,11 @@ export function updatePlayer(dt: number): void {
       (player.eye < 1 ? Math.sin(clock.time * 1.8) * 0.04 : 0),
     player.z,
   );
-  gfx.camera.rotation.set(player.pitch, player.yaw, Math.sin(player.bob) * 0.004 * spd - vfx.hurtX * 0.05 * Math.min(1, vfx.hurtFlash));
+  gfx.camera.rotation.set(
+    player.pitch,
+    player.yaw,
+    Math.sin(player.bob) * 0.004 * spd - vfx.hurtX * 0.05 * shakeK() * Math.min(1, vfx.hurtFlash),
+  );
 }
 // 型だけの declare namespace で、関数の欄の型を付ける（組み立てで消える）
 export declare namespace updatePlayer {

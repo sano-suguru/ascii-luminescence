@@ -71,6 +71,7 @@
 | `al_flip` | 上下の見回しを逆にするか（指・マウス・パッドのどれでも） |
 | `al_padlook`・`al_padcurve`・`al_paddead`・`al_padassist`・`al_padrumble` | パッドの見回す速さ・スティックの効き方・遊び・狙いの手助け・振動の段 |
 | `al_text` | 文字の大きさの段 |
+| `al_calm` | 揺れと光の段（無ければ、端末の「動きを減らす」の設定に合わせる。`src/lib/calm.ts`） |
 | `al_lang` | 選んだ言葉（無ければ端末の言葉） |
 | `al_snd` | 音量の段 |
 | `al_bgm` | 音楽の音量の段 |

@@ -11,6 +11,13 @@ import { CELL, MH, MW, NDL, NSL } from './world.ts';
 export const GLSL_COMMON = `
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 vec2 glyphUV(float g, vec2 uv){ uv=uv*0.94+0.03; float cx=mod(g,16.0); float cy=floor(g/16.0); return vec2((cx+uv.x)/16.0, 1.0-(cy+1.0-uv.y)/7.0); }
+uniform vec2 uDawn;
+// 灯る波（src/lib/dawn.ts。uDawn は広がりの半径 m と、縁の光の強さ。半径が負なら無い）。目からの距離 d の文字の、x は灯り具合、y は縁の強さ
+vec2 dawnOf(float d, float ph){
+  if(uDawn.x<0.0) return vec2(1.0,0.0);
+  float w=d+(fract(ph*37.7)-0.5)*5.0, e=(uDawn.x-w)/2.2;
+  return vec2(smoothstep(-0.2,1.0,e),exp(-e*e)*uDawn.y);
+}
 uniform float uPick; uniform sampler2D uPickMask;
 float pickOf(vec3 p, float bit){
   vec2 c=floor(p.xz/${CELL}.0);
@@ -128,6 +135,9 @@ void main(){
     if(cs.g>0.02){ float fk=cs.g*(1.6+0.6*sin(uTime*13.0+ph*30.0)); vCol=mix(vCol,vec3(1.0,0.5,0.12)*fk*2.2,min(1.0,cs.g*1.2)); if(hash(vec2(ph,floor(uTime*6.0)))>0.6) g=62.0; }
   }
   if(kind>12.5&&kind<13.5&&evf>15.0&&evf<25.0) vCol*=0.55;
+  vec2 dw=dawnOf(length(ctr-cameraPosition),ph);
+  vCol=vCol*dw.x+(iColor*0.6+mix(vec3(0.30,0.16,0.62),vec3(0.62,0.34,0.12),clamp(uDawn.x/34.0,0.0,1.0)))*dw.y*1.6;
+  if(dw.y>0.45) g=3.0+floor(hash(vec2(floor(uTime*18.0),ph*13.7))*90.0);
   if(cutG>0.5) vCol*=0.22; else if(cutG<-0.5) vCol=vCol*1.35+vec3(0.08,0.06,0.04);
   vUv=glyphUV(g,uv);
   vPick=uPick>0.5?pickOf(ctr,${PICK_STATIC}.0):0.0;

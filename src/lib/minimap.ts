@@ -69,27 +69,8 @@ export function drawMap(): void {
   const Wd = MMC * MCW + MPAD * 2,
     Hd = MMR * MCH + MPAD * 2;
   mctx.clearRect(0, 0, Wd, Hd);
-  mctx.fillStyle = 'rgba(3,2,10,0.75)';
-  mctx.fillRect(4, 5, Wd - 8, Hd - 10);
-  mctx.font = '400 10px "JetBrains Mono",Menlo,Consolas,monospace';
-  mctx.textAlign = 'center';
-  mctx.textBaseline = 'middle';
-  mctx.fillStyle = 'rgba(120,108,200,0.6)';
-  for (let x = 11; x < Wd - 8; x += 7) {
-    mctx.fillText('-', x, 5);
-    mctx.fillText('-', x, Hd - 5);
-  }
-  for (let y = 14; y < Hd - 9; y += 9) {
-    mctx.fillText('|', 4, y);
-    mctx.fillText('|', Wd - 4, y);
-  }
-  for (const [x, y] of [
-    [4, 5],
-    [Wd - 4, 5],
-    [4, Hd - 5],
-    [Wd - 4, Hd - 5],
-  ] as const)
-    mctx.fillText('+', x, y);
+  mctx.fillStyle = 'rgba(3,2,10,0.62)';
+  mctx.fillRect(0, 0, Wd, Hd);
   const pcx = player.x / CELL,
     pcz = player.z / CELL;
   const ox = clamp(Math.floor(pcx) - (MMC >> 1), 0, MW - MMC),
@@ -284,7 +265,7 @@ export function drawMap(): void {
         here.mem[i * 3 + 1] = g0;
         here.mem[i * 3 + 2] = bl;
       } else {
-        // 地図の外（縦13マスより先）で見えた所は、まだ明るさを覚えていない。灯りの無い所として描く
+        // 地図の外（縦9マスより先）で見えた所は、まだ明るさを覚えていない。灯りの無い所として描く
         const known = nth(here.mem, i * 3) + nth(here.mem, i * 3 + 1) + nth(here.mem, i * 3 + 2) > 0,
           m0 = known ? nth(here.mem, i * 3) : b0 * DIM,
           m1 = known ? nth(here.mem, i * 3 + 1) : b1 * DIM,

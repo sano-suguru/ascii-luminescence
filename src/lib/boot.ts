@@ -24,6 +24,7 @@ import { summon } from './monsters.ts';
 import { buildAtlas, initRenderer, makeWater } from './render.ts';
 import { loadSet } from './save.ts';
 import { loadSndLevel } from './screens.ts';
+import { loadCalm } from './calm.ts';
 import { DYN_VS, GLYPH_FS, PT_FS, PT_VS, STATIC_VS } from './shaders.ts';
 import { adv, clock, gfx, net, saved, TEST, ui } from './state.ts';
 import { initTestApi } from './testapi.ts';
@@ -61,6 +62,7 @@ async function init(): Promise<void> {
       uAmb: U().uAmb,
       uCell: U().uCell,
       uCollT: U().uCollT,
+      uDawn: U().uDawn,
       uCamP: U().uCamP,
       uCutP: U().uCutP,
       uCut: U().uCut,
@@ -73,7 +75,14 @@ async function init(): Promise<void> {
     alphaToCoverage: true,
   });
   gfx.dynMat = new T.ShaderMaterial({
-    uniforms: { uAtlas: U().uAtlas, uFogDen: U().uFogDen, uFogColor: U().uFogColor, uPick: U().uPick, uPickMask: U().uPickMask },
+    uniforms: {
+      uAtlas: U().uAtlas,
+      uDawn: U().uDawn,
+      uFogDen: U().uFogDen,
+      uFogColor: U().uFogColor,
+      uPick: U().uPick,
+      uPickMask: U().uPickMask,
+    },
     vertexShader: DYN_VS,
     fragmentShader: GLYPH_FS,
     side: T.DoubleSide,
@@ -232,6 +241,7 @@ export function boot(): void {
   // 残した音量の段と、見回し方の設定
   loadSndLevel();
   loadLookset();
+  loadCalm();
   loadPadset();
   // オンライン（つなぐと決めてある時だけ、今週の世界を読んでおく）。届いたら、今いる場所に置き、タイトルなら描き直す
   let got = 0;
