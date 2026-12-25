@@ -1127,6 +1127,8 @@ export async function fightCases(F, seeds, page) {
         call('victory');
         // 倒した瞬間：勝ちを決めて、伝承を受け取る。2度目は何もしない
         adv.won = false;
+        call('winRun', { x: player.x, z: player.z }); // 倒れた後は、勝ちにしない
+        adv.dead = false;
         call('winRun', { x: player.x, z: player.z });
         call('winRun', { x: player.x, z: player.z });
         // 勝った時の画面の［新しい探索へ］（指で遊ぶ時はキーが無いので押して進む）：暗くし始める（真っ暗になった時に tick が newRun を呼ぶ）

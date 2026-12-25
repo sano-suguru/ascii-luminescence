@@ -152,15 +152,18 @@ export function graveRows(f: (t: string) => string): string[] {
 export const newRunButton = (): string =>
   `<span class="go"><button class="row" id="newRunB">${byInput('<b>[Enter]</b> ', '', `<b>[${padKey('A')}]</b> `)}${adv.week === undefined ? say('新しい探索へ') : say('もう一度、同じ世界へ')}</button>    <button class="row" id="toTitleB">${say('タイトルに戻る')}</button></span>`;
 /**
- * 王の影 m を倒した瞬間：勝ちを決めて、伝承を受け取り、途中の保存を消す（この後の見せ場の途中で閉じても、失わない）。
+ * 王の影 m を倒した瞬間（倒れた後に、残った炎や毒で倒れた時は、勝ちにしない）：勝ちを決めて、伝承を受け取り、途中の保存を消す（この後の見せ場の途中で閉じても、失わない）。
  * 長く止めて重く揺らし、見せ場を始める（src/lib/ending.ts。その終わりに victory を呼ぶ）
  */
 export function winRun(m: { x: number; z: number }): void {
-  if (adv.won) return;
+  if (adv.won || adv.dead) return;
   adv.won = true;
   dropRun();
   awardLore(true);
   if (here.finalSt) here.finalSt.won = { x: m.x, z: m.z, t: 0 };
+  // 裂け目へ落ちる途中なら、落ちずに、暗くなった所から明るく戻す
+  if (here.trans?.phase === 'out') here.trans = { phase: 'in', t: here.fade * 1.3 };
+  player.fall = false;
   fight.hitStopUntil = performance.now() + 420;
   vfx.shake = Math.max(vfx.shake, 0.8);
   vfx.flash = Math.max(vfx.flash, 1);
@@ -180,6 +183,7 @@ export function victory(): void {
     f = (t: string) => `<span class="f">${t}</span>`;
   const R = awardLore(true);
   ui.graveCands = [];
+  if (ui.locked && document.exitPointerLock) document.exitPointerLock();
   document.body.classList.add('over');
   const draw = () => {
     el.innerHTML = boxText([

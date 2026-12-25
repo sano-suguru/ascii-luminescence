@@ -73,6 +73,7 @@ import {
   REALMS,
   SF_BRIM,
   SF_ICE,
+  TC,
   TF,
 } from './world.ts';
 
@@ -383,6 +384,7 @@ export function initTestApi(): void {
           x: ((i % MW) + 0.5) * CELL,
           z: (((i / MW) | 0) + 0.5) * CELL,
           floor: level().tile[i] === TF && !level().solid.has(i) && !blocksWalk(nth(level().liquid, i)),
+          chasm: level().tile[i] === TC,
           seen: here.fovVis[i] === here.fovStamp,
           explored: !!here.explored[i],
           burnt: !!blaze.burnt[i],

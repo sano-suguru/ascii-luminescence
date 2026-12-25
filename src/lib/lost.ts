@@ -37,7 +37,7 @@ export function initLost(): void {
     notice(say('画面が途切れました。作り直しています…'));
     setTimeout(() => {
       if (!lost || k !== n) return;
-      const run = saved.RUN_ON && ui.started && !adv.dead;
+      const run = saved.RUN_ON && ui.started && !adv.dead && !adv.won;
       notice(
         say('画面を作り直せませんでした。ページを読み直してください。') + (run ? say('探索は、この階の入り口から続けられます。') : ''),
         true,

@@ -286,7 +286,7 @@ async function kingChecks(browser, base) {
       if (!(after && after.world.y1 < after.ceil)) errs.push(`9：二つ目の姿が天井を突き抜ける：${JSON.stringify(after)}`);
     }
   }
-  // 王の影を倒すと、その瞬間に勝ちが決まって伝承が残り（途中で閉じても失わない）、光が戻る場面の間は傷を受けず、少しして結果の画面が出る
+  // 王の影を倒すと、その瞬間に勝ちが決まって伝承が残り（途中で閉じても失わない）、光が戻る場面の間は傷を受けず、裂け目にも落ちず、少しして結果の画面が出る
   const won = await fin.evaluate(() => {
     const lore = () => localStorage.getItem('al_meta'),
       over = () => document.getElementById('death').classList.contains('won'),
@@ -301,13 +301,25 @@ async function kingChecks(browser, base) {
       run = !!localStorage.getItem('al_run'),
       hp = __test.state().hp;
     dbg.hurt(9999);
-    __test.advance(6);
+    // 裂け目の縁へ歩き続けても、飛び降りない（階を作り直すと、結果の画面が出ない）
+    const { w, h } = __test.size();
+    let edge = -1;
+    for (let i = 2; i < w * h - 1 && edge < 0; i++)
+      if (__test.cell(i).floor && __test.cell(i + 1).floor && __test.cell(i - 1).chasm && __test.cell(i - 2).chasm) edge = i;
+    dbg.step(((edge % w) + 0.5) * 2, (Math.floor(edge / w) + 0.5) * 2);
+    __test.advance(0.1); // 目が着いてから向く
+    dbg.look(((edge % w) - 3.5) * 2, 1, (Math.floor(edge / w) + 0.5) * 2);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', bubbles: true }));
+    __test.advance(2.5);
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW', bubbles: true }));
+    __test.advance(3.5);
     const mid = { over: over(), win: document.body.classList.contains('win'), hp: __test.state().hp === hp };
     __test.advance(5);
-    return { got, run, mid, over: over(), win: document.body.classList.contains('win') };
+    return { got, run, edge, mid, over: over(), win: document.body.classList.contains('win') };
   });
   console.log(`9：勝った後 ${JSON.stringify(won)}`);
   if (!won.got || won.run) errs.push(`9：王の影を倒した瞬間に、伝承が残り、途中の保存が消えるはず：${JSON.stringify(won)}`);
+  if (won.edge < 0) errs.push('9：裂け目の縁の床が無い（テストの前提が崩れた）');
   if (won.mid.over || !won.mid.win || !won.mid.hp) errs.push(`9：光が戻る場面の途中が違う：${JSON.stringify(won.mid)}`);
   if (!won.over || won.win) errs.push('9：光が戻る場面の後に、勝った時の画面が出ない');
   await fin.close();

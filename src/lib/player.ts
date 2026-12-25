@@ -232,8 +232,9 @@ export function updatePlayer(dt: number): void {
       Math.hypot(player.x - ox, player.z - oz),
       !!(k['ShiftLeft'] || k['ShiftRight']) && !stealth.sneak,
     );
-    // make impassable terrain legible: say what is in the way; at a chasm's edge, keep pushing to jump (as in Brogue)
-    if (len && blocked && blocked !== 'wall') {
+    // make impassable terrain legible: say what is in the way; at a chasm's edge, keep pushing to jump (as in Brogue).
+    // 王の影を倒した後の見せ場では、飛び降りさせない（階を作り直すと、結果の画面が出ないまま残る）
+    if (len && blocked && blocked !== 'wall' && !adv.won) {
       edge.t += dt;
       edge.k = blocked;
       edge.idle = 0;

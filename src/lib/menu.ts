@@ -77,13 +77,13 @@ export function renderMenu(): void {
         'title',
         ui.gallery
           ? say('タイトルに戻る')
-          : saved.RUN_ON
+          : saved.RUN_ON && !adv.won
             ? say('中断してタイトルへ')
             : ui.titleArm > performance.now()
               ? say('本当にタイトルに戻る？（探索は終わる）')
               : say('タイトルに戻る'),
       ],
-      ...(appShell() ? [['quit', saved.RUN_ON ? say('中断してゲームを終える') : say('ゲームを終える')]] : []),
+      ...(appShell() ? [['quit', saved.RUN_ON && !adv.won ? say('中断してゲームを終える') : say('ゲームを終える')]] : []),
     ];
     el.innerHTML = boxText([
       f(say('+-- メニュー --------------------')),
