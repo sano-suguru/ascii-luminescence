@@ -8,7 +8,7 @@ import { dPos, packDyn, sCol, sPar, sPtCol, sPtGly, sPtPos } from './particles.t
 import { sight, updateSight } from './sight.ts';
 import { RUNE_FONT } from './runes.ts';
 import { FADE_BACK, FADE_FINE, WATER_FS, WATER_VS } from './shaders.ts';
-import { buf, cellData, DLC, DLP, gfx, hudInfo, SL, SLP, ui } from './state.ts';
+import { buf, cellData, DLC, DLP, FOOT, gfx, hudInfo, SHA, shadeN, SL, SLP, ui } from './state.ts';
 import { fogCol, T } from './three.ts';
 import type { Box3, BufferGeometry, Camera, ShaderMaterial, Vector3, WebGLRenderTarget, WebGLRenderer } from 'three';
 import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -311,6 +311,10 @@ export function initRenderer(): boolean {
     uSL: { value: SL },
     uDLP: { value: DLP },
     uDLC: { value: DLC },
+    uSh: { value: SHA },
+    uShN: shadeN.sh,
+    uFoot: { value: FOOT },
+    uFootN: shadeN.foot,
     uCamP: { value: new T.Vector3() },
     uCutP: { value: new T.Vector3() },
     uCut: { value: 0 },

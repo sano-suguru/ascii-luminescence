@@ -146,11 +146,21 @@ function drawThreats(c: CanvasRenderingContext2D, W: number, H: number, ts: { th
   c.restore();
 }
 
+// 画面の大きさ（CSS の画素）と、それを読んだ時の描く画面の大きさ gfx.sizedAs。
+// 毎フレーム読むと、そのたびにブラウザが画面の並べ方を計算し直すので、大きさが変わった時（src/lib/loop.ts の applySize の後）だけ読む
+let cssW = 0,
+  cssH = 0,
+  readAs = '';
 /** 方向の矢印を描く（毎フレーム。前のフレームに描いた物は消してから。止まっている間・図鑑・死んだ後は描かない） */
 export function drawArrows(): void {
   if (!ui.arrowCtx) return;
-  const W = Math.round(arrowCanvas().clientWidth * devicePixelRatio),
-    H = Math.round(arrowCanvas().clientHeight * devicePixelRatio),
+  if (!cssW || readAs !== gfx.sizedAs) {
+    cssW = arrowCanvas().clientWidth;
+    cssH = arrowCanvas().clientHeight;
+    readAs = gfx.sizedAs;
+  }
+  const W = Math.round(cssW * devicePixelRatio),
+    H = Math.round(cssH * devicePixelRatio),
     c = ui.arrowCtx;
   if (arrowCanvas().width !== W || arrowCanvas().height !== H) {
     arrowCanvas().width = W;
@@ -171,7 +181,7 @@ export function drawArrows(): void {
   if (!ts.length) return;
   ui.arrowsDrawn = true;
   // on a short screen the whole dial is smaller, so what is behind you still fits above the bottom edge
-  const k = devicePixelRatio * clamp(arrowCanvas().clientHeight / 450, 0.6, 1) * textScale(),
+  const k = devicePixelRatio * clamp(cssH / 450, 0.6, 1) * textScale(),
     ox = W / 2,
     oy = H * 0.6,
     r0 = 60 * k,

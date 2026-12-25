@@ -384,6 +384,7 @@ export async function hintsCases(F, seeds) {
       const fc = fakeArrowCanvas();
       fc.cv.clientWidth = pick([960, 750, 1280, 0]);
       fc.cv.clientHeight = pick([540, 312, 720, 450, 200]);
+      gfx.sizedAs = `${fc.cv.clientWidth}x${fc.cv.clientHeight}`; // 大きさが変わった印（矢印は、変わった時だけ大きさを読む）
       ui.arrowCv = fc.cv;
       ui.arrowCtx = chance(0.05) ? null : fc.ctx;
       const hb = pick(['shown', 'hidden', 'none']),
