@@ -1,12 +1,12 @@
 // 飛ぶ物と、毎フレーム続く戦いの跡を進める：矢と玉（まっすぐ飛ぶ矢・弧を描いて弾ける玉。
 // 跳ね返る・追う・貫く・壁を抜ける）、状態異常（燃える・毒・冷える・動けない・痺れる）と吹き飛び、毒の霧、遅れて起きること、魔法の場、雨、
-// 毒の霧に火がつく、生き物の時間の速さ。状態の入れ物 fight・here・player・clock・vfx・blaze・saved に頼る。呼ぶのはメインループ（src/lib/loop.ts の tick）。
+// 毒の霧に火がつく、生き物の時間の速さ。状態の入れ物 fight・here・player・clock・vfx・blaze に頼る。呼ぶのはメインループ（src/lib/loop.ts の tick）。
 // 見た目の乱数 mr() を引く順番を変えると、同じシードでも違う結果になるので、順番を変えないこと。
 import { lampSlow } from './charms.ts';
 import { lookup, must, nth } from './array.ts';
 import { doorBlock, hittable, losClear, reflectDir } from './aim.ts';
 import { sBoom } from './audio.ts';
-import { applyElem, applyHit, burstFire, damageMonster, hurtPlayer, landElem, later, orbBurst, wallSlam } from './combat.ts';
+import { applyElem, applyHit, burstFire, damageMonster, hurtPlayer, landElem, later, learnReact, orbBurst, wallSlam } from './combat.ts';
 import { G } from './glyphs.ts';
 import { mCenter } from './math.ts';
 import { foe, BL, seekable } from './monsters.ts';
@@ -14,8 +14,7 @@ import { spawn } from './particles.ts';
 import { keyedRand, look, mpick, mr, roll, withVisualRand } from './random.ts';
 import { clamp } from './rng.ts';
 import { RES, RUNE_DEF, TL, TRAIT_V, elemCol } from './runes.ts';
-import { saveBook } from './save.ts';
-import { type Mob, type Proj, TEST, adv, blaze, clock, fight, here, player, saved, vfx } from './state.ts';
+import { type Mob, type Proj, TEST, adv, blaze, clock, fight, here, player, vfx } from './state.ts';
 import { CELL, LQ_LAVA, MH, MW, NCELL, TC, TW, TX } from './world.ts';
 
 /** 今の階 */
@@ -52,7 +51,25 @@ export function updateRains(dt: number): void {
         c = elemCol(rn.sp.elem),
         sp = rn.sp,
         eK = rn.elemK;
-      spawn(px, 4.6, pz, 0, -24, 0, 0.19, G('|'), 0.16, nth(must(c), 0) * 2.4, nth(must(c), 1) * 2.4, nth(must(c), 2) * 2.4, 0);
+      // 矢の先から尾まで4字。先ほど明るい
+      for (let q = 0; q < 4; q++) {
+        const b = 3 * (1 - 0.24 * q);
+        spawn(
+          px,
+          4.6 + q * 0.3,
+          pz,
+          0,
+          -24,
+          0,
+          0.19,
+          G(q < 3 ? '|' : "'"),
+          0.22,
+          nth(must(c), 0) * b,
+          nth(must(c), 1) * b,
+          nth(must(c), 2) * b,
+          4,
+        );
+      }
       later(0.18, () => {
         look(() => {
           for (let q = 0; q < 3; q++)
@@ -679,9 +696,6 @@ export function cloudsMeetFire(): void {
     sBoom(0.4);
     vfx.shake = Math.max(vfx.shake, 0.25);
     vfx.flash = Math.max(vfx.flash, 0.3);
-    if (!saved.BOOK.has('blast')) {
-      saved.BOOK.add('blast');
-      saveBook();
-    }
+    learnReact('blast');
   }
 }

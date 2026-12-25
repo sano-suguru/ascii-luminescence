@@ -40,7 +40,7 @@ import {
   sCrackleBurst,
 } from './audio.ts';
 import { css } from './color.ts';
-import { RIPPLE_SPEED, WATER_ZAP_Y, addBolt, addRipple, shockRise, sparkCrown } from './fx.ts';
+import { RIPPLE_SPEED, WATER_ZAP_Y, addBolt, addBurst, addRipple, shockRise, sparkCrown } from './fx.ts';
 import { parryShots } from './foeshots.ts';
 import { type Spec, bodyN, type Side, atkType, heldWeapon, isTwo, specOf, turnElem } from './gear.ts';
 import { G } from './glyphs.ts';
@@ -58,7 +58,7 @@ import { feltFrom, impact } from './feel.ts';
 import { expNeed, expOf } from './progress.ts';
 import { traceAct } from './trace.ts';
 import { keyedRand, look, mpick, mr, roll } from './random.ts';
-import { RALLY_FROM, RUNE_DEF, SPEED_HIT, TL, TRAIT_V, elemCol, tv, RES, SLEEP_MULT } from './runes.ts';
+import { RALLY_FROM, REACT, RUNE_DEF, SPEED_HIT, TL, TRAIT_V, elemCol, tv, RES, SLEEP_MULT } from './runes.ts';
 import { sEnv } from './sound.ts';
 import {
   type Mob,
@@ -1004,17 +1004,18 @@ export function castStar(sp: Spec, x: number, z: number): void {
             y,
             pz + (mr() - 0.5) * 0.2,
             0,
-            -6,
+            -2,
             0,
-            0.25,
+            0.4,
             G(mpick(['|', '*', '+'])),
             0.2,
             nth(must(c), 0) * 3,
             nth(must(c), 1) * 3,
             nth(must(c), 2) * 3,
-            0,
+            3,
           );
       });
+      addBurst([px, 0.5, pz], sz ?? 1.4, must(c), '*+');
       orbBurst(px, 0.2, pz, sp, { dmg: 1.25 * Math.sqrt(sz ?? NaN), rad: sz });
       vfx.shake = Math.max(vfx.shake, 0.1);
     });
@@ -1547,7 +1548,7 @@ export function react(kind: string, m: Mob, sp: Spec, base: number): void {
           nth(col, 0),
           nth(col, 1),
           nth(col, 2),
-          0,
+          q % 2 ? 3 : 0, // 半分は、出た瞬間が一番明るい破片。残りは、後から昇る火の粉
         );
       }
     });
@@ -1556,6 +1557,7 @@ export function react(kind: string, m: Mob, sp: Spec, base: number): void {
     st.burn = 0;
     st.chill = 0;
     burst(['~', 'o', '.'], [2.4, 2.5, 2.6], 40, 2.6);
+    addBurst([cx, cy, cz], 2.4 * areaK, [0.75, 0.9, 1], 'o~');
     around(2.4 * areaK, (o) => damageMonster(o, roll(4, 7), 'magic'));
     if (sndReady()) {
       const t = must(SND.ctx).currentTime;
@@ -1565,6 +1567,7 @@ export function react(kind: string, m: Mob, sp: Spec, base: number): void {
     st.burn = 0;
     st.poison = 0;
     burst(['*', '#', '%', "'"], [3.4, 1.8, 0.5], 50, 3.4);
+    addBurst([cx, cy, cz], 2.6 * areaK, [1, 0.55, 0.12], '*#');
     burstFire(m.cz * MW + m.cx, 1.3 * areaK, 1.0);
     around(2.6 * areaK, (o) => damageMonster(o, roll(5, 9), 'fire'));
     if (Math.hypot(player.x - cx, player.z - cz) < 2.0 * areaK) hurtPlayer(roll(1, 3), '爆炎', { x: cx, z: cz });
@@ -1575,6 +1578,7 @@ export function react(kind: string, m: Mob, sp: Spec, base: number): void {
     st.burn = 0;
     st.shock = 0;
     burst(['*', '+', '/'], [3.2, 2.4, 1.2], 30, 3.0);
+    addBurst([cx, cy, cz], 2.2 * areaK, [1, 0.8, 0.25], '+/');
     around(2.2 * areaK, (o) => {
       damageMonster(o, roll(3, 5), 'thunder');
       const d = Math.hypot(o.x - cx, o.z - cz) || 1;
@@ -1585,6 +1589,7 @@ export function react(kind: string, m: Mob, sp: Spec, base: number): void {
   } else if (kind === 'shatter') {
     st.chill = 0;
     burst(['*', '/', '\\', '+'], [1.6, 2.4, 3.2], 36, 3.2);
+    addBurst([cx, cy, cz], 1.5, [0.45, 0.8, 1], '/\\');
     damageMonster(m, Math.round(base * 2), 'magic');
     if (sndReady()) {
       const t = must(SND.ctx).currentTime;
@@ -1594,6 +1599,13 @@ export function react(kind: string, m: Mob, sp: Spec, base: number): void {
     st.poison = (st.poison || 0) * 2 + 3;
     chillMob(st, 2);
     burst(['*', '.'], [1.2, 2.6, 1.8], 24, 1.6);
+    addBurst([cx, cy, cz], 1.4, [0.3, 1, 0.7], '*.', true);
+    if (sndReady()) {
+      const t = must(SND.ctx).currentTime,
+        o = sOut(cx, cz, 0.35);
+      sEnv(sNoise(t, 0.6, 'bandpass', 2400, 3, o), t, 0.12, 0.45);
+      sEnv(sTone(t, 'sine', 520, 170, 0.5, o), t, 0.01, 0.5, 0.5);
+    }
   } else if (kind === 'contagion') {
     around(4 * areaK, (o) => {
       if (o === m) return;
@@ -1602,12 +1614,23 @@ export function react(kind: string, m: Mob, sp: Spec, base: number): void {
       zapLine(m, o, must(lookup(RUNE_DEF, 'poison').col), 'poison');
     });
     burst(['%', '.'], [1.2, 3.0, 1.0], 20, 1.8);
+    addBurst([cx, cy, cz], 4 * areaK, [0.35, 1, 0.25], '%.');
+    if (sndReady()) {
+      const t = must(SND.ctx).currentTime,
+        o = sOut(cx, cz, 0.35);
+      for (let k = 0; k < 3; k++) sEnv(sTone(t + k * 0.07, 'sine', 190 + k * 60, 420 + k * 90, 0.09, o), t + k * 0.07, 0.004, 0.09, 0.8);
+    }
   }
-  if (!saved.BOOK.has(kind)) {
-    saved.BOOK.add(kind);
-    saveBook();
-    setTimeout(() => sChime(player.x, player.z, 0.35), 120);
-  }
+  learnReact(kind);
+}
+/** 初めて見た反応なら、魔導書に記して、名前と何が起きたかをログに出す */
+export function learnReact(kind: string): void {
+  if (saved.BOOK.has(kind)) return;
+  saved.BOOK.add(kind);
+  saveBook();
+  const r = lookup(REACT, kind);
+  if (r) msg(say`<b style="color:#ffe9a8">反応を見つけた：${say(r.name)}</b>（${say(r.pair)}）。${say(r.desc)}`);
+  setTimeout(() => sChime(player.x, player.z, 0.35), 120);
 }
 /** 稲妻が1回跳ぶごとの間（秒）。前の線が暗くなってから次が光り、跳ぶ音が分かれて聞こえる長さ */
 const CHAIN_STEP = 0.15;

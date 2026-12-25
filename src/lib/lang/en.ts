@@ -86,6 +86,7 @@ export const EN: Readonly<Record<string, string>> = {
   'その名は、年代記の隅にだけ記されている。': 'Its name survives only in a corner of the chronicle.',
   '洞窟の奥で、身じろぎもせずに眠っている': 'Asleep deep in the cave, perfectly still',
   // combat.ts
+  '<b style="color:#ffe9a8">反応を見つけた：{0}</b>（{1}）。{2}': '<b style="color:#ffe9a8">Reaction found: {0}</b> ({1}). {2}',
   炎: 'flames',
   '{0}が崩れ落ちた。その胸の奥から、ひとつの光がこぼれ落ちた。': '{The 0} collapses. A single light spills from its chest.',
   爆発: 'explosion',

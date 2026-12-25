@@ -92,7 +92,7 @@ export default [
     place: 'seed=11&depth=6&god=1',
     sec: 3.5,
     eye: { walk: [0, 3.5], sway: 0.06 },
-    caption: { ja: '壁も床も、棲むものも、すべてが光る文字', en: 'Walls, floors, monsters: all of it glowing text' },
+    caption: { ja: '壁も床も、棲むものも、すべてが光る文字', en: 'A world made entirely of glowing text' },
   },
   { name: '溶岩', place: 'seed=3&depth=11&god=1', sec: 2, eye: { pan: 0.6 } },
   { name: '氷の異界', place: 'seed=2&realm=ice&god=1', sec: 2, eye: { pan: 0.6 } },

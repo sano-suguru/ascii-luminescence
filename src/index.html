@@ -137,6 +137,14 @@ body.win #stratum b{color:#fff3d8;text-shadow:0 2px 6px #000,0 0 14px rgba(20,8,
 body.over #stratum,body.over #help,body.over #mapwrap,body.over #log,body.over #hotbar,body.over #arrows,body.over #cross,body.over #look,body.over #hint,body.over #status{opacity:0!important;transition:opacity .6s;}
 body.over::after{content:'';position:fixed;inset:0;background:rgba(0,0,0,.55);pointer-events:none;z-index:5;}
 #death{z-index:6;}
+/* パネル（装備・メニュー・祭壇とレベルアップ）を開いて止まっている間は、後ろの世界を暗くして、読む所を浮かせる */
+body.paused:not(.over)::after{content:'';position:fixed;inset:0;background:rgba(3,2,10,.5);pointer-events:none;z-index:5;animation:dimin .16s ease-out;}
+@keyframes dimin{from{opacity:0;}}
+/* 開く時は、真ん中の行から上下へ、巻物のように開く（閉じる時は、すぐ遊びに戻れるように、動きを付けない）。
+   開く途中でも押せるように、当たり判定の変わらない mask で描く（clip-path だと、隠れている所が押せない） */
+#pack.show,#menu.show,#altarp.open{animation:unroll .16s cubic-bezier(.2,.8,.3,1);}
+@keyframes unroll{from{mask:linear-gradient(#000,#000) center/100% 8% no-repeat;opacity:.35;}to{mask:linear-gradient(#000,#000) center/100% 100% no-repeat;opacity:1;}}
+@media (prefers-reduced-motion: reduce){ #pack.show,#menu.show,#altarp.open,body.paused::after{animation:none;} }
 /* 結果の画面が低い画面からはみ出す時も、次へ進むボタンはいつも下に見えている */
 #death .go{display:inline-block;position:sticky;bottom:-18px;z-index:1;}
 #death .go::before{content:'';position:absolute;left:0;top:-.3em;bottom:-.3em;width:50ch;z-index:-1;background:rgb(10,3,8);}
