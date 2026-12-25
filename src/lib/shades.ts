@@ -8,8 +8,9 @@ import type { Body, Glyph } from './bodies/kit.ts';
 import { lastPose } from './bodies/lastking.ts';
 import { bodyUnseen } from './monsters.ts';
 import { clamp } from './rng.ts';
-import { clock, DLC, DLP, FOOT, here, type Mob, player, SHA, SL, shadeN } from './state.ts';
-import { CELL, MW, NDL, NFOOT, NSH, NSL } from './world.ts';
+import { castWalls } from './shadecast.ts';
+import { cellData, clock, DLC, DLP, FOOT, gfx, here, type Mob, player, SHA, SL, shadeN } from './state.ts';
+import { CELL, MH, MW, NDL, NFOOT, NSH, NSL } from './world.ts';
 
 /** 体を見立てた楕円体（体の座標。大きさ scale を掛ける前）：真ん中と、3つの向きの半径 */
 export interface Blob {
@@ -131,6 +132,33 @@ function lightsAt(m: Mob): Cast[] {
   return out.sort((a, b) => b.w - a.w).slice(0, LIGHTS);
 }
 
+const rowOf = new Float32Array(MW);
+/** 動く灯り（光る敵・稲妻）が壁を抜けないように、向きごとの壁までの距離を、マスの絵の下の行に書く */
+function castMoving(): void {
+  const { tile } = must(here.D, '今の階 here.D');
+  let any = false;
+  for (let i = 1; i < NDL; i++) {
+    const rad = nth(DLP, i * 4 + 3);
+    if (!(rad > 0)) continue;
+    any = true;
+    castWalls(nth(DLP, i * 4), nth(DLP, i * 4 + 2), rad, tile, MW, rowOf, 0);
+    const o = (MH + 1 + i) * MW * 4;
+    for (let k = 0; k < MW; k++) cellData[o + k * 4] = (nth(rowOf, k) / rad) * 255;
+  }
+  if (any) gfx.cellTex.needsUpdate = true;
+}
+
+/** 体を照らす一番強い灯り：向き（生き物から灯りへ。長さ 1）と、明暗の強さ k（ほかの灯りより強いほど大きい。0 から 1） */
+export interface Key {
+  x: number;
+  y: number;
+  z: number;
+  k: number;
+}
+const keys = new Map<Mob, Key>();
+/** 今のフレームに、生き物 m の体を照らす一番強い灯り（無ければ undefined。体の、灯りの反対側を暗く描く。src/lib/bodies/draw.ts） */
+export const keyLight = (m: Mob): Key | undefined => keys.get(m);
+
 /** 今のフレームの影の組を、描画に渡す配列（SHA・FOOT・shadeN）に書き直す */
 export function updateShades(): void {
   let n = 0,
@@ -153,8 +181,19 @@ export function updateShades(): void {
       FOOT.set([m.x + (b.x * cy + b.z * sy) * sc, m.z + (-b.x * sy + b.z * cy) * sc, r, k * clamp(1 - h / 1.6, 0, 1)], feet++ * 4);
     }
   }
+  keys.clear();
   // 灯りをさえぎる組：近い生き物の強い灯りから、入るだけ
   const lit = near.map((q) => ({ ...q, lights: lightsAt(q.m) }));
+  for (const { m, lights } of lit) {
+    const L = lights[0];
+    if (!L) continue;
+    const dx = L.x - m.x,
+      dy = L.y - (m.y ?? 0) - 0.5 * m.ty.scale,
+      dz = L.z - m.z,
+      l = Math.max(0.1, Math.hypot(dx, dy, dz)),
+      all = lights.reduce((q, o) => q + o.w, 0);
+    keys.set(m, { x: dx / l, y: dy / l, z: dz / l, k: Math.sqrt(L.w / all) * clamp(L.w / 0.2, 0, 1) });
+  }
   for (let j = 0; j < LIGHTS; j++)
     for (const { m, k, lights } of lit) {
       const L = lights[j];
@@ -182,6 +221,7 @@ export function updateShades(): void {
         SHA.set([x, y, z, L.id, cy * ix, sy * ix, iy, k * far, lx, ly, lz, iz], n++ * 12);
       }
     }
+  castMoving();
   shadeN.sh.value = n;
   shadeN.foot.value = feet;
 }

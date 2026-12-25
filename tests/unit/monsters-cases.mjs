@@ -440,7 +440,7 @@ export async function monsterCases(F, seeds) {
           surface: hashArr(D.surface),
           thin: hashArr(D.thin),
           gas: hashArr(D.gas),
-          cellData: hashArr(cellData),
+          cellData: hashArr(cellData.subarray(0, NCELL * 4)), // マスの分だけ（その下の行は、動く灯りの影）
           upload: gfx.cellTex.needsUpdate,
           burning: blaze.burning.join(','),
           frozen: text([...blaze.frozen]),

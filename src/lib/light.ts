@@ -80,7 +80,7 @@ export function litAt(lights: readonly LitLight[], ref: number): number[] {
 /**
  * 点 (x, y, z) を照らす強い灯りを3つまで選び、番号を outI に、重みを outW に、o 番目から書く。
  * nx が null でなければ、面の向き (nx, ny, nz) で重みを変える。ref が 0 以上なら、そのマスが見える灯りだけ。
- * 同じマスの点を続けて調べる時は、そのマスの litAt を1回だけ作って渡す
+ * 同じマスの点を続けて調べる時は、そのマスの litAt を1回だけ作って渡す。open を渡すと、灯りの番号と重みを受け取って、その灯りの届く割合を返す（影。src/lib/shadecast.ts）
  */
 export function topLights(
   lights: readonly LitLight[],
@@ -95,6 +95,7 @@ export function topLights(
   outW: { [i: number]: number },
   o: number,
   lit: readonly number[] = litAt(lights, ref),
+  open?: (li: number, w: number) => number,
 ): void {
   let i0 = -1,
     i1 = -1,
@@ -117,6 +118,10 @@ export function topLights(
       w *= Math.max(0, nd * 0.62 + 0.38);
     }
     if (w <= 0.002) continue;
+    if (open) {
+      w *= open(li, w);
+      if (w <= 0.002) continue;
+    }
     if (w > w0) {
       i2 = i1;
       w2 = w1;

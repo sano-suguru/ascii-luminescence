@@ -39,7 +39,7 @@ import type { EffectComposer } from 'three/examples/jsm/postprocessing/EffectCom
 import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { QualityRun } from './quality.ts';
 import { DUST_N } from './shaders.ts';
-import { NCELL, NDL, NFOOT, NSH, NSL } from './world.ts';
+import { NCELL, NDL, NFOOT, NSH, NSL, CELL_ROWS, MW } from './world.ts';
 import type { Ember, Note, Trace, World } from './wire.ts';
 
 /** 稲妻の光り（灯りの1つとして描く。t は残りの秒。900 より大きいと消えない） */
@@ -77,6 +77,8 @@ export interface Clock {
   /** 見えるマスを数え直すまでと、ミニマップを描き直すまでの溜め（秒） */
   fovT: number;
   mapT: number;
+  /** 次に描き直す、ミニマップの半分（0 は上、1 は下。src/lib/loop.ts の tick が入れ替える） */
+  mapHalf: 0 | 1;
   /** 画質を決めるために数えている秒・フレームの時間の和・数（src/lib/quality.ts）と、数え始めるまで様子を見ている秒 */
   perfT: number;
   perfAcc: number;
@@ -93,6 +95,7 @@ export const clock: Clock = {
   last: 0,
   fovT: 0,
   mapT: 0,
+  mapHalf: 0,
   perfT: 0,
   perfAcc: 0,
   perfN: 0,
@@ -1897,8 +1900,9 @@ export const gfx: Gfx = {
   bpCol: null,
   bpGly: null,
 };
-/** マスの絵 gfx.cellTex の中身（マス1つに4つ：火の明かり・火の強さ・灰か・変わり方の種類。src/lib/ground.ts の uploadCells が書く）。丸ごと入れ替えない */
-export const cellData = new Uint8Array(NCELL * 4);
+/** マスの絵 gfx.cellTex の中身（マス1つに4つ：火の明かり・火の強さ・灰か・変わり方の種類。src/lib/ground.ts の uploadCells が書く）。
+ * その下の行は、動く灯りごとの、向きごとの壁までの距離（赤。届く距離を 255 とした割合。src/lib/shades.ts の updateShades が書く）。丸ごと入れ替えない */
+export const cellData = new Uint8Array(MW * CELL_ROWS * 4);
 /** 薄い氷のマスに乗っていた秒（マス → 秒。src/lib/ground.ts の crackIce。src/lib/levels.ts の newLevel が階ごとに空にする）。丸ごと入れ替えない */
 export const iceT = new Map<number, number>();
 /** 灯りを描画に渡す配列（src/lib/lightmap.ts の updateLights が毎フレーム書き、src/lib/render.ts の initRenderer が作る U が描画に渡す）。丸ごと入れ替えない。

@@ -1,6 +1,6 @@
 // 描画のシェーダーのソース（GLSL の文字列）と、描画用の配列の大きさ。
 // シェーダーのソースは、three.js の ShaderMaterial に渡す GLSL。迷宮の大きさ（MW・MH・CELL）と灯りの数（NSL・NDL）をソースに埋め込む。
-import { CELL, MH, MW, NDL, NFOOT, NSH, NSL } from './world.ts';
+import { CELL, CELL_ROWS, MH, MW, NDL, NFOOT, NSH, NSL } from './world.ts';
 
 /**
  * どのシェーダーも使う関数（hash と、文字の絵の表の中の座標 glyphUV）と、測る描画の値。
@@ -72,7 +72,7 @@ void main(){
     if(tc<0.97&&dc<rc){ if(fract(ph*91.7)>0.1) wp.xyz=vec3(0.0,-1000.0,0.0); else cutG=1.0; }
     else if(tc<0.97&&dc<rc+0.35) cutG=-1.0; }
   // cell state: r = firelight (smooth), g = own fire, b = ash, a = event flag (100 statue gone, 200 floor collapsed)
-  vec2 csz=vec2(${MW}.0,${MH}.0);
+  vec2 csz=vec2(${MW}.0,${CELL_ROWS}.0);
   float fireL=texture2D(uCell,(ctr.xz+n.xz*0.6)/(csz*${CELL}.0)).r;
   vec4 cs=texture2D(uCell,(floor(ctr.xz/${CELL}.0)+0.5)/csz);
   float evf=cs.a*255.0;
@@ -100,6 +100,12 @@ void main(){
   for(int i=0;i<NDL;i++){
     if(uDLP[i].w<=0.0) continue; // 使っていない灯り
     vec3 d=uDLP[i].xyz-ctr; float dist=length(d); float x=clamp(1.0-dist/max(uDLP[i].w,0.001),0.0,1.0);
+    if(x<=0.0) continue;
+    // 0 番（手元の灯り）は、目のすぐそばなので、さえぎられた所は写らない。ほかの灯りは、その向きの壁までの距離より先に届かない
+    if(i>0){
+      float far=texture2D(uCell,vec2(fract(atan(-d.z,-d.x)/6.2831853+1.0),(${MH}.5+1.0+float(i))/${CELL_ROWS}.0)).r*uDLP[i].w;
+      x*=1.0-smoothstep(0.5,1.1,length(d.xz)-far);
+    }
     float ndl=max(dot(n,d/max(dist,0.001))*0.6+0.4,0.0);
     vec3 q=uDLC[i]*x*x*ndl; lit+=q*openD[i]; hid+=q*(1.0-openD[i]);
   }

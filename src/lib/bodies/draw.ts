@@ -13,6 +13,7 @@ import { dyn, spawn } from '../particles.ts';
 import { clamp } from '../rng.ts';
 import { wave } from '../math.ts';
 import { mr, withMobRand } from '../random.ts';
+import { keyLight } from '../shades.ts';
 import { inSight } from '../sight.ts';
 import { type Mob, clock, gfx, player, ui } from '../state.ts';
 import { bodyUnseen } from '../monsters.ts';
@@ -31,9 +32,76 @@ import {
   spiderAura,
 } from './auras.ts';
 import { KRAKEN, KRAKEN_SINK, KRAKEN_WATER, dragonSleepForm, krakenHead, tailSwish } from './beasts.ts';
-import type { Body } from './kit.ts';
+import type { Body, Glyph } from './kit.ts';
 import { HIDDEN, RIM, gapeAt, lastPose, mawGlow, poseAt, stained, toward } from './lastking.ts';
 import { beastSleep } from './lords.ts';
+
+/** 体の明暗：灯りの側を明るくする割合と、反対側を暗くする割合（敵の読みやすさのため、暗い側も形が読める明るさを残す） */
+const LIT_SIDE = 0.2,
+  DARK_SIDE = 0.62;
+/** 明暗を付けない部位（自分で光る物） */
+const GLOWING = new Set(['core', 'shead', 'eye', 'flame', 'pulse', 'maw', 'orbit', 'wisp']);
+
+const evenOf = new WeakMap<Body, Glyph[]>();
+/**
+ * 形の点を、どれも同じ欄を同じ順に持つ物へ写した物。形を作る所では点ごとに持つ欄が違い、そのまま描くと、JS のエンジンが点ごとに欄を探すので遅い
+ * （王の影で1フレームに約1ミリ秒）。形は作った後に変わらないので、形ごとに1回だけ写す
+ */
+function even(form: Body): Glyph[] {
+  let a = evenOf.get(form);
+  if (!a) {
+    a = form.map((p) => ({
+      x: p.x,
+      y: p.y,
+      z: p.z,
+      g: p.g,
+      s: p.s,
+      b: p.b,
+      part: p.part,
+      ph: p.ph,
+      piv: p.piv,
+      pz: p.pz,
+      col: p.col,
+      n: p.n,
+      eg: p.eg,
+      ec: p.ec,
+      eb: p.eb,
+      cx: p.cx,
+      cy: p.cy,
+      cz: p.cz,
+      sd: p.sd,
+      ti: p.ti,
+      fh: p.fh,
+      hx: p.hx,
+      hy: p.hy,
+      hz: p.hz,
+      gl: p.gl,
+      // 無い時に欄ごと無い物（exactOptionalPropertyTypes）は、読む側が NaN として扱うので NaN を入れる
+      r: p.r ?? NaN,
+      th: p.th ?? NaN,
+      sp: p.sp ?? NaN,
+      da: p.da ?? NaN,
+    }));
+    evenOf.set(form, a);
+  }
+  return a;
+}
+const facingOf = new WeakMap<Body, Float32Array>();
+/** 形の点ごとの、外を向く向き（面の向きの分かる点はその向き、ほかは体の芯からの向き。自分で光る点は 0）。構えで動いた後も、動く前の向きで足りる */
+function facing(form: Body): Float32Array {
+  let a = facingOf.get(form);
+  if (!a) {
+    a = new Float32Array(form.length * 3);
+    form.forEach((p, i) => {
+      if (GLOWING.has(p.part)) return;
+      const y = p.y - 0.55,
+        l = Math.hypot(p.x, y, p.z) + 0.1;
+      must(a).set(p.n ?? [p.x / l, y / l, p.z / l], i * 3);
+    });
+    facingOf.set(form, a);
+  }
+  return a;
+}
 
 /** 描く生き物（src/lib/monsters.ts の makeMonster が、足もとの高さ・向き・揺れと歩きの位相・歩いている度合い・明るさ・形を必ず入れる） */
 type Mon = Mob & { y: number; yaw: number; ph: number; walk: number; moving: number; glow: number; form: Body };
@@ -358,9 +426,16 @@ export function drawMonster0(m: Mon, t: number): void {
     elz = ex * sy + ez * cy,
     at: [number, number, number] = [0, 0, 0],
     shimCore = 0.85 + 0.15 * Math.sin(t * 2.3 + m.ph), // 芯の揺らぎ（どの点も同じ）
-    form = m.drawForm || m.form;
+    form = m.drawForm || m.form,
+    // 体を照らす一番強い灯りの向き（体の向きに合わせた座標で）
+    key = gfx.drawBodyOnly ? undefined : keyLight(m),
+    kx = key ? key.x * cy - key.z * sy : 0,
+    kz = key ? key.x * sy + key.z * cy : 0;
   // 点ごとに見た目の乱数を引く時（ひるみ・見えない敵）は、乱数の並びを変えないように省かない
-  for (const p of !fj && !m.ty.invisible && unseen(m, form) ? [] : form) {
+  const dirs = key && facing(form);
+  let o3 = -3;
+  for (const p of !fj && !m.ty.invisible && unseen(m, form) ? [] : even(form)) {
+    o3 += 3;
     if (p.part === 'tongue' && Math.sin(t * 2.3 + m.ph) < 0.6) continue;
     if (p.part === 'maw' && pose && gapeAt(p, pose) < 0.02) continue;
     if (sink > 0 && p.y - sink < KRAKEN_WATER) continue;
@@ -641,6 +716,10 @@ export function drawMonster0(m: Mon, t: number): void {
     if (!isCore && wave(t * 0.8 + p.ph * 11.3) > 0.986) g = G(nth(SWAPSET, Math.floor(t * 3 + p.ph * 7) % SWAPSET.length));
     let k = (rim ? (p.eb ?? p.b) : p.b) * shim * m.glow * 0.62 * (isCore ? near : 1) * (sc < 0.9 ? 1.4 : 1);
     if (pose) k *= p.part === 'maw' ? Math.min(1, gapeAt(p, pose) * 2.5) : mawGlow(p, pose);
+    if (key && dirs) {
+      const cos = nth(dirs, o3) * kx + nth(dirs, o3 + 1) * key.y + nth(dirs, o3 + 2) * kz;
+      k *= 1 + (cos > 0 ? LIT_SIDE : DARK_SIDE) * cos * key.k;
+    }
     if (p.part === 'pulse') k *= 0.5 + 0.9 * Math.max(0, Math.sin(t * 2.5 + p.ph * 0.3));
     if (p.part === 'eye')
       k *= (1 + (2 * Math.max(0, Math.sin(t * 0.7 + m.ph) - 0.85)) / 0.15) * (ty.form === 'watcher' && m.noticed ? 1.8 : 1);

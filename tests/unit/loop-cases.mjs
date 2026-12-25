@@ -245,7 +245,18 @@ export async function loopCases(F, seeds, page) {
       doc.hidden = false;
       skipPhases.clear();
       tickNoise.n = 0;
-      Object.assign(clock, { time: 5 + r() * 20, frame: 0, last: 0, fovT: 0, mapT: 0, perfT: 0, perfAcc: 0, perfN: 0, warm: 0 });
+      Object.assign(clock, {
+        time: 5 + r() * 20,
+        frame: 0,
+        last: 0,
+        fovT: 0,
+        mapT: 0,
+        mapHalf: 0,
+        perfT: 0,
+        perfAcc: 0,
+        perfN: 0,
+        warm: 0,
+      });
       Object.assign(hudInfo, { pfFrames: 0, pfT: 0, pfFps: 0 });
       Object.assign(ui, {
         started: true,
