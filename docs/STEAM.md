@@ -62,12 +62,12 @@
 - 層と場所：[x] 石の迷宮 [x] 大洞窟 [x] 古代の廃墟 [x] 溶岩の海 [x] 深淵 [x] 特別な階 [x] 支道 [x] 異界：[PR 240](https://github.com/sano-suguru/ascii-luminescence/pull/240)・[PR 241](https://github.com/sano-suguru/ascii-luminescence/pull/241)
 - [x] 魔法と反応・画面の開け閉め・音と動きの合い方・残り火と幻：[PR 243](https://github.com/sano-suguru/ascii-luminescence/pull/243)
 - [x] 文字の並び：[PR 244](https://github.com/sano-suguru/ascii-luminescence/pull/244)
-- [ ] クリアまで通して、質が周りより低い所を直す
+- [x] クリアまで通して、質が周りより低い所を直す：[PR 245](https://github.com/sano-suguru/ascii-luminescence/pull/245)
 
 ### 終わりの条件の確かめ
-- [ ] 日英の通し、パッドだけの全画面、1280×800 と 1920×1080 の日英の全画面の目視
-- [ ] 手元のサーバーでの、二人の間のやり取りと、通信の壊し方3つ
-- [ ] アプリの起動・保存・再開（Linux）、組み立て（Windows）
+- [x] 日英の通し、パッドだけの全画面、1280×800 と 1920×1080 の日英の全画面の目視：[PR 245](https://github.com/sano-suguru/ascii-luminescence/pull/245)
+- [x] 手元のサーバーでの、二人の間のやり取りと、通信の壊し方3つ（`tests/online.mjs`）
+- [x] アプリの起動・保存・再開（Linux）、組み立て（Windows）（`tests/app.mjs`・`pnpm app:pack`）
 - [ ] 全部の PR がマージされ、main の CI が通っている
 - [ ] 最後の報告
 
