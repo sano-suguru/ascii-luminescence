@@ -124,7 +124,7 @@ body.paused #resume,body.over #resume,body:not(.started) #resume{display:none!im
 #hint:empty{display:none;}
 /* 案内の一言は、狙っている敵に重ならないように、両手の間まで下げる。左下の伝言が5行あっても届かない高さにする
    （指で遊ぶ時は、下に棒とボタンがあるので、十字のすぐ下のまま） */
-body:not(.touch) #hint{position:absolute;top:calc(24vh - 56px*var(--ts,1));left:50%;transform:translateX(-50%);width:max-content;}
+body:not(.touch) #hint{position:absolute;top:calc(24vh + 44px - 100px*var(--ts,1));left:50%;transform:translateX(-50%);width:max-content;}
 #stratum{position:absolute;left:50%;top:22%;transform:translateX(-50%);text-align:center;white-space:pre;font-size:calc(13px*var(--ts,1));line-height:1.6;color:var(--mist);letter-spacing:.2em;opacity:0;}
 #stratum b{display:inline-block;margin-top:8px;font-size:clamp(22px,3.4vw,40px);color:#f3efff;letter-spacing:.3em;font-weight:800;text-shadow:0 0 8px rgba(190,170,255,.9),0 0 30px rgba(120,90,255,.5);}
 #stratum .r{color:var(--shade);}

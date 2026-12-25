@@ -940,5 +940,6 @@ export function newRun(): void {
   adv.runStats = { kills: 0, t0: clock.time, maxDepth: here.depth, book0: saved.BOOK.size, beastsNew: 0 };
   resetRunes();
   newLevel();
+  startDawn();
   took('newRun', t0);
 }
