@@ -4,16 +4,17 @@
 // 地を敷くのは、生き物の表で solid の印がある種類だけ（幽霊や鬼火など、透けて見えるべき物には付けない）。
 // 乱数は引かない。倒れて崩れる文字（src/lib/debris.ts）には入れない。
 import type { Color } from '../color.ts';
-import { G_DISC } from '../glyphs.ts';
+import { G, G_DISC } from '../glyphs.ts';
 import { clamp } from '../rng.ts';
 import type { Body, Glyph } from './kit.ts';
 
 /** 地を敷かない部位：光・細い物・ひとりでに回る物 */
 const BARE = new Set(['flame', 'orbit', 'spin', 'tongue', 'ap', 'wing', 'eye']);
-/** 体の内側の向き・色・文字がまばらかどうかを決める時に見る、まわりの広さ（体の座標） */
+/** 体の内側の向きと色を決める時に見る、まわりの広さ（体の座標） */
 const NEAR = 0.4,
-  NEAR_COL = 0.2,
-  NEAR_FULL = 0.15;
+  NEAR_COL = 0.2;
+/** これ（文字の大きさの倍）より近くに、ほかの文字が3つ無ければ、文字のまばらな所と見る */
+const FULL = 1.1;
 /** 丸を内側へ寄せる深さの上限と、丸の半径の下限・上限（体の座標） */
 const INSET = 0.075,
   R_MIN = 0.045,
@@ -40,6 +41,8 @@ export function makeBacking(form: readonly Glyph[], base: Color): Glyph[] {
   for (const pts of parts.values()) {
     const mine: Glyph[] = [];
     for (const p of pts) {
+      // 枡の下の端だけに線のある文字（足先など）の裏では、丸だけが見えてしまう
+      if (p.g === G('_')) continue;
       // d1・d2 は、重なっていない点のうち、一番近い点と2番目に近い点までの距離
       let n = 0,
         others = 0,
@@ -59,7 +62,7 @@ export function makeBacking(form: readonly Glyph[], base: Color): Glyph[] {
         x += q.x;
         y += q.y;
         z += q.z;
-        if (d > 0.01 && d < NEAR_FULL) {
+        if (d > 0.01 && d < p.s * FULL) {
           others++;
           if (d < d1) {
             d2 = d1;
@@ -75,7 +78,7 @@ export function makeBacking(form: readonly Glyph[], base: Color): Glyph[] {
         blue += qc[2] * k;
       }
       // 文字のまばらな所（足先や、離れた飾り）には敷かない（丸だけが見えてしまう）
-      if (others < 4) continue;
+      if (others < 3) continue;
       const vx = x / n - p.x,
         vy = y / n - p.y,
         vz = z / n - p.z,

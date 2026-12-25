@@ -245,6 +245,7 @@ export const MTYPES: Record<string, MonsterType> = {
     light: 2.5,
     trail: 0.5,
     snap: true,
+    solid: true,
     verb: '野営地の周りを、油断なく見回っている',
   },
   Rc: {
