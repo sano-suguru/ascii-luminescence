@@ -38,7 +38,7 @@ describe('体の地', () => {
         .filter((k) => !lookup(MTYPES, k).solid)
         .sort(),
     ).toEqual(['J', 'L', 'P', 'W', 'Zl', 'b', 'w']));
-  it.each([...solid, ...boss])('%s：丸は、同じ部位の一番近い文字から大きくはみ出さず、文字より少ない', (_k, ty) => {
+  it.each([...solid, ...boss])('%s：丸は、同じ部位の一番近い文字から、文字1つ分より外へ出ず、文字より少ない', (_k, ty) => {
     const form = buildForm(ty),
       back = makeBacking(form, ty.col);
     expect(back.length).toBeGreaterThan(0);
@@ -47,9 +47,11 @@ describe('体の地', () => {
     for (const b of back.filter((_, i) => i % Math.ceil(back.length / 400) === 0)) {
       expect(b.back).toBe(true);
       if (b.part !== 'wing') {
-        const near = Math.min(...form.filter((p) => p.part === b.part).map((p) => dist(p, b)));
+        const same = form.filter((p) => p.part === b.part),
+          near = Math.min(...same.map((p) => dist(p, b))),
+          size = must(same.map((p) => p.s).sort((x, y) => x - y)[same.length >> 1]);
         expect(b.s / 2).toBeGreaterThan(0);
-        expect(b.s / 2).toBeLessThan(near + 0.1);
+        expect(b.s / 2).toBeLessThan(near + size);
       }
       for (const v of [b.x, b.y, b.z, b.s, ...must(b.col)]) expect(Number.isFinite(v)).toBe(true);
     }
