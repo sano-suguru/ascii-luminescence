@@ -1083,7 +1083,7 @@ export function drawFixtures(t: number, dt: number): void {
         for (let k = 0; k < n; k++) {
           const h = k / n,
             a = -h * Math.PI * 4 - t * 0.5,
-            b = (1.1 + 1.6 * h) * fl;
+            b = (1.1 + 1.6 * h) * fl * near;
           dyn(x + Math.cos(a) * 0.65, 0.15 + h * 2.4, z + Math.sin(a) * 0.65, G('<'), 0.26, c0 * b, c1 * b, c2 * b);
         }
         dyn(
@@ -1180,12 +1180,23 @@ export function drawFixtures(t: number, dt: number): void {
         for (let k = 0; k < n; k++) {
           const h = k / n,
             a = h * Math.PI * 4 + t * 0.5,
-            b = (1.1 + 2.0 * h) * fl;
+            b = (1.1 + 2.0 * h) * fl * near;
           dyn(x + Math.cos(a) * 0.75, 0.15 + h * 2.7, z + Math.sin(a) * 0.75, G('>'), 0.28, c0 * b, c1 * b, c2 * b);
         }
         for (let k = 0; k < 16; k++) {
           const a = (k / 16) * Math.PI * 2 - t * 0.3;
-          dyn(x + Math.cos(a) * 1.25, 0.04, z + Math.sin(a) * 1.25, G('>'), 0.34, c0 * 1.6, c1 * 1.6, c2 * 1.6, 1, a + Math.PI);
+          dyn(
+            x + Math.cos(a) * 1.25,
+            0.04,
+            z + Math.sin(a) * 1.25,
+            G('>'),
+            0.34,
+            c0 * 1.6 * near,
+            c1 * 1.6 * near,
+            c2 * 1.6 * near,
+            1,
+            a + Math.PI,
+          );
         }
         const cb = 3.6 * fl * near;
         dyn(x, 1.3 + Math.sin(t * 1.2) * 0.08, z, G('>'), 1.05, c0 * cb + 0.4, c1 * cb + 0.35, c2 * cb + 0.2);

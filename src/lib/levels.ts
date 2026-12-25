@@ -674,6 +674,34 @@ export function checkEvents(first?: boolean): void {
     if (ui.helpOn) renderHelp();
   }
 }
+/** マス at から見て、来た階段 up を背にし、床が一番遠くまで続く向き（支道と異界に着いた時、光る上り階段でなく、行く先を見せる） */
+function openYaw(at: number, up: number): number {
+  const ux = (up % MW) - (at % MW),
+    uz = ((up / MW) | 0) - ((at / MW) | 0);
+  let best = Math.atan2(ux, uz),
+    far = 0;
+  for (const [dx, dz] of [
+    [1, 0],
+    [1, 1],
+    [0, 1],
+    [-1, 1],
+    [-1, 0],
+    [-1, -1],
+    [0, -1],
+    [1, -1],
+  ] as const) {
+    // 階段のある側（真横まで）は選ばない
+    if (dx * ux + dz * uz >= 0) continue;
+    let n = 0;
+    while (n < 14 && level().tile[at + (n + 1) * (dz * MW + dx)] === TF) n++;
+    const d = n * Math.hypot(dx, dz);
+    if (d > far) {
+      far = d;
+      best = Math.atan2(-dx, -dz);
+    }
+  }
+  return best;
+}
 /**
  * 新しい階に入る（seedOverride があればそのシードで作る）：階を作り、祭壇とルーンを置き、世界を組み立て、生き物を作り（眠る物は階のシードから）、
  * 見えた所の覚えを戻し、体を少し休め、着いた所（階段・門）のそばに立ち、火と出来事と霧と塵を用意して、見えるマスと出来事を調べる。
@@ -806,7 +834,7 @@ export function newLevel(seedOverride?: number): void {
       player.z = (((nb / MW) | 0) + 0.5) * CELL;
       player.yaw = Math.atan2(-((tc % MW) - (nb % MW)), -(((tc / MW) | 0) - ((nb / MW) | 0))) + Math.PI;
       here.lockCell = tc;
-    }
+    } else if (level().upstairs >= 0) player.yaw = openYaw(level().start, level().upstairs);
     here.arrive = null;
   }
   stealth.sneak = false;

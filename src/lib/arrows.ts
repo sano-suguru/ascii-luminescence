@@ -208,7 +208,7 @@ export function drawArrows(): void {
     c.fillText(ch, 0, 0);
     c.restore();
   };
-  // a faint shadow on the floor under the dial. No ring is drawn where the arrows start: a ring of dots just below the sight read as part of it, and as the ring where an orb will land
+  // a faint shadow on the floor under the dial (any darker and it is a smudge in the middle of a bright scene). No ring is drawn where the arrows start: a ring of dots just below the sight read as part of it, and as the ring where an orb will land
   {
     const [cx] = proj(0, 0),
       [, ty] = proj(0, r0 * 2.2),
@@ -218,7 +218,7 @@ export function drawArrows(): void {
     c.translate(cx, (ty + by) / 2);
     c.scale(1, (by - ty) / 2 / (cx - lx));
     const g = c.createRadialGradient(0, 0, 0, 0, 0, cx - lx);
-    g.addColorStop(0, 'rgba(4,3,10,0.6)');
+    g.addColorStop(0, 'rgba(4,3,10,0.3)');
     g.addColorStop(1, 'rgba(4,3,10,0)');
     c.fillStyle = g;
     c.beginPath();
