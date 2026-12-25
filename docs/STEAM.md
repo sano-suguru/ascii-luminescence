@@ -68,11 +68,12 @@
 - [x] 日英の通し、パッドだけの全画面、1280×800 と 1920×1080 の日英の全画面の目視：[PR 245](https://github.com/sano-suguru/ascii-luminescence/pull/245)
 - [x] 手元のサーバーでの、二人の間のやり取りと、通信の壊し方3つ（`tests/online.mjs`）
 - [x] アプリの起動・保存・再開（Linux）、組み立て（Windows）（`tests/app.mjs`・`pnpm app:pack`）
-- [ ] 全部の PR がマージされ、main の CI が通っている
-- [ ] 最後の報告
+- [x] 全部の PR がマージされ、main の CI が通っている（[PR 245](https://github.com/sano-suguru/ascii-luminescence/pull/245) まで。この一覧を締める文書だけの PR を除く）
+- [x] 最後の報告（作業した会話の中で、持ち主へ）
 
 ### 権限や環境で止まった事
-（あれば、ここに書く）
+この環境では確かめられず、持ち主が試す物：実機のパッドの感触と振動、Steam Deck での速さ、Windows での起動、音の聞こえ方、本番のサーバー。
+手順は、アプリが `docs/STEAM_APP.md`、オンラインが `docs/ONLINE.md`、ストアの手続きが `docs/STORE.md`。
 
 ## 依頼の全文
 > ASCII LUMINESCENCE を、Steam で売れる出来まで、最初の画面から王の影を倒した後まで、自律的に作り込んでください。
