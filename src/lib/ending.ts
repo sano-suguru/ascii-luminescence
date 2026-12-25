@@ -153,8 +153,9 @@ function light(k: string, j: number, fly: number, x: number, z: number, ring: nu
   for (let q = 0; q < 9; q++) {
     const [px, py, pz] = at(q),
       c = (q ? 1.3 - q * 0.13 : 1.25) * b,
-      // 遠くへ飛んでも、何の光か見えるように、離れるほど大きく描く
-      big = Math.max(1, Math.hypot(px - player.x, pz - player.z) / 9);
+      d = Math.hypot(px - player.x, pz - player.z),
+      // 遠くへ飛んでも、何の光か見えるように、離れるほど大きく描く。目の前では、画面をふさがないように小さくする
+      big = d < 2.4 ? 0.12 + 0.88 * (d / 2.4) ** 2 : Math.max(1, d / 9);
     dyn(px, py, pz, G(q ? '.' : kd.ch), (q ? 0.17 : 0.5) * big, nth(kd.col, 0) * c, nth(kd.col, 1) * c, nth(kd.col, 2) * c);
   }
 }

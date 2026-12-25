@@ -166,7 +166,8 @@ export function winRun(m: { x: number; z: number }): void {
   player.fall = false;
   fight.hitStopUntil = performance.now() + 420;
   vfx.shake = Math.max(vfx.shake, 0.8);
-  vfx.flash = Math.max(vfx.flash, 1);
+  // 至近で倒すと、砕けた文字が目の前を埋める。これより明るくすると、止まっている間、画面がほとんど白くなる
+  vfx.flash = Math.max(vfx.flash, 0.35);
   sRumble(0.8, 3);
 }
 /** 勝った（王の影を倒した）時の画面（死んだ時の画面と同じ所に、明るく。墓は遺さない） */

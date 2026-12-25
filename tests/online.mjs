@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 「同じ世界」とオンライン（src/lib/online.ts・echo.ts・trace.ts）のテスト。API は手元の本物の実行環境（workerd）と、空の仮のデータベース（tools/api.mjs）。
-// ページが呼ぶ /api/v1/… を、ここで受けて、API へ回す・切る・壊れた答えを返す・答えない、を切り替える（net.way）。
+// ページが呼ぶ /api/v1/… を、ここで受けて、API へ回す・遅らせる・切る・壊れた答えを返す・答えない、を切り替える（net.way）。
 // 1. つなぐかを選ぶまで、何も問い合わせない。つながらなくても、待たずに入れて遊べる。倒れた記録は端末に残る。
 // 2. 同じ週なら、解放の具合が違う人でも、同じ形・同じ生き物・同じ落とし物の迷宮になる。
 // 3. つながると、残してあった記録を送る。ほかの人には、残り火・最期の跡・書き置きが見える。違う形の階の物と、壁の中の物は出ない。
@@ -9,6 +9,7 @@
 // 5. メニューから書き置きを残せる。英語で開いた人には、英語で出る。
 // 6. 中断して続けても、同じ世界のまま（済ませた残り火から、もう一度は受け取れない）。
 // 7. 壊れた答え・大きすぎる答え・答えない時も、エラーを出さず、ふつうに入れる。「切る」なら何も問い合わせない。
+//    遅れて届く時は、待たせずに入れて、届いた時に残り火と書き置きが出る。
 // 8. 自分の記録を消すと、サーバーから消え、番号が変わる。
 import { startApi } from '../tools/api.mjs';
 import { decode } from '../src/lib/save.ts';
@@ -38,7 +39,7 @@ const click = (pg, sel) => pg.evaluate((s) => document.querySelector(s)?.click()
 
 try {
   await withBrowser(async ({ browser, base }) => {
-    /** 遊ぶ人 n のページ。way は、API の呼び出しの扱い（ok・cut・silent か、答える文字） */
+    /** 遊ぶ人 n のページ。way は、API の呼び出しの扱い（ok・slow（3秒遅れて届く）・cut・silent か、答える文字） */
     const player = async (n, { way = 'ok', on = null, locale = 'ja-JP' } = {}) => {
       const ctx = await browser.newContext({ viewport: { width: 960, height: 540 }, locale });
       const pg = await newPage({ newPage: () => ctx.newPage() }, errs);
@@ -46,7 +47,8 @@ try {
       await pg.route('**/api/v1/**', async (route) => {
         const path = new URL(route.request().url()).pathname;
         net.calls.push(path);
-        if (net.way === 'ok') await route.continue({ url: api.url + path });
+        if (net.way === 'slow') await new Promise((r) => setTimeout(r, 3000));
+        if (net.way === 'ok' || net.way === 'slow') await route.continue({ url: api.url + path });
         else if (net.way === 'cut') await route.abort();
         else if (net.way !== 'silent') await route.fulfill({ status: 200, contentType: 'text/html', body: net.way });
       });
@@ -332,6 +334,20 @@ try {
       else must(c.net.calls.length > 0, `7：${what}：問い合わせていない（テストの前提が崩れた）`);
       await c.pg.close();
     }
+    const late = await player(5, { way: 'slow', on: '1' });
+    await enter(late.pg);
+    must((await echoes(late.pg)).embers.length === 0, '7：遅れて届く：もう届いている（テストの前提が崩れた）');
+    const [z0] = await late.pg.evaluate(() => [__test.state().pos[1]]);
+    await late.pg.keyboard.down('KeyS');
+    await advance(late.pg, 0.5);
+    await late.pg.keyboard.up('KeyS');
+    must((await late.pg.evaluate(() => __test.state().pos[1])) !== z0, '7：遅れて届く：待っている間、歩けない');
+    await until('7：遅れて届いた残り火と書き置きが出る', async () => {
+      await advance(late.pg, 0.1);
+      const e = await echoes(late.pg);
+      return e.embers.length > 0 && e.notes.length > 0;
+    });
+    await late.pg.close();
   });
 } finally {
   await api.close();
@@ -342,4 +358,4 @@ if (errs.length) {
   process.exit(1);
 }
 console.log('page errors: none');
-console.log('同じ世界・残り火・書き置き・敵討ち・最期の跡・つながらない時・記録を消す：OK');
+console.log('同じ世界・残り火・書き置き・敵討ち・最期の跡・つながらない時・遅れて届く時・記録を消す：OK');
