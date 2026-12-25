@@ -1,7 +1,7 @@
 // ストアに載せる絵を作る：node tools/store.mjs（store/ に置き、git に入れる。何をどこに載せるかは docs/STORE.md）
 //   store/screenshots/{ja,en}/ … 遊ぶ画面の写真（1920×1080）
 //   store/art/ … 題名の絵一式（題名のほかの文は載せない。Steam の決まり）
-// 台本は tools/pv/shots.mjs。--art を付けると、前に撮った下地（tests/out/pv/stills/）から題名の絵だけを作り直す。
+// 台本は tools/pv/shots.mjs。--art を付けると、撮り直さずに、前に撮った物（tests/out/pv/stills/ と stills-en/）から store/ の全部を作り直す。
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,7 +33,8 @@ const SET = [
 
 const hidden = 'html,body{margin:0;background:transparent!important}body>:not(#intro){display:none!important}';
 await withBrowser(async ({ browser, base }) => {
-  const pg = await newPage(browser, [], { width: 1280, height: 720, still: true });
+  const errs = [],
+    pg = await newPage(browser, errs, { width: 1280, height: 720, still: true });
   await openTest(pg, base, '');
   await advance(pg, 1);
   // 題名は、タイトルの画面の物をそのまま使う（字の形と色を2か所に書かない）
@@ -118,6 +119,7 @@ await withBrowser(async ({ browser, base }) => {
       await shot(join(dir, `${s.name}.jpg`));
     }
   }
+  if (errs.length) throw new Error(`ページのエラー：${errs.join('、')}`);
 });
 console.log(
   `store/ に、題名の絵 ${SET.length + 3} 枚と、写真 ${SHOTS.length} 枚（日英それぞれ）を作った（下地 ${ART.length} 枚は tests/out/）`,

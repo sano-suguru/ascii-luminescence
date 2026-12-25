@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // PV を撮る（テスト版を組み立てて、テスト用モードで1フレームずつ描いて写し、ffmpeg でつなぐ）。台本は tools/pv/scenes.mjs（決まりは tools/pv/script.mjs の頭）。
 //   node tools/pv.mjs                 全部の場面を下書きで撮る（960×540・4フレームに1枚。場面ごとに30秒ほど）
-//   node tools/pv.mjs 反応 竜          名前で選ぶ
+//   node tools/pv.mjs 火 竜            名前で選ぶ
 //   --full                            本番（1920×1080・毎フレーム。場面ごとに数分）
 //   --jobs 3                          同時に撮る場面の数（既定 3）
 //   --lang en                         英語で撮る（字幕とゲームの中の文。既定は ja）
@@ -15,7 +15,7 @@
 // 確かめが落ちた・カメラを置けない・ページのエラーがあれば、終わりのコードを 1 にする。写真・場面ごとの記録 summary.json・つないだ pv.mp4 は置き場所に。
 // CI には入れない（遅い。ffmpeg も要る）。台本の決まりは単体テスト tests/unit/pv-script.test.mjs が確かめる
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { decode } from '../src/lib/save.ts';
 import { withBrowser, newPage, openTest, advance, frames, waterScene, arg, OUT } from '../tests/lib.mjs';
@@ -328,13 +328,14 @@ async function shootMusic(browser, base, sec) {
   }
   await writeSound(pg, join(outDir, 'music.wav'), from, from + sec);
   await pg.close();
+  if (errsM.length) throw new Error(`音楽を撮る間に、ページのエラー：${errsM.join('、')}`);
 }
 
 const results = [];
 if (!JOIN)
   await withBrowser(async ({ browser, base }) => {
-    // 名前で選んだ時は、前に撮った音楽を使う
-    if (VIDEO && !pick.length)
+    // 名前で選んだ時は、前に撮った音楽があれば使う
+    if (VIDEO && !(pick.length && existsSync(join(outDir, 'music.wav'))))
       await shootMusic(
         browser,
         base,
