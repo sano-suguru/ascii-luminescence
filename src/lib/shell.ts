@@ -2,6 +2,7 @@
 // アプリの側（app/preload.cjs）が window.alApp を用意する。Web 版には無いので、appShell() は null になり、どの行も出ない。
 import { say } from './lang.ts';
 import { msg } from './log.ts';
+import { ui } from './state.ts';
 
 /** アプリの側が用意する物（app/preload.cjs の exposeInMainWorld と同じ形） */
 interface AppShell {
@@ -28,5 +29,11 @@ export function initShell(away: () => void, redraw: () => void): void {
   if (!app) return;
   app.onAway(away);
   app.onFull(redraw);
-  app.onSaveError(() => msg(say('<b style="color:#ff8f7a">!</b>保存を書けない。ディスクの空きを確かめてください。')));
+  // 書けない間は、書こうとするたびに呼ばれる。伝言が見えるのは遊んでいる間だけなので、その間に、時々出す
+  let next = 0;
+  app.onSaveError(() => {
+    if (!ui.started || performance.now() < next) return;
+    next = performance.now() + 30000;
+    msg(say('<b style="color:#ff8f7a">!</b>保存を書けない。ディスクの空きを確かめてください。'));
+  });
 }

@@ -118,10 +118,13 @@ function open() {
       writeWin({ full: win.isFullScreen(), w: b.width, h: b.height });
     };
   win.once('ready-to-show', () => win.show());
-  win.on('blur', () => wc.send('away'));
-  for (const e of ['enter-full-screen', 'leave-full-screen']) win.on(e, () => (keep(), wc.send('full')));
+  // 閉じる途中にも届くので、ページがもう無い時は送らない
+  const tell = (what) => wc.isDestroyed() || wc.send(what);
+  win.on('blur', () => tell('away'));
+  for (const e of ['enter-full-screen', 'leave-full-screen']) win.on(e, () => win.isDestroyed() || (keep(), tell('full')));
   win.on('close', keep);
-  wc.on('will-navigate', (e) => e.preventDefault());
+  // 外へは移らせない。同じページの読み直し（src/lib/lost.ts の［読み直す］）は通す
+  wc.on('will-navigate', (e) => e.url === wc.getURL() || e.preventDefault());
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
   // F11 と Alt+Enter で、全画面と窓を切り替える
   wc.on('before-input-event', (e, k) => {
@@ -138,7 +141,7 @@ function open() {
       return;
     }
     fell = Date.now();
-    wc.reload();
+    setImmediate(() => wc.reload());
   });
   // 読み直した時（描く所が落ちた後など）も、ファイルから読む
   ipcMain.on('start', (e) => (e.returnValue = { save: load(), deck: DECK }));

@@ -48,6 +48,6 @@ Steam Cloud は、プログラムを変えずに、Steamworks の Auto-Cloud に
 - Windows 版は署名していない。Steam から入れる分には警告は出ないが、直接配ると SmartScreen の警告が出る。
 
 ## 確かめている事と、いない事
-`xvfb-run -a node tests/app.mjs` が、本物の Electron で、起動・保存・力ずくで落とした後の続き・壊れた保存・一時停止・全画面・終了と、外へつながない事を確かめる（`--packed` で、配る形の物）。
+`xvfb-run -a node tests/app.mjs` が、本物の Electron で、起動・保存・力ずくで落とした後の続き・読み直しと描く所が落ちた後の続き・壊れた保存・一時停止・全画面・終了と、外へつながない事を確かめる（`--packed` で、配る形の物）。
 CI は、これを Linux と Windows の両方で走らせる（どちらも CPU で描く、小さい窓）。
 Steam Deck の速さと Steam のオーバーレイ、Steam Cloud の同期、GPU ごとの違い、`launch.sh` は、自動では確かめていない。

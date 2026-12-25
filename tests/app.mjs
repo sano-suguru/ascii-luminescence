@@ -43,6 +43,14 @@ let runs = 0,
 /** 起動ごとの、通信の記録（Chromium が書く） */
 const netLog = (n) => join(dir, `net-${n}.json`);
 
+/** 力ずくで止める（もう終わっていれば、何もしない） */
+const stop = (pid) => {
+  try {
+    process.kill(pid, 'SIGKILL');
+  } catch {
+    // もう終わっている
+  }
+};
 /** 起動して、タイトルが出るまで待つ。kill は力ずく、gone は終わるのを待つ */
 async function start() {
   let page, proc, app;
@@ -65,7 +73,9 @@ async function start() {
     proc = app.process();
     page = await app.firstWindow();
   }
-  live = proc;
+  // Windows の Playwright は、シェル越しに起動する。proc を止めてもシェルだけが止まり、アプリが残るので、本体の番号で止める
+  const pid = app ? await app.evaluate(() => process.pid) : proc.pid;
+  live = pid;
   page.on('pageerror', (e) => errs.push(String(e.stack ?? e).slice(0, 400)));
   const gone = new Promise((r) => proc.once('exit', (code) => r(code)));
   await page.waitForSelector('#enter', { timeout: 60000 });
@@ -75,7 +85,7 @@ async function start() {
     app,
     gone,
     kill: async () => {
-      proc.kill('SIGKILL');
+      stop(pid);
       await gone;
     },
   };
@@ -148,6 +158,19 @@ try {
       out.every((s) => s !== 200),
       `6：組み立てた物の外のファイルが読めた（${out.join(' ')}）`,
     );
+
+    // 7. 読み直し（画面を作り直せなかった時の［読み直す］）と、描く所が落ちた後。中身は本体から見る（落ちると、Playwright のページは使えない）
+    const inPage = (js) =>
+        b.app.evaluate(({ BrowserWindow }, s) => {
+          const wc = BrowserWindow.getAllWindows()[0].webContents;
+          return wc.isCrashed() || wc.isLoading() ? null : wc.executeJavaScript(s).catch(() => null);
+        }, js),
+      again = () => inPage('!window.before && !!document.getElementById("cont")');
+    await inPage('window.before = 1; setTimeout(() => location.reload(), 50); 1');
+    await until('7：読み直して、［続きから］が出る', again);
+    await inPage('window.before = 1');
+    await b.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer());
+    await until('7：描く所が落ちた後、［続きから］が出る', again);
   }
   await b.kill();
 
@@ -195,7 +218,7 @@ try {
 }
 if (errs.length) console.error('失敗：\n' + errs.join('\n'));
 // 途中で止まった時は、アプリがまだ動いている。止めてから片付ける（Windows は、使っているファイルを消せないので、少し待ってやり直す）
-live?.kill('SIGKILL');
+if (live) stop(live);
 rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
 if (errs.length) process.exit(1);
 console.log(`アプリ版（${PACKED ? '配る形' : 'そのまま'}）：起動・保存・落ちた後・壊れた保存・一時停止・全画面・終了：OK`);

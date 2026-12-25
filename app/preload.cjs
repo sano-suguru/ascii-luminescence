@@ -27,7 +27,8 @@ let last = snap(),
   bad = false,
   onBad = null;
 const wrote = (ok) => {
-  if (!ok && !bad) onBad?.();
+  // 書けない間は、書くたびに知らせる（いつ画面に出すかは、src/lib/shell.ts が決める）
+  if (!ok) onBad?.();
   bad = !ok;
 };
 setInterval(() => {
@@ -52,6 +53,5 @@ contextBridge.exposeInMainWorld('alApp', {
   onFull: (fn) => ipcRenderer.on('full', () => fn()),
   onSaveError: (fn) => {
     onBad = fn;
-    if (bad) fn();
   },
 });

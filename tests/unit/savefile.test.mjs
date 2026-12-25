@@ -49,6 +49,17 @@ it('中身を書きかえると印が合わない。どれも読めない時は�
   expect(readSave(file, 7)).toEqual({});
   expect(readdirSync(join(dir, 'save')).sort()).toEqual(['save.json.bak.broken-7', 'save.json.broken-7']);
 });
+it('開けない時と、後の版が書いた物の時は、控えに戻さずに例外を出す（どのファイルも変えない）', () => {
+  writeSave(file, A);
+  writeSave(file, B);
+  const good = readFileSync(file, 'utf8');
+  writeFileSync(file, good.replace('"v":1', '"v":2'));
+  expect(() => readSave(file)).toThrow();
+  rmSync(file);
+  mkdirSync(file);
+  expect(() => readSave(file)).toThrow();
+  expect(readdirSync(join(dir, 'save')).sort()).toEqual(['save.json', 'save.json.bak']);
+});
 it('書けない時は例外を出し、前の保存は残る', () => {
   writeSave(file, A);
   mkdirSync(`${file}.new`);
