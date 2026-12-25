@@ -1,14 +1,15 @@
 // 方向の矢印（arrowTargets・inPlainSight・drawArrows・ARROW_TILT・ARROW_TILT0）：手元の少し上の床に寝かせた文字盤から、
 // 行き先へ向けて矢印を広げる（まっすぐの向きだけで、道は教えない）。近い物は短く太く、遠い物は長く細く。階段はいつも分かる。支道の階段と門は見てから。
 // 祭壇・泉・宝物庫・番人のいる褒美・墓は 20m から（分かれ道では 1.5 倍）、後の4つは見るまで '?'。見通せる所にある物には矢印を出さない。
+// もう1つ、画面の外で溜めている敵の向きを、照準のまわりの赤い ! で知らせる（threats・drawThreats）。背中側から来る技の合図が、音だけにならないように。
 // 描くのは、ゲームの画面に重ねた 2D のキャンバス（#arrows）。キャンバスと描き手と下の HUD は、src/lib/boot.ts の boot が document から ui に入れる
 // （下の HUD の大きさの変わり目を見る ResizeObserver も、そこで作る）。
-// 状態の入れ物 ui・here・player・adv に頼る。呼ぶのは src/lib/loop.ts の tick（段 'runes'）。
+// 状態の入れ物 ui・here・player・adv・gfx に頼る。呼ぶのは src/lib/loop.ts の tick（段 'runes'）。
 import { textScale } from './textsize.ts';
 import { must, nth } from './array.ts';
 import { aimOrigin, losClear, viewDir } from './aim.ts';
 import { clamp } from './rng.ts';
-import { adv, here, player, ui } from './state.ts';
+import { type Mob, adv, gfx, here, player, ui } from './state.ts';
 import { isPaused } from './status.ts';
 import { CELL, MW, cpos } from './world.ts';
 
@@ -80,6 +81,71 @@ export function inPlainSight(t: ArrowTarget): boolean {
 export const ARROW_TILT = [0.55, 1.15],
   ARROW_TILT0 = 0.8;
 
+/** 敵 m の次の一撃までの秒（溜めていなければ 0）：技の続けて当たる分は、まだ当てていない一番早い物。技・ふつうの攻撃・撃つ前の溜めのどれも */
+function nextHit(m: Mob): number {
+  if ((m.charge ?? 0) > 0) return m.charge ?? 0;
+  if (!((m.wind ?? 0) > 0)) return 0;
+  if (!m.act) return m.noticed ? (m.wind ?? 0) : 0; // 見失った敵は、溜めの途中で止まっている
+  const left = m.act.zones.filter((zn) => zn.left > 0).map((zn) => Math.max(0, zn.delay) + zn.left);
+  return left.length ? Math.min(...left) : (m.wind ?? 0);
+}
+/** 画面の外（左右でも上下でも）にいて、こちらへの攻撃を溜めている敵：向いている方から見た向き th（右が正、真後ろは半回転）と、次の一撃までの秒 left */
+export function threats(): { th: number; left: number }[] {
+  const out: { th: number; left: number }[] = [],
+    { position: eye, fov, aspect } = gfx.camera,
+    tanV = Math.tan((fov * Math.PI) / 360) * 0.92,
+    tanH = tanV * aspect,
+    cp = Math.cos(player.pitch),
+    sp = Math.sin(player.pitch);
+  for (const m of here.monsters) {
+    const left = nextHit(m),
+      dx = m.x - player.x,
+      dz = m.z - player.z;
+    if (m.dead || !(left > 0) || Math.hypot(dx, dz) > 12) continue;
+    const right = dx * Math.cos(player.yaw) - dz * Math.sin(player.yaw),
+      ahead = -dx * Math.sin(player.yaw) - dz * Math.cos(player.yaw);
+    // 体の真ん中か、頭の上の印が写っていれば、画面の中
+    const seen = [0.55, 1.15].some((k) => {
+      const up = (m.y ?? 0) + m.ty.scale * k - eye.y,
+        z = ahead * cp + up * sp;
+      return z > 0 && Math.abs(right) < z * tanH && Math.abs(up * cp - ahead * sp) < z * tanV;
+    });
+    if (!seen) out.push({ th: Math.atan2(right, ahead), left });
+  }
+  return out;
+}
+/** 画面の外の敵の合図を描く：照準を囲む横長の輪の、敵のいる側（真後ろは下）に ! を置く。放つ時が近いほど、濃く大きく */
+function drawThreats(c: CanvasRenderingContext2D, W: number, H: number, ts: { th: number; left: number }[]): void {
+  const rx = Math.min(H * 0.42, W * 0.4); // 縦長の窓でも、横の印が外に出ない
+  c.save();
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  for (const t of ts) {
+    const near = clamp(1 - t.left / 1.2, 0, 1),
+      size = H * (0.05 + 0.03 * near) * textScale();
+    // 両脇の小さい印は、輪に沿って並べて、向きの広がりを見せる
+    for (const [da, ch, k] of [
+      [-0.2, '-', 0.7],
+      [0, '!', 1],
+      [0.2, '-', 0.7],
+    ] as const) {
+      const a = t.th + da;
+      c.setTransform(1, 0, 0, 1, W / 2 + Math.sin(a) * rx, H / 2 - Math.cos(a) * H * 0.27);
+      if (ch === '-') c.rotate(Math.atan2(Math.sin(a) * H * 0.27, Math.cos(a) * rx));
+      c.font = `bold ${size * k}px "M PLUS 1 Code","BIZ UDGothic",monospace`;
+      c.lineWidth = Math.max(2, size * 0.2);
+      c.strokeStyle = 'rgba(4,3,10,0.85)';
+      c.strokeText(ch, 0, 0);
+      c.shadowColor = 'rgba(255,90,60,0.9)';
+      c.shadowBlur = size * 0.5;
+      c.fillStyle = `rgba(255,${Math.round(150 - 60 * near)},${Math.round(110 - 50 * near)},${(0.6 + 0.4 * near).toFixed(2)})`;
+      c.fillText(ch, 0, 0);
+      c.shadowBlur = 0;
+    }
+  }
+  c.restore();
+}
+
 /** 方向の矢印を描く（毎フレーム。前のフレームに描いた物は消してから。止まっている間・図鑑・死んだ後は描かない） */
 export function drawArrows(): void {
   if (!ui.arrowCtx) return;
@@ -96,6 +162,11 @@ export function drawArrows(): void {
     ui.arrowsDrawn = false;
   }
   if (!ui.started || adv.dead || isPaused() || ui.gallery) return;
+  const foes = threats();
+  if (foes.length) {
+    ui.arrowsDrawn = true;
+    drawThreats(c, W, H, foes);
+  }
   const ts = arrowTargets().filter((t) => !inPlainSight(t));
   if (!ts.length) return;
   ui.arrowsDrawn = true;
@@ -158,7 +229,7 @@ export function drawArrows(): void {
     c.fillText(ch, 0, 0);
     c.restore();
   };
-  // a faint shadow on the floor under the dial. No ring is drawn where the arrows start: a ring of dots just below the sight read as part of it, and as the ring where an orb will land
+  // a faint shadow on the floor under the dial (any darker and it is a smudge in the middle of a bright scene). No ring is drawn where the arrows start: a ring of dots just below the sight read as part of it, and as the ring where an orb will land
   {
     const [cx] = proj(0, 0),
       [, ty] = proj(0, r0 * 2.2),
@@ -168,7 +239,7 @@ export function drawArrows(): void {
     c.translate(cx, (ty + by) / 2);
     c.scale(1, (by - ty) / 2 / (cx - lx));
     const g = c.createRadialGradient(0, 0, 0, 0, 0, cx - lx);
-    g.addColorStop(0, 'rgba(4,3,10,0.6)');
+    g.addColorStop(0, 'rgba(4,3,10,0.3)');
     g.addColorStop(1, 'rgba(4,3,10,0)');
     c.fillStyle = g;
     c.beginPath();

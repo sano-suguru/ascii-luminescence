@@ -177,7 +177,7 @@ export const MOVES: Record<string, readonly Move[]> = {
       rest: 1.1,
       cd: 5,
       shape: { t: 'cone', r: 3, a: 0.7 },
-      dmg: [16, 24],
+      dmg: [12, 18],
       ch: '%',
       col: [0.72, 0.6, 1.2],
       blink: true,

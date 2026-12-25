@@ -16,14 +16,12 @@ import { type HereEmber, type HereNote, type Monster, adv, blaze, clock, gfx, he
 import {
   BRANCHES,
   CELL,
-  D4,
   LQ_BOG,
   LQ_DEEP,
   LQ_LAVA,
   LQ_WATER,
   MH,
   MW,
-  NCELL,
   REALMS,
   SF_BRIM,
   SF_DEAD,
@@ -233,9 +231,7 @@ export function look(): void {
   if (net.near && !(best && ['m', 'item', 'ember', 'trap'].includes(best.k))) best = { k: 'note', n: net.near };
   let h = '';
   if (best) {
-    const i = best.i,
-      ri = i !== undefined ? nth(level().roomOf, i) : -1,
-      cave = ri >= 0 && nth(level().rooms, ri).cave;
+    const i = best.i;
     if (best.k === 'm') ui.aimMon = best.m;
     switch (best.k) {
       case 'item': {
@@ -484,12 +480,6 @@ export function look(): void {
           h = lookLine('#', [1.0, 0.72, 0.32], say('壁掛け松明'), say('壁に据えられた松明が、琥珀色の光を投げかけている'));
           break;
         }
-        const nearCave =
-          D4.some((d) => {
-            const j = must(i, 'マス i') + d[0] + d[1] * MW;
-            const r2 = j >= 0 && j < NCELL ? nth(level().roomOf, j) : -1;
-            return r2 >= 0 && nth(level().rooms, r2).cave;
-          }) || cave;
         const ve = level().vein[must(i, 'マス i')];
         if (ve) {
           h = lookLine(
@@ -500,14 +490,7 @@ export function look(): void {
           );
           break;
         }
-        h = nearCave
-          ? lookLine(
-              '%',
-              [0.75, 0.7, 0.9],
-              say`${must(level().rock, '岩 rock').name}の岩肌`,
-              say('光の届くところだけ、岩の筋が濃く浮かび上がる'),
-            )
-          : lookLine('#', [0.72, 0.7, 1.0], say`${must(level().rock, '岩 rock').name}の石壁`, say('無数の紋様が刻み込まれた壁'));
+        // ただの壁・床・天井は、何も出さない（いつも真ん中に出ていると、敵や物の説明が目に入らなくなる）
         break;
       }
       case 'gas':
@@ -542,11 +525,6 @@ export function look(): void {
       }
       case 'chasm':
         h = lookLine(':', [0.6, 0.4, 1.0], say('裂け目'), say('底知れぬ闇。遥か下で燃える火が見える'));
-        break;
-      case 'ceil':
-        h = cave
-          ? lookLine('*', [0.7, 0.65, 1.0], say('岩の天蓋'), say('遥か頭上で、星のような光が瞬いている'))
-          : lookLine('*', [0.7, 0.65, 1.0], say('天井'), say('まばらな光が、星のように瞬いている'));
         break;
       case 'floor': {
         const lq = level().liquid[must(i, 'マス i')],
@@ -602,10 +580,6 @@ export function look(): void {
         else if (sf === SF_MUD) h = lookLine('~', [0.6, 0.42, 0.25], say('泥'), say('足を取られて、歩みが遅くなる'));
         else if (sf === SF_HAY) h = lookLine('"', [0.95, 0.8, 0.4], say('干し草'), say('乾いていて、よく燃える'));
         else if (sf === SF_GRASS) h = lookLine('"', [0.35, 0.85, 0.5], say('苔草'), say('湿った床にまばらに生えている'));
-        else
-          h = cave
-            ? lookLine(':', [0.7, 0.68, 0.85], say('砂利の床'), say('砕けた岩が散らばっている'))
-            : lookLine('.', [0.7, 0.7, 0.9], say('石の床'), say('細かな石が敷き詰められている'));
         break;
       }
     }

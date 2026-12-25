@@ -1083,7 +1083,7 @@ export function drawFixtures(t: number, dt: number): void {
         for (let k = 0; k < n; k++) {
           const h = k / n,
             a = -h * Math.PI * 4 - t * 0.5,
-            b = (1.1 + 1.6 * h) * fl;
+            b = (1.1 + 1.6 * h) * fl * near;
           dyn(x + Math.cos(a) * 0.65, 0.15 + h * 2.4, z + Math.sin(a) * 0.65, G('<'), 0.26, c0 * b, c1 * b, c2 * b);
         }
         dyn(
@@ -1180,12 +1180,23 @@ export function drawFixtures(t: number, dt: number): void {
         for (let k = 0; k < n; k++) {
           const h = k / n,
             a = h * Math.PI * 4 + t * 0.5,
-            b = (1.1 + 2.0 * h) * fl;
+            b = (1.1 + 2.0 * h) * fl * near;
           dyn(x + Math.cos(a) * 0.75, 0.15 + h * 2.7, z + Math.sin(a) * 0.75, G('>'), 0.28, c0 * b, c1 * b, c2 * b);
         }
         for (let k = 0; k < 16; k++) {
           const a = (k / 16) * Math.PI * 2 - t * 0.3;
-          dyn(x + Math.cos(a) * 1.25, 0.04, z + Math.sin(a) * 1.25, G('>'), 0.34, c0 * 1.6, c1 * 1.6, c2 * 1.6, 1, a + Math.PI);
+          dyn(
+            x + Math.cos(a) * 1.25,
+            0.04,
+            z + Math.sin(a) * 1.25,
+            G('>'),
+            0.34,
+            c0 * 1.6 * near,
+            c1 * 1.6 * near,
+            c2 * 1.6 * near,
+            1,
+            a + Math.PI,
+          );
         }
         const cb = 3.6 * fl * near;
         dyn(x, 1.3 + Math.sin(t * 1.2) * 0.08, z, G('>'), 1.05, c0 * cb + 0.4, c1 * cb + 0.35, c2 * cb + 0.2);
@@ -1381,7 +1392,8 @@ export function drawWebs(t: number): void {
       tX = Math.cos(yaw),
       tZ = -Math.sin(yaw),
       sh = 0.85 + 0.15 * Math.sin(t * 1.3 + w.i),
-      k = ((w.shake ?? NaN) > 0 ? 1.8 : 1) * sh;
+      // 掛かって目の前にある巣は暗くする（明るいままだと、画面が白く飛んで、寄ってくる蜘蛛が見えない）
+      k = ((w.shake ?? NaN) > 0 ? 1.8 : 1) * sh * clamp((dd - 0.2) / 2, 0.1, 1);
     if ((w.shake ?? NaN) > 0) w.shake = (w.shake ?? NaN) - 1 / 60;
     const jit = (w.shake ?? NaN) > 0 ? Math.sin(t * 40) * 0.04 : 0;
     for (let s2 = 0; s2 < 8; s2++) {

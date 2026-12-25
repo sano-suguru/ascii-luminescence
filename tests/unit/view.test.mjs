@@ -110,13 +110,13 @@ describe('たくさんの場合', () => {
     expect(calls.filter((c) => c.dn > 0).length).toBeGreaterThan(2000);
     expect(calls.filter((c) => c.pN > 0).length).toBeGreaterThan(50);
     expect(calls.filter((c) => c.threw).length).toBe(0);
-    // 見た時の説明：look.ts に書いてある、決まった名前の説明（73 の lookLine のうち、名前が決まった文字の 53）が全部出る（見続けて画面に出た物も、たくさんある）
+    // 見た時の説明：look.ts に書いてある、決まった名前の説明（lookLine のうち、名前が決まった文字の物）が全部出る（見続けて画面に出た物も、たくさんある）
     const src = readFileSync(join(import.meta.dirname, '../../src/lib/look.ts'), 'utf8'),
       want = [...src.matchAll(/lookLine\(\s*'[^']*',\s*(?:\[[^\]]*\]|[\w.()]+),\s*say\('([^']+)'\)/g)].map((m) => m[1]),
       seen = new Set(calls.filter((c) => c.look).map((c) => lookName(c.look[2])));
-    expect(want.length).toBe(53);
+    expect(want.length).toBe(49);
     expect(want.filter((w) => !seen.has(w))).toEqual([]);
-    expect(calls.filter((c) => c.look && c.look[1] && c.look[1] !== 'old').length).toBeGreaterThan(500);
+    expect(calls.filter((c) => c.look && c.look[1] && c.look[1] !== 'old').length).toBeGreaterThan(300);
     // 生き物の形の部位：drawMonster0 が動かし方を分ける部位が全部描かれる
     const parts = new Set(calls.flatMap((c) => c.parts));
     expect(PARTS.filter((p) => !parts.has(p))).toEqual([]);

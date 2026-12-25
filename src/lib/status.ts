@@ -363,13 +363,15 @@ export function updateSearch(dt: number): void {
 
 /**
  * 生き物の頭の上の印：眠っている z（上へ流れる2つ）・気づいた !（出た時に大きく）・怪しんでいる ?。
- * 争わない生き物・見えていない生き物・見えない生き物と、22より遠い（dp はカメラからの距離）時は出さない。近いほど暗くする
+ * 争わない生き物・見えていない生き物・見えない生き物と、22より遠い（dp はカメラからの距離）時は出さない。近いほど、暗く小さくする
+ * （すぐそばの敵の印が、画面の上を覆って白く飛ばないように）
  */
 export function drawMark(m: Monster, t: number, dp: number): void {
   if (m.ty.peaceful || !m.visible || dp > 22) return;
   m.mark = (m.mark ?? NaN) + 1 / 60;
   const y = (m.y ?? NaN) + markHeight(m.ty),
-    near = clamp(dp / 4, 0.5, 1);
+    near = clamp(dp / 5, 0.25, 1),
+    big = clamp(dp / 3.5, 0.4, 1);
   if (m.sleep) {
     for (let k = 0; k < 2; k++) {
       const q = (t * 0.45 + k * 0.5) % 1;
@@ -378,7 +380,7 @@ export function drawMark(m: Monster, t: number, dp: number): void {
         y + q * 0.45,
         m.z,
         G('z'),
-        (0.16 + 0.1 * (1 - q)) * (k ? 0.8 : 1),
+        (0.16 + 0.1 * (1 - q)) * (k ? 0.8 : 1) * big,
         0.55 * (1 - q) * near,
         0.6 * (1 - q) * near,
         1.0 * (1 - q) * near,
@@ -386,8 +388,8 @@ export function drawMark(m: Monster, t: number, dp: number): void {
     }
   } else if (m.noticed) {
     const pop = 1 + Math.max(0, 1 - m.mark * 3) * 0.6;
-    dyn(m.x, y + Math.sin(t * 6) * 0.03, m.z, G('!'), 0.36 * pop, 2.4 * near, 0.55 * near, 0.3 * near);
+    dyn(m.x, y + Math.sin(t * 6) * 0.03, m.z, G('!'), 0.36 * pop * big, 2.4 * near, 0.55 * near, 0.3 * near);
   } else if ((m.aware ?? NaN) > 0.35) {
-    dyn(m.x, y + Math.sin(t * 3) * 0.04, m.z, G('?'), 0.32, 2.0 * near, 1.7 * near, 0.5 * near);
+    dyn(m.x, y + Math.sin(t * 3) * 0.04, m.z, G('?'), 0.32 * big, 2.0 * near, 1.7 * near, 0.5 * near);
   }
 }

@@ -18,6 +18,7 @@ import { MOVES, type Move, inShape, outline } from './moves.ts';
 import { mname } from './names.ts';
 import { dyn, spawn } from './particles.ts';
 import { look, mpick, mr, roll } from './random.ts';
+import { clamp } from './rng.ts';
 import { sEnv } from './sound.ts';
 import { type Mob, SND, adv, blaze, clock, fight, here, player, vfx } from './state.ts';
 import { CELL, LQ_DEEP, LQ_WATER, MW, NCELL, TF, cpos } from './world.ts';
@@ -520,7 +521,9 @@ export function drawActs(t: number): void {
             z = zn.z + dz,
             i = Math.floor(z / CELL) * MW + Math.floor(x / CELL);
           if (i < 0 || i >= NCELL || level().tile[i] !== TF) return;
-          dyn(x, y, z, G(g), sz, nth(a.mv.col, 0) * k, nth(a.mv.col, 1) * k, nth(a.mv.col, 2) * k);
+          // 足元の字は大きく写って光がにじむので、近いほど抑える（白く飛ぶと、色で技を見分けられず、周りも見えない）
+          const c = k * clamp((Math.hypot(x - ex, z - ez) + 0.5) / 3, 0.3, 1);
+          dyn(x, y, z, G(g), sz, nth(a.mv.col, 0) * c, nth(a.mv.col, 1) * c, nth(a.mv.col, 2) * c);
         };
       for (const [dx, dz] of outline(s, zn.yaw, 0.42)) put(dx, dz, b, a.mv.ch, thin ? 0.44 : 0.3);
       // 足元の小さい円は、敵を見上げていると画面の外になるので、中にいる間は、縁の字を目の高さの近くにも立てる

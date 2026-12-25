@@ -44,7 +44,7 @@
 - [x] 結果の画面（なぜ・何が残った・次に何を試せる）と、最初の解放の早さ：[PR 239](https://github.com/sano-suguru/ascii-luminescence/pull/239)
 - [ ] 層・特別な階・支道と異界・主
 - [x] 王の影と勝利：[PR 239](https://github.com/sano-suguru/ascii-luminescence/pull/239)
-- [ ] 難しさの目標を、使っていないシードで測る
+- [x] 難しさの目標を、使っていないシードで測る（シード541〜580。勝率・時間・倒れる深さを大きく動かす変更をしたら、また別のシードで測る）
 
 ### 段階6 Steam 用のアプリ
 - [x] Electron の殻（全画面・窓・終了・一時停止・保存のファイル・App ID の場所）：[PR 237](https://github.com/sano-suguru/ascii-luminescence/pull/237)
