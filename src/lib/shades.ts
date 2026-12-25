@@ -39,11 +39,15 @@ function blobOf(pts: readonly P3[]): Blob {
   const r = (q: number): number => Math.max(0.05, Math.sqrt(q) * 1.9);
   return { ...m, rx: r(v.x), ry: r(v.y), rz: r(v.z) };
 }
+/** 楕円体を決めるのに見る点の数の上限（多い体は、間を空けて拾う） */
+const SAMPLES = 240;
 /** 体の点を、一番細長い集まりから順に、長い向きの真ん中で二つに割り、楕円体にする */
 export function bodyBlobs(form: readonly Glyph[]): Blob[] {
   const pts: P3[] = [];
-  for (const p of form) {
-    if (LIGHT_PARTS.has(p.part)) continue;
+  const solid = form.filter((p) => !LIGHT_PARTS.has(p.part)),
+    step = Math.max(1, Math.floor(solid.length / SAMPLES));
+  for (let i = 0; i < solid.length; i += step) {
+    const p = nth(solid, i);
     // 羽の点などは、軸の位置に置き直す
     const q = { x: p.cx ?? p.x, y: p.cy ?? p.y, z: p.cz ?? p.z };
     if (Number.isFinite(q.x + q.y + q.z)) pts.push(q);
@@ -73,11 +77,8 @@ export function bodyBlobs(form: readonly Glyph[]): Blob[] {
   return parts.map((p) => p.b);
 }
 const blobsOf = new WeakMap<object, Blob[]>();
-function blobs(form: Body): Blob[] {
-  let b = blobsOf.get(form);
-  if (!b) blobsOf.set(form, (b = bodyBlobs(form)));
-  return b;
-}
+const formOf = (m: Mob): Body => m.drawForm || must(m.form, '形 form');
+const blobs = (m: Mob): Blob[] => blobsOf.get(formOf(m)) ?? [];
 
 /** 影を落とす距離（プレイヤーから、m）。FAR で消えきるように、NEAR から薄くする */
 const NEAR = 15,
@@ -167,6 +168,9 @@ export function updateShades(): void {
     .map((m) => ({ m, k: shadeOf(m), d: Math.hypot(m.x - player.x, m.z - player.z) }))
     .filter((q) => q.k > 0)
     .sort((a, b) => a.d - b.d);
+  // 初めて影を落とす体の楕円体を作る。1フレームに1体だけ（まとめて作ると、群れに近づいた時に時間のかかるフレームができる。影は遠くでは薄いので、遅れは見えない）
+  const fresh = near.find(({ m }) => !blobsOf.has(formOf(m)));
+  if (fresh) blobsOf.set(formOf(fresh.m), bodyBlobs(formOf(fresh.m)));
   // 足もと：低い所にある楕円体の真下。高い所を飛ぶ体ほど、薄く広い
   for (const { m, k } of near) {
     // 水から腕だけを出している体（クラーケン）には、床に付いた足もとが無い
@@ -174,7 +178,7 @@ export function updateShades(): void {
     const sc = m.ty.scale,
       cy = Math.cos(m.yaw ?? 0),
       sy = Math.sin(m.yaw ?? 0),
-      list = blobs(m.drawForm || must(m.form, '形 form')),
+      list = blobs(m),
       low = Math.min(...list.map((b) => b.y - b.ry));
     for (const b of list) {
       if (feet >= NFOOT || b.y - b.ry > low + 0.25) continue;
@@ -200,7 +204,7 @@ export function updateShades(): void {
     for (const { m, k, lights } of lit) {
       const L = lights[j];
       if (!L) continue;
-      const list = blobs(m.drawForm || must(m.form, '形 form'));
+      const list = blobs(m);
       if (n + list.length > NSH) continue;
       const sc = m.ty.scale,
         yaw = (m.yaw ?? 0) + (m.key === 'final' ? (lastPose(m, clock.time)?.spin ?? 0) : 0),

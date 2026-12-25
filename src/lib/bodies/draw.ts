@@ -433,7 +433,7 @@ export function drawMonster0(m: Mon, t: number): void {
     kz = key ? key.x * sy + key.z * cy : 0;
   // 点ごとに見た目の乱数を引く時（ひるみ・見えない敵）は、乱数の並びを変えないように省かない
   const dirs = key && facing(form);
-  const pts = !fj && !m.ty.invisible && unseen(m, form) ? [] : even(form);
+  const pts = !fj && !m.ty.invisible && unseen(m, form) ? [] : pose ? even(form) : form;
   // 番号で回す（for...of は、点ごとに小さな物を作っては捨てる。1フレームに何千点も描くので、捨てた物の片付けで時間のかかるフレームができる）
   for (let pi = 0; pi < pts.length; pi++) {
     const p = nth(pts, pi),
