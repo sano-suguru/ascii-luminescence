@@ -3,7 +3,7 @@ import { nth } from '../array.ts';
 import type { Color } from '../color.ts';
 import { mpick, mr } from '../random.ts';
 import { clamp } from '../rng.ts';
-import { type Body, type BodyType, type Extra, type Ramp, type Vec3, adder, cpt, q2, q3 } from './kit.ts';
+import { type Body, type BodyType, type Extra, type Ramp, type Vec3, SCALE, BRASS, GOLD, SKINR, adder, cpt, q2, q3 } from './kit.ts';
 
 // ピンクゼリー：裾の広がった、しずく形のぶよぶよした体。表面は暗めにして、中に飲み込んだ物（骨・泡・核）が透けて見えるようにする。
 // 輪の高さは、行の数 ROWS を決めて等しく割る（てっぺんまで届くように）。
@@ -306,18 +306,27 @@ export function wispForm(ty: BodyType): Body {
 }
 
 export function eelForm(ty: BodyType): Body {
-  const pts: Body = [],
-    S = 0.2,
-    C = ty.col;
-  for (let k = 0; k <= 16; k++) {
-    const z = 0.8 - k * 0.1,
-      w = 0.07 * (1 - k / 20);
-    for (const sd of [-1, 1]) cpt(pts, sd * w, 0.04, z, sd < 0 ? '(' : ')', S, 1.1, C, 'eelw');
-    if (k % 2 === 0 && k > 2) cpt(pts, 0, 0.12, z, '^', S * 0.85, 1.3, C, 'eelw');
+  const { S, pts, put, lit, ell } = q3({ scale: 1.5 }),
+    C = ty.col,
+    DARK: Color = [C[0] * 0.8, C[1] * 0.8, C[2] * 0.9],
+    BELLY: Color = [0.45, 1.0, 0.85],
+    Y = 0.06,
+    // 太さ：頭の後ろが一番太く、尾へ細くなる
+    r = (z: number): number => 0.085 * Math.min(1, 0.35 + (z + 0.85) * 0.75);
+  for (let z = -0.82; z <= 0.68; z += S * 0.62) {
+    const n = Math.max(4, Math.round((2 * Math.PI * r(z)) / (S * 0.62)));
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2 + z * 9,
+        nx = Math.cos(a),
+        ny = Math.sin(a);
+      put(nx * r(z), Y + ny * r(z), z, nx, ny, 0.1, ['=', '=', '%', '#'], ny < -0.4 ? BELLY : Math.sin(z * 22) > 0.5 ? DARK : C, 'eelw');
+    }
   }
-  cpt(pts, 0.05, 0.08, 0.82, '.', S * 0.9, 3.0, [0.9, 1.0, 0.8], 'eelw');
-  cpt(pts, -0.05, 0.08, 0.82, '.', S * 0.9, 3.0, [0.9, 1.0, 0.8], 'eelw');
-  cpt(pts, 0, 0.04, 0.9, '>', S, 1.3, C, 'eelw');
+  // 背びれと尾びれ
+  for (let z = -0.86; z < 0.45; z += S * 0.6) lit(0, Y + r(z) + 0.035, z, z < -0.7 ? '<' : '^', 0.75, 1.2, C, 'eelw');
+  // 頭：平たく、前へとがる
+  ell([0, Y, 0.76], 0.085, 0.07, 0.14, SCALE, (_x, ny) => (ny < -0.4 ? BELLY : C), 'eelw', S * 0.6);
+  for (const sd of [-1, 1]) lit(sd * 0.065, Y + 0.05, 0.82, '.', 1.2, 2.6, [0.9, 1.0, 0.8], 'eelw');
   return pts;
 }
 
@@ -483,22 +492,85 @@ export function snakeForm(ty: BodyType): Body {
     cpt(pts, 0, SNAKE.cy(1) - 0.012, SNAKE.z(1) + z, ch, S * 0.8, 1.6, [0.95, 0.3, 0.3], 'tongue');
   return pts;
 }
+/** ノーム：小柄で丸い町の人。先の折れた赤い三角帽、胸までの白いひげと丸い鼻、青い上着に革帯、茶の長靴、右手に角灯 */
+export function gnomeForm(): Body {
+  const { S, pts, lit, stroke, ell, tube } = q3({ scale: 1.4 }),
+    SKIN: Color = [0.85, 0.65, 0.48],
+    COAT: Color = [0.26, 0.36, 0.66],
+    HAT: Color = [0.8, 0.24, 0.22],
+    BEARD: Color = [0.72, 0.72, 0.7],
+    BOOT: Color = [0.42, 0.29, 0.19],
+    CLOTHR: Ramp = ['.', ':', '|', '/', '#'];
+  // 長靴の脚
+  for (const sd of [-1, 1]) {
+    const part = sd < 0 ? 'legL' : 'legR',
+      ex = { piv: 0.46, pz: 0 };
+    tube([sd * 0.12, 0.46, 0], [sd * 0.13, 0.1, 0], 0.085, 0.085, CLOTHR, BOOT, part, ex);
+    tube([sd * 0.13, 0.07, -0.04], [sd * 0.14, 0.07, 0.16], 0.08, 0.06, CLOTHR, BOOT, part, ex);
+  }
+  // 丸い胴の上着と、革帯
+  ell([0, 0.72, 0], 0.27, 0.34, 0.22, CLOTHR, () => COAT);
+  for (let k = 0; k < 14; k++) {
+    const a = (k / 14) * Math.PI * 2;
+    lit(Math.cos(a) * 0.28, 0.62, Math.sin(a) * 0.23, '=', 0.9, 1.1, k === 3 || k === 4 ? GOLD : BOOT);
+  }
+  // 腕と手
+  for (const sd of [-1, 1]) {
+    const part = sd < 0 ? 'armL' : 'armR',
+      ex = { piv: 0.98, pz: 0 };
+    tube([sd * 0.24, 0.96, 0], [sd * 0.34, 0.62, 0.12], 0.075, 0.06, CLOTHR, COAT, part, ex);
+    lit(sd * 0.35, 0.56, 0.15, 'o', 1.2, 1.1, SKIN, part, ex);
+  }
+  // 頭：丸い鼻と目、頬から胸へ広がるひげ
+  ell([0, 1.2, 0.02], 0.18, 0.18, 0.17, SKINR, () => SKIN, 'head');
+  for (const sd of [-1, 1]) lit(sd * 0.07, 1.27, 0.2, '.', 1.1, 1.9, [0.6, 0.8, 1], 'head');
+  lit(0, 1.2, 0.23, 'o', 1.1, 1.3, SKIN, 'head');
+  for (let r = 0; r < 5; r++) {
+    const w = [0.15, 0.17, 0.14, 0.09, 0.03][r] ?? 0,
+      n = Math.max(1, Math.round((w * 2) / (S * 0.6)));
+    for (let k = 0; k <= n; k++) {
+      const x = (k / n - 0.5) * 2 * w;
+      lit(x, 1.13 - r * 0.075, 0.23 - x * x * 1.6, r > 2 ? 'v' : '|', 0.9, 1.1, BEARD, 'head');
+    }
+  }
+  // 三角帽：つばから上へすぼみ、先が後ろへ折れる
+  tube([0, 1.32, 0.01], [0, 1.68, -0.03], 0.22, 0.09, CLOTHR, HAT, 'head');
+  tube([0, 1.68, -0.03], [0.04, 1.86, -0.17], 0.085, 0.02, CLOTHR, HAT, 'head');
+  for (let k = 0; k < 14; k++) {
+    const a = (k / 14) * Math.PI * 2;
+    lit(Math.cos(a) * 0.235, 1.33, 0.01 + Math.sin(a) * 0.235, '=', 0.9, 1.1, HAT, 'head');
+  }
+  // 角灯
+  const arm = { piv: 0.98, pz: 0 };
+  stroke([0.35, 0.52, 0.17], [0.35, 0.44, 0.18], BRASS, 1.1, 0.7, 'armR', arm);
+  for (const sd of [-1, 1]) lit(0.35 + sd * 0.07, 0.36, 0.18, sd < 0 ? '[' : ']', 1, 1.2, BRASS, 'armR', arm);
+  lit(0.35, 0.36, 0.18, '*', 1.1, 2.6, [1, 0.85, 0.5], 'armR', arm);
+  return pts;
+}
 
 export function fishForm(ty: BodyType): Body {
-  const pts: Body = [],
-    S = 0.22 / ty.scale,
-    C = ty.col;
-  for (let k = 0; k <= 6; k++) {
-    const z = 0.3 - k * 0.09,
-      w = 0.13 * Math.sin((Math.PI * (k + 0.5)) / 7.5);
-    for (const sd of [-1, 1]) cpt(pts, sd * w, 0, z, sd < 0 ? '(' : ')', S, 1.1, C, 'body');
-  }
-  cpt(pts, 0, 0, 0.38, '>', S, 1.3, C, 'head');
-  cpt(pts, 0.05, 0.03, 0.3, '.', S * 0.8, 2.4, [1, 1, 1], 'head');
-  for (let k = 0; k < 3; k++)
-    cpt(pts, (mr() - 0.5) * 0.06, (mr() - 0.5) * 0.05, 0.12 - k * 0.04, '*', S * (1.1 - k * 0.2), 3.6, [1.0, 0.95, 0.6], 'body');
-  for (const sd of [-1, 1]) cpt(pts, sd * 0.08, 0, -0.4, sd < 0 ? '/' : '\\', S, 1.3, C, 'tail', { piv: 2 });
-  cpt(pts, 0, 0, -0.36, '<', S, 1.2, C, 'tail', { piv: 1 });
+  const { S, pts, lit, ell } = q3({ scale: 1.5 }),
+    C = ty.col,
+    DEEP: Color = [C[0] * 0.55, C[1] * 0.6, C[2] * 0.75],
+    GLOW: Color = [1.0, 0.95, 0.6];
+  // 胴：横から見て厚く、上から見て細い
+  ell([0, 0, 0.06], 0.12, 0.16, 0.3, SCALE, (_x, ny) => (ny > 0.35 ? DEEP : C), 'body', S * 0.68);
+  // 横腹の光の帯
+  for (const sd of [-1, 1])
+    for (let k = 0; k < 5; k++) {
+      const z = 0.2 - k * 0.075;
+      lit(sd * 0.125 * Math.sqrt(Math.max(0, 1 - ((z - 0.06) / 0.31) ** 2)), 0.02, z, '*', 0.9 - k * 0.06, 2.6, GLOW);
+    }
+  // 背びれと胸びれ
+  for (let k = 0; k < 4; k++) lit(0, 0.18 - k * 0.012, 0.14 - k * 0.07, '^', 0.9, 1.2, C);
+  for (const sd of [-1, 1])
+    for (let k = 0; k < 2; k++) lit(sd * (0.15 + k * 0.05), -0.03, 0.1 - k * 0.05, sd < 0 ? '/' : '\\', 0.8, 1.2, C);
+  // 尾びれ：付け根から上下へ開く
+  for (let k = 0; k < 4; k++)
+    for (const f of [-1, -0.4, 0.4, 1])
+      lit(0, f * (0.03 + k * 0.04), -0.27 - k * 0.05, f > 0 ? '\\' : '/', 0.85, 1.2, C, 'tail', { piv: k * 0.7 });
+  // 目
+  for (const sd of [-1, 1]) lit(sd * 0.09, 0.04, 0.27, '.', 1.2, 2.2, [1, 1, 1], 'head');
   return pts;
 }
 

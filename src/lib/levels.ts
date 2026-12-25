@@ -388,6 +388,7 @@ export function spawnFinalBoss(): void {
     col: [0.62, 0.48, 1.0],
     boss: true,
     lich: false,
+    solid: true,
     light: 6,
     verb: '六枚の羽を広げ、長い剣を手に、底の闇から浮かび上がった',
   };

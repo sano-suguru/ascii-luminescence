@@ -44,12 +44,12 @@ const LIT_SIDE = 0.2,
 const GLOWING = new Set(['core', 'shead', 'eye', 'flame', 'pulse', 'maw', 'orbit', 'wisp']);
 
 /**
- * 体の地（src/lib/bodies/backing.ts）の明るさ（色に掛ける割合）・まわりの明かりを受ける割合・目から遠ざける長さ（大きさ scale を掛ける前）と、
+ * 体の地（src/lib/bodies/backing.ts）の明るさ（色に掛ける割合）・まわりの明かりを受ける割合・目から遠ざける長さ（丸の直径の倍）と、
  * 目に近い丸を縮める距離（m。近い方で消える。体に入り込まれた時に、画面をふさがないように）
  */
-const BACK_K = 0.026,
-  BACK_LIT = 0.08,
-  BACK_AWAY = 0.035,
+const BACK_K = 0.022,
+  BACK_LIT = 0.04,
+  BACK_AWAY = 0.4,
   BACK_GONE = [0.8, 1] as const;
 
 const evenOf = new WeakMap<Body, Glyph[]>();
@@ -392,6 +392,8 @@ export function drawMonster0(m: Mon, t: number): void {
     if (m.ty.look === 'salamander' && !m.dead) salamanderAura(m, t);
     if (m.ty.form === 'bog' && !m.ty.boss && !m.dead) bogAura(m, t);
   }
+  // 次の姿の体の地は、姿を変える間に少しずつ作っておく
+  if (m.morph && m.ty.solid) withBacking(m.form, m.ty.col, clock.time);
   if (m.morph && drawMorph(m)) return;
   const dx = m.x - player.x,
     dz = m.z - player.z,
@@ -439,7 +441,7 @@ export function drawMonster0(m: Mon, t: number): void {
     shimCore = 0.85 + 0.15 * Math.sin(t * 2.3 + m.ph), // 芯の揺らぎ（どの点も同じ）
     shape = m.drawForm || m.form,
     // 体の地は、体の文字だけを写し取る時（崩れる体など）には入れない
-    form = ty.solid && !gfx.drawBodyOnly ? withBacking(shape, c) : shape,
+    form = ty.solid && !gfx.drawBodyOnly ? withBacking(shape, c, clock.time) : shape,
     // 体を照らす一番強い灯りの向き（体の向きに合わせた座標で）
     key = gfx.drawBodyOnly ? undefined : keyLight(m),
     kx = key ? key.x * cy - key.z * sy : 0,
@@ -706,6 +708,8 @@ export function drawMonster0(m: Mon, t: number): void {
     const cos = key && dirs ? (dirs[o3] ?? 0) * kx + (dirs[o3 + 1] ?? 0) * key.y + (dirs[o3 + 2] ?? 0) * kz : 0,
       side = key ? 1 + (cos > 0 ? LIT_SIDE : DARK_SIDE) * cos * key.k : 1;
     if (p.back) {
+      // 水の中のウナギには敷かない（下で文字を暗くして遠くでは隠すのに、地だけが影になって居場所が分かってしまう）
+      if (ty.form === 'eel' && wy < 0) continue;
       // 体の地：揺らぎも震えも付けず、隣の丸とそろった色で塗る（乱数は引かない）。手前の文字を隠さないように、目から少し遠ざける
       let bc: readonly [number, number, number] = p.col || c;
       if (tChill > 0) bc = tintCol(bc, AIL_TINT.chill.col, tChill);
@@ -714,7 +718,7 @@ export function drawMonster0(m: Mon, t: number): void {
       const { x: cx, y: ceye, z: cz } = gfx.camera.position,
         away = Math.hypot(wx - cx, wy - ceye, wz - cz) || 1,
         size = clamp((away - BACK_GONE[0]) / (BACK_GONE[1] - BACK_GONE[0]), 0, 1),
-        q = 1 + (BACK_AWAY * sc) / away,
+        q = 1 + (BACK_AWAY * p.s * sc) / away,
         k = BACK_K * m.glow * side,
         a = litK * BACK_LIT;
       dyn(

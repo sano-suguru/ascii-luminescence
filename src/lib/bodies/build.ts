@@ -1,13 +1,12 @@
 // 生き物の形を作る。
 // buildForm が、種類（MTYPES の1つ）の form・look から形を選んで作り、見た目の特徴（extraLook）を足す。
-// 人型と四つ足の形と、種類ごとの見た目の特徴（lookHumanoid・shapeHumanoid・humanoid2）もここにある。
+// 人型と四つ足の形と、種類ごとの見た目の特徴（lookHumanoid・shapeHumanoid）もここにある。
 // addLooks は、表 MTYPES に見た目（look など）を書き足す（src/lib/boot.ts の boot が呼ぶ）。
 // 形を作る時に mr()（見た目の乱数）を引く順番を変えると、同じシードでも違う見た目になるので、順番を変えないこと。
 import { lookup } from '../array.ts';
 import type { Color } from '../color.ts';
 import { MTYPES } from '../creatures.ts';
 import { G } from '../glyphs.ts';
-import { clamp } from '../rng.ts';
 import { mpick, mr } from '../random.ts';
 import {
   batForm,
@@ -42,7 +41,7 @@ import {
 } from './beasts.ts';
 import { shadowBeastForm, shadowKingForm } from './lastking.ts';
 import { deepKrakenForm, lichKingForm, nagaQueenForm, oldDragonForm, spiderQueenForm } from './bosses.ts';
-import { type Add, type Body, type BodyType, type Extra, BONE, GOLD, HRAMP, PALE, adder, mLit } from './kit.ts';
+import { type Add, type Body, type BodyType, type Extra, BONE, GOLD, PALE, adder } from './kit.ts';
 import {
   type BeastBody,
   type HumProp,
@@ -62,6 +61,7 @@ import {
   critterForm,
   eelForm,
   fishForm,
+  gnomeForm,
   jellyForm,
   krakenForm,
   robotForm,
@@ -325,180 +325,6 @@ export function extraLook(ty: { look?: string | null | undefined }, pts: Body): 
   }
 }
 
-// ---- 人型（作り直した物）：材料ごとに陰を付けた、読める文字の体。割合は種類ごと、種類ごとの特徴も
-/** 人型の形（ノーム。ショウジョウは beasts.ts の shojoForm、コボルトは beasts.ts の koboldForm、ゴブリンは goblinForm、呪術師は beasts.ts の conjurerForm、ハイエナびとは snapjawForm） */
-export function humanoid2(ty: FormType): Body {
-  const look = ty.look,
-    P = propOf(look),
-    S = Math.min(0.36, 0.22 / ty.scale),
-    GAP = S * 0.8,
-    pts: Body = [];
-  const CLT: Readonly<Record<string, Color>> = {
-    ogre: [0.55, 0.42, 0.3],
-    gnome: [0.35, 0.45, 0.75],
-  };
-  const SK = ty.col,
-    CL: Color = (look === undefined || look === null ? undefined : CLT[look]) || [0.5, 0.45, 0.4];
-  const LD = [0.42, 0.72, 0.55] as const,
-    put = (
-      x: number,
-      y: number,
-      z: number,
-      nx: number,
-      ny: number,
-      nz: number,
-      mat: keyof typeof HRAMP,
-      col: Color,
-      part?: string,
-      extra?: Extra,
-    ): void => {
-      const l = Math.hypot(nx, ny, nz) || 1,
-        d = (nx * LD[0] + ny * LD[1] + nz * LD[2]) / l,
-        i = clamp(0.2 + 0.8 * Math.max(0, d), 0, 1),
-        R = HRAMP[mat];
-      pts.push(
-        Object.assign(
-          {
-            x,
-            y,
-            z,
-            g: G(R[Math.min(R.length - 1, Math.floor(i * R.length))] ?? ''),
-            s: S,
-            b: 0.5 + 0.9 * i,
-            part: part || 'body',
-            ph: mr() * 6.28,
-            piv: 0,
-            pz: 0,
-            col,
-          },
-          extra || {},
-        ),
-      );
-    };
-  const lit = (x: number, y: number, z: number, ch: string, s: number, b: number, col: Color, part?: string, extra?: Extra): void =>
-    mLit(pts, x, y, z, ch, s, b, col, part, extra);
-  const strokeCh = (dx: number, dy: number): string =>
-    Math.abs(dy) > Math.abs(dx) * 2 ? '|' : Math.abs(dx) > Math.abs(dy) * 2 ? '-' : dx * dy > 0 ? '/' : '\\';
-  type V3 = readonly [number, number, number];
-  const stroke = (a: V3, b: V3, col: Color, bri: number, s?: number, part?: string, extra?: Extra): void => {
-    const dx = b[0] - a[0],
-      dy = b[1] - a[1],
-      dz = b[2] - a[2],
-      L = Math.hypot(dx, dy, dz),
-      n = Math.max(1, Math.round(L / GAP)),
-      ch = strokeCh(dx, dy);
-    for (let k = 0; k <= n; k++) {
-      const f = k / n;
-      lit(a[0] + dx * f, a[1] + dy * f, a[2] + dz * f, ch, s || S, bri, col, part, extra);
-    }
-  };
-  const bw = look === 'ogre' ? 1.45 : look === 'gnome' ? 0.9 : 1,
-    legW = P.legW || 1;
-  // 脚（布か毛）。腰から振る
-  for (const sd of [-1, 1]) {
-    const part = sd < 0 ? 'legL' : 'legR';
-    for (let y = 0.04; y < P.hip; y += GAP) {
-      put(sd * 0.1 * bw * legW, y, 0, sd, 0, 0.6, 'cloth', CL, part, { piv: P.hip, pz: 0 });
-      if (legW > 1.1) put(sd * 0.16 * bw, y, 0, sd, 0, 0.4, 'skin', SK, part, { piv: P.hip, pz: 0 });
-    }
-  }
-  // 胴：腰から肩への輪。オーガは腹が出る
-  for (let y = P.hip; y <= P.sh + 0.01; y += GAP) {
-    const f = (y - P.hip) / (P.sh - P.hip),
-      bel = look === 'ogre' ? 0.1 * Math.sin(Math.PI * Math.min(1, f * 1.3)) : 0,
-      rx = (0.18 + 0.04 * f) * bw + bel,
-      rz = 0.13 * bw + bel,
-      n = Math.max(5, Math.round((2 * Math.PI * Math.max(rx, rz)) / GAP));
-    for (let k = 0; k < n; k++) {
-      const a = (k / n) * Math.PI * 2,
-        nx = Math.cos(a),
-        nz = Math.sin(a),
-        mat = f < 0.25 && look !== 'ogre' ? 'cloth' : look === 'gnome' ? 'cloth' : 'skin';
-      put(nx * rx, y, nz * rz, nx, 0.2, nz, mat, mat === 'cloth' ? CL : SK);
-    }
-  }
-  // 腕。肩から振る
-  const armLen = (P.sh - P.hip) * (look === 'ogre' ? 1.25 : 1.1);
-  for (const sd of [-1, 1]) {
-    const part = sd < 0 ? 'armL' : 'armR',
-      ax = sd * (0.22 * bw + 0.06);
-    for (let t = 0; t <= armLen; t += GAP) put(ax + sd * 0.02 * t, P.sh - t, 0.04 * t, sd, 0, 0.5, 'skin', SK, part, { piv: P.sh, pz: 0 });
-    lit(ax + sd * 0.02 * armLen, P.sh - armLen - 0.02, 0.04 * armLen, 'o', S, 1.4, SK, part, { piv: P.sh, pz: 0 });
-  }
-  // 頭：陰を付けた球、光る目、真ん中に小さく種類の文字
-  const hr = 0.15 * P.hk * (look === 'ogre' ? 1.0 : 1),
-    H = [0, P.hc, 0] as const;
-  for (let i = 0; i < 14; i++) {
-    const y = 1 - (2 * (i + 0.5)) / 14,
-      rr = Math.sqrt(1 - y * y),
-      a = i * 2.39996;
-    put(
-      H[0] + Math.cos(a) * rr * hr,
-      H[1] + y * hr,
-      H[2] + Math.sin(a) * rr * hr,
-      Math.cos(a) * rr,
-      y,
-      Math.sin(a) * rr,
-      'skin',
-      SK,
-      'head',
-    );
-  }
-  const EYE: Color = look === 'gnome' ? [0.6, 0.8, 1] : [1, 0.75, 0.4];
-  for (const sd of [-1, 1]) lit(H[0] + sd * hr * 0.38, H[1] + hr * 0.15, H[2] + hr * 0.92, '.', S * 0.8, 3.2, EYE, 'head');
-  lit(0, P.hc, H[2] + hr * 0.2, ty.ch, S * 1.3, 1.5, SK, 'core');
-  const hand = [0.22 * bw + 0.06 + 0.02 * armLen, P.sh - armLen, 0.04 * armLen] as const,
-    arm = { piv: P.sh, pz: 0 };
-  if (look === 'ogre') {
-    for (let k = 0; k < 6; k++) lit((k - 2.5) * 0.1, P.hip + 0.02, 0.25, '"', S * 0.9, 1.1, [0.55, 0.45, 0.3]);
-    stroke([hand[0], hand[1], hand[2]], [hand[0] - 0.05, P.sh + 0.3, -0.25], [0.55, 0.42, 0.3], 1.1, S, 'armR', arm);
-    for (let q = 0; q < 7; q++)
-      lit(
-        hand[0] - 0.05 + (mr() - 0.5) * 0.16,
-        P.sh + 0.32 + (mr() - 0.5) * 0.16,
-        -0.28 + (mr() - 0.5) * 0.12,
-        mpick(['#', '%', '@']),
-        S * 1.05,
-        1.2,
-        [0.6, 0.5, 0.4],
-        'armR',
-        arm,
-      );
-  }
-  if (look === 'gnome') {
-    for (let k = 0; k < 6; k++) {
-      const r = hr * 1.15 * (1 - k / 6),
-        n = Math.max(1, 6 - k);
-      for (let j = 0; j < n; j++) {
-        const a = (j / n) * Math.PI * 2;
-        lit(
-          Math.cos(a) * r,
-          H[1] + hr * 0.7 + k * 0.08,
-          H[2] + Math.sin(a) * r,
-          k === 5 ? '^' : 'A',
-          S * 0.9,
-          1.3,
-          [0.85, 0.3, 0.3],
-          'head',
-        );
-      }
-    }
-    for (let k = 0; k < 5; k++)
-      stroke(
-        [(k - 2) * 0.04, H[1] - hr * 0.3, H[2] + hr * 0.85],
-        [(k - 2) * 0.05, H[1] - hr * 1.6, H[2] + hr * 0.9],
-        [0.92, 0.92, 0.92],
-        1.3,
-        S * 0.85,
-        'head',
-      );
-    lit(hand[0], hand[1] - 0.08, hand[2] + 0.1, '[', S * 0.9, 1.2, [0.7, 0.6, 0.4], 'armR', arm);
-    lit(hand[0] + 0.08, hand[1] - 0.08, hand[2] + 0.1, ']', S * 0.9, 1.2, [0.7, 0.6, 0.4], 'armR', arm);
-    lit(hand[0] + 0.04, hand[1] - 0.08, hand[2] + 0.1, '*', S * 1.1, 3.6, [1, 0.85, 0.5], 'armR', arm);
-  }
-  return pts;
-}
-
 // ---- 形を選んで作る
 /** 種類の形（見た目の特徴も足す） */
 export function buildForm(ty: FormType): Body {
@@ -563,7 +389,7 @@ export function buildForm0(ty: FormType): Body {
   if (ty.form === 'humanoid' && ty.look === 'angel') return angelForm(ty);
   if (ty.form === 'humanoid' && ty.look === 'monkey') return shojoForm(ty);
   if (ty.form === 'humanoid' && ty.look === 'snapjaw') return snapjawForm(ty, ty.sk === 'sw' || !!ty.name?.includes('見張り'));
-  if (ty.form === 'humanoid' && ty.look && LOOK_PROP[ty.look] !== undefined) return humanoid2(ty);
+  if (ty.form === 'humanoid' && ty.look === 'gnome') return gnomeForm();
   {
     const F = BY_SMALL[ty.form];
     if (F && !ty.boss) return F(ty);
