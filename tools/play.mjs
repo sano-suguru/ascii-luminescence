@@ -7,6 +7,7 @@
 //   node tools/play.mjs --skill expert --weapon bolt 慣れた人だけ、武器を固定（鍵は src/lib/runes.ts。all なら全部の武器で --runs 周ずつ）
 //   node tools/play.mjs --lord all --weapon all --runs 2 --skill expert
 //              主との戦いだけを、そこまで進んだ体（下の LORDS のレベルと体力。性質は火と氷）で始める。勝つか倒れるまで。lair・crypt・nest・sunken・snake・final も書ける
+//   --lang en  英語で遊ぶ（既定は ja。英語の無い文が出たら、エラーに数える）
 //   --jobs 4   同時に走らせる数        --max 150   1周の上限（遊ぶ人の時間の分）        --out 名前   記録の置き場 tests/out/play/<名前>.json
 // 慣れた人は全部の解放を済ませた保存、初めての人は保存の無い状態で始める。同じシード・腕前・武器なら、同じ周になる（--twice で確かめる）。
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -37,6 +38,7 @@ const runs = Number(arg('--runs', '20')),
   jobs = Number(arg('--jobs', '4')),
   maxMin = Number(arg('--max', '150')),
   name = arg('--out', 'play'),
+  locale = arg('--lang', 'ja') === 'en' ? 'en-US' : 'ja-JP',
   twice = process.argv.includes('--twice'),
   // 描くだけの段は飛ばして速くする（照準の段 cross は、照準の先を 0.1 秒ごとに探して覚えるので飛ばさない。飛ばしても遊びの中身が変わらない事は、--draw を付けた結果と比べて確かめる）
   draw = process.argv.includes('--draw');
@@ -52,7 +54,7 @@ const SKILL_NAME = { expert: '慣れた人', novice: '初めての人' };
 /** 1周 */
 async function play(browser, base, opt) {
   const errs = [],
-    ctx = await browser.newContext({ locale: 'ja-JP', viewport: { width: 480, height: 270 } }),
+    ctx = await browser.newContext({ locale, viewport: { width: 480, height: 270 } }),
     pg = await newPage({ newPage: () => ctx.newPage() }, errs);
   // 音は作らせない：テスト用モードでは音の時計が止まっていて、鳴り終わらない音が溜まり、長い周でメモリが足りなくなる（遊びの中身は変わらない）
   if (!draw)
@@ -83,6 +85,7 @@ async function play(browser, base, opt) {
     await pg.evaluate(installBrain, opt);
     for (;;) {
       const r = await pg.evaluate(() => window.__play.run(1500));
+      if (r) errs.push(...(await pg.evaluate(() => window.__test.missing())).map((t) => '英語が無い文：' + t));
       if (errs.length)
         return { ...(r ?? (await pg.evaluate(() => window.__play.rec))), result: 'エラー', cause: errs[0], errors: errs.length };
       if (r) return { ...r, errors: 0 };
