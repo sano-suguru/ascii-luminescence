@@ -436,8 +436,10 @@ export function drawMonster0(m: Mon, t: number): void {
   const pts = !fj && !m.ty.invisible && unseen(m, form) ? [] : pose ? even(form) : form;
   // 番号で回す（for...of は、点ごとに小さな物を作っては捨てる。1フレームに何千点も描くので、捨てた物の片付けで時間のかかるフレームができる）
   for (let pi = 0; pi < pts.length; pi++) {
-    const p = nth(pts, pi),
+    // 点ごとの読み出しは nth を通さない（nth は、いろいろな型の配列に使われていて遅い）
+    const p = pts[pi],
       o3 = pi * 3;
+    if (!p) continue;
     if (p.part === 'tongue' && Math.sin(t * 2.3 + m.ph) < 0.6) continue;
     if (p.part === 'maw' && pose && gapeAt(p, pose) < 0.02) continue;
     if (sink > 0 && p.y - sink < KRAKEN_WATER) continue;
@@ -719,7 +721,7 @@ export function drawMonster0(m: Mon, t: number): void {
     let k = (rim ? (p.eb ?? p.b) : p.b) * shim * m.glow * 0.62 * (isCore ? near : 1) * (sc < 0.9 ? 1.4 : 1);
     if (pose) k *= p.part === 'maw' ? Math.min(1, gapeAt(p, pose) * 2.5) : mawGlow(p, pose);
     if (key && dirs) {
-      const cos = nth(dirs, o3) * kx + nth(dirs, o3 + 1) * key.y + nth(dirs, o3 + 2) * kz;
+      const cos = (dirs[o3] ?? 0) * kx + (dirs[o3 + 1] ?? 0) * key.y + (dirs[o3 + 2] ?? 0) * kz;
       k *= 1 + (cos > 0 ? LIT_SIDE : DARK_SIDE) * cos * key.k;
     }
     if (p.part === 'pulse') k *= 0.5 + 0.9 * Math.max(0, Math.sin(t * 2.5 + p.ph * 0.3));
