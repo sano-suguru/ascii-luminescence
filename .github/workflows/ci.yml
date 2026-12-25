@@ -53,9 +53,10 @@ jobs:
           cache: pnpm
       - name: 依存を入れる（lockfile どおり。保護の設定は pnpm-workspace.yaml）
         run: pnpm install --frozen-lockfile
-      # テストは chromium.launch() の既定（headless shell）だけを使うので、Chrome の本体は入れない
+      # テストは chromium.launch() の既定（headless shell）だけを使うので、Chrome の本体は入れない。
+      # --with-deps は付けない：要る部品は ubuntu-latest に入っていて、足されるのはテストが使わないフォント（tests/fonts.conf）だけ。取り寄せが遅い日に、時間切れになる
       - name: Chromium（headless shell）を入れる
-        run: pnpm exec playwright install --with-deps --only-shell chromium
+        run: pnpm exec playwright install --only-shell chromium
       - name: ブラウザのテストと画面写真の比較（tests/run.mjs が、この組のテストを同時に3つずつ。画面写真は違えば失敗）
         run: pnpm test --shard ${{ matrix.shard }}/${{ matrix.total }}
       - name: テストの出力（画面写真と tests/out/run/ のログ）を残す
