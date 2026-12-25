@@ -3,6 +3,7 @@
 // 状態の入れ物 adv（探索）・here（今いる場所）・player・ui に頼る物。
 import { lookup, must, nth } from './array.ts';
 import { banner, bannerTop } from './banner.ts';
+import { startDawn } from './dawn.ts';
 import { MTYPES } from './creatures.ts';
 import { makeRune, applyOpen, resetRunes } from './gear.ts';
 import { type Level, generateLevel } from './generate.ts';
@@ -332,7 +333,7 @@ export function updateFinal(dt: number): void {
     here.finalSt.bossT -= dt;
     if (was > LIGHTS_GO && here.finalSt.bossT <= LIGHTS_GO) {
       sHeal(player.x, player.z);
-      msg(say('<b style="color:#ffd98a">*</b>三つの光が手を離れ、闇の奥へ飛んでいく。'));
+      msg(say('<b style="color:#ffd98a">*</b>三つの光が手を離れ、闇の奥へ飛んでいった。'));
     }
     if (here.finalSt.bossT <= 0) spawnFinalBoss();
   }
@@ -847,6 +848,7 @@ export function newLevel(seedOverride?: number): void {
   if (level().stratum !== here.lastStratum) {
     if (here.lastStratum !== null) {
       showStratum(level().stratum);
+      startDawn();
       if (level().stratum.msg) msg(`<b style="color:#c9b8ff">=</b>${level().stratum.msg}`);
     }
     here.lastStratum = level().stratum;
@@ -951,5 +953,6 @@ export function newRun(): void {
   adv.runStats = { kills: 0, t0: clock.time, maxDepth: here.depth, book0: saved.BOOK.size, beastsNew: 0 };
   resetRunes();
   newLevel();
+  startDawn();
   took('newRun', t0);
 }

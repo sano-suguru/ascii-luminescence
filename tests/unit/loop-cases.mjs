@@ -40,7 +40,7 @@ import { MH, MW, NCELL } from '../../src/lib/world.ts';
 import { fakeAudioClass } from './fake-audio.mjs';
 import { fakeTimers, fakeUniforms, fnv, hashArr } from './fight-cases.mjs';
 import { swapGlobals } from './ui-cases.mjs';
-import { advance, newLevel, showStratum } from '../../src/lib/levels.ts';
+import { advance, newLevel } from '../../src/lib/levels.ts';
 import { boom, hurtPlayer, monsterStrike } from '../../src/lib/combat.ts';
 import { houndScent } from '../../src/lib/monsters.ts';
 import { updatePlayer } from '../../src/lib/player.ts';

@@ -11,7 +11,7 @@ import { buildForm } from './bodies/build.ts';
 import { css } from './color.ts';
 import { LORD_HP, type MonsterType, MSTAT, MTYPES } from './creatures.ts';
 import type { Spawn } from './generate.ts';
-import { say } from './lang.ts';
+import { say, sayTitle } from './lang.ts';
 import { levelSeed } from './levels.ts';
 import { msg } from './log.ts';
 import { mname } from './names.ts';
