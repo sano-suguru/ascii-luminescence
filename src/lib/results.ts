@@ -150,7 +150,7 @@ export function graveRows(f: (t: string) => string): string[] {
 }
 /** ［新しい探索へ］と［タイトルに戻る］のボタン（頭に、キーかパッドのボタンの名前。指の時は押すだけなので付けない。［タイトルに戻る］を受け取るのは src/lib/input.ts） */
 export const newRunButton = (): string =>
-  `<button class="row" id="newRunB">${byInput('<b>[Enter]</b> ', '', `<b>[${padKey('A')}]</b> `)}${adv.week === undefined ? say('新しい探索へ') : say('もう一度、同じ世界へ')}</button>    <button class="row" id="toTitleB">${say('タイトルに戻る')}</button>`;
+  `<span class="go"><button class="row" id="newRunB">${byInput('<b>[Enter]</b> ', '', `<b>[${padKey('A')}]</b> `)}${adv.week === undefined ? say('新しい探索へ') : say('もう一度、同じ世界へ')}</button>    <button class="row" id="toTitleB">${say('タイトルに戻る')}</button></span>`;
 /**
  * 王の影 m を倒した瞬間：勝ちを決めて、伝承を受け取り、途中の保存を消す（この後の見せ場の途中で閉じても、失わない）。
  * 長く止めて重く揺らし、見せ場を始める（src/lib/ending.ts。その終わりに victory を呼ぶ）

@@ -134,9 +134,13 @@ body.win #stratum{color:#ffe9c4;text-shadow:0 0 6px #000,0 0 14px #000;}
 body.win #stratum b{color:#fff3d8;text-shadow:0 2px 6px #000,0 0 14px rgba(20,8,0,.9),0 0 44px rgba(255,160,60,.7);}
 #death{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;padding:18px 22px;white-space:pre;font:inherit;font-size:14px;line-height:1.75;color:var(--ink);background:radial-gradient(ellipse at center,rgba(20,4,8,.92),rgba(6,2,10,.75) 70%,transparent);opacity:0;pointer-events:none;transition:opacity 1.2s ease;}
 #death.show{opacity:1;pointer-events:auto;}
-body.over #help,body.over #mapwrap,body.over #log,body.over #hotbar,body.over #arrows,body.over #cross,body.over #look,body.over #hint,body.over #status{opacity:0!important;transition:opacity .6s;}
+body.over #stratum,body.over #help,body.over #mapwrap,body.over #log,body.over #hotbar,body.over #arrows,body.over #cross,body.over #look,body.over #hint,body.over #status{opacity:0!important;transition:opacity .6s;}
 body.over::after{content:'';position:fixed;inset:0;background:rgba(0,0,0,.55);pointer-events:none;z-index:5;}
 #death{z-index:6;}
+/* 結果の画面が低い画面からはみ出す時も、次へ進むボタンはいつも下に見えている */
+#death .go{display:inline-block;position:sticky;bottom:-18px;z-index:1;}
+#death .go::before{content:'';position:absolute;left:0;top:-.3em;bottom:-.3em;width:58ch;z-index:-1;background:rgb(10,3,8);}
+#death.won .go::before{background:rgb(6,6,18);}
 #death button.row{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;text-align:left;}
 #death button.row:hover{color:#fff3c8;}
 #hotbar{position:absolute;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);margin:0;white-space:pre;font:inherit;font-size:calc(13px*var(--ts,1));line-height:1.7;text-align:center;color:var(--mist);pointer-events:none;}

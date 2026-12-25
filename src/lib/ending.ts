@@ -27,15 +27,18 @@ const WAVE = 1.7,
 const GOLD = [1, 0.78, 0.42] as const;
 /** 波の広がり（m）：初めはゆっくり、だんだん速く */
 const reach = (t: number): number => (t < WAVE ? 0 : 2.4 * (t - WAVE) + 2.1 * (t - WAVE) ** 2);
-let owed = 0;
+let owed = 0,
+  /** 見せ場の間か（ほかの表示を消す印 body.win を付けたか） */
+  on = false;
 
 /** dt 秒進める（毎フレーム。勝っていない時は、波を消しておくだけ） */
 export function updateEnding(dt: number): void {
   const w = here.finalSt?.won,
     u = must(gfx.U).uDay.value;
   if (!w || !ui.started) {
+    if (on) document.body.classList.remove('win');
+    on = false;
     u.w = 0;
-    document.body.classList.remove('win');
     return;
   }
   const t0 = w.t,
@@ -46,7 +49,8 @@ export function updateEnding(dt: number): void {
   u.y = w.z;
   u.z = r;
   u.w = w.t < WAVE ? 0 : 1;
-  if (at(0.05)) document.body.classList.add('win');
+  if (!on && w.t < END) document.body.classList.add('win');
+  on = true;
   if (at(WAVE)) sHeal(w.x, w.z);
   for (let k = 0; k < 8; k++) if (at(WAVE + 0.35 + k * 0.5)) sChime(w.x, w.z, 0.5);
   if (at(TITLE)) title();

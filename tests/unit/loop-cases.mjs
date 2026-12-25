@@ -202,6 +202,7 @@ export async function loopCases(F, seeds, page) {
         ...fakeUniforms(),
         uFogDen: { value: 0.05 },
         uDawn: { value: { x: -1, y: 1 } },
+        uDay: { value: { x: 0, y: 0, z: 0, w: 0 } },
         uAtlas: { value: null },
         uSL: { value: null },
         uDLP: { value: null },
