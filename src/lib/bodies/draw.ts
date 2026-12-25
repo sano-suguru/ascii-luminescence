@@ -116,12 +116,14 @@ export function krakenArms(m: Mon, t: number): void {
 export function drawMonster(m: Mon, t: number): void {
   if (m.drawHide) return; // __test.hideMonster: not drawn for a moment (its light stays)
   if (m.down !== undefined) return; // 骨の山（崩れた体は src/lib/debris.ts が描く）
-  if ((m.wind ?? NaN) > 0) dyn(m.x, m.y + markY(m), m.z, G('!'), 0.5, 3.2, 0.6, 0.4);
+  // すぐそばの敵の印は、大きく写って画面を白く飛ばすので、近いほど小さく暗くする
+  const near = clamp(Math.hypot(m.x - player.x, m.z - player.z) / 4, 0.35, 1);
+  if ((m.wind ?? NaN) > 0) dyn(m.x, m.y + markY(m), m.z, G('!'), 0.5 * near, 3.2 * near, 0.6 * near, 0.4 * near);
   // 撃つ前の溜め：頭の上の !（金色）と、手元で育つ光の玉
   if ((m.charge ?? 0) > 0) {
     const f = 1 - (m.charge ?? 0) / SHOT_CHARGE,
       h = handOf(m);
-    dyn(m.x, m.y + markY(m), m.z, G('!'), 0.5, 3.0, 2.4, 0.8);
+    dyn(m.x, m.y + markY(m), m.z, G('!'), 0.5 * near, 3.0 * near, 2.4 * near, 0.8 * near);
     dyn(h[0], h[1], h[2], G('*'), 0.15 + 0.3 * f, 2.6, 2.2, 1.2);
   }
   drawMonster1(m, t, hitGlow(m));

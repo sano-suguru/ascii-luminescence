@@ -1381,7 +1381,8 @@ export function drawWebs(t: number): void {
       tX = Math.cos(yaw),
       tZ = -Math.sin(yaw),
       sh = 0.85 + 0.15 * Math.sin(t * 1.3 + w.i),
-      k = ((w.shake ?? NaN) > 0 ? 1.8 : 1) * sh;
+      // 掛かって目の前にある巣は暗くする（明るいままだと、画面が白く飛んで、寄ってくる蜘蛛が見えない）
+      k = ((w.shake ?? NaN) > 0 ? 1.8 : 1) * sh * clamp((dd - 0.2) / 2, 0.1, 1);
     if ((w.shake ?? NaN) > 0) w.shake = (w.shake ?? NaN) - 1 / 60;
     const jit = (w.shake ?? NaN) > 0 ? Math.sin(t * 40) * 0.04 : 0;
     for (let s2 = 0; s2 < 8; s2++) {
