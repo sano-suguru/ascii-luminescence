@@ -7,6 +7,7 @@ import type { Engraving, Theme } from './generate.ts';
 import { G, RUNESET, WG } from './glyphs.ts';
 import { litAt, topLights } from './light.ts';
 import { levelSeed } from './levels.ts';
+import { Props, castMap, openTo } from './shadecast.ts';
 import { flowW, sstep } from './math.ts';
 import { setNoiseSeed, vnoise } from './noise.ts';
 import { R, RI, keyedRand, pick, rand, randAt, withRandAt, withVisualRand } from './random.ts';
@@ -134,8 +135,12 @@ type Packed = Float32Array | Int16Array | Uint16Array | Uint8Array;
 /** dst の a 番目の文字の、1つ目の頂点に書いた size 個の値を、残りの3つの頂点にも写す */
 function toQuad(dst: Packed, a: number, size: number): void {
   const o = a * 4 * size;
-  dst.copyWithin(o + size, o, o + size);
-  dst.copyWithin(o + 2 * size, o, o + 2 * size);
+  for (let i = 0; i < size; i++) {
+    const v = dst[o + i] ?? 0;
+    dst[o + size + i] = v;
+    dst[o + 2 * size + i] = v;
+    dst[o + 3 * size + i] = v;
+  }
 }
 /** 0 から max の値 v を、16ビットの整数に縮める（シェーダーの側で max を掛けて戻す。src/lib/shaders.ts の PACK） */
 const u16 = (v: number, max: number): number => Math.max(0, Math.min(65535, Math.round((v / max) * 65535)));
@@ -168,7 +173,7 @@ const KEEP = 0,
 const FINER: readonly (readonly [number, number])[] = Array.from({ length: 36 }, (_, k) => [k % 6, Math.floor(k / 6)] as const)
   .filter(([a, b]) => !(a % 2 && b % 2))
   .map(([a, b]) => [Math.max(0.02, a / 6), Math.max(0.02, b / 6)] as const);
-/** 文字を置く間の、文字ごとの値（位置・向きの cos と sin・大きさ・文字・色・光り・灯り・区切り・照らすマス・遠くで省く段）。cap は入る文字の数 */
+/** 文字を置く間の、文字ごとの値（位置・向きの cos と sin・大きさ・文字・色・光り・灯り・面の向き（無ければ NaN）・区切り・照らすマス・遠くで省く段）。cap は入る文字の数 */
 interface GlyphWork {
   cap: number;
   PO: Float32Array;
@@ -179,6 +184,7 @@ interface GlyphWork {
   EM: Float32Array;
   LI: Float32Array;
   LW: Float32Array;
+  NN: Float32Array;
   CK: Int16Array;
   RF: Int16Array;
   RK: Uint8Array;
@@ -193,6 +199,7 @@ const makeWork = (cap: number): GlyphWork => ({
   EM: new Float32Array(cap * 4),
   LI: new Float32Array(cap * 3),
   LW: new Float32Array(cap * 3),
+  NN: new Float32Array(cap * 3),
   CK: new Int16Array(cap),
   RF: new Int16Array(cap),
   RK: new Uint8Array(cap),
@@ -208,6 +215,7 @@ function growWork(w: GlyphWork, n: number): GlyphWork {
   g.EM.set(w.EM.subarray(0, n * 4));
   g.LI.set(w.LI.subarray(0, n * 3));
   g.LW.set(w.LW.subarray(0, n * 3));
+  g.NN.set(w.NN.subarray(0, n * 3));
   g.CK.set(w.CK.subarray(0, n));
   g.RF.set(w.RF.subarray(0, n));
   g.RK.set(w.RK.subarray(0, n));
@@ -238,6 +246,77 @@ function sentAttr(a: Packed | Uint32Array, size: number, normalized = false) {
   });
   return b;
 }
+/** 点 (x, z) のあるマス（迷宮の外なら -1） */
+const cellOf = (x: number, z: number): number => {
+  const cx = Math.floor(x / CELL),
+    cz = Math.floor(z / CELL);
+  return cx < 0 || cz < 0 || cx >= MW || cz >= MH ? -1 : cz * MW + cx;
+};
+/** 備品の文字の種類（像・家具・柱）。灯りをさえぎる */
+const isProp = (kind: number): boolean => kind === 6 || kind === 8;
+/** さえぎられた分が多い所で、残った光も抑える強さ（影の形が、ほかの灯りにまぎれないように。生き物の影は src/lib/shaders.ts） */
+const DEEPEN = 0.5;
+/**
+ * 置いた文字を照らす灯りを、文字ごとに3つまで選ぶ。壁の角・柱・備品にさえぎられた灯りは、その分だけ弱くする（src/lib/shadecast.ts）。
+ * 候補は、文字のマスと、その隣の床のマスから見える灯り（マスの真ん中から見えない灯りも、端には届くため）
+ */
+function lightGlyphs(w: GlyphWork, n: number): void {
+  const { PO, EM, LI, LW, NN, RF } = w,
+    { lights, tile, darkMul } = level(),
+    props = new Props();
+  for (let k = 0; k < n; k++) if (isProp(nth(EM, k * 4 + 2))) props.add(nth(PO, k * 3), nth(PO, k * 3 + 1), nth(PO, k * 3 + 2));
+  const maps = lights.map((L) => castMap(L, tile, props));
+  // マスごとの、照らすかもしれない灯りの一覧（同じマスの文字は、面ごとに分かれて何度も出てくる）
+  const lits = new Map<number, readonly number[]>();
+  const litOf = (ref: number): readonly number[] => {
+    let lit = lits.get(ref);
+    if (!lit) {
+      const near = [ref, ref - 1, ref + 1, ref - MW, ref + MW].filter((i, j) => !j || (i >= 0 && i < NCELL && tile[i] !== TW));
+      lit = near.length > 1 ? [...new Set(near.flatMap((i) => litAt(lights, i)))].sort((a, b) => a - b) : litAt(lights, ref);
+      lits.set(ref, lit);
+    }
+    return lit;
+  };
+  let litRef = NaN,
+    lit: readonly number[] = [],
+    hid = 0,
+    x = 0,
+    y = 0,
+    z = 0,
+    own = 0;
+  const open = (li: number, wt: number): number => {
+    const o = openTo(nth(maps, li), nth(lights, li), x, y, z, own);
+    hid += wt * (1 - o);
+    return o;
+  };
+  // 何十万回も回すので、配列は nth を通さずに読む（nth は、いろいろな型の配列に使われていて遅い）
+  for (let k = 0; k < n; k++) {
+    const k3 = k * 3,
+      ref = RF[k] ?? 0,
+      nx = NN[k3] ?? 0,
+      ny = NN[k3 + 1] ?? 0,
+      nz = NN[k3 + 2] ?? 0,
+      flat = Number.isNaN(nx);
+    if (ref !== litRef) {
+      litRef = ref;
+      lit = litOf(ref);
+    }
+    const px = PO[k3] ?? 0,
+      py = PO[k3 + 1] ?? 0,
+      pz = PO[k3 + 2] ?? 0;
+    // 光が届くかは、面から少し離れた所で調べる（自分の壁や柱に隠されたとみなさないように）
+    x = flat ? px : px + nx * 0.45;
+    y = py;
+    z = flat ? pz : pz + nz * 0.45;
+    own = isProp(EM[k * 4 + 2] ?? 0) ? 1.1 : 0.25;
+    hid = 0;
+    topLights(lights, px, py, pz, flat ? null : nx, ny, nz, ref, LI, LW, k3, lit, open);
+    const ci = cellOf(px, pz),
+      sum = (LW[k3] ?? 0) + (LW[k3 + 1] ?? 0) + (LW[k3 + 2] ?? 0),
+      dim = (ci >= 0 ? Math.min(1, darkMul[ci] ?? 0) : 1) * (1 - (DEEPEN * hid) / (hid + sum + 1e-6));
+    for (let i = 0; i < 3; i++) LW[k3 + i] = (LW[k3 + i] ?? 0) * dim;
+  }
+}
 /** 最後の buildWorld を始めた時の、迷宮の乱数の所 */
 let builtFrom: number | null = null;
 /** 今の階を、組み立てた時と同じ乱数で、もう一度組み立てる（迷宮の乱数は進めない。描く画面が落ちて戻った時に使う。src/lib/lost.ts） */
@@ -260,15 +339,13 @@ export function buildWorld(): void {
     must(gfx.scene).remove(gfx.occMesh);
     gfx.occMesh.geometry.dispose();
   }
-  const { tile, liquid, surface, roomOf, rooms, lights, ceil } = level();
+  const { tile, liquid, surface, roomOf, rooms, ceil } = level();
   setNoiseSeed(level().noiseSeed);
-  let { cap, PO, RO, SZ, GL, CO, EM, LI, LW, CK, RF, RK } = glyphWork;
+  let { cap, PO, RO, SZ, GL, CO, EM, LI, LW, NN, CK, RF, RK } = glyphWork;
   let n = 0;
   const occ: number[] = [];
   // 今置いている文字の、遠くで省く段
   let rank = KEEP;
-  let litRef = NaN,
-    lit: readonly number[] = [];
   const push = (
     x: number,
     y: number,
@@ -290,7 +367,7 @@ export function buildWorld(): void {
     if (n >= cap) {
       if (cap >= GLYPH_CAP) return;
       glyphWork = growWork(glyphWork, n);
-      ({ cap, PO, RO, SZ, GL, CO, EM, LI, LW, CK, RF, RK } = glyphWork);
+      ({ cap, PO, RO, SZ, GL, CO, EM, LI, LW, NN, CK, RF, RK } = glyphWork);
     }
     PO[n * 3] = x;
     PO[n * 3 + 1] = y;
@@ -308,22 +385,14 @@ export function buildWorld(): void {
     EM[n * 4 + 1] = rand();
     EM[n * 4 + 2] = kind;
     EM[n * 4 + 3] = 0;
-    // 同じマスの文字は続けて置かれるので、そのマスを照らす灯りの一覧は、マスが変わった時だけ作り直す
-    if (ref !== litRef) lit = litAt(lights, (litRef = ref));
-    topLights(lights, x, y, z, nx, ny, nz, ref, LI, LW, n * 3, lit);
+    NN[n * 3] = nx ?? NaN;
+    NN[n * 3 + 1] = ny;
+    NN[n * 3 + 2] = nz;
     {
       const ci = cellOf(x, z),
         dm = ci >= 0 ? nth(level().darkMul, ci) : 1;
-      if (dm < 1) {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- この要素はすぐ上の push で書いたので、いつもある
-        (LW[n * 3] as number) *= dm;
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- この要素はすぐ上の push で書いたので、いつもある
-        (LW[n * 3 + 1] as number) *= dm;
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- この要素はすぐ上の push で書いたので、いつもある
-        (LW[n * 3 + 2] as number) *= dm;
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- この要素はすぐ上の push で書いたので、いつもある
-        (EM[n * 4] as number) *= 0.3 + 0.7 * dm;
-      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- この要素はすぐ上で書いたので、いつもある
+      if (dm < 1) (EM[n * 4] as number) *= 0.3 + 0.7 * dm;
     }
     CK[n] = clamp(Math.floor(x / (CELL * CHUNK)), 0, CXN - 1) + clamp(Math.floor(z / (CELL * CHUNK)), 0, CZN - 1) * CXN;
     RF[n] = ref >= 0 ? ref : cellOf(x, z);
@@ -344,11 +413,6 @@ export function buildWorld(): void {
     const yaw = rand() * Math.PI;
     push(x, y, z, 0, yaw, size, g, nth(c, 0), nth(c, 1), nth(c, 2), emis, kind, ref, null, 0, 0);
     push(x, y, z, 0, yaw + Math.PI / 2, size, g, nth(c, 0), nth(c, 1), nth(c, 2), emis, kind, ref, null, 0, 0);
-  };
-  const cellOf = (x: number, z: number): number => {
-    const cx = Math.floor(x / CELL),
-      cz = Math.floor(z / CELL);
-    return cx < 0 || cz < 0 || cx >= MW || cz >= MH ? -1 : cz * MW + cx;
   };
 
   /**
@@ -2714,6 +2778,7 @@ export function buildWorld(): void {
         push(x0 + nx * 0.62, yy, z0 + nz * 0.62, 0, Math.atan2(nx, nz), 0.34, G('='), 0.7, 0.66, 0.95, 0.06, 6, i, nx, 0, nz);
       }
   }
+  lightGlyphs(glyphWork, n);
   // ---- split into spatial chunks so whole regions can be culled each frame. Inside a chunk the glyphs are ordered by rank, so far chunks draw a shorter range
   const NK = CXN * CZN * RANKS,
     keyOf = (k: number): number => nth(CK, k) * RANKS + (nth(RK, k) % RANKS),

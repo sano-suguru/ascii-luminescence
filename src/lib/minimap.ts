@@ -62,6 +62,25 @@ const DIM = 0.4;
  */
 const recall = (v: number, mark: boolean): number => 0.75 / (1 + v * (mark ? 0.4 : 1.3));
 
+/**
+ * 四角だけでできた文字の形（文字の真ん中から見た、四角の左・上・幅・高さ。字体 JetBrains Mono の 700・13px を測った値）。
+ * 床の文字に多く、マップの大半を占める。文字として書くより何倍も速く、同じ形になる
+ */
+export const BARS: Readonly<Record<string, readonly (readonly [number, number, number, number])[]>> = {
+  '.': [[-1.05, 1.7, 2.1, 2.3]],
+  ':': [
+    [-1.05, -2.7, 2.1, 2.3],
+    [-1.05, 1.7, 2.1, 2.3],
+  ],
+  '"': [
+    [-2.45, -5.45, 1.65, 3.5],
+    [0.8, -5.45, 1.65, 3.5],
+  ],
+  '=': [
+    [-3.35, -2.25, 6.7, 1.5],
+    [-3.35, 0.65, 6.7, 1.5],
+  ],
+};
 /** ミニマップを描く（プレイヤーを真ん中に、マップの端では寄せる） */
 export function drawMap(): void {
   const mctx = must(ui.mctx, 'ミニマップの描き手'),
@@ -282,7 +301,11 @@ export function drawMap(): void {
         mctx.fillRect(MPAD + c * MCW, MPAD + r * MCH, MCW, MCH);
       }
       mctx.fillStyle = `rgb(${tone(r0)},${tone(g0)},${tone(bl)})`;
-      mctx.fillText(ch, MPAD + (c + 0.5) * MCW, MPAD + (r + 0.5) * MCH);
+      const mx = MPAD + (c + 0.5) * MCW,
+        my = MPAD + (r + 0.5) * MCH,
+        bars = BARS[ch];
+      if (bars) for (const [bx, by, bw, bh] of bars) mctx.fillRect(mx + bx, my + by, bw, bh);
+      else mctx.fillText(ch, mx, my);
     }
   mctx.shadowBlur = 8;
   for (const it of D.items || []) {

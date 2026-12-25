@@ -8,8 +8,9 @@ import type { Body, Glyph } from './bodies/kit.ts';
 import { lastPose } from './bodies/lastking.ts';
 import { bodyUnseen } from './monsters.ts';
 import { clamp } from './rng.ts';
-import { clock, DLC, DLP, FOOT, here, type Mob, player, SHA, SL, shadeN } from './state.ts';
-import { CELL, MW, NDL, NFOOT, NSH, NSL } from './world.ts';
+import { castWalls } from './shadecast.ts';
+import { cellData, clock, DLC, DLP, FOOT, gfx, here, type Mob, player, SHA, SL, shadeN } from './state.ts';
+import { CELL, MH, MW, NDL, NFOOT, NSH, NSL } from './world.ts';
 
 /** 体を見立てた楕円体（体の座標。大きさ scale を掛ける前）：真ん中と、3つの向きの半径 */
 export interface Blob {
@@ -38,11 +39,15 @@ function blobOf(pts: readonly P3[]): Blob {
   const r = (q: number): number => Math.max(0.05, Math.sqrt(q) * 1.9);
   return { ...m, rx: r(v.x), ry: r(v.y), rz: r(v.z) };
 }
+/** 楕円体を決めるのに見る点の数の上限（多い体は、間を空けて拾う） */
+const SAMPLES = 240;
 /** 体の点を、一番細長い集まりから順に、長い向きの真ん中で二つに割り、楕円体にする */
 export function bodyBlobs(form: readonly Glyph[]): Blob[] {
   const pts: P3[] = [];
-  for (const p of form) {
-    if (LIGHT_PARTS.has(p.part)) continue;
+  const solid = form.filter((p) => !LIGHT_PARTS.has(p.part)),
+    step = Math.max(1, Math.floor(solid.length / SAMPLES));
+  for (let i = 0; i < solid.length; i += step) {
+    const p = nth(solid, i);
     // 羽の点などは、軸の位置に置き直す
     const q = { x: p.cx ?? p.x, y: p.cy ?? p.y, z: p.cz ?? p.z };
     if (Number.isFinite(q.x + q.y + q.z)) pts.push(q);
@@ -72,11 +77,8 @@ export function bodyBlobs(form: readonly Glyph[]): Blob[] {
   return parts.map((p) => p.b);
 }
 const blobsOf = new WeakMap<object, Blob[]>();
-function blobs(form: Body): Blob[] {
-  let b = blobsOf.get(form);
-  if (!b) blobsOf.set(form, (b = bodyBlobs(form)));
-  return b;
-}
+const formOf = (m: Mob): Body => m.drawForm || must(m.form, '形 form');
+const blobs = (m: Mob): Blob[] => blobsOf.get(formOf(m)) ?? [];
 
 /** 影を落とす距離（プレイヤーから、m）。FAR で消えきるように、NEAR から薄くする */
 const NEAR = 15,
@@ -131,6 +133,33 @@ function lightsAt(m: Mob): Cast[] {
   return out.sort((a, b) => b.w - a.w).slice(0, LIGHTS);
 }
 
+const rowOf = new Float32Array(MW);
+/** 動く灯り（光る敵・稲妻）が壁を抜けないように、向きごとの壁までの距離を、マスの絵の下の行に書く */
+function castMoving(): void {
+  const { tile } = must(here.D, '今の階 here.D');
+  let any = false;
+  for (let i = 1; i < NDL; i++) {
+    const rad = nth(DLP, i * 4 + 3);
+    if (!(rad > 0)) continue;
+    any = true;
+    castWalls(nth(DLP, i * 4), nth(DLP, i * 4 + 2), rad, tile, MW, rowOf, 0);
+    const o = (MH + 1 + i) * MW * 4;
+    for (let k = 0; k < MW; k++) cellData[o + k * 4] = (nth(rowOf, k) / rad) * 255;
+  }
+  if (any) gfx.cellTex.needsUpdate = true;
+}
+
+/** 体を照らす一番強い灯り：向き（生き物から灯りへ。長さ 1）と、明暗の強さ k（ほかの灯りより強いほど大きい。0 から 1） */
+export interface Key {
+  x: number;
+  y: number;
+  z: number;
+  k: number;
+}
+const keys = new Map<Mob, Key>();
+/** 今のフレームに、生き物 m の体を照らす一番強い灯り（無ければ undefined。体の、灯りの反対側を暗く描く。src/lib/bodies/draw.ts） */
+export const keyLight = (m: Mob): Key | undefined => keys.get(m);
+
 /** 今のフレームの影の組を、描画に渡す配列（SHA・FOOT・shadeN）に書き直す */
 export function updateShades(): void {
   let n = 0,
@@ -139,12 +168,17 @@ export function updateShades(): void {
     .map((m) => ({ m, k: shadeOf(m), d: Math.hypot(m.x - player.x, m.z - player.z) }))
     .filter((q) => q.k > 0)
     .sort((a, b) => a.d - b.d);
+  // 初めて影を落とす体の楕円体を作る。1フレームに1体だけ（まとめて作ると、群れに近づいた時に時間のかかるフレームができる。影は遠くでは薄いので、遅れは見えない）
+  const fresh = near.find(({ m }) => !blobsOf.has(formOf(m)));
+  if (fresh) blobsOf.set(formOf(fresh.m), bodyBlobs(formOf(fresh.m)));
   // 足もと：低い所にある楕円体の真下。高い所を飛ぶ体ほど、薄く広い
   for (const { m, k } of near) {
+    // 水から腕だけを出している体（クラーケン）には、床に付いた足もとが無い
+    if (m.ty.form === 'kraken' || m.ty.form === 'deepkraken') continue;
     const sc = m.ty.scale,
       cy = Math.cos(m.yaw ?? 0),
       sy = Math.sin(m.yaw ?? 0),
-      list = blobs(m.drawForm || must(m.form, '形 form')),
+      list = blobs(m),
       low = Math.min(...list.map((b) => b.y - b.ry));
     for (const b of list) {
       if (feet >= NFOOT || b.y - b.ry > low + 0.25) continue;
@@ -153,13 +187,24 @@ export function updateShades(): void {
       FOOT.set([m.x + (b.x * cy + b.z * sy) * sc, m.z + (-b.x * sy + b.z * cy) * sc, r, k * clamp(1 - h / 1.6, 0, 1)], feet++ * 4);
     }
   }
+  keys.clear();
   // 灯りをさえぎる組：近い生き物の強い灯りから、入るだけ
   const lit = near.map((q) => ({ ...q, lights: lightsAt(q.m) }));
+  for (const { m, lights } of lit) {
+    const L = lights[0];
+    if (!L) continue;
+    const dx = L.x - m.x,
+      dy = L.y - (m.y ?? 0) - 0.5 * m.ty.scale,
+      dz = L.z - m.z,
+      l = Math.max(0.1, Math.hypot(dx, dy, dz)),
+      all = lights.reduce((q, o) => q + o.w, 0);
+    keys.set(m, { x: dx / l, y: dy / l, z: dz / l, k: Math.sqrt(L.w / all) * clamp(L.w / 0.2, 0, 1) });
+  }
   for (let j = 0; j < LIGHTS; j++)
     for (const { m, k, lights } of lit) {
       const L = lights[j];
       if (!L) continue;
-      const list = blobs(m.drawForm || must(m.form, '形 form'));
+      const list = blobs(m);
       if (n + list.length > NSH) continue;
       const sc = m.ty.scale,
         yaw = (m.yaw ?? 0) + (m.key === 'final' ? (lastPose(m, clock.time)?.spin ?? 0) : 0),
@@ -182,6 +227,7 @@ export function updateShades(): void {
         SHA.set([x, y, z, L.id, cy * ix, sy * ix, iy, k * far, lx, ly, lz, iz], n++ * 12);
       }
     }
+  castMoving();
   shadeN.sh.value = n;
   shadeN.foot.value = feet;
 }

@@ -1164,7 +1164,9 @@ export const gapeOf = (k: number, t: number, taint: number): number =>
   smooth((Math.sin(t * 1.15 + k * 2.4) - 0.35) / 0.4) * smooth((taint - 0.2) / 0.35);
 /** 染まった羽の色：付け根から、染まった所まで、黒ずんだ赤にする（境目は燃える色） */
 export function stained(p: Glyph, col: Color, taint: number): Color {
-  const r = Math.hypot(p.x - (p.cx ?? 0), p.y - (p.cy ?? 0)) / 1.75,
+  const dx = p.x - (p.cx ?? 0),
+    dy = p.y - (p.cy ?? 0),
+    r = Math.sqrt(dx * dx + dy * dy) / 1.75,
     d = taint * 1.15 - r;
   if (d <= 0) return col;
   return d < 0.09 ? EMBER : mix(col, r > 0.6 ? FLESH : [0.62, 0.12, 0.1], Math.min(0.88, d * 5));
@@ -1273,7 +1275,7 @@ export function lastPose(m: Posed, t: number): Pose | null {
 /** 羽の先の口の点 p の、口の開き（0 の時は描かない） */
 export const gapeAt = (p: Glyph, pose: Pose): number => pose.gape[(p.ti ?? 0) * 2 + ((p.sd ?? 1) > 0 ? 1 : 0)] ?? 0;
 /** 形の点 p を、構え pose の位置（大きさ scale を掛ける前）へ動かして out に入れる */
-export function poseAt(p: Glyph, pose: Pose, out: [number, number, number]): void {
+export function poseAt(p: Glyph, pose: Pose, out: { [i: number]: number }): void {
   const { t, ph } = pose,
     f = p.fh ?? 0;
   let x = p.x,

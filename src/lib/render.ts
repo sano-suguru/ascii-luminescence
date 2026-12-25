@@ -12,7 +12,7 @@ import { buf, cellData, DLC, DLP, FOOT, gfx, hudInfo, SHA, shadeN, SL, SLP, ui }
 import { fogCol, T } from './three.ts';
 import type { Box3, BufferGeometry, Camera, ShaderMaterial, Vector3, WebGLRenderTarget, WebGLRenderer } from 'three';
 import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { CELL, MH, MW, NCELL } from './world.ts';
+import { CELL, CELL_ROWS, MH, MW, NCELL } from './world.ts';
 
 // ---------------------------------------------------------------- glyph atlas
 /** 文字の絵の表（16×7 の枡。1 から 6 段目は ASCII、7 段目はルーンの文字） */
@@ -295,7 +295,7 @@ export function initRenderer(): boolean {
   gfx.composer.addPass(gfx.finalPass);
 
   // ---------------------------------------------------------------- shared uniforms
-  gfx.cellTex = new T.DataTexture(cellData, MW, MH, T.RGBAFormat, T.UnsignedByteType);
+  gfx.cellTex = new T.DataTexture(cellData, MW, CELL_ROWS, T.RGBAFormat, T.UnsignedByteType);
   // oxlint-disable-next-line typescript/consistent-type-assertions -- gfx.cellTex の TS の側の型は、TS が使う欄だけ（上で three.js の絵を入れた）
   (gfx.cellTex as InstanceType<typeof T.DataTexture>).magFilter = T.LinearFilter;
   // oxlint-disable-next-line typescript/consistent-type-assertions -- gfx.cellTex の TS の側の型は、TS が使う欄だけ（上で three.js の絵を入れた）

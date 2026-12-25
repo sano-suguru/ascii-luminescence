@@ -8,6 +8,7 @@
 // テストを .mjs で書くのは、偽の描き手とキャンバスを、本物の型に合わせられないため。書き換えた状態と window は、終わったら元に戻す。
 import { MTYPES } from '../../src/lib/creatures.ts';
 import { TRAP_INFO } from '../../src/lib/names.ts';
+import { MCH, MCW, MMC, MMR, MPAD } from '../../src/lib/hud.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 import { blaze, here, lantern, player } from '../../src/lib/state.ts';
 import {
@@ -63,6 +64,26 @@ export function fakeCanvas() {
   };
   const canvas = { width: 300, height: 150, clientWidth: 382, getContext: (k) => (k === '2d' ? ctx : null) };
   return { canvas, ctx, log };
+}
+
+/** 四角で書いた文字（src/lib/minimap.ts の BARS）の記録を、その文字を書いた記録 fillText(文字,x,y) に読み戻す（どのマスの、どの文字の四角にも合わない四角は、そのまま残す） */
+export function readBars(log, bars) {
+  const at = new Map();
+  for (const [ch, rects] of Object.entries(bars))
+    for (let r = 0; r < MMR; r++)
+      for (let c = 0; c < MMC; c++) {
+        const x = MPAD + (c + 0.5) * MCW,
+          y = MPAD + (r + 0.5) * MCH,
+          lines = rects.map(([bx, by, w, h]) => `fillRect(${x + bx},${y + by},${w},${h})`);
+        at.set(lines[0], [...(at.get(lines[0]) ?? []), { lines, text: `fillText(${ch},${x},${y})` }]);
+      }
+  const out = [];
+  for (let k = 0; k < log.length; k++) {
+    const hit = at.get(log[k])?.find(({ lines }) => lines.every((l, j) => log[k + j] === l));
+    out.push(hit ? hit.text : log[k]);
+    if (hit) k += hit.lines.length - 1;
+  }
+  return out;
 }
 
 /** seeds：drawMap の場合の数。canvas：fakeCanvas() の結果 */
@@ -180,7 +201,7 @@ export async function minimapCases(F, fake, seeds) {
       });
       fake.log.length = 0;
       F.drawMap();
-      out.push(`drawMap ${s}\n${fake.log.join('\n')}\nmem ${Array.from(here.mem).join(',')}`);
+      out.push(`drawMap ${s}\n${readBars(fake.log, F.BARS).join('\n')}\nmem ${Array.from(here.mem).join(',')}`);
     }
   } finally {
     restoreGlobals();
