@@ -5,7 +5,7 @@ import { G } from '../glyphs.ts';
 import type { History } from '../history.ts';
 import { mulberry32 } from '../rng.ts';
 import { mpick, mr } from '../random.ts';
-import { type Body, type BodyType, type Glyph, type Vec3, BRASS, BRASS_R, FUR, mLit, mPut, q3, adder } from './kit.ts';
+import { type Body, type BodyType, type Glyph, type Kit3, type Vec3, BRASS, BRASS_R, FUR, STONE, q3, adder } from './kit.ts';
 import { dragonForm } from './beasts.ts';
 
 /** 忘れられた獣の作り（年代記の獣から決まる） */
@@ -242,148 +242,188 @@ for (let k = 0; k < 10; k++) {
 export const KRAKEN_T: readonly (readonly Vec3[])[] = krakenT,
   KRAKEN_W: readonly number[] = krakenW;
 
-// the ancient machines, each its own body: old brass with light leaking from the seams (readable glyphs; S about 0.28 local)
-// ---- 古い機械（真鍮）
+// 機械：小さな体でも文字の裏が抜けないように、面をひと続きの細かい文字で埋める（大きさは MACHINE_S の scale で決まる）。
+// 面は暗めの真鍮にし、縁・継ぎ目・灯りだけを明るくする（小さな生き物は、描く時に明るくなるため）
+const MACHINE_S = { scale: 1.4 },
+  PLATE: Color = [0.62, 0.5, 0.3],
+  STEEL: Color = [0.55, 0.57, 0.6];
+/** 鎖のように並ぶ、水平の輪（明るい縁や継ぎ目） */
+const hoop = (
+  lit: Kit3['lit'],
+  [cx, y, cz]: Vec3,
+  r: number,
+  n: number,
+  ch: string,
+  b: number,
+  col: Color,
+  skip?: (a: number) => boolean,
+): void => {
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2;
+    if (!skip?.(a)) lit(cx + Math.cos(a) * r, y, cz + Math.sin(a) * r, ch, 0.9, b, col);
+  }
+};
+/** 三本脚の向きと部位 */
+const TRIPOD = [
+  [Math.PI / 2, 'legL'],
+  [(Math.PI * 7) / 6, 'legR'],
+  [-Math.PI / 6, 'legL'],
+] as const;
+
+/** 清掃機：裾の広がった低い円盤に丸い屋根。継ぎ目に緑の灯り、前に吸い口と回るブラシ、後ろにごみ箱と細い旗竿 */
 export function cleanerForm(ty: BodyType): Body {
-  const pts: Body = [],
-    S = 0.28,
+  const { S, pts, lit, stroke, ell, tube, box } = q3(MACHINE_S),
     C = ty.col;
-  for (const [y, r] of [
-    [0.1, 0.56],
-    [0.22, 0.56],
-    [0.32, 0.46],
-    [0.42, 0.3],
-    [0.5, 0.12],
-  ] as const) {
-    const n = Math.max(5, Math.round((2 * Math.PI * r) / 0.3));
-    for (let k = 0; k < n; k++) {
-      const a = (k / n) * Math.PI * 2;
-      mPut(pts, Math.cos(a) * r, y, Math.sin(a) * r, Math.cos(a), y > 0.3 ? 0.8 : 0.1, Math.sin(a), BRASS, BRASS_R, S);
-    }
+  // 裾と屋根
+  tube([0, 0.07, 0], [0, 0.22, 0], 0.54, 0.5, BRASS_R, PLATE);
+  ell(
+    [0, 0.24, 0],
+    0.49,
+    0.25,
+    0.49,
+    BRASS_R,
+    () => PLATE,
+    'body',
+    null,
+    (_x, ny) => ny < 0.12,
+  );
+  hoop(lit, [0, 0.06, 0], 0.55, 24, '=', 1.1, BRASS);
+  hoop(lit, [0, 0.25, 0], 0.53, 20, '-', 1.7, C);
+  // 屋根の上の小さな台と、前を向いた目
+  tube([0, 0.46, 0.05], [0, 0.56, 0.05], 0.12, 0.1, BRASS_R, BRASS);
+  lit(0, 0.53, 0.18, 'o', 1.2, 2.8, C, 'eye');
+  // 吸い口：前の裾に、暗い横長の口と明るい縁
+  for (let k = -3; k <= 3; k++) {
+    lit(k * 0.075, 0.2, 0.55, '=', 0.9, 1.3, BRASS);
+    lit(k * 0.075, 0.1, 0.57, '|', 0.8, 1.1, C);
   }
-  for (let k = 0; k < 14; k++) {
-    const a = (k / 14) * Math.PI * 2;
-    mLit(pts, Math.cos(a) * 0.57, 0.27, Math.sin(a) * 0.57, '-', S * 0.8, 2.2, C);
-  }
+  // 前の左右で回るブラシ
   for (const sd of [1, -1])
-    for (let k = 0; k < 3; k++)
-      mLit(pts, 0, 0.05, 0, k ? 'x' : '*', S * 0.9, 1.6, [0.9, 0.9, 0.85], 'spin', {
-        cx: sd * 0.3,
-        cz: 0.32,
-        r: 0.1 + k * 0.05,
+    for (let k = 0; k < 9; k++)
+      lit(0, 0.04, 0, k % 3 ? 'x' : '*', 0.9, 1.2, [0.9, 0.9, 0.85], 'spin', {
+        cx: sd * 0.36,
+        cz: 0.42,
+        r: 0.06 + Math.floor(k / 3) * 0.06,
         sp: 7 * sd,
         ph: k * 2.1,
       });
-  for (let k = 0; k < 4; k++) mLit(pts, (k - 1.5) * 0.1, 0.12, 0.58, '=', S * 0.8, 1.8, C);
-  mLit(pts, 0, 0.44, 0.24, '.', S, 3.2, C, 'eye');
+  // 後ろのごみ箱と旗竿
+  box([0, 0.36, -0.42], 0.2, 0.14, 0.12, STONE, STEEL);
+  stroke([0.17, 0.5, -0.46], [0.17, 0.78, -0.46], BRASS, 1, 0.8, 'body', {}, S * 0.6);
+  lit(0.17, 0.82, -0.46, '*', 0.9, 2, C);
   return pts;
 }
-
+/** 修復機：丸い胴に横長ののぞき窓、太い三本脚、道具を持つ4本の腕、背中に道具箱 */
 export function repairerForm(ty: BodyType): Body {
-  const pts: Body = [],
-    S = 0.27,
-    C = ty.col;
-  for (let i = 0; i < 30; i++) {
-    const y = 1 - (2 * (i + 0.5)) / 30,
-      rr = Math.sqrt(1 - y * y),
-      a = i * 2.39996;
-    mPut(pts, Math.cos(a) * rr * 0.36, 0.78 + y * 0.32, Math.sin(a) * rr * 0.36, Math.cos(a) * rr, y, Math.sin(a) * rr, BRASS, BRASS_R, S);
+  const { pts, lit, ell, tube, box } = q3(MACHINE_S),
+    C = ty.col,
+    TOOL: Color = [0.6, 0.62, 0.62];
+  ell([0, 0.78, 0], 0.36, 0.33, 0.34, BRASS_R, () => PLATE);
+  hoop(lit, [0, 0.66, 0], 0.36, 18, '-', 1.3, C, (a) => Math.sin(a) < -0.8);
+  // のぞき窓：上下の縁と、中で光る目
+  for (let k = -3; k <= 3; k++) {
+    const z = 0.36 - k * k * 0.012;
+    lit(k * 0.075, 0.95, z - 0.03, '=', 0.9, 1.3, BRASS);
+    if (Math.abs(k) < 3) lit(k * 0.075, 0.86, z + 0.01, '=', 1, 1.9, C, 'eye');
+    lit(k * 0.075, 0.77, z, '=', 0.9, 1.3, BRASS);
   }
-  for (let k = 0; k < 5; k++) mLit(pts, (k - 2) * 0.08, 0.84, 0.36, '=', S * 0.85, 2.6, C, 'eye');
-  for (let k = 0; k < 12; k++) {
-    const a = (k / 12) * Math.PI * 2;
-    mLit(pts, Math.cos(a) * 0.37, 0.66, Math.sin(a) * 0.37, '-', S * 0.75, 1.9, C);
+  // 頭の上の回転灯
+  tube([0, 1.08, 0], [0, 1.16, 0], 0.07, 0.05, BRASS_R, BRASS);
+  lit(0, 1.2, 0, 'o', 1, 1.9, C);
+  // 脚：腰から外へ張り、ひざで折れて、丸い足先
+  for (const [a, part] of TRIPOD) {
+    const cx = Math.cos(a),
+      cz = Math.sin(a),
+      ex = { piv: 0.55, pz: cz * 0.18 };
+    tube([cx * 0.18, 0.55, cz * 0.18], [cx * 0.36, 0.33, cz * 0.36], 0.065, 0.055, BRASS_R, PLATE, part, ex);
+    tube([cx * 0.36, 0.33, cz * 0.36], [cx * 0.4, 0.06, cz * 0.4], 0.05, 0.075, BRASS_R, BRASS, part, ex);
   }
-  for (const [a, part] of [
-    [Math.PI / 2, 'legL'],
-    [(Math.PI * 7) / 6, 'legR'],
-    [-Math.PI / 6, 'legL'],
-  ] as const) {
-    const fx = Math.cos(a) * 0.34,
-      fz = Math.sin(a) * 0.34;
-    for (let k = 0; k < 4; k++) {
-      const f = k / 3;
-      mLit(pts, fx * (0.5 + 0.5 * f), 0.5 - 0.48 * f, fz * (0.5 + 0.5 * f), k === 3 ? '^' : '|', S, 1.1, BRASS, part, {
-        piv: 0.5,
-        pz: fz * 0.5,
-      });
-    }
-  }
-  const tools = ['>', '+', '=', '%'] as const;
-  (
-    [
-      [0.36, 0.84, 1, 'armR'],
-      [0.34, 0.66, 1, 'armR'],
-      [-0.36, 0.84, -1, 'armL'],
-      [-0.34, 0.66, -1, 'armL'],
-    ] as const
-  ).forEach(([x, y, sd, part], j) => {
-    const el: Vec3 = [x + sd * 0.22, y + 0.05, 0.18],
-      tp: Vec3 = [x + sd * 0.12, y - 0.08, 0.48];
-    for (let k = 0; k <= 3; k++) {
-      const f = k / 3;
-      mLit(pts, x + (el[0] - x) * f, y + (el[1] - y) * f, 0.05 + (el[2] - 0.05) * f, '-', S * 0.85, 1.2, BRASS, part, { piv: y });
-    }
-    mLit(pts, el[0], el[1], el[2], 'o', S * 0.9, 1.5, BRASS, part, { piv: y });
-    for (let k = 1; k <= 3; k++) {
-      const f = k / 3;
-      mLit(pts, el[0] + (tp[0] - el[0]) * f, el[1] + (tp[1] - el[1]) * f, el[2] + (tp[2] - el[2]) * f, '/', S * 0.85, 1.2, BRASS, part, {
-        piv: y,
-      });
-    }
-    mLit(pts, tp[0], tp[1], tp[2] + 0.05, nth(tools, j), S * 1.05, 2.6, [0.95, 0.95, 0.9], part, { piv: y });
+  // 腕：肩から外へ、ひじで前へ。先に、かなづち・レンチ・ドリル・やすり
+  const arms = [
+    [1, 0.9, 'armR'],
+    [1, 0.64, 'armR'],
+    [-1, 0.9, 'armL'],
+    [-1, 0.64, 'armL'],
+  ] as const;
+  arms.forEach(([sd, y, part], j) => {
+    const ex = { piv: y },
+      el: Vec3 = [sd * 0.56, y + 0.03, 0.14],
+      tp: Vec3 = [sd * 0.46, y - 0.08, 0.44];
+    tube([sd * 0.32, y, 0.04], el, 0.05, 0.04, BRASS_R, PLATE, part, ex);
+    tube(el, tp, 0.045, 0.035, BRASS_R, BRASS, part, ex);
+    const z = tp[2] + 0.07;
+    if (j === 0)
+      for (let k = -1; k <= 1; k++) for (const dy of [0.05, -0.02]) lit(tp[0], tp[1] + dy, z + k * 0.05, '#', 1, 1.3, TOOL, part, ex);
+    if (j === 1)
+      for (const [dy, g] of [
+        [0.06, '/'],
+        [0, 'o'],
+        [-0.06, '\\'],
+      ] as const)
+        lit(tp[0], tp[1] + dy, z + 0.03, g, 1, 1.4, TOOL, part, ex);
+    if (j === 2) for (let k = 0; k < 4; k++) lit(tp[0], tp[1], z + k * 0.05, k === 3 ? '>' : '%', 1.1 - k * 0.15, 1.3, TOOL, part, ex);
+    if (j === 3) for (let k = 0; k < 4; k++) lit(tp[0], tp[1], z + k * 0.05, '=', 1, 1.3, TOOL, part, ex);
   });
-  for (let k = 0; k < 8; k++) mLit(pts, ((k % 3) - 1) * 0.14, 0.86 + Math.floor(k / 3) * 0.13, -0.42, '#', S, 0.9, [0.6, 0.6, 0.58]);
+  // 背中の道具箱と、ふたの留め金
+  box([0, 0.86, -0.42], 0.24, 0.2, 0.1, STONE, STEEL);
+  for (const sd of [-1, 1]) lit(sd * 0.12, 0.92, -0.54, '=', 1, 1.5, BRASS);
   return pts;
 }
-
+/** 監視機：長い三脚の上の、横長のカメラ。前に絞りの羽根と赤い単眼、上に庇、後ろに放熱板と耳のような受信機 */
 export function watcherForm(ty: BodyType): Body {
-  const pts: Body = [],
-    S = 0.26,
-    C = ty.col;
-  for (const [a, part] of [
-    [Math.PI / 2, 'legL'],
-    [(Math.PI * 7) / 6, 'legR'],
-    [-Math.PI / 6, 'legL'],
-  ] as const) {
-    const fx = Math.cos(a) * 0.55,
-      fz = Math.sin(a) * 0.55,
-      kx = Math.cos(a) * 0.32,
-      kz = Math.sin(a) * 0.32;
-    for (let k = 0; k <= 4; k++) {
-      const f = k / 4;
-      mLit(pts, kx * f, 1.3 - (1.3 - 0.75) * f, kz * f, fx > 0 ? '/' : '\\', S * 0.9, 1.1, BRASS, part, { piv: 1.3, pz: 0 });
+  const { S, pts, lit, ell, tube } = q3(MACHINE_S),
+    C = ty.col,
+    Y = 1.62;
+  for (const [a, part] of TRIPOD) {
+    const cx = Math.cos(a),
+      cz = Math.sin(a),
+      ex = { piv: 1.3, pz: 0 };
+    tube([cx * 0.08, 1.28, cz * 0.08], [cx * 0.32, 0.75, cz * 0.32], 0.055, 0.045, BRASS_R, PLATE, part, ex);
+    ell([cx * 0.32, 0.75, cz * 0.32], 0.07, 0.07, 0.07, BRASS_R, () => BRASS, part, S * 0.7);
+    tube([cx * 0.32, 0.75, cz * 0.32], [cx * 0.55, 0.05, cz * 0.55], 0.045, 0.03, BRASS_R, PLATE, part, ex);
+  }
+  for (const p of pts) if (p.part !== 'body') p.piv = 1.3;
+  // 首と、首の輪
+  tube([0, 1.24, 0], [0, 1.4, 0], 0.13, 0.1, BRASS_R, PLATE);
+  hoop(lit, [0, 1.3, 0], 0.17, 10, '=', 1.2, BRASS);
+  // 胴：前後に長い筒。後ろは丸くふさぐ
+  tube([0, Y, -0.24], [0, Y, 0.24], 0.23, 0.26, BRASS_R, PLATE);
+  ell(
+    [0, Y, -0.24],
+    0.23,
+    0.23,
+    0.12,
+    BRASS_R,
+    () => PLATE,
+    'body',
+    null,
+    (_x, _y, nz) => nz > -0.2,
+  );
+  // 筒の口：明るい縁と庇
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2;
+    lit(Math.cos(a) * 0.27, Y + Math.sin(a) * 0.27, 0.27, Math.abs(Math.cos(a)) > 0.7 ? '|' : '=', 0.9, 1.3, BRASS);
+    if (Math.sin(a) > 0.3) lit(Math.cos(a) * 0.28, Y + Math.sin(a) * 0.28, 0.36, '=', 0.9, 1.1, BRASS);
+  }
+  // 口の奥の面（目の後ろが抜けないように）と、絞りの羽根
+  for (const [r, n] of [
+    [0.21, 14],
+    [0.12, 8],
+  ] as const)
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2;
+      lit(Math.cos(a) * r, Y + Math.sin(a) * r, 0.2, a < Math.PI ? '<' : '>', 0.9, 0.9, [0.6, 0.3, 0.26]);
     }
-    mLit(pts, kx, 0.75, kz, 'o', S, 1.4, BRASS, part, { piv: 1.3 });
-    for (let k = 1; k <= 4; k++) {
-      const f = k / 4;
-      mLit(pts, kx + (fx - kx) * f, 0.75 - 0.73 * f, kz + (fz - kz) * f, '|', S * 0.9, 1.1, BRASS, part, { piv: 1.3 });
-    }
-  }
-  for (let k = 0; k < 10; k++) {
-    const a = (k / 10) * Math.PI * 2;
-    mLit(pts, Math.cos(a) * 0.2, 1.3, Math.sin(a) * 0.2, '=', S * 0.85, 1.3, BRASS);
-  }
-  for (let i = 0; i < 34; i++) {
-    const y = 1 - (2 * (i + 0.5)) / 34,
-      rr = Math.sqrt(1 - y * y),
-      a = i * 2.39996,
-      nz = Math.sin(a) * rr;
-    if (nz > 0.55) continue;
-    mPut(pts, Math.cos(a) * rr * 0.3, 1.62 + y * 0.3, nz * 0.3, Math.cos(a) * rr, y, nz, BRASS, BRASS_R, S);
-  }
   for (let k = 0; k < 12; k++) {
     const a = (k / 12) * Math.PI * 2;
-    mLit(pts, Math.cos(a) * 0.2, 1.62 + Math.sin(a) * 0.2, 0.25, Math.abs(Math.cos(a)) > 0.7 ? '|' : '-', S * 0.9, 1.6, BRASS, 'ap', {
-      cx: 0,
-      cy: 1.62,
-    });
-    mLit(pts, Math.cos(a) * 0.13, 1.62 + Math.sin(a) * 0.13, 0.28, a < Math.PI ? '<' : '>', S * 0.8, 1.8, [0.8, 0.6, 0.5], 'ap', {
-      cx: 0,
-      cy: 1.62,
-    });
+    lit(Math.cos(a) * 0.15, Y + Math.sin(a) * 0.15, 0.28, a < Math.PI ? '<' : '>', 0.9, 1.4, [0.8, 0.55, 0.45], 'ap', { cx: 0, cy: Y });
   }
-  mLit(pts, 0, 1.62, 0.3, '@', S * 1.5, 4.2, C, 'eye');
+  lit(0, Y, 0.31, '@', 1.7, 3.4, C, 'eye');
+  // 左右の受信機
+  for (const sd of [-1, 1]) {
+    ell([sd * 0.27, Y + 0.04, -0.08], 0.05, 0.11, 0.11, STONE, () => STEEL, 'body', S * 0.7);
+    lit(sd * 0.34, Y + 0.04, -0.08, 'o', 0.8, 1.5, C);
+  }
   return pts;
 }
 
@@ -713,6 +753,7 @@ export function makeBeastType(H: History, runSeed: number) {
     trail: spec.fire ? 8 : 3,
     flier: plan === 'moth',
     beast: true,
+    solid: true,
     verb: '洞窟の奥で、身じろぎもせずに眠っている',
   };
 }

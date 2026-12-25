@@ -3368,6 +3368,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         scale: LORD.scale,
         verb: LORD.verb,
         boss: true,
+        solid: true,
         col: LORD.base === 'L' ? [0.75, 0.9, 1.0] : lookup(MTYPES, LORD.base).col,
         // 元は ({ crypt: null, … } as …)[bk] || 元の生き物の look。表の値はどれも null なので、いつも元の生き物の look になる
         look: lookup(MTYPES, LORD.base).look,

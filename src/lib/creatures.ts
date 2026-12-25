@@ -89,6 +89,7 @@ export const MTYPES: Record<string, MonsterType> = {
     fl: 0,
     light: 3.2,
     trail: 0.5,
+    solid: true,
     verb: '物陰をちょろちょろと走り回っている',
   },
   k: {
@@ -101,6 +102,7 @@ export const MTYPES: Record<string, MonsterType> = {
     fl: 0,
     light: 3,
     trail: 1,
+    solid: true,
     verb: '小さな槍を抱えて、辺りを嗅ぎ回っている',
   },
   j: {
@@ -113,6 +115,7 @@ export const MTYPES: Record<string, MonsterType> = {
     fl: 0,
     light: 3.2,
     trail: 0.5,
+    solid: true,
     verb: '群れをなして素早く駆けていく',
   },
   f: {
@@ -127,6 +130,7 @@ export const MTYPES: Record<string, MonsterType> = {
     trail: 0,
     critter: 'fish',
     aquatic: true,
+    solid: true,
     verb: '水面の下を、光の帯になって泳いでいる',
   },
   h: {
@@ -140,6 +144,7 @@ export const MTYPES: Record<string, MonsterType> = {
     light: 0,
     trail: 0,
     critter: 'grazer',
+    solid: true,
     verb: '光る苔を、もそもそと食んでいる',
   },
   p: {
@@ -153,6 +158,7 @@ export const MTYPES: Record<string, MonsterType> = {
     light: 0,
     trail: 0,
     critter: 'shrieker',
+    solid: true,
     verb: 'ぼんやりと光りながら、暗がりをよちよち歩いている',
   },
   q: {
@@ -166,6 +172,7 @@ export const MTYPES: Record<string, MonsterType> = {
     light: 0,
     trail: 0,
     critter: 'mimic',
+    solid: true,
     verb: '脚を生やして、すばしこく走り回っている',
   },
   S: {
@@ -179,6 +186,7 @@ export const MTYPES: Record<string, MonsterType> = {
     light: 2,
     trail: 0,
     spider: true,
+    solid: true,
     verb: '光る糸の陰で、じっと獲物を待っている',
   },
   Zf: {
@@ -192,6 +200,7 @@ export const MTYPES: Record<string, MonsterType> = {
     light: 3,
     trail: 3,
     hound: 'fire',
+    solid: true,
     verb: '鼻を鳴らし、熱い息を吐きながら辺りを嗅ぎ回っている',
   },
   Zi: {
@@ -205,6 +214,7 @@ export const MTYPES: Record<string, MonsterType> = {
     light: 3,
     trail: 3,
     hound: 'ice',
+    solid: true,
     verb: '白い息を吐きながら、地面の匂いを追っている',
   },
   Zl: {
@@ -259,6 +269,7 @@ export const MTYPES: Record<string, MonsterType> = {
     light: 2,
     trail: 0,
     critter: 'cleaner',
+    solid: true,
     verb: '燃えた跡や灰を、黙々と片付けている',
   },
   Re: {
@@ -272,6 +283,7 @@ export const MTYPES: Record<string, MonsterType> = {
     light: 2,
     trail: 0,
     critter: 'engineer',
+    solid: true,
     verb: '壊れた扉を探して、ゆっくりと巡回している',
   },
   Rw: {
@@ -285,6 +297,7 @@ export const MTYPES: Record<string, MonsterType> = {
     light: 3,
     trail: 0,
     watcher: true,
+    solid: true,
     verb: '赤い単眼で、辺りをゆっくりと見回している',
   },
   B: {
@@ -298,6 +311,7 @@ export const MTYPES: Record<string, MonsterType> = {
     light: 0,
     trail: 0,
     habitat: 'bog',
+    solid: true,
     verb: '沼の底に沈み、泡だけを吐いている',
   },
   N: {
@@ -311,6 +325,7 @@ export const MTYPES: Record<string, MonsterType> = {
     light: 3,
     trail: 1,
     habitat: 'amph',
+    solid: true,
     verb: '深い水辺を、ゆったりと這い回っている',
   },
   l: {
@@ -324,6 +339,7 @@ export const MTYPES: Record<string, MonsterType> = {
     light: 4,
     trail: 6,
     habitat: 'lava',
+    solid: true,
     verb: '溶岩の中を泳ぎ、ときどき岸へ這い上がってくる',
   },
   K: {
@@ -337,6 +353,7 @@ export const MTYPES: Record<string, MonsterType> = {
     light: 0,
     trail: 0,
     habitat: 'deep',
+    solid: true,
     verb: '深い水の底から、触手だけを水面に出している',
   },
   T: {
@@ -365,6 +382,7 @@ export const MTYPES: Record<string, MonsterType> = {
     trail: 0,
     heavy: true,
     golem: true,
+    solid: true,
     verb: '石の体をきしませ、決まった道筋を巡回している',
   },
   D: {
@@ -379,6 +397,7 @@ export const MTYPES: Record<string, MonsterType> = {
     trail: 3,
     heavy: true,
     dragon: true,
+    solid: true,
     verb: '大きな翼を広げ、熱い息を吐きながら辺りを見回している',
   },
   L: {
@@ -404,6 +423,7 @@ export const MTYPES: Record<string, MonsterType> = {
     fl: 0,
     light: 1.5,
     trail: 0,
+    solid: true,
     verb: '乾いた砂の上を、するすると這っている',
   },
   e: {
@@ -416,6 +436,7 @@ export const MTYPES: Record<string, MonsterType> = {
     fl: 0,
     light: 3.5,
     trail: 0,
+    solid: true,
     verb: '深い水の中から、ぬるりと身を躍らせた',
   },
   m: {
@@ -429,6 +450,7 @@ export const MTYPES: Record<string, MonsterType> = {
     light: 2.5,
     trail: 0.5,
     hop: true,
+    solid: true,
     verb: '赤く長い毛を振り乱し、こぶしをついて跳ね回っている',
   },
   b: {
@@ -453,6 +475,7 @@ export const MTYPES: Record<string, MonsterType> = {
     fl: 0,
     light: 4.5,
     trail: 1.5,
+    solid: true,
     verb: '闇の向こうからこちらを窺っている',
   },
   c: {
@@ -466,6 +489,7 @@ export const MTYPES: Record<string, MonsterType> = {
     light: 5,
     trail: 2,
     conj: true,
+    solid: true,
     verb: '霊剣を呼び出し、宙に舞わせている',
   },
   J: {
@@ -492,6 +516,7 @@ export const MTYPES: Record<string, MonsterType> = {
     light: 3,
     trail: 2,
     flier: true,
+    solid: true,
     verb: '不規則な軌道で飛び回っている',
   },
   O: {
@@ -542,6 +567,7 @@ export const MTYPES: Record<string, MonsterType> = {
     light: 3,
     trail: 0.5,
     peaceful: true,
+    solid: true,
     verb: '町の通りを、のんびりと歩いている',
   },
   x: {
@@ -556,6 +582,7 @@ export const MTYPES: Record<string, MonsterType> = {
     light: 3.5,
     trail: 0,
     rise: true,
+    solid: true,
     verb: '骨を鳴らしながら、錆びた剣を手に歩き回っている',
   },
   M: {
@@ -571,6 +598,7 @@ export const MTYPES: Record<string, MonsterType> = {
     trail: 0,
     heavy: true,
     guard: true,
+    solid: true,
     verb: '空っぽの兜の奥に赤い光を灯し、盾を構えて歩いている',
   },
   U: {
@@ -584,6 +612,7 @@ export const MTYPES: Record<string, MonsterType> = {
     light: 3,
     trail: 0,
     shift: 'Uw',
+    solid: true,
     verb: '背を丸め、鼻を鳴らして何かの匂いを嗅いでいる',
   },
   Uw: {
@@ -596,6 +625,7 @@ export const MTYPES: Record<string, MonsterType> = {
     fl: 0,
     light: 3,
     trail: 0,
+    solid: true,
     verb: '牙をむき、低くうなりながら駆けてくる',
   },
   A: {
@@ -609,6 +639,7 @@ export const MTYPES: Record<string, MonsterType> = {
     light: 6,
     trail: 1.5,
     shooter: true,
+    solid: true,
     verb: '光の輪をいただき、翼をゆっくりと打って宙に浮かんでいる',
   },
   P: {

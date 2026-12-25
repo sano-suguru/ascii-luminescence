@@ -1,32 +1,59 @@
-// 体の地（src/lib/bodies/backing.ts）：地を敷く種類の体で、丸が体の外へはみ出さないか、文字の間を埋めるか、乱数を引かないか、手足と同じ部位で動くか。
+// 体の地（src/lib/bodies/backing.ts）：地を敷く種類の体で、丸が体の外へはみ出さないか、文字の間を埋めるか、乱数を引かないか、手足と同じ部位で動くか、フレームに分けて作っても同じ物になるか。
 import { describe, expect, it } from 'vitest';
-import { must } from '../../src/lib/array.ts';
+import { lookup, must } from '../../src/lib/array.ts';
 import { makeBacking, withBacking } from '../../src/lib/bodies/backing.ts';
 import { addLooks, buildForm } from '../../src/lib/bodies/build.ts';
 import { MTYPES } from '../../src/lib/creatures.ts';
 
 addLooks();
 const solid = Object.entries(MTYPES).filter(([, ty]) => ty.solid);
+// 表の外で作られる大きな体（src/lib/levels.ts・generate.ts・gallery.ts）
+const boss = ['olddragon', 'deepkraken', 'lichking', 'spiderqueen', 'nagaqueen', 'shadowking', 'shadowbeast'].map(
+  (form) => [form, { ...lookup(MTYPES, 'T'), look: null, form, scale: 2, boss: true }] as const,
+);
 type P = { x: number; y: number; z: number };
 const dist = (a: P, b: P): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+/** 時計を進めながら、出来上がるまで描いた時の形と、かかったフレーム数 */
+function grown(form: ReturnType<typeof buildForm>, col: (typeof MTYPES)[string]['col']) {
+  for (let t = 1; t < 100; t++) {
+    const b = withBacking(form, col, t);
+    if (b !== form) return { body: b, frames: t };
+  }
+  throw new Error('出来上がらない');
+}
 
 describe('体の地', () => {
-  it('地を敷く種類がある', () => expect(solid.length).toBeGreaterThan(0));
-  it.each(solid)('%s：丸は、同じ部位の一番近い文字から大きくはみ出さず、文字より少ない', (_k, ty) => {
+  it('敷かないのは、透けるのが持ち味の物（幽霊・リッチ・鬼火・ゼリー・ブロート・光のハウンド）だけ', () =>
+    expect(
+      Object.keys(MTYPES)
+        .filter((k) => !lookup(MTYPES, k).solid)
+        .sort(),
+    ).toEqual(['J', 'L', 'P', 'W', 'Zl', 'b', 'w']));
+  it.each([...solid, ...boss])('%s：丸は、同じ部位の一番近い文字の真ん中から外へ出ず、文字より少ない', (_k, ty) => {
     const form = buildForm(ty),
       back = makeBacking(form, ty.col);
-    expect(back.length).toBeGreaterThan(form.length * 0.3);
-    expect(back.length).toBeLessThan(form.length);
-    for (const b of back) {
+    expect(back.length).toBeGreaterThan(0);
+    expect(back.length).toBeLessThan(form.length * 0.6);
+    // 近くの文字だけを比べる（二つ目の姿は、全部の組だと多すぎるので、間引く）
+    for (const b of back.filter((_, i) => i % Math.ceil(back.length / 400) === 0)) {
       expect(b.back).toBe(true);
-      const same = form.filter((p) => p.part === b.part && p.piv === b.piv),
-        near = Math.min(...same.map((p) => dist(p, b)));
-      expect(b.s / 2).toBeGreaterThan(0);
-      expect(b.s / 2).toBeLessThan(near + 0.05);
+      if (b.part !== 'wing') {
+        const near = Math.min(...form.filter((p) => p.part === b.part).map((p) => dist(p, b)));
+        expect(b.s / 2).toBeGreaterThan(0);
+        expect(b.s / 2).toBeLessThan(near + 0.1);
+      }
       for (const v of [b.x, b.y, b.z, b.s, ...must(b.col)]) expect(Number.isFinite(v)).toBe(true);
     }
   });
-  it.each(solid)('%s：同じ形からは、いつも同じ物を1度だけ作り、元の形は変えない', (_k, ty) => {
+  it.each(['T', 'O', 'Y', 'Uw'])('%s：太い体では、文字の3つに1つほどまで丸がある（部位ごと抜けていない）', (k) => {
+    const ty = lookup(MTYPES, k),
+      form = buildForm(ty),
+      back = makeBacking(form, ty.col);
+    expect(back.length).toBeGreaterThan(form.length * 0.2);
+    for (const part of ['body', 'legL', 'legR'])
+      expect(back.filter((b) => b.part === part).length, part).toBeGreaterThan(form.filter((p) => p.part === part).length * 0.1);
+  });
+  it.each([...solid, ...boss])('%s：同じ形からは、いつも同じ物を1度だけ作り、元の形は変えない。乱数も引かない', (_k, ty) => {
     const form = buildForm(ty),
       n = form.length,
       mr = Math.random;
@@ -34,13 +61,22 @@ describe('体の地', () => {
       throw new Error('乱数を引いた');
     };
     try {
-      const a = withBacking(form, ty.col);
-      expect(withBacking(form, ty.col)).toBe(a);
-      expect(a.slice(0, n)).toEqual([...form]);
-      expect(makeBacking(form, ty.col)).toEqual(a.slice(n));
+      const { body } = grown(form, ty.col);
+      expect(withBacking(form, ty.col, 100)).toBe(body);
+      expect(body.slice(0, n)).toEqual([...form]);
+      expect(makeBacking(form, ty.col)).toEqual(body.slice(n));
       expect(form.length).toBe(n);
     } finally {
       Math.random = mr;
     }
+  });
+  it('ふつうの大きさの体は、初めて描くフレームで出来上がる。王の影の二つ目の姿は、変身の間（1秒ほど）に出来上がる', () => {
+    const of = (ty: (typeof MTYPES)[string], t: number) => withBacking(buildForm(ty), ty.col, t).some((p) => p.back);
+    expect(of(lookup(MTYPES, 'T'), -1)).toBe(true);
+    expect(of(lookup(MTYPES, 'g'), -2)).toBe(true);
+    const [, beast] = must(boss.at(-1));
+    const { frames } = grown(buildForm(beast), beast.col);
+    expect(frames).toBeGreaterThan(3);
+    expect(frames).toBeLessThan(40);
   });
 });

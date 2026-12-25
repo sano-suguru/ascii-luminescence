@@ -25,7 +25,7 @@ describe('指紋', () => {
     // 場合が中身を通っているか：粒子と文字の数が上限に達する場合も通る
     expect([all.split('\n').length, all.includes('"pN":3600'), all.includes(`"dn":${DYN_MAX}`)]).toEqual([300, true, true]);
     caseOut('screens-1', all);
-    expect([fnv(all), all.length]).toEqual(['5e57a172', 87148]);
+    expect([fnv(all), all.length]).toEqual(['e77e8636', 87148]);
   });
   it('頭の上の印・装備の画面の開け閉め・付け替えの詠唱・マウスを捕まえる・音量（300の場合）の指紋', async () => {
     const all = await screenCases({ ...INV, ...ST, ...SC }, 300, fakeScreen()),

@@ -7,6 +7,7 @@ import { type Body, type BodyType } from '../../src/lib/bodies/kit.ts';
 import { hsl2rgb } from '../../src/lib/color.ts';
 import { MTYPES } from '../../src/lib/creatures.ts';
 import { G } from '../../src/lib/glyphs.ts';
+import { makeBacking } from '../../src/lib/bodies/backing.ts';
 import { DYN_MAX } from '../../src/lib/shaders.ts';
 import * as lastking from '../../src/lib/bodies/lastking.ts';
 import * as lords from '../../src/lib/bodies/lords.ts';
@@ -979,7 +980,7 @@ describe('生き物の形', () => {
     expect(top).toBeLessThanOrEqual(lastking.SHADOW_KING_H);
     expect(top).toBeGreaterThan(lastking.SHADOW_KING_H - 0.1);
   });
-  it('七つ首の獣：首は7本で、頭の高さと左右の位置はどれも違い、鏡写しでない。床より下に出ず、高さは SHADOW_BEAST_H 以内。どこから見ても、裏を省いて置く文字は、動く文字の上限の7割まで（残りは、ほかの生き物・粒・物の分）', () => {
+  it('七つ首の獣：首は7本で、頭の高さと左右の位置はどれも違い、鏡写しでない。床より下に出ず、高さは SHADOW_BEAST_H 以内。どこから見ても、裏を省いて置く文字と体の地は、合わせて動く文字の上限の7割まで（残りは、ほかの生き物・粒・物の分）', () => {
     const b = seeded(lastking.shadowBeastForm),
       heads = [0, 1, 2, 3, 4, 5, 6].map((k) => {
         const h = b.filter((p) => p.part === 'hydra' && p.ti === k && p.fh === 1);
@@ -993,9 +994,10 @@ describe('生き物の形', () => {
     const top = Math.max(...b.map((p) => p.y));
     expect(top).toBeLessThanOrEqual(lastking.SHADOW_BEAST_H);
     expect(top).toBeGreaterThan(lastking.SHADOW_BEAST_H - 0.1);
+    const all = [...b, ...makeBacking(b, [1, 0.42, 0.3])];
     for (let k = 0; k < 16; k++) {
       const [ex, ey, ez] = [Math.sin(k * 0.393) * 3.5, 0.8, Math.cos(k * 0.393) * 3.5] as const,
-        shown = b.filter((p) => !p.n || lastking.toward(p.n, ex - p.x, ey - p.y, ez - p.z) >= lastking.HIDDEN);
+        shown = all.filter((p) => !p.n || lastking.toward(p.n, ex - p.x, ey - p.y, ez - p.z) >= lastking.HIDDEN);
       expect(shown.length).toBeLessThan(DYN_MAX * 0.7);
     }
   });

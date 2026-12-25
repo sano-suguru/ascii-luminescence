@@ -102,60 +102,6 @@ export function cpt(
 ): void {
   pts.push(Object.assign({ x, y, z, g: G(ch), s, b, part: part || 'body', ph: mr() * 6.28, piv: 0, pz: 0, col }, extra || {}));
 }
-/** 機械の点：面の向き（nx, ny, nz）で明るさと文字を決める */
-export function mPut(
-  pts: Glyph[],
-  x: number,
-  y: number,
-  z: number,
-  nx: number,
-  ny: number,
-  nz: number,
-  col: Color,
-  ramp: Ramp,
-  s: number,
-  part?: string,
-  extra?: Extra,
-): void {
-  const LD = [0.42, 0.72, 0.55] as const,
-    l = Math.hypot(nx, ny, nz) || 1,
-    d = (nx * LD[0] + ny * LD[1] + nz * LD[2]) / l,
-    i = clamp(0.2 + 0.8 * Math.max(0, d), 0, 1);
-  pts.push(
-    Object.assign(
-      {
-        x,
-        y,
-        z,
-        g: G(nth(ramp, Math.min(ramp.length - 1, Math.floor(i * ramp.length)))),
-        s,
-        b: 0.45 + 0.95 * i,
-        part: part || 'body',
-        ph: mr() * 6.28,
-        piv: 0,
-        pz: 0,
-        col,
-      },
-      extra || {},
-    ),
-  );
-}
-/** 機械の点：文字と明るさをそのまま */
-export function mLit(
-  pts: Glyph[],
-  x: number,
-  y: number,
-  z: number,
-  ch: string,
-  s: number,
-  b: number,
-  col: Color,
-  part?: string,
-  extra?: Extra,
-): void {
-  pts.push(Object.assign({ x, y, z, g: G(ch), s, b, part: part || 'body', ph: mr() * 6.28, piv: 0, pz: 0, col }, extra || {}));
-}
-
 /** 古い形の点を足す関数（色を持たない点。大きさ s・明るさ b をそのまま） */
 export type Add = (x: number, y: number, z: number, ch: string, s: number, b: number, part?: string, piv?: number, pz?: number) => void;
 export function adder(pts: Glyph[]): Add {
@@ -324,12 +270,6 @@ export function q3(ty: Pick<BodyType, 'scale'>): Kit3 {
 }
 
 // 文字の明るさの並びと、色
-export const HRAMP = {
-  skin: ['.', ':', 'o', '%', '#'],
-  cloth: ['.', ':', '|', '/', '#'],
-  fur: ['.', ',', '"', '%', '#'],
-  metal: ['.', ':', '=', '#', '@'],
-};
 export const FUR: Ramp = ['.', ',', '"', '%', '#'],
   SCALE: Ramp = ['.', ':', '=', '%', '#'];
 export const SKINR: Ramp = ['.', ':', 'o', '%', '#'],

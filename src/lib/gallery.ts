@@ -99,7 +99,7 @@ export function galleryList(): GalleryEntry[] {
     out.push({
       key: 'beast:' + rec.seed + ':' + rec.name,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- 記録に無い欄（速さ・光の尾）は無いまま（図鑑では動かない）
-      ty: { ...rec, ch: 'X', form: 'beast', beast: true, light: 9, boss: false, verb: rec.lore } as unknown as MonsterType,
+      ty: { ...rec, ch: 'X', form: 'beast', beast: true, solid: true, light: 9, boss: false, verb: rec.lore } as unknown as MonsterType,
     });
   for (const [bk, L] of Object.entries(LORD_GAL)) {
     const base = MTYPES[L.base];
@@ -113,6 +113,7 @@ export function galleryList(): GalleryEntry[] {
         scale: L.scale,
         verb: L.verb,
         boss: true,
+        solid: true,
         col: L.base === 'L' ? [0.75, 0.9, 1.0] : base.col,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- 表に無い支道（undefined）は元の生き物の見た目にする（表を文字の鍵で引くための型だけ）
         look: ({ crypt: null, lair: null, nest: null, snake: null } as Record<string, null | undefined>)[bk] || base.look,
@@ -143,6 +144,7 @@ export function galleryList(): GalleryEntry[] {
       col: [0.62, 0.48, 1.0],
       boss: true,
       lich: false,
+      solid: true,
       light: 6,
       verb: '六枚の羽を広げて宙に浮き、長い剣を下へ向けて、光の届かない底で待っている',
     },
@@ -160,6 +162,7 @@ export function galleryList(): GalleryEntry[] {
       col: [1.0, 0.42, 0.3],
       boss: true,
       lich: false,
+      solid: true,
       light: 6,
       verb: '七つの首と十本の角を持つ獣。頭の一つに、治りかけの深い傷がある',
     },

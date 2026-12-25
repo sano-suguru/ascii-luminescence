@@ -721,47 +721,55 @@ export function wolfForm(ty: BodyType): Body {
   return pts;
 }
 
-export function grazerForm(ty: BodyType): Body {
-  const { pts, lit, stroke, ell } = q2(ty),
-    BROWN: Color = [0.62, 0.46, 0.3],
-    MOSS: Color = [0.45, 0.75, 0.35];
-  ell(
-    [0, 0.45, 0],
-    0.38,
-    0.32,
-    0.48,
-    FUR,
-    () => BROWN,
-    'body',
-    null,
-    (_nx, ny) => ny > 0.45,
-  );
-  for (let i = 0; i < 40; i++) {
-    const y = 1 - ((i + 0.5) / 40) * 0.55,
+export function grazerForm(): Body {
+  const { S, pts, lit, stroke, ell, tube } = q3({ scale: 1.35 }),
+    BROWN: Color = [0.55, 0.41, 0.27],
+    MOSS: Color = [0.4, 0.68, 0.32];
+  // 丸い胴：上は苔、下は毛
+  ell([0, 0.45, 0], 0.36, 0.32, 0.47, FUR, (_x, ny) => (ny > 0.25 ? MOSS : BROWN));
+  // 背に盛り上がる苔
+  for (let i = 0; i < 34; i++) {
+    const y = 1 - ((i + 0.5) / 34) * 0.6,
       rr = Math.sqrt(1 - y * y),
       a = i * 2.39996;
-    lit(Math.cos(a) * rr * 0.4, 0.45 + y * 0.34, Math.sin(a) * rr * 0.5, mpick([',', '"', '%', '"']), 1, 1.2 + 0.3 * mr(), MOSS);
+    lit(Math.cos(a) * rr * 0.4, 0.46 + y * 0.35, Math.sin(a) * rr * 0.51, mpick([',', '"', '%', '"']), 1, 0.9 + 0.3 * mr(), MOSS);
   }
+  // 背のきのこ
   for (const [x, z, cap] of [
-    [0.12, 0.1, [1, 0.35, 0.3]],
-    [-0.14, -0.12, [0.95, 0.95, 0.9]],
-    [0.05, -0.28, [1, 0.35, 0.3]],
-    [-0.08, 0.24, [0.95, 0.95, 0.9]],
+    [0.13, 0.12, [0.85, 0.28, 0.24]],
+    [-0.15, -0.12, [0.75, 0.75, 0.7]],
+    [0.06, -0.3, [0.85, 0.28, 0.24]],
+    [-0.08, 0.27, [0.75, 0.75, 0.7]],
   ] as const) {
-    lit(x, 0.8, z, '|', 0.9, 1.2, [0.92, 0.9, 0.82], 'sway');
-    lit(x, 0.9, z, 'n', 1.1, 1.8, cap, 'sway');
+    stroke([x, 0.74, z], [x, 0.88, z], [0.8, 0.78, 0.7], 1.1, 0.7, 'sway');
+    ell(
+      [x, 0.89, z],
+      0.1,
+      0.075,
+      0.1,
+      SKINR,
+      () => cap,
+      'sway',
+      S * 0.65,
+      (_x, ny) => ny < -0.2,
+    );
   }
-  ell([0, 0.24, 0.56], 0.13, 0.12, 0.13, FUR, () => BROWN, 'graze');
-  for (const sd of [-1, 1]) lit(sd * 0.06, 0.28, 0.66, '.', 0.7, 2.4, [0.2, 0.15, 0.1], 'graze');
-  lit(0, 0.15, 0.68, '-', 0.8, 1.2, [0.4, 0.3, 0.2], 'graze');
+  // 下げた頭：丸い鼻先、小さな耳、目、もぐもぐする口
+  ell([0, 0.27, 0.54], 0.15, 0.14, 0.15, FUR, () => BROWN, 'graze');
+  ell([0, 0.2, 0.67], 0.09, 0.075, 0.07, SKINR, () => [0.7, 0.55, 0.4], 'graze', S * 0.65);
+  for (const sd of [-1, 1]) {
+    lit(sd * 0.09, 0.33, 0.67, '.', 1.1, 1.9, [0.9, 1.0, 0.7], 'graze');
+    lit(sd * 0.15, 0.39, 0.5, sd < 0 ? '<' : '>', 0.9, 1.1, BROWN, 'graze');
+  }
+  lit(0, 0.16, 0.75, '-', 0.9, 1.0, [0.4, 0.3, 0.2], 'graze');
+  // 短く太い脚
   for (const [x, z, part] of [
     [-0.2, 0.26, 'legL'],
     [0.2, 0.26, 'legR'],
     [-0.2, -0.26, 'legR'],
     [0.2, -0.26, 'legL'],
-  ] as const satisfies readonly Leg[]) {
-    for (const o of [-0.03, 0.03]) stroke([x + o, 0.2, z], [x + o, 0.02, z], BROWN, 1.0, 1, part, { piv: 0.2, pz: z });
-  }
+  ] as const satisfies readonly Leg[])
+    tube([x, 0.24, z], [x, 0.04, z], 0.075, 0.08, FUR, BROWN, part, { piv: 0.24, pz: z });
   return pts;
 }
 
@@ -2846,6 +2854,18 @@ export function dragonForm(ty: BodyType): Body {
       }
     }
   }
+  // 胸の前：胴の筒の口をふさぐ胸板（文字の間は胴と同じ）
+  ell(
+    [0, 0.73, 0.46],
+    0.23,
+    0.25,
+    0.09,
+    SCALE,
+    (_nx, ny) => (ny < 0.2 ? BELLY : SC),
+    'body',
+    null,
+    (_nx, _ny, nz) => nz < 0.3,
+  );
   return pts;
 }
 
