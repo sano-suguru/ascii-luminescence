@@ -40,8 +40,20 @@ import { SPECIALS } from './strata.ts';
 import { startTrials, weaponPool } from './unlocks.ts';
 import { BRANCHES, CELL, FINAL_DEPTH, MH, MW, NCELL, TF, TP, TW, LQ_DEEP, LQ_LAVA, LQ_WATER, REALMS, NSL, cpos } from './world.ts';
 import { LEGEND_ORDER, MACHINE_INFO } from './names.ts';
-import { awardLore, graveCandidates, graveRows, loreRows, newRunButton, resultPlace, saveGrave, startNewRun } from './results.ts';
-import { boxText } from './text.ts';
+import {
+  awardLore,
+  graveCandidates,
+  graveFirst,
+  graveRows,
+  loreRows,
+  newRunButton,
+  resultPlace,
+  saveGrave,
+  startNewRun,
+  unlockRows,
+} from './results.ts';
+import { tipFor } from './tips.ts';
+import { boxText, wrapPlain } from './text.ts';
 import { buildWorld, setFog, updateWater } from './build.ts';
 import { hurtPlayer } from './combat.ts';
 import { initDust, spawn } from './particles.ts';
@@ -865,20 +877,25 @@ export function die(cause: string): void {
   leaveEmber(cause);
   const R = awardLore(false);
   ui.graveCands = ui.gallery || adv.week !== undefined ? [] : graveCandidates();
-  ui.graveSel = 0;
+  ui.graveSel = graveFirst(ui.graveCands);
+  const tip = wrapPlain(tipFor(cause), 56);
   if (ui.locked && document.exitPointerLock) document.exitPointerLock();
   const draw = () => {
     el.innerHTML = boxText(
       [
         f(say('+-- あ な た は 死 ん だ ---')),
         f('|'),
-        say`${f('|')}  死因      ${cause}`,
-        say`${f('|')}  場所      ${resultPlace()}`,
-        say`${f('|')}  Lv${adv.lvl.n}　倒した敵 ${adv.runStats.kills}　時間 ${mm}:${ss}`,
+        say`${f('|')}  <b class="by">${cause}に倒された</b>`,
+        ...tip.map((t) => `${f('|')}    <span class="tip">${t}</span>`),
+        f('|'),
+        say`${f('|')}    <span class="lab">${resultPlace()}　Lv${adv.lvl.n}　倒した敵 ${adv.runStats.kills}　時間 ${mm}:${ss}</span>`,
         f('|'),
         ...loreRows(R, f),
         f('|'),
-        ...(ui.graveCands.length ? [...graveRows(f), f('|')] : []),
+        say`${f('|')}  <b>次の探索へ</b>`,
+        ...unlockRows(f),
+        ...(ui.graveCands.length ? graveRows(f) : []),
+        f('|'),
         `${f('|')}  ${adv.HIST ? say`${adv.HIST.civ.name}の地に、またひとつ灯りが消えた。` : ''}`,
         f('|'),
         `${f('|')}  ${newRunButton()}`,

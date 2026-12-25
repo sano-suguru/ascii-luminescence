@@ -8,7 +8,7 @@ import { getLegend } from './legend.ts';
 import { LEGEND_KINDS, LEGEND_ORDER } from './names.ts';
 import { padKey } from './padset.ts';
 import { UNLOCKS } from './progress.ts';
-import { type Rune, serRune, thingLabel } from './runes.ts';
+import { RUNE_DEF, type Rune, serRune, thingLabel } from './runes.ts';
 import { saveMeta } from './save.ts';
 import { clamp } from './rng.ts';
 import { adv, gear, here, keys, clock, player, saved, ui } from './state.ts';
@@ -68,26 +68,36 @@ export function awardLore(victory: boolean): LoreResult | null {
   adv.runStats.loreRes = R;
   return R;
 }
-/** 結果の画面の、伝承の行（f は枠の文字を包む関数） */
+/** 結果の画面の、残ったもの（伝承）の行（f は枠の文字を包む関数） */
 export function loreRows(R: LoreResult | null, f: (t: string) => string): string[] {
   if (!R) return [];
-  const rows = [say`${f('|')}  <b>伝承</b>`];
-  for (const [lab, n, v] of R.parts) rows.push(`${f('|')}    ${padTo(lab + (n ? say`（${n}）` : ''), 34)}${String(v).padStart(4)}`);
+  const rows = [
+    say`${f('|')}  <b>残ったもの</b>`,
+    say`${f('|')}    <b class="got">伝承 +${R.total}</b>　<span class="lab">これまでの合計 ${saved.META.lore ?? 0}</span>`,
+  ];
+  for (const [lab, n, v] of R.parts)
+    rows.push(`${f('|')}      <span class="lab">${padTo(lab + (n ? say`（${n}）` : ''), 34)}${String(v).padStart(4)}</span>`);
   if (R.mult > 1)
     rows.push(
-      `${f('|')}    ${padTo(say`試練（${adv.runTrials.map((k) => lookup({ dusk: say('薄明'), fury: say('猛り') }, k)).join(say('・'))}）`, 34)}  ×${R.mult.toFixed(2)}`,
+      `${f('|')}      <span class="lab">${padTo(say`試練（${adv.runTrials.map((k) => lookup({ dusk: say('薄明'), fury: say('猛り') }, k)).join(say('・'))}）`, 34)}×${R.mult.toFixed(2)}</span>`,
     );
-  rows.push(
-    `${f('|')}    ${padTo(say('合計'), 34)}<b style="color:#ffe3a0">${String('+' + R.total).padStart(4)}</b>`,
-    say`${f('|')}    <span class="lab">累計 ${saved.META.lore}　　使える伝承 ${loreLeft()}</span>`,
-  );
-  if (UNLOCKS.some((u) => !unlocked(u.id) && u.cost <= loreLeft()))
-    rows.push(say`${f('|')}    <span style="color:#ffe3a0">解放できるものがある（タイトルの［解放］から）</span>`);
-  else {
-    const nx = UNLOCKS.filter((u) => !unlocked(u.id)).sort((a, b) => a.cost - b.cost)[0];
-    if (nx) rows.push(say`${f('|')}    <span class="lab">次の解放まで あと ${nx.cost - loreLeft()}（${nx.name} ${nx.cost}）</span>`);
-  }
   return rows;
+}
+/** 結果の画面の、次の解放の行：届いていれば知らせ、まだなら、あとどれだけかを棒で見せる */
+export function unlockRows(f: (t: string) => string): string[] {
+  const left = loreLeft(),
+    rest = UNLOCKS.filter((u) => !unlocked(u.id)).toSorted((a, b) => a.cost - b.cost),
+    nx = rest[0];
+  if (!nx) return [];
+  const W = 20,
+    n = clamp(Math.floor((left / nx.cost) * W), 0, W),
+    bar = `<span class="got">${'#'.repeat(n)}</span><span class="lab">${'.'.repeat(W - n)}</span>`;
+  if (left >= nx.cost)
+    return [
+      `${f('|')}    ${bar} <b class="got">${say`${rest.filter((u) => u.cost <= left).length}つ解放できる`}</b>`,
+      `${f('|')}    <span class="lab">${say('［タイトルに戻る］から［解放］へ')}</span>`,
+    ];
+  return [say`${f('|')}    ${bar} あと ${nx.cost - left} で解放：${nx.name}`];
 }
 /** 墓に遺せるルーン（両手の武器・枠・体の枠・袋の順。同じ物は1つ。多くても10） */
 export function graveCandidates(): Rune[] {
@@ -110,6 +120,8 @@ export function graveCandidates(): Rune[] {
   for (const r of gear.bag) add(r);
   return out.slice(0, 10);
 }
+/** 初めに選んでおく物：武器でない初めの物（性質・発動・効き方・護符）。無ければ、遺さない */
+export const graveFirst = (list: readonly Rune[]): number => list.findIndex((ru) => lookup(RUNE_DEF, ru.type).cat !== 'atk') + 1;
 /** 選んだ墓を記録する（勝った時は記録しない。遺さない時は墓を消す） */
 export function saveGrave(): void {
   // 「同じ世界」では、墓を作らず、前の墓もそのまま次のふだんの探索に残す（墓は迷宮に物を足すので、人によって迷宮が変わる）
@@ -129,9 +141,9 @@ export function saveGrave(): void {
 }
 /** 結果の画面の、墓に遺す物を選ぶ行（f は枠の文字を包む関数） */
 export function graveRows(f: (t: string) => string): string[] {
-  const rows = [say`${f('|')}  <b>墓に遺すもの</b>　<span class="lab">（ひとつ選ぶ。次の探索で、同じ深さに墓が現れる）</span>`];
+  const rows = [say`${f('|')}    墓に遺すもの　<span class="lab">次の探索で、同じ深さの墓から拾える</span>`];
   const opt = (i: number, label: string) =>
-    `${f('|')}    <button class="row gv" data-gv="${i}"><span class="mk">${ui.graveSel === i ? '&gt;' : ' '}</span> ${label}</button>`;
+    `${f('|')}      <button class="row gv" data-gv="${i}"><span class="mk">${ui.graveSel === i ? '&gt;' : ' '}</span> ${label}</button>`;
   rows.push(opt(0, say('<span class="lab">遺さない</span>')));
   ui.graveCands.forEach((ru, i) => rows.push(opt(i + 1, clipHtml(thingLabel(ru), 48))));
   return rows;
@@ -168,6 +180,7 @@ export function victory(): void {
       say`${f('|')}  Lv${adv.lvl.n}　倒した敵 ${adv.runStats.kills}　時間 ${mm}:${ss}　シード ${adv.runSeed}`,
       f('|'),
       ...loreRows(R, f),
+      ...unlockRows(f),
       f('|'),
       say`${f('|')}  ${must(adv.HIST).civ.name}の地の底に、ひとつの灯りがともった。`,
       f('|'),

@@ -3278,7 +3278,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         }
         r.camp = c;
         {
-          const camp = '焚き火の煙と、獣じみた笑い声。スナップジョーの野営地だ。';
+          const camp = '焚き火の煙と、獣じみた笑い声。ハイエナびとの野営地だ。';
           r.kindMsg = r.kindMsg ? jp`${r.kindMsg} ${camp}` : camp;
         }
       }
