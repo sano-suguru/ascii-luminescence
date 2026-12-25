@@ -39,15 +39,16 @@ const click = (pg, sel) => pg.evaluate((s) => document.querySelector(s)?.click()
 
 try {
   await withBrowser(async ({ browser, base }) => {
-    /** 遊ぶ人 n のページ。way は、API の呼び出しの扱い（ok・slow（3秒遅れて届く）・cut・silent か、答える文字） */
+    /** 遊ぶ人 n のページ。way は、API の呼び出しの扱い（ok・slow（net.release() を呼ぶまで届かない）・cut・silent か、答える文字） */
     const player = async (n, { way = 'ok', on = null, locale = 'ja-JP' } = {}) => {
       const ctx = await browser.newContext({ viewport: { width: 960, height: 540 }, locale });
       const pg = await newPage({ newPage: () => ctx.newPage() }, errs);
       const net = { way, calls: [] };
+      const released = new Promise((r) => (net.release = r));
       await pg.route('**/api/v1/**', async (route) => {
         const path = new URL(route.request().url()).pathname;
         net.calls.push(path);
-        if (net.way === 'slow') await new Promise((r) => setTimeout(r, 3000));
+        if (net.way === 'slow') await released;
         if (net.way === 'ok' || net.way === 'slow') await route.continue({ url: api.url + path });
         else if (net.way === 'cut') await route.abort();
         else if (net.way !== 'silent') await route.fulfill({ status: 200, contentType: 'text/html', body: net.way });
@@ -342,6 +343,8 @@ try {
     await advance(late.pg, 0.5);
     await late.pg.keyboard.up('KeyS');
     must((await late.pg.evaluate(() => __test.state().pos[1])) !== z0, '7：遅れて届く：待っている間、歩けない');
+    must((await echoes(late.pg)).embers.length === 0, '7：遅れて届く：待っている間に出た（テストの前提が崩れた）');
+    late.net.release();
     await until('7：遅れて届いた残り火と書き置きが出る', async () => {
       await advance(late.pg, 0.1);
       const e = await echoes(late.pg);
