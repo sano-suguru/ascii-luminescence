@@ -127,6 +127,10 @@ body:not(.touch) #hint{position:absolute;top:26vh;left:50%;transform:translateX(
 #stratum{position:absolute;left:50%;top:22%;transform:translateX(-50%);text-align:center;white-space:pre;font-size:calc(13px*var(--ts,1));line-height:1.6;color:var(--mist);letter-spacing:.2em;opacity:0;}
 #stratum b{display:inline-block;margin-top:8px;font-size:clamp(22px,3.4vw,40px);color:#f3efff;letter-spacing:.3em;font-weight:800;text-shadow:0 0 8px rgba(190,170,255,.9),0 0 30px rgba(120,90,255,.5);}
 #stratum .r{color:var(--shade);}
+/* 王の影を倒した後の見せ場（src/lib/ending.ts）では、ほかの表示を消す */
+body.win :is(#status,#help,#mapwrap,#log,#hotbar,#arrows,#cross,#look,#hint){opacity:0!important;transition:opacity .8s;}
+body.win #stratum{color:#ffe9c4;text-shadow:0 0 6px #000,0 0 14px #000;}
+body.win #stratum b{color:#fff3d8;text-shadow:0 2px 6px #000,0 0 14px rgba(20,8,0,.9),0 0 44px rgba(255,160,60,.7);}
 #death{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;padding:18px 22px;white-space:pre;font:inherit;font-size:14px;line-height:1.75;color:var(--ink);background:radial-gradient(ellipse at center,rgba(20,4,8,.92),rgba(6,2,10,.75) 70%,transparent);opacity:0;pointer-events:none;transition:opacity 1.2s ease;}
 #death.show{opacity:1;pointer-events:auto;}
 body.over #help,body.over #mapwrap,body.over #log,body.over #hotbar,body.over #arrows,body.over #cross,body.over #look,body.over #hint,body.over #status{opacity:0!important;transition:opacity .6s;}

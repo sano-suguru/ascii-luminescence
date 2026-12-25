@@ -38,7 +38,7 @@ export const STATIC_VS = `
 #define NSL ${NSL}
 #define NDL ${NDL}
 attribute float iGlyph; attribute vec3 iColor; attribute vec4 iEmit; attribute vec3 iLI; attribute vec3 iLW; attribute vec3 iM0; attribute vec3 iM1; attribute vec3 iM2; attribute vec3 iM3;
-uniform float uTime; uniform vec3 uSL[NSL]; uniform vec4 uDLP[NDL]; uniform vec3 uDLC[NDL]; uniform float uFogDen; uniform float uRamp[16]; uniform float uAmb; uniform sampler2D uCell; uniform float uCollT; uniform vec3 uCamP; uniform vec3 uCutP; uniform float uCut;
+uniform float uTime; uniform vec3 uSL[NSL]; uniform vec4 uDLP[NDL]; uniform vec3 uDLC[NDL]; uniform float uFogDen; uniform float uRamp[16]; uniform float uAmb; uniform sampler2D uCell; uniform float uCollT; uniform vec4 uDay; uniform vec3 uCamP; uniform vec3 uCutP; uniform float uCut;
 varying vec2 vUv; varying vec3 vCol; varying float vFog; varying float vPick;
 ${GLSL_COMMON}
 void main(){
@@ -118,6 +118,16 @@ void main(){
     wp.y+=sin(uTime*1.3+ph*30.0)*0.02;
   }
   vCol=iColor*(lit+vec3(emis));
+  // 戻ってくる光（src/lib/ending.ts）：波の縁は金色に光って化け、通った後は、夜明けの空の色（低い所は金、高い所は青）が残る
+  if(uDay.w>0.0){
+    float dy=uDay.z-length(ctr.xz-uDay.xy)-ctr.y*0.6-(fract(ph*37.7)-0.5)*3.0;
+    float edge=exp(-dy*dy/4.0), day=smoothstep(0.0,9.0,dy);
+    vec3 sky=mix(vec3(1.0,0.56,0.22),vec3(0.95,0.5,0.55),smoothstep(0.5,5.0,ctr.y));
+    sky=mix(sky,vec3(0.3,0.58,1.0),smoothstep(4.0,11.0,ctr.y));
+    float tone=dot(iColor,vec3(0.4,0.4,0.2));
+    vCol+=((iColor*0.35+sky*(0.25+tone*0.9))*day*(0.75+0.25*sin(uTime*0.9+ctr.x*0.35+ctr.z*0.27+ctr.y*0.2))+vec3(1.0,0.72,0.35)*edge*1.5)*uDay.w;
+    if(edge>0.35) g=3.0+floor(hash(vec2(floor(uTime*18.0),ph*13.7))*90.0);
+  }
   if(kind>10.5){ vec3 pr=0.55+0.45*cos(6.2831*(vec3(0.0,0.33,0.67)+ctr.y*0.12+uTime*0.04+ph*0.5)); vCol=iColor*mix(vec3(1.0),pr,0.55)*(lit*0.7+vec3(emis)); }
   else if(kind>9.5){ vCol=mix(vec3(0.6,0.06,0.02),vec3(1.0,0.68,0.24),heat)*(0.6+3.0*heat*heat)+lit*iColor*0.15; }
   else if(kind>7.5){

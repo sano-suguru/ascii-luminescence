@@ -235,6 +235,7 @@ export function initRenderer(): boolean {
     uCell: { value: gfx.cellTex },
     uCollT: { value: -100 },
     uDawn: { value: new T.Vector2(-1, 1) },
+    uDay: { value: new T.Vector4(0, 0, 0, 0) },
     uAtlas: { value: null },
     uTime: { value: 0 },
     uSL: { value: SL },

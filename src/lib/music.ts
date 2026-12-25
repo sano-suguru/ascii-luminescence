@@ -1050,8 +1050,10 @@ function combatStep(t: number): void {
   MUS.step++;
   MUS.stepT = t + e;
 }
-/** 今の戦いの段（主か王の影が気づいて近い：2、見つかっている：1）。見つからなくなっても、5秒は続ける */
+/** 今の戦いの段（主か王の影が気づいて近い：2、見つかっている：1、王の影を倒した後は 0）。見つからなくなっても、5秒は続ける */
 function combatLevel(t: number): number {
+  // 王の影を倒したら、戦いの曲をすぐに止める（光が戻る場面の静けさと鐘の音を聞かせる）
+  if (adv.won) return 0;
   const boss = here.monsters.some(
       (m) =>
         !m.dead && m.noticed && (m.ty.boss || m.key === 'lord' || m.key === 'final') && Math.hypot(m.x - player.x, m.z - player.z) < 26,

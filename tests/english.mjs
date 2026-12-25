@@ -180,6 +180,8 @@ try {
       ),
     );
     await advance(pg, 4);
+    await check(pg, '光が戻る場面');
+    await advance(pg, 8);
     await check(pg, '結果（勝った時）', 'death');
     await pg.close();
 

@@ -1615,4 +1615,7 @@ export const EN: Readonly<Record<string, string>> = {
   '［回避］のボタン': 'the Dodge button',
   '敵の頭に ! が出たら、攻撃の合図。{0} で転がって、かわす。囲まれる前に、通路へ下がる。':
     'A ! over a foe means an attack is coming. Roll with {0}. Fall back to a corridor before they surround you.',
+  '{0}{1}の影が、ほどけていく': 'The shadow of {0} {1} comes undone',
+  光は戻った: 'The light has returned',
+  'さらに深い闇には、タイトルの［試練］をつけて挑める。': 'For a deeper dark, take on a Trial from the title screen.',
 };

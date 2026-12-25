@@ -1,7 +1,7 @@
 // 結果の画面：死んだ時と勝った時の画面に出す場所・伝承・墓に遺す物、勝った時の画面。
 // 状態の入れ物 adv・saved・here・gear・ui（墓に遺せる物と選んでいる物）に頼る。
 import { lookup, must, nth } from './array.ts';
-import { sChime } from './audio.ts';
+import { sChime, sRumble } from './audio.ts';
 import { css } from './color.ts';
 import { say, sayTitle } from './lang.ts';
 import { getLegend } from './legend.ts';
@@ -11,7 +11,7 @@ import { UNLOCKS } from './progress.ts';
 import { RUNE_DEF, type Rune, serRune, thingLabel } from './runes.ts';
 import { saveMeta } from './save.ts';
 import { clamp } from './rng.ts';
-import { adv, gear, here, keys, clock, player, saved, ui } from './state.ts';
+import { adv, clock, fight, gear, here, keys, player, saved, ui, vfx } from './state.ts';
 import { dropRun } from './runsave.ts';
 import { placeLabel } from './status.ts';
 import { STRATA } from './strata.ts';
@@ -151,12 +151,25 @@ export function graveRows(f: (t: string) => string): string[] {
 /** ［新しい探索へ］と［タイトルに戻る］のボタン（頭に、キーかパッドのボタンの名前。指の時は押すだけなので付けない。［タイトルに戻る］を受け取るのは src/lib/input.ts） */
 export const newRunButton = (): string =>
   `<button class="row" id="newRunB">${byInput('<b>[Enter]</b> ', '', `<b>[${padKey('A')}]</b> `)}${adv.week === undefined ? say('新しい探索へ') : say('もう一度、同じ世界へ')}</button>    <button class="row" id="toTitleB">${say('タイトルに戻る')}</button>`;
-/** 勝った（王の影を倒した）時の画面（死んだ時の画面と同じ所に、明るく。墓は遺さない） */
-export function victory(): void {
+/**
+ * 王の影 m を倒した瞬間：勝ちを決めて、伝承を受け取り、途中の保存を消す（この後の見せ場の途中で閉じても、失わない）。
+ * 長く止めて重く揺らし、見せ場を始める（src/lib/ending.ts。その終わりに victory を呼ぶ）
+ */
+export function winRun(m: { x: number; z: number }): void {
   if (adv.won) return;
   adv.won = true;
-  adv.dead = true;
   dropRun();
+  awardLore(true);
+  if (here.finalSt) here.finalSt.won = { x: m.x, z: m.z, t: 0 };
+  fight.hitStopUntil = performance.now() + 420;
+  vfx.shake = Math.max(vfx.shake, 0.8);
+  vfx.flash = Math.max(vfx.flash, 1);
+  sRumble(0.8, 3);
+}
+/** 勝った（王の影を倒した）時の画面（死んだ時の画面と同じ所に、明るく。墓は遺さない） */
+export function victory(): void {
+  if (adv.dead) return;
+  adv.dead = true;
   keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = false;
   const el = document.getElementById('death');
   if (!el) return;
@@ -183,6 +196,9 @@ export function victory(): void {
       ...unlockRows(f),
       f('|'),
       say`${f('|')}  ${must(adv.HIST).civ.name}の地の底に、ひとつの灯りがともった。`,
+      ...(adv.week === undefined && adv.runTrials.length < 2
+        ? [`${f('|')}  <span class="lab">${say('さらに深い闇には、タイトルの［試練］をつけて挑める。')}</span>`]
+        : []),
       f('|'),
       `${f('|')}  ${newRunButton()}`,
       f('+---'),
@@ -197,7 +213,7 @@ export function victory(): void {
     if (b && b.id === 'newRunB') startNewRun();
   };
   el.classList.add('show', 'won');
-  for (let k = 0; k < 4; k++) setTimeout(() => sChime(player.x, player.z, 0.5), k * 380);
+  for (let k = 0; k < 3; k++) setTimeout(() => sChime(player.x, player.z, 0.5), k * 380);
 }
 /**
  * 結果の画面から新しい探索へ（［新しい探索へ］・Enter・R）：結果の画面を消し、暗くして、真っ暗になった時に newRun する（src/lib/loop.ts の tick。newRun は src/lib/levels.ts）。

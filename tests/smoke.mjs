@@ -236,7 +236,7 @@ async function kingChecks(browser, base) {
   // どこでも攻撃が当たり、体力を半分より減らすと二つ目の姿になる。大きさは一つ目のまま（天井が低い所だけ縮む）で、天井より低い
   console.log('■ 9');
   const fin = await newPage(browser, errs);
-  await openTest(fin, base, 'seed=202&depth=13&god=1');
+  await openTest(fin, base, 'save=1&seed=202&depth=13&god=1');
   await advance(fin, 1);
   const king = await fin.evaluate(() => {
     __test.advance(4);
@@ -286,6 +286,30 @@ async function kingChecks(browser, base) {
       if (!(after && after.world.y1 < after.ceil)) errs.push(`9：二つ目の姿が天井を突き抜ける：${JSON.stringify(after)}`);
     }
   }
+  // 王の影を倒すと、その瞬間に勝ちが決まって伝承が残り（途中で閉じても失わない）、光が戻る場面の間は傷を受けず、少しして結果の画面が出る
+  const won = await fin.evaluate(() => {
+    const lore = () => localStorage.getItem('al_meta'),
+      over = () => document.getElementById('death').classList.contains('won'),
+      before = lore();
+    __test.advance(4); // 姿が変わる間は、傷を受けない
+    dbg.god(false);
+    __test.hurt(
+      __test.state().monsters.findIndex((m) => m[0] === 'final'),
+      1e6,
+    );
+    const got = lore() !== before,
+      run = !!localStorage.getItem('al_run'),
+      hp = __test.state().hp;
+    dbg.hurt(9999);
+    __test.advance(6);
+    const mid = { over: over(), win: document.body.classList.contains('win'), hp: __test.state().hp === hp };
+    __test.advance(5);
+    return { got, run, mid, over: over(), win: document.body.classList.contains('win') };
+  });
+  console.log(`9：勝った後 ${JSON.stringify(won)}`);
+  if (!won.got || won.run) errs.push(`9：王の影を倒した瞬間に、伝承が残り、途中の保存が消えるはず：${JSON.stringify(won)}`);
+  if (won.mid.over || !won.mid.win || !won.mid.hp) errs.push(`9：光が戻る場面の途中が違う：${JSON.stringify(won.mid)}`);
+  if (!won.over || won.win) errs.push('9：光が戻る場面の後に、勝った時の画面が出ない');
   await fin.close();
 }
 async function realmChecks(browser, base) {
