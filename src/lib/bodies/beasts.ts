@@ -1374,6 +1374,7 @@ export function trollForm2(ty: BodyType): Body {
   const { S, pts, put, lit, stroke, ell, tube } = q3(ty),
     SK: Color = [0.4, 0.48, 0.36],
     BELLY: Color = [0.62, 0.6, 0.46],
+    FACE: Color = [0.36, 0.37, 0.27],
     ARM: Color = [0.34, 0.42, 0.31],
     MOSS: Color = [0.45, 0.88, 0.32],
     CLOTH: Color = [0.55, 0.38, 0.22],
@@ -1431,19 +1432,20 @@ export function trollForm2(ty: BodyType): Body {
     for (let c = 0; c < 4; c++) lit(sd * 0.48 + (c - 1.5) * 0.045, 0.22, 0.82, 'v', 1, 1.3, ARM, part, ex);
   }
   // 頭：肩より低く、前へ突き出る。頭の上には苔
-  ell([0, 1.44, 0.68], 0.16, 0.14, 0.15, SKINR, (_x, ny, nz) => (ny > 0.5 ? MOSS : nz > 0.45 ? BELLY : SK), 'head');
+  // 顔の肌は暗めにして、目と牙を目立たせる
+  ell([0, 1.44, 0.68], 0.16, 0.14, 0.15, SKINR, (_x, ny, nz) => (ny > 0.5 ? MOSS : nz > 0.45 ? FACE : SK), 'head');
   // 大きな下あごと、上に向いた牙
-  ell([0, 1.33, 0.74], 0.14, 0.06, 0.1, SKINR, () => BELLY, 'head');
+  ell([0, 1.33, 0.74], 0.14, 0.06, 0.1, SKINR, () => FACE, 'head');
   for (const sd of [-1, 1]) {
     lit(sd * 0.09, 1.41, 0.86, '^', 1.4, 1.3, IVORY, 'head');
     // 眉の張り出しの下の目
-    lit(sd * 0.06, 1.51, 0.81, '-', 1, 0.8, SK, 'head');
-    lit(sd * 0.06, 1.48, 0.83, '.', 0.7, 1.8, EYE, 'head');
+    lit(sd * 0.075, 1.53, 0.84, '-', 1.1, 0.5, SK, 'head');
+    lit(sd * 0.075, 1.475, 0.88, 'o', 0.8, 1.7, EYE, 'head');
     // とがった耳
     lit(sd * 0.21, 1.5, 0.62, sd < 0 ? '<' : '>', 1.4, 1.3, SK, 'head');
   }
   // 長い鼻
-  stroke([0, 1.48, 0.83], [0, 1.4, 0.91], SK, 1.4, 1.2, 'head');
+  stroke([0, 1.48, 0.83], [0, 1.4, 0.91], SK, 1.4, 0.9, 'head');
   // 棍棒：右手に握り、先を前の床につける
   tube([0.48, 0.34, 0.76], [0.46, 0.16, 1.18], 0.035, 0.05, STONE, WOOD, 'armR', SHOULDER);
   armEll([0.46, 0.17, 1.32], 0.16, 0.15, 0.17, STONE, () => WOOD, 'armR');

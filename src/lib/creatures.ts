@@ -38,6 +38,8 @@ export interface MonsterType {
   /** 住む所（bog・amph・lava・deep） */
   habitat?: string;
   heavy?: boolean;
+  /** 体の内側に暗い地を敷いて、文字の間から後ろが透けないようにする（src/lib/bodies/backing.ts） */
+  solid?: boolean;
   golem?: boolean;
   dragon?: boolean;
   lich?: boolean;
@@ -229,6 +231,7 @@ export const MTYPES: Record<string, MonsterType> = {
     light: 2.5,
     trail: 0.5,
     snap: true,
+    solid: true,
     verb: 'ハイエナのような頭を揺らし、焚き火のそばでくつろいでいる',
   },
   sw: {
@@ -346,6 +349,7 @@ export const MTYPES: Record<string, MonsterType> = {
     light: 3,
     trail: 1,
     heavy: true,
+    solid: true,
     verb: '重い足音で床を揺らしながら歩いている',
   },
   Y: {
@@ -499,6 +503,7 @@ export const MTYPES: Record<string, MonsterType> = {
     fl: 0,
     light: 5.5,
     trail: 1.5,
+    solid: true,
     verb: '重い足音を響かせながら徘徊している',
   },
   w: {

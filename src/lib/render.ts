@@ -2,7 +2,7 @@
 // 文字の絵の表を作る buildAtlas、置いた文字の数を描画に渡す flushDyn、水面を作る makeWater、見える区切りだけを描く cullChunks。
 // 描画の部品そのもの（描く画面・描画する部品・場面・カメラ・後処理・置いた文字と粒子の形と属性）を作って gfx に入れる initRenderer。
 import { must, nth } from './array.ts';
-import { RAMP_CH, RUNE_CHARS } from './glyphs.ts';
+import { G_DISC, RAMP_CH, RUNE_CHARS } from './glyphs.ts';
 import { say } from './lang.ts';
 import { dPos, packDyn, sCol, sPar, sPtCol, sPtGly, sPtPos } from './particles.ts';
 import { sight, updateSight } from './sight.ts';
@@ -15,7 +15,7 @@ import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBl
 import { CELL, CELL_ROWS, MH, MW, NCELL } from './world.ts';
 
 // ---------------------------------------------------------------- glyph atlas
-/** 文字の絵の表（16×7 の枡。1 から 6 段目は ASCII、7 段目はルーンの文字） */
+/** 文字の絵の表（16×7 の枡。1 から 6 段目は ASCII、7 段目はルーンの文字と、終わりの枡に塗りつぶした丸） */
 export function buildAtlas(): InstanceType<typeof T.CanvasTexture> {
   const AC = 128,
     c = document.createElement('canvas');
@@ -44,6 +44,9 @@ export function buildAtlas(): InstanceType<typeof T.CanvasTexture> {
     x.fillText(nth(RUNE_CHARS, k), cx, cy);
     x.strokeText(nth(RUNE_CHARS, k), cx, cy);
   }
+  x.beginPath();
+  x.arc(((G_DISC % 16) + 0.5) * AC, (Math.floor(G_DISC / 16) + 0.5) * AC, AC * 0.47, 0, Math.PI * 2);
+  x.fill();
   const tex = new T.CanvasTexture(c);
   tex.generateMipmaps = true;
   tex.minFilter = T.LinearMipmapLinearFilter;
