@@ -154,7 +154,7 @@ void main(){
   vec4 mv=viewMatrix*wp;
   float dd=length(mv.xyz);
   // すぐ近くの字は大きく写り、明るいと画面全体が白く飛ぶ：近いほど、色を保ったまま明るさの上を抑える
-  vCol*=mix(1.0,min(1.0,0.8/max(max(vCol.r,max(vCol.g,vCol.b)),0.001)),1.0-smoothstep(1.0,4.0,dd));
+  vCol*=mix(1.0,min(1.0,0.74/max(max(vCol.r,max(vCol.g,vCol.b)),0.001)),1.0-smoothstep(1.0,4.0,dd));
   vFog=1.0-exp(-uFogDen*uFogDen*dd*dd);
   gl_Position=projectionMatrix*mv;
 }`;
@@ -308,6 +308,10 @@ void main(){
   vCol=iCol; vUv=glyphUV(iP.x,uv);
   vPick=uPick>0.5?pickOf(iPos,${PICK_DYN}.0):0.0;
   float dd=length(mv.xyz); vFog=1.0-exp(-uFogDen*uFogDen*dd*dd);
+  // 目の前で大きく写る字（主の体・階段の印）は、明るいと画面全体が白く飛ぶ：写る大きさに合わせて、色を保ったまま、にじみ始める明るさ
+  // （0.76。src/lib/render.ts の bloom）の手前に抑え、画面をふさぐほど大きい物は、さらに暗く沈める
+  float big=iP.y/max(dd,0.001);
+  vCol*=mix(1.0,min(1.0,mix(0.72,0.3,smoothstep(0.3,0.9,big))/max(max(vCol.r,max(vCol.g,vCol.b)),0.001)),smoothstep(0.12,0.3,big));
   gl_Position=projectionMatrix*mv;
 }`;
 /** 粒子（点）の頂点シェーダーとフラグメントシェーダー */
