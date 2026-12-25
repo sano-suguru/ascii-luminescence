@@ -153,8 +153,8 @@ void main(){
   vPick=uPick>0.5?pickOf(ctr,${PICK_STATIC}.0):0.0;
   vec4 mv=viewMatrix*wp;
   float dd=length(mv.xyz);
-  // すぐ近くの字は大きく写り、明るいと画面全体が白く飛ぶ：近いほど、色を保ったまま明るさの上を抑える
-  vCol*=mix(1.0,min(1.0,0.74/max(max(vCol.r,max(vCol.g,vCol.b)),0.001)),1.0-smoothstep(1.0,4.0,dd));
+  // すぐ近くの立っている字（壁・柱）は大きく写り、明るいと画面全体が白く飛ぶ：近いほど、色を保ったまま明るさの上を抑える（床の字は寝ていて小さく写るので、そのまま）
+  if(!isFloor) vCol*=mix(1.0,min(1.0,0.74/max(max(vCol.r,max(vCol.g,vCol.b)),0.001)),1.0-smoothstep(1.0,4.0,dd));
   vFog=1.0-exp(-uFogDen*uFogDen*dd*dd);
   gl_Position=projectionMatrix*mv;
 }`;

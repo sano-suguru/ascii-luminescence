@@ -60,6 +60,6 @@ describe('指紋', () => {
     );
     expect(calls.filter((c) => c.threw).length).toBeLessThan(5);
     caseOut('draw', all);
-    expect([fnv(all), all.length]).toEqual(['578837a9', 5572979]);
+    expect([fnv(all), all.length]).toEqual(['a147b1bf', 5572979]);
   }, 60000);
 });
