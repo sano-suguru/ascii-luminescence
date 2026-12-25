@@ -9,7 +9,7 @@
 ### 段階0 土台
 - [x] 依頼の保存と、この一覧（[PR 228](https://github.com/sano-suguru/ascii-luminescence/pull/228)）
 - [x] 依存をまとめて足す（Hono・Electron・その組み立て・型・手元の D1）（[PR 228](https://github.com/sano-suguru/ascii-luminescence/pull/228)）
-- [ ] `.claude/skills/verify/SKILL.md`（まっさらな状態から動かせた手順だけを書く）。Web 版は [PR 228](https://github.com/sano-suguru/ascii-luminescence/pull/228)。API・アプリ・速さの手順は、それぞれを作る時に足す
+- [x] `.claude/skills/verify/SKILL.md`（まっさらな状態から動かせた手順だけを書く）。Web 版は [PR 228](https://github.com/sano-suguru/ascii-luminescence/pull/228)。API・アプリ・速さの手順は、それぞれを作る時に足す
 - [x] `pnpm verify` と CI の時間を測り、速くする。わざと壊して、同じ間違いを見つけられることを確かめる（[PR 228](https://github.com/sano-suguru/ascii-luminescence/pull/228)）
 - [x] 長い通しと計測を、別のコマンドに分ける（通しは `pnpm play`、計測は `pnpm bench`。どちらも `pnpm verify` に入らない）
 - [x] ツール・ランタイム・ライブラリを最新にする（途中で足された依頼。Playwright は、クラウド環境の Chromium の版に合わせる物なので除く）：[PR 229](https://github.com/sano-suguru/ascii-luminescence/pull/229) ・[PR 230](https://github.com/sano-suguru/ascii-luminescence/pull/230)（three.js）。この後も、足す物と上げられる物は最新にする
@@ -47,9 +47,9 @@
 - [ ] 難しさの目標を、使っていないシードで測る
 
 ### 段階6 Steam 用のアプリ
-- [ ] Electron の殻（全画面・窓・終了・一時停止・保存のファイル・App ID の場所）
-- [ ] ライセンスを、ゲームの中で読めるようにする（今は別のタブを開くリンクなので、パッドでは選べないようにしてある）
-- [ ] Linux 版の起動・保存・再開、Windows 版の組み立て
+- [x] Electron の殻（全画面・窓・終了・一時停止・保存のファイル・App ID の場所）
+- [x] ライセンスを、ゲームの中で読めるようにする
+- [x] Linux 版の起動・保存・再開、Windows 版の組み立て（CI は Windows でも起動する）
 
 ### 段階7 ストアの素材
 - [ ] 説明文・タグ・写真・画像一式・予告編・申告の下書き・手続きの一覧

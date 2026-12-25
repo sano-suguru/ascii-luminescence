@@ -9,6 +9,7 @@
 | どこに何があるか | 各ファイルの頭のコメント（`head -5 src/lib/*.ts` で一覧になる）。入口・用意の順番・保存データは `docs/FILES.md` |
 | オンラインの仕組み・残す物・始める手順 | `docs/ONLINE.md` |
 | テストを書く・直す、何が再現できて何ができないか | `docs/TESTING.md` |
+| Steam 用のアプリ（Electron）と、上げる手順 | `docs/STEAM_APP.md` |
 | 公開する・依存を足す・上げる・hooks と権限 | `docs/OPERATIONS.md` |
 | コマンド | `package.json` の scripts と、各道具（tools/・tests/）の頭のコメント |
 

@@ -67,6 +67,17 @@ node tools/drive.mjs --url http://127.0.0.1:8787/ --init "localStorage.al_online
 ## ゲームパッド
 まねのパッド（tools/pad.mjs）を、`pad:A`・`paddown:RT`・`stick:L 0,-1 1` のように押す。本物のパッドの手触りと振動は、ここでは確かめられない。
 
+## アプリ版（Electron）
+画面が無いので `xvfb-run` を付ける。起動・保存・力ずくで落とした後・全画面・終了まで、まとめて動かす（写真は tests/out/app-*.png）：
+```bash
+xvfb-run -a -s "-screen 0 1280x800x24" node tests/app.mjs
+```
+配る形（Linux）は、出してから `--packed` で動かす。Windows 用は、ここでは組み立てまで（起動は CI の Windows）：
+```bash
+node tools/app.mjs --pack linux,win && xvfb-run -a -s "-screen 0 1280x800x24" node tests/app.mjs --packed
+```
+Playwright のキーは、本体の側（F11 など）には届かない。`webContents.sendInputEvent` で送る。保存の置き場は `AL_DATA` で変えられる。
+
 ## 速さ
 この環境は CPU で描くので、秒数そのものは本物の端末と違う。同じ場面で、変える前と後を比べる（ほかのテストを同時に走らせない）：
 ```bash

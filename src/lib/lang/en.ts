@@ -371,8 +371,8 @@ export const EN: Readonly<Record<string, string>> = {
   '<button class="sl" id="unlBack" type="button">[ もどる ]</button>': '<button class="sl" id="unlBack" type="button">[ Back ]</button>',
   '+-- 設定 ---': '+-- Settings ---',
   '<button class="sl" id="setBack" type="button">[ もどる ]</button>': '<button class="sl" id="setBack" type="button">[ Back ]</button>',
-  '<button class="sl" id="galB" type="button">[ 図鑑 ]</button>  <button class="sl" id="galR" type="button">[ 試しの間 ]</button>  <button class="sl" id="setB" type="button">[ 設定 ]</button>':
-    '<button class="sl" id="galB" type="button">[ Bestiary ]</button> <button class="sl" id="galR" type="button">[ Training ]</button> <button class="sl" id="setB" type="button">[ Settings ]</button>',
+  '<button class="sl" id="galB" type="button">[ 図鑑 ]</button>  <button class="sl" id="galR" type="button">[ 試しの間 ]</button>  <button class="sl" id="setB" type="button">[ 設定 ]</button>{0}':
+    '<button class="sl" id="galB" type="button">[ Bestiary ]</button> <button class="sl" id="galR" type="button">[ Training ]</button> <button class="sl" id="setB" type="button">[ Settings ]</button>{0}',
   左スティック: 'Left stick',
   移動: 'Move',
   右スティック: 'Right stick',
@@ -410,8 +410,24 @@ export const EN: Readonly<Record<string, string>> = {
   '<button class="sl" id="autoB" type="button">[ 自動で試す ]</button>':
     '<button class="sl" id="autoB" type="button">[ Autoplay ]</button>',
   '<span class="lab">版 {0}</span>{1}': '<span class="lab">Version {0}</span>{1}',
-  '<a class="sl" href="./licenses.txt" target="_blank" rel="noopener">[ ライセンス ]</a>':
-    '<a class="sl" href="./licenses.txt" target="_blank" rel="noopener">[ Licenses ]</a>',
+  '<button class="sl" id="licB" type="button">[ ライセンス ]</button>': '<button class="sl" id="licB" type="button">[ Licenses ]</button>',
+  '<button class="sl" id="quitB" type="button">[ 終了 ]</button>': '<button class="sl" id="quitB" type="button">[ Quit ]</button>',
+  // licence.ts・shell.ts
+  '+-- ライセンス ---': '+-- Licenses ---',
+  '<span class="lab">このゲームに入っている、ほかの人が作った物のライセンス。':
+    '<span class="lab">Licenses of the fonts and code in this game.',
+  '読んでいる…': 'Loading...',
+  '読めなかった。少し待って、もう一度開いてください。': 'Couldn’t load. Wait a moment and open this again.',
+  '<span class="lab">Electron と Chromium の分は、ゲームのフォルダーの':
+    '<span class="lab">For Electron and Chromium, see this file in the game folder:',
+  次へ: 'Next',
+  前へ: 'Previous',
+  '保存を書けない。ディスクの空きを確かめてください。': 'Could not save. Check your free disk space.',
+  窓と全画面: 'Display mode',
+  全画面: 'Fullscreen',
+  窓: 'Window',
+  中断してゲームを終える: 'Save and quit',
+  ゲームを終える: 'Quit game',
   // inventory.ts
   素手: 'Bare Hands',
   '×{0}（{1}%）': ' x{0} ({1}%)',

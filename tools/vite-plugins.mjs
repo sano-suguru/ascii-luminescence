@@ -280,18 +280,19 @@ export function inlineAll() {
 // ---- ライセンスと版 ----
 /** ライセンスの文を一緒に配る物（node_modules の中の名前と、見出し） */
 const LICENSED = [
-  ['@fontsource/jetbrains-mono', 'フォント JetBrains Mono'],
-  ['@fontsource/m-plus-1-code', 'フォント M PLUS 1 Code'],
-  ['@fontsource/biz-udgothic', 'フォント BIZ UDGothic'],
-  ['@fontsource/noto-sans-runic', 'フォント Noto Sans Runic'],
+  ['@fontsource/jetbrains-mono', 'JetBrains Mono'],
+  ['@fontsource/m-plus-1-code', 'M PLUS 1 Code'],
+  ['@fontsource/biz-udgothic', 'BIZ UDGothic'],
+  ['@fontsource/noto-sans-runic', 'Noto Sans Runic'],
   ['three', 'three.js'],
 ];
-export function licenses() {
+/** app：アプリ版（Electron の分を足す） */
+export function licenses(app = false) {
   return {
     name: 'licenses',
     apply: 'build',
     generateBundle() {
-      const text = LICENSED.map(
+      const text = [...LICENSED, ...(app ? [['electron', 'Electron']] : [])].map(
         ([pkg, title]) =>
           `${'='.repeat(72)}\n${title}\n${'='.repeat(72)}\n\n${readFileSync(join(root, 'node_modules', pkg, 'LICENSE'), 'utf8').trim()}\n`,
       );

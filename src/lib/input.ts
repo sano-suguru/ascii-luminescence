@@ -20,6 +20,7 @@ import { saveGrave, startNewRun } from './results.ts';
 import { lockFailed, menuOnHide, menuOnUnlock, relockClick, stepSnd, tryLock, updateResume } from './screens.ts';
 import { adv, clock, gear, gfx, guide, here, keys, saved, ui } from './state.ts';
 import { clearHint, cycleUi, flashHint, isPaused, renderChron, renderHelp, renderStatus, setHelp } from './status.ts';
+import { initShell } from './shell.ts';
 import { initTouch } from './touch.ts';
 import { initTouchpad, releaseTouch } from './touchpad.ts';
 
@@ -351,12 +352,19 @@ export function initInput(): void {
     // 窓の外で離したボタンは伝わらないので、待っている手を忘れる（戻った時に、勝手に溜め始めないように）
     gear.want = [];
   });
-  // ページが隠れたら（アプリの切り替えなど）、押しているキーと指を離したことにし、溜めている詠唱を散らし、探索中ならメニューを開いて止める（src/lib/screens.ts の menuOnHide）
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) return;
+  // ページが隠れたら（アプリの切り替えなど）、押しているキーと指を離したことにし、溜めている詠唱を散らし、探索中ならメニューを開いて止める（src/lib/screens.ts の menuOnHide）。
+  // アプリ版は、隠れなくても、前面から外れただけで止める（別の画面で作業している間に、倒されないように）
+  const away = (): void => {
     for (const k in keys) keys[k] = false;
     ui.dragging = false;
     releaseTouch();
     if (menuOnHide()) setMenu(true);
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) away();
+  });
+  initShell(away, () => {
+    if (ui.menuOpen) renderMenu();
+    if (!ui.started) redrawIntroLater();
   });
 }

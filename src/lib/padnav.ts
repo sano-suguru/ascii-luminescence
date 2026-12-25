@@ -8,6 +8,7 @@ import { showBeast } from './gallery.ts';
 import { renderHotbar } from './hotbar.ts';
 import { buildIntroPanel } from './intro.ts';
 import { autoEquip, renderInv, setInv, updatePackSel } from './inventory.ts';
+import { licenceBack, licenceOpen } from './licence.ts';
 import { menuGo, menuSet, returnToTitle, setMenu } from './menu.ts';
 import { closeAltar } from './panels.ts';
 import { stepSetting } from './settings.ts';
@@ -41,14 +42,15 @@ export function screenNow(): Screen | null {
     const el = document.getElementById('intropanel');
     return (
       el && {
-        id: 'intro-' + ui.introMode,
+        // ライセンスの本文は、一覧とは別の画面として扱う（開いた時は［次へ］、戻った時は開いた物を選ぶ）
+        id: 'intro-' + ui.introMode + (ui.introMode === 'lic' && licenceOpen() ? '-text' : ''),
         el,
         first: ui.introMode === 'main' ? ['#cont', '#enter'] : ['button'],
         ...(ui.introMode === 'main'
           ? {}
           : {
               back: () => {
-                ui.introMode = 'main';
+                if (ui.introMode !== 'lic' || !licenceBack()) ui.introMode = 'main';
                 buildIntroPanel();
               },
             }),

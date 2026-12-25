@@ -83,6 +83,20 @@ await withBrowser(async ({ browser, base }) => {
   is((await text('#intropanel')).includes('伝承を使って'), 'タイトル：解放の画面が開かない');
   await press('B');
   is((await picked()) === '[ 解放 ]', '解放：B で戻らない');
+  // ライセンス：一覧から本文へ、めくって、B で一覧、もう一度 B でタイトル
+  await find('[ ライセンス ]');
+  await press('A');
+  for (let i = 0; i < 50 && !(await text('#intropanel')).includes('three.js'); i++) await new Promise((r) => setTimeout(r, 100));
+  await find('Noto Sans Runic');
+  await press('A', 'A');
+  is(
+    (await text('#intropanel')).includes('2 / ') && (await picked()).includes('次へ'),
+    `ライセンス：本文を開いて、めくれない（${await picked()}）`,
+  );
+  await press('B');
+  is((await picked()).includes('Noto Sans Runic'), `ライセンス：B で一覧に戻らない（${await picked()}）`);
+  await press('B');
+  is((await picked()) === '[ ライセンス ]', `ライセンス：B でタイトルに戻らない（${await picked()}）`);
   // パッドの後、画面を指で押した最初の1回も効く（押した瞬間に文言を描き直すと、押したボタンが入れ替わって click が消える）
   await E(() => {
     const b = document.getElementById('unlockB'),

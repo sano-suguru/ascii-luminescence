@@ -7,7 +7,7 @@
     "build": "vite build",
     "build:test": "vite build --mode test",
     "build:artifact": "vite build --mode artifact",
-    "lint": "oxlint --type-aware -c .oxlintrc.json tools tests .claude/hooks src/main.js src/lib worker vite.config.mjs vitest.config.mjs",
+    "lint": "oxlint --type-aware -c .oxlintrc.json tools tests app .claude/hooks src/main.js src/lib worker vite.config.mjs vitest.config.mjs",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "test:unit": "vitest run",
@@ -28,6 +28,9 @@
     "verify": "pnpm check && pnpm test",
     "serve": "vite build && node tools/serve.mjs",
     "where": "node tools/where.mjs",
+    "app": "node tools/app.mjs",
+    "app:pack": "node tools/app.mjs --pack linux,win",
+    "app:test": "xvfb-run -a -s \"-screen 0 1280x800x24\" node tests/app.mjs",
     "deploy": "vite build && pnpm dlx wrangler@4 deploy"
   },
   "dependencies": {

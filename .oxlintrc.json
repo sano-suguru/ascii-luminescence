@@ -71,6 +71,15 @@
       "env": { "node": true }
     },
     {
+      // アプリ版の本体（Electron の Node）。preload.cjs は、ページより先に窓の中で走るので、ブラウザの名前も使う
+      "files": ["app/**"],
+      "env": { "node": true }
+    },
+    {
+      "files": ["app/preload.cjs"],
+      "env": { "browser": true, "commonjs": true }
+    },
+    {
       // テストの page.evaluate の中はブラウザで動く
       "files": ["tests/**"],
       "env": { "browser": true },

@@ -9,6 +9,7 @@
 // タッチのボタン（#touchbar）：[全画面]（タイトルで、全画面にできて、まだ全画面でない時だけ）・[装備]・[メニュー]（探索中だけ。CSS が出し分ける）
 import { must } from './array.ts';
 import { fitPanels, initFitPanels } from './layout.ts';
+import { appShell } from './shell.ts';
 import { applyText } from './textsize.ts';
 import { ui } from './state.ts';
 
@@ -85,7 +86,7 @@ const MOUSE_BACK = 12;
 
 /** 全画面のボタンを、全画面にできて、まだ全画面でない時だけ出す */
 export function updateFullscreenButton(): void {
-  must(document.getElementById('fsB'), '#fsB').hidden = !document.fullscreenEnabled || !!document.fullscreenElement;
+  must(document.getElementById('fsB'), '#fsB').hidden = !!appShell() || !document.fullscreenEnabled || !!document.fullscreenElement;
 }
 
 /** ボタンを押した時にすること（装備の画面とメニューの開け閉めは、キーの Tab・Esc と同じ処理を渡す） */
