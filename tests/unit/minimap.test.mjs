@@ -120,7 +120,8 @@ describe('見えていない所の明るさ', () => {
         fovVis: new Uint32Array(NCELL),
         fovStamp: 1,
       });
-      Object.assign(player, { x: (MW / 2) * CELL, z: (MH / 2) * CELL, yaw: 0 });
+      // 階段が地図の窓に入るように、階段のそばに立つ
+      Object.assign(player, { x: ((D.stairs % MW) + 3) * CELL, z: Math.floor(D.stairs / MW) * CELL, yaw: 0 });
       MM.drawMap();
       const lin = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4),
         lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b),

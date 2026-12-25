@@ -292,8 +292,8 @@ export const EN: Readonly<Record<string, string>> = {
   '<b>[右手]</b>': '<b>[Right hand]</b>',
   '<b>左クリック</b>': '<b>Left mouse</b>',
   '<b>[左手]</b>': '<b>[Left hand]</b>',
-  'まだ気づかれていない。暗い所にいるほど見つかりにくく、先に仕掛けられる':
-    "It hasn't noticed you. In the dark you are harder to spot, and you can strike first",
+  'まだ気づかれていない。眠っている敵には、一撃が3倍効く。暗い所ほど見つかりにくい':
+    'They haven’t noticed you. A sleeping foe takes triple from the first blow, and the dark hides you',
   'で装備の画面。拾ったルーンを、手や枠に付け替える': 'opens your gear. Fit the runes you find into your hands and slots',
   '<b>[装備]</b>': '<b>[Gear]</b>',
   'で歩く。<b>マウス</b>で見回す': 'to walk. <b>Mouse</b> to look around',
@@ -706,7 +706,7 @@ export const EN: Readonly<Record<string, string>> = {
   '{0}がいる。この地の主だ。': '{The 0} is here. This place belongs to it.',
   '{0}が、洞窟の奥で眠っている。': '{The 0} is asleep deep in the cave.',
   '{0}が{1}。': 'You see {a 0}. {1}.',
-  '眠っている。忍び寄れば、気づかれずに通り抜けられるかもしれない': 'It is asleep. Step softly, and you might slip past',
+  '眠っている。忍び寄って深い一撃を入れるか、そっと通り抜けるか': 'It is asleep. Creep up and strike deep, or slip past',
   '何かが、すぐ近くで空気を揺らしている……。': 'Something is stirring the air, very close by…',
   // moves.ts
   槍: 'spear',
