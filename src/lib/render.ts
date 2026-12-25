@@ -4,12 +4,13 @@
 import { must, nth } from './array.ts';
 import { RAMP_CH, RUNE_CHARS } from './glyphs.ts';
 import { say } from './lang.ts';
-import { dCol, dPar, dPos, ptCol, ptGly, ptPos, ptSize } from './particles.ts';
+import { dPos, packDyn, sCol, sPar, sPtCol, sPtGly, sPtPos } from './particles.ts';
+import { sight, updateSight } from './sight.ts';
 import { RUNE_FONT } from './runes.ts';
-import { WATER_FS, WATER_VS } from './shaders.ts';
+import { FADE_BACK, FADE_FINE, WATER_FS, WATER_VS } from './shaders.ts';
 import { buf, cellData, DLC, DLP, gfx, hudInfo, SL, SLP, ui } from './state.ts';
 import { fogCol, T } from './three.ts';
-import type { BufferGeometry, Camera } from 'three';
+import type { Box3, BufferGeometry, Camera, Vector3 } from 'three';
 import { CELL, MH, MW, NCELL } from './world.ts';
 
 // ---------------------------------------------------------------- glyph atlas
@@ -60,13 +61,14 @@ export function noBounds(geo: BufferGeometry): void {
 }
 
 // ---------------------------------------------------------------- dynamic glyph billboards
-/** 置いた文字の数（buf.dn）を、描く形と属性に渡す */
+/** 置いた文字の数（buf.dn）と、縮めた値を、描く形と属性に渡す */
 export function flushDyn(): void {
+  packDyn(buf.dn);
   must(gfx.dynGeo, '置いた文字の形').instanceCount = buf.dn;
   for (const [a, s] of [
     [must(gfx.aPos, '置いた文字の位置'), 3],
-    [must(gfx.aCol, '置いた文字の色'), 3],
-    [must(gfx.aPar, '置いた文字の大きさなど'), 4],
+    [must(gfx.aCol, '置いた文字の色と大きさ'), 4],
+    [must(gfx.aPar, '置いた文字の文字と向き'), 2],
   ] as const) {
     a.clearUpdateRanges();
     a.addUpdateRange(0, Math.max(1, buf.dn * s)); // 0 を渡すと、配列の全部を送ってしまう
@@ -119,17 +121,29 @@ export function makeWater(): void {
 // 視野の錐体と、それを作る行列（作る時に乱数を引かない物なので、ここで作る）
 const _frus = new T.Frustum(),
   _pm = new T.Matrix4();
-/** 区切りごとの文字を、霧で見えなくなる距離より近く、視野の中にある物だけ描く（描いた文字の数を hudInfo.chunksDrawn に数える） */
+/** 点 p から箱 b の一番近い所までの距離 */
+const toBox = (b: Box3, p: Vector3): number => b.distanceToPoint(p);
+/**
+ * 区切りごとの文字を、霧で見えなくなる距離より近く、視野の中にあり、壁の向こうでない（src/lib/sight.ts）物だけ描く。遠い区切りでは、奥の層と細かい文字を省く
+ * （描いた文字の数を hudInfo.chunksDrawn に数える）
+ */
 export function cullChunks(): void {
   gfx.camera.updateMatrixWorld();
   _pm.multiplyMatrices(gfx.camera.projectionMatrix, gfx.camera.matrixWorldInverse);
   _frus.setFromProjectionMatrix(_pm);
-  const maxD = 2.4 / must(gfx.U, '分け合う値').uFogDen.value;
+  const maxD = 2.4 / must(gfx.U, '分け合う値').uFogDen.value,
+    n0 = sight.n;
+  updateSight();
+  if (sight.n !== n0) for (const c of gfx.chunks) c.seen = sight.all || c.refs.some((r) => sight.cells[r]);
   hudInfo.chunksDrawn = 0;
   for (const c of gfx.chunks) {
-    const d = c.sphere.center.distanceTo(gfx.camera.position) - c.sphere.radius;
-    c.mesh.visible = d < maxD && _frus.intersectsSphere(c.sphere);
-    if (c.mesh.visible) hudInfo.chunksDrawn += c.count;
+    const d = c.seen ? toBox(c.box, gfx.camera.position) : Infinity;
+    c.mesh.visible = d < maxD && _frus.intersectsBox(c.box);
+    if (!c.mesh.visible) continue;
+    const cnt = c.ends[d < FADE_FINE ? 2 : d < FADE_BACK ? 1 : 0];
+    c.mesh.geometry.setDrawRange(0, cnt * 6);
+    c.mesh.visible = cnt > 0;
+    hudInfo.chunksDrawn += cnt;
   }
 }
 
@@ -270,23 +284,21 @@ export function initRenderer(): boolean {
     gfx.dynGeo.setAttribute('uv', must(pg.attributes['uv'], '板の形'));
   }
   gfx.aPos = new T.InstancedBufferAttribute(dPos, 3).setUsage(T.DynamicDrawUsage);
-  gfx.aCol = new T.InstancedBufferAttribute(dCol, 3).setUsage(T.DynamicDrawUsage);
-  gfx.aPar = new T.InstancedBufferAttribute(dPar, 4).setUsage(T.DynamicDrawUsage);
+  gfx.aCol = new T.InstancedBufferAttribute(sCol, 4, true).setUsage(T.DynamicDrawUsage);
+  gfx.aPar = new T.InstancedBufferAttribute(sPar, 2).setUsage(T.DynamicDrawUsage);
   gfx.dynGeo.setAttribute('iPos', gfx.aPos);
   gfx.dynGeo.setAttribute('iCol', gfx.aCol);
-  gfx.dynGeo.setAttribute('iP', gfx.aPar);
+  gfx.dynGeo.setAttribute('iPar', gfx.aPar);
   gfx.dynGeo.instanceCount = 0;
   noBounds(gfx.dynGeo);
 
   // ---------------------------------------------------------------- particles
   gfx.ptGeo = new T.BufferGeometry();
-  gfx.bpPos = new T.BufferAttribute(ptPos, 3).setUsage(T.DynamicDrawUsage);
-  gfx.bpCol = new T.BufferAttribute(ptCol, 3).setUsage(T.DynamicDrawUsage);
-  gfx.bpSize = new T.BufferAttribute(ptSize, 1).setUsage(T.DynamicDrawUsage);
-  gfx.bpGly = new T.BufferAttribute(ptGly, 1).setUsage(T.DynamicDrawUsage);
+  gfx.bpPos = new T.BufferAttribute(sPtPos, 3).setUsage(T.DynamicDrawUsage);
+  gfx.bpCol = new T.BufferAttribute(sPtCol, 4, true).setUsage(T.DynamicDrawUsage);
+  gfx.bpGly = new T.BufferAttribute(sPtGly, 1).setUsage(T.DynamicDrawUsage);
   gfx.ptGeo.setAttribute('position', gfx.bpPos);
   gfx.ptGeo.setAttribute('aCol', gfx.bpCol);
-  gfx.ptGeo.setAttribute('aSize', gfx.bpSize);
   gfx.ptGeo.setAttribute('aGlyph', gfx.bpGly);
   noBounds(gfx.ptGeo);
 

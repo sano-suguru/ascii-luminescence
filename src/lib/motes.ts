@@ -4,7 +4,8 @@
 import { must, nth } from './array.ts';
 import { G } from './glyphs.ts';
 import { cellLight, ceilAt } from './lightmap.ts';
-import { killP, P, ptCol, ptGly, ptPos, ptSize, respawnDust, spawn } from './particles.ts';
+import { wave } from './math.ts';
+import { killP, P, packPoints, ptCol, ptGly, ptPos, ptSize, respawnDust, spawn } from './particles.ts';
 import { mpick, mr } from './random.ts';
 import { DUST_N, GAS_N, P0 } from './shaders.ts';
 import { blaze, buf, dust, gfx, here, player } from './state.ts';
@@ -21,10 +22,10 @@ const GAS_OFFS: readonly (readonly [number, number])[] = (() => {
   return o.sort((a, b) => a[0] * a[0] + a[1] * a[1] - (b[0] * b[0] + b[1] * b[1]));
 })();
 /**
- * 沼のガスの粒：プレイヤーのまわり 12 マスの、ガスのあるマスに、濃さに合わせて 1 から 3 粒（全部で GAS_N まで）。使わなかった粒は大きさを 0 にする。
+ * 沼のガスの粒：プレイヤーのまわり 12 マスの、ガスのあるマスに、濃さに合わせて 1 から 3 粒（全部で GAS_N まで）。使わなかった粒は大きさを 0 にする。置いた粒の数を返す。
  * 近いマスから置くので、濃い沼で GAS_N に届いた時は、遠いマスの粒が出ない
  */
-export function updateGasPoints(t: number): void {
+export function updateGasPoints(t: number): number {
   let gi = 0;
   if (blaze.gasAny) {
     const pcx = Math.floor(player.x / CELL),
@@ -61,6 +62,7 @@ export function updateGasPoints(t: number): void {
     }
   }
   for (let k = gi; k < GAS_N; k++) ptSize[DUST_N + k] = 0;
+  return gi;
 }
 
 /** 川のさざ波：プレイヤーから 18 以内の流れる水のマスに、流れの向きへ動く粒を出す（凍った川・溶岩になった川には出さない） */
@@ -77,90 +79,95 @@ export function riverFX(dt: number): void {
   }
 }
 
+/** wave の位相をこれだけずらすと cos になる */
+const QUARTER = Math.PI / 2;
 /** 粒子を1歩進めて描く配列に書く（川のさざ波を出し、塵を漂わせ（遠い・天井より上・降る層で床に着いた塵は置き直す）、粒子を動かして寿命の尽きた物を消し、ガスの粒を置く）。最後に、描く数を GPU に渡す */
 export function updateParticles(dt: number, t: number): void {
   riverFX(dt);
   const px = player.x,
     pz = player.z;
+  const fall = level().stratum.fall,
+    drop = fall ? (fall === 'snow' ? 0.45 : 0.3) * dt : 0,
+    drift = 0.13 * dt;
+  // 毎フレーム何百回も通るので、中では nth を使わない（範囲は DUST_N と buf.pN で決まる）
   for (let i = 0; i < DUST_N; i++) {
-    const ph = nth(dust.ph, i);
-    dust.x[i] = nth(dust.x, i) + Math.sin(t * 0.31 + ph) * 0.13 * dt;
-    dust.z[i] = nth(dust.z, i) + Math.cos(t * 0.27 + ph * 1.3) * 0.13 * dt;
-    dust.y[i] = nth(dust.y, i) + (Math.sin(t * 0.21 + ph * 2) * 0.06 + 0.015) * dt;
-    const dx = nth(dust.x, i) - px,
-      dz = nth(dust.z, i) - pz;
-    if (level().stratum.fall) {
-      dust.y[i] = nth(dust.y, i) - (level().stratum.fall === 'snow' ? 0.45 : 0.3) * dt;
-      dust.x[i] = nth(dust.x, i) + Math.sin(t * 0.7 + ph) * 0.2 * dt;
-    }
-    if (
-      dx * dx + dz * dz > 16 * 16 ||
-      nth(dust.y, i) > (ceilAt(nth(dust.x, i), nth(dust.z, i)) ?? NaN) - 0.05 ||
-      (level().stratum.fall && nth(dust.y, i) < 0.05)
-    )
+    const ph = dust.ph[i] ?? 0;
+    let x = (dust.x[i] ?? 0) + wave(t * 0.31 + ph) * drift,
+      y = (dust.y[i] ?? 0) + (wave(t * 0.21 + ph * 2) * 0.06 + 0.015) * dt - drop,
+      z = (dust.z[i] ?? 0) + wave(t * 0.27 + ph * 1.3 + QUARTER) * drift;
+    const dx = x - px,
+      dz = z - pz;
+    if (fall) x += wave(t * 0.7 + ph) * 0.2 * dt;
+    dust.x[i] = x;
+    dust.y[i] = y;
+    dust.z[i] = z;
+    if (dx * dx + dz * dz > 16 * 16 || y > (ceilAt(x, z) ?? NaN) - 0.05 || (fall && y < 0.05)) {
       respawnDust(i, false);
-    const l = cellLight(nth(dust.x, i), nth(dust.z, i));
-    const dd = Math.hypot(nth(dust.x, i) - px, nth(dust.y, i) - EYE, nth(dust.z, i) - pz),
-      lan = Math.max(0, 1 - dd / 7);
-    const tw = 0.5 + 0.5 * Math.sin(t * (0.7 + (ph % 1) * 1.3) + ph * 9),
-      k = 0.2 + 0.8 * tw;
-    const i3 = i * 3;
-    ptPos[i3] = nth(dust.x, i);
-    ptPos[i3 + 1] = nth(dust.y, i);
-    ptPos[i3 + 2] = nth(dust.z, i);
+      x = dust.x[i] ?? 0;
+      y = dust.y[i] ?? 0;
+      z = dust.z[i] ?? 0;
+    }
+    const l = cellLight(x, z),
+      ex = x - px,
+      ey = y - EYE,
+      ez = z - pz,
+      lan = Math.max(0, 1 - Math.sqrt(ex * ex + ey * ey + ez * ez) / 7),
+      k = 0.6 + 0.4 * wave(t * (0.7 + (ph % 1) * 1.3) + ph * 9),
+      i3 = i * 3;
+    ptPos[i3] = x;
+    ptPos[i3 + 1] = y;
+    ptPos[i3 + 2] = z;
     ptCol[i3] = (0.012 + l[0] * 0.2 + lan * lan * 0.09) * k;
     ptCol[i3 + 1] = (0.01 + l[1] * 0.2 + lan * lan * 0.085) * k;
     ptCol[i3 + 2] = (0.026 + l[2] * 0.2 + lan * lan * 0.13) * k;
-    ptSize[i] = nth(dust.s, i);
-    ptGly[i] = nth(dust.g, i);
+    ptSize[i] = dust.s[i] ?? 0;
+    ptGly[i] = dust.g[i] ?? 0;
   }
+  const drag = 1 - 0.5 * dt,
+    dragY = 1 - 0.15 * dt;
   for (let i = 0; i < buf.pN;) {
-    P.age[i] = nth(P.age, i) + dt;
-    if (nth(P.age, i) >= nth(P.life, i)) {
+    const age = (P.age[i] ?? 0) + dt,
+      life = P.life[i] ?? 0;
+    P.age[i] = age;
+    if (age >= life) {
       killP(i);
       continue;
     }
-    const ph = nth(P.ph, i),
-      ty = nth(P.ty, i);
-    P.vx[i] = nth(P.vx, i) + Math.sin(t * 1.7 + ph) * 0.35 * dt;
-    P.vz[i] = nth(P.vz, i) + Math.cos(t * 1.3 + ph * 1.3) * 0.35 * dt;
-    if (ty === 0) P.vy[i] = nth(P.vy, i) + 0.2 * dt;
-    const drag = 1 - 0.5 * dt;
-    P.vx[i] = nth(P.vx, i) * drag;
-    P.vz[i] = nth(P.vz, i) * drag;
-    P.vy[i] = nth(P.vy, i) * (1 - 0.15 * dt);
-    P.x[i] = nth(P.x, i) + nth(P.vx, i) * dt;
-    P.y[i] = nth(P.y, i) + nth(P.vy, i) * dt;
-    P.z[i] = nth(P.z, i) + nth(P.vz, i) * dt;
-    const a = nth(P.age, i) / nth(P.life, i);
+    const ph = P.ph[i] ?? 0,
+      ty = P.ty[i] ?? 0,
+      vx = ((P.vx[i] ?? 0) + wave(t * 1.7 + ph) * 0.35 * dt) * drag,
+      vy = ((P.vy[i] ?? 0) + (ty === 0 ? 0.2 * dt : 0)) * dragY,
+      vz = ((P.vz[i] ?? 0) + wave(t * 1.3 + ph * 1.3 + QUARTER) * 0.35 * dt) * drag,
+      x = (P.x[i] ?? 0) + vx * dt,
+      y = (P.y[i] ?? 0) + vy * dt,
+      z = (P.z[i] ?? 0) + vz * dt;
+    P.vx[i] = vx;
+    P.vy[i] = vy;
+    P.vz[i] = vz;
+    P.x[i] = x;
+    P.y[i] = y;
+    P.z[i] = z;
+    const a = age / life;
     // ふつうの粒は 0.2 秒かけて明るくなる。寿命の短い粒（当たりの火花・水しぶき）は、明るくなる前に消えないよう、寿命の4分の1で。種類 3 は、出た瞬間が一番明るい
-    let k = ty === 3 ? (1 - a) * (1 - a) : ty === 4 ? 1 : Math.min(1, nth(P.age, i) / Math.min(0.2, 0.25 * nth(P.life, i))) * (1 - a);
-    if (ty === 1) k = k * (0.6 + 0.4 * Math.sin(t * 4 + ph));
+    let k = ty === 3 ? (1 - a) * (1 - a) : ty === 4 ? 1 : Math.min(1, age / Math.min(0.2, 0.25 * life)) * (1 - a);
+    if (ty === 1) k = k * (0.6 + 0.4 * wave(t * 4 + ph));
     const j = P0 + i,
       j3 = j * 3;
-    ptPos[j3] = nth(P.x, i);
-    ptPos[j3 + 1] = nth(P.y, i);
-    ptPos[j3 + 2] = nth(P.z, i);
-    if (ty === 0) {
-      ptCol[j3] = nth(P.r, i) * k;
-      ptCol[j3 + 1] = nth(P.g, i) * Math.pow(k, 1.7);
-      ptCol[j3 + 2] = nth(P.b, i) * Math.pow(k, 2.4);
-    } else {
-      ptCol[j3] = nth(P.r, i) * k;
-      ptCol[j3 + 1] = nth(P.g, i) * k;
-      ptCol[j3 + 2] = nth(P.b, i) * k;
-    }
-    ptSize[j] = nth(P.sz, i);
-    ptGly[j] = nth(P.gl, i);
+    ptPos[j3] = x;
+    ptPos[j3 + 1] = y;
+    ptPos[j3 + 2] = z;
+    ptCol[j3] = (P.r[i] ?? 0) * k;
+    ptCol[j3 + 1] = (P.g[i] ?? 0) * (ty === 0 ? Math.pow(k, 1.7) : k);
+    ptCol[j3 + 2] = (P.b[i] ?? 0) * (ty === 0 ? Math.pow(k, 2.4) : k);
+    ptSize[j] = P.sz[i] ?? 0;
+    ptGly[j] = P.gl[i] ?? 0;
     i++;
   }
-  updateGasPoints(t);
-  const total = P0 + buf.pN;
+  const total = packPoints(updateGasPoints(t), buf.pN);
   must(gfx.ptGeo).setDrawRange(0, total);
   for (const [a, s] of [
     [must(gfx.bpPos), 3],
-    [must(gfx.bpCol), 3],
-    [must(gfx.bpSize), 1],
+    [must(gfx.bpCol), 4],
     [must(gfx.bpGly), 1],
   ] as const) {
     a.clearUpdateRanges();

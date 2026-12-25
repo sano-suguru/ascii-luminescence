@@ -26,30 +26,42 @@ float pickOf(vec3 p, float bit){
   return mod(floor(m/bit),2.0);
 }
 `;
+/**
+ * 頂点の値を 16 ビットの整数に縮める時の、値の上限（0 から上限を 0 から 1 に縮めて送り、シェーダーの中で上限を掛けて戻す）：
+ * 階の文字の灯りの重み weight・大きさ size・色 color・光り emis、置いた文字と粒子の色 glow（強く光る文字は 1 を大きく越える）・大きさ span・向き turn（ラジアン）
+ */
+export const PACK = { weight: 2, size: 4, color: 4, emis: 4, glow: 16, span: 8, turn: 6.2831853 } as const;
+/** 遠くで省く文字が、縮んで消えきる距離（m）：奥の層（霧でほとんど見えない）・細かい文字（床の字の列が、画面の1画素ほどに詰まる） */
+export const FADE_BACK = 24,
+  FADE_FINE = 13;
 /** 測る描画で、描く部品ごとの印（マスの印の絵の赤に、和で入れる）：迷宮の動かない文字・水面・置いた文字 */
 export const PICK_STATIC = 1,
   PICK_WATER = 2,
   PICK_DYN = 4;
 /**
- * 迷宮の動かない文字（壁・床・備品など）の頂点シェーダー。文字1つは四角1枚（頂点4つ）で、i で始まる値は文字ごとの値（4つの頂点に同じ値。
- * iM0・iM1・iM2・iM3 は文字の置き方の行列の列。src/lib/build.ts の buildWorld が写す）
+ * 迷宮の動かない文字（壁・床・備品など）の頂点シェーダー。文字1つは四角1枚（頂点4つ。角は頂点の番号の下の2桁）で、値は文字ごと（4つの頂点に同じ値。
+ * src/lib/build.ts の buildWorld が PACK の上限で縮めて写す）：position は真ん中の位置、iRot は向き（左右の向きの cos・sin と、上下の傾きの cos・sin）、iLight は3つの灯りの重みと大きさ、
+ * iCol は色と揺れの位相、iEmit は光りと溶岩の冷めた皮か、iId は文字と3つの灯りの番号（1 から。0 は無し）、iKind は種類と遠くで省く段
  */
 export const STATIC_VS = `
 #define NSL ${NSL}
 #define NDL ${NDL}
-attribute float iGlyph; attribute vec3 iColor; attribute vec4 iEmit; attribute vec3 iLI; attribute vec3 iLW; attribute vec3 iM0; attribute vec3 iM1; attribute vec3 iM2; attribute vec3 iM3;
+attribute vec4 iRot; attribute vec4 iLight; attribute vec4 iCol; attribute vec2 iEmit; attribute vec4 iId; attribute vec4 iKind;
 uniform float uTime; uniform vec3 uSL[NSL]; uniform vec4 uDLP[NDL]; uniform vec3 uDLC[NDL]; uniform float uFogDen; uniform float uRamp[16]; uniform float uAmb; uniform sampler2D uCell; uniform float uCollT; uniform vec4 uDay; uniform vec3 uCamP; uniform vec3 uCutP; uniform float uCut;
 varying vec2 vUv; varying vec3 vCol; varying float vFog; varying float vPick;
 ${GLSL_COMMON}
 void main(){
-  float kind=iEmit.z; float ph=iEmit.y;
-  vec3 pos=position;
+  float kind=iKind.x, ph=iCol.w, iGlyph=iId.x; vec3 iColor=iCol.rgb*${PACK.color}.0;
+  vec3 ctr=position;
+  // 奥の層と細かい文字は、遠いほど縮めて、区切りごと省く所では消えている
+  float cd=distance(ctr,cameraPosition), size=iLight.w*${PACK.size}.0;
+  if(iKind.y>0.5){ float cut=iKind.y>1.5?${FADE_FINE}.0:${FADE_BACK}.0; size*=1.0-smoothstep(cut*0.7,cut,cd); }
+  int corner=gl_VertexID&3;
+  vec2 cuv=vec2(float(corner&1),1.0-float(corner>>1)), pos=cuv-0.5;
   if(kind>4.5&&kind<5.5) pos.x+=sin(uTime*1.4+ph*40.0)*0.16*(pos.y+0.5);
   if(kind>12.5&&kind<13.5) pos.x+=sin(uTime*1.1+ph*40.0)*0.08*(pos.y+0.5);
-  mat4 glyphM=mat4(vec4(iM0,0.0),vec4(iM1,0.0),vec4(iM2,0.0),vec4(iM3,1.0));
-  vec4 wp=modelMatrix*glyphM*vec4(pos,1.0);
-  vec3 ctr=(modelMatrix*glyphM*vec4(0.0,0.0,0.0,1.0)).xyz;
-  vec3 n=normalize(mat3(modelMatrix)*mat3(glyphM)*vec3(0.0,0.0,1.0));
+  vec3 rt=vec3(iRot.x,0.0,-iRot.y), up=vec3(iRot.y*iRot.w,iRot.z,iRot.x*iRot.w), n=vec3(iRot.y*iRot.z,-iRot.w,iRot.x*iRot.z);
+  vec4 wp=vec4(ctr+(rt*pos.x+up*pos.y)*size,1.0);
   float cutG=0.0;
   if(uCut>0.5){ vec3 seg=uCutP-uCamP; float L2=max(dot(seg,seg),1e-4); float tc=clamp(dot(ctr-uCamP,seg)/L2,0.0,1.0);
     float rc=mix(2.6,0.9,tc), dc=length(ctr-(uCamP+seg*tc));
@@ -69,8 +81,9 @@ void main(){
   if(evf>40.0&&evf<80.0){ if(kind>4.5&&kind<5.5) wp.xyz=vec3(0.0,-1000.0,0.0); else if(isFloor) wp.y+=0.05+sin(uTime*1.5+ctr.x*1.7)*0.015; }
   if(kind>2.5&&kind<3.5){ wp.y+=(sin(ctr.x*1.7+uTime*1.6)+sin(ctr.z*1.3-uTime*1.1))*0.018; }
   vec3 lit=vec3(0.0);
-  for(int k=0;k<3;k++){ float id=iLI[k]; if(id>-0.5) lit+=uSL[int(id+0.5)]*iLW[k]; }
+  for(int k=0;k<3;k++){ int id=int(iId[k+1]+0.5); if(id>0) lit+=uSL[id-1]*(iLight[k]*${PACK.weight}.0); }
   for(int i=0;i<NDL;i++){
+    if(uDLP[i].w<=0.0) continue; // 使っていない灯り
     vec3 d=uDLP[i].xyz-ctr; float dist=length(d); float x=clamp(1.0-dist/max(uDLP[i].w,0.001),0.0,1.0);
     float ndl=max(dot(n,d/max(dist,0.001))*0.6+0.4,0.0);
     lit+=uDLC[i]*x*x*ndl;
@@ -81,7 +94,7 @@ void main(){
   float lm=max(max(lit.r,lit.g),lit.b);
   lit*=1.55/(1.0+lm*0.8);
   float spd=0.4+fract(ph*17.3)*0.9;
-  float emis=iEmit.x*(0.72+0.28*sin(uTime*spd+ph*6.2831));
+  float emis=iEmit.x*${PACK.emis}.0*(0.72+0.28*sin(uTime*spd+ph*6.2831));
   if(kind<2.5||(kind>5.5&&kind<6.5)||(kind>7.5&&kind<9.5)) emis*=uAmb;
   float g=iGlyph;
   float tt=floor(uTime*(0.3+fract(ph*7.1)*0.5)+ph*31.0);
@@ -96,7 +109,6 @@ void main(){
     emis*=0.45+1.3*pow(0.5+0.5*sin(uTime*(1.2+ph*2.5)+ph*50.0),6.0);
   } else if(kind>2.5&&kind<3.5){
     float wv=sin(ctr.x*2.1+ctr.z*1.3-uTime*1.8);
-    if(iEmit.w>0.0005){ float an=(iEmit.w-0.001)*6.2831; vec2 fd=vec2(cos(an),sin(an)); wv=sin(dot(ctr.xz,fd)*1.8-uTime*3.2+sin(dot(ctr.xz,vec2(-fd.y,fd.x))*0.7+uTime*0.4)*0.9); }
     g = wv>0.62 ? 13.0 : (wv<-0.75 ? 29.0 : iGlyph);
     emis*=0.7+0.6*(0.5+0.5*wv);
   } else if(kind>6.5&&kind<7.5){
@@ -113,7 +125,7 @@ void main(){
     float f1=sin(ctr.x*0.9+ctr.z*0.4-uTime*0.55+sin(ctr.z*0.7+uTime*0.3)*1.6);
     float f2=sin(ctr.z*1.3-ctr.x*0.6+uTime*0.8);
     heat=clamp(0.5+0.32*f1+0.22*f2,0.0,1.0);
-    if(iEmit.w>0.5) heat*=0.22;
+    if(iEmit.y>0.5) heat*=0.22;
     else g = heat>0.82 ? 10.0 : (heat>0.55 ? 94.0 : (heat>0.32 ? 29.0 : 13.0));
     wp.y+=sin(uTime*1.3+ph*30.0)*0.02;
   }
@@ -145,11 +157,11 @@ void main(){
     if(cs.g>0.02){ float fk=cs.g*(1.6+0.6*sin(uTime*13.0+ph*30.0)); vCol=mix(vCol,vec3(1.0,0.5,0.12)*fk*2.2,min(1.0,cs.g*1.2)); if(hash(vec2(ph,floor(uTime*6.0)))>0.6) g=62.0; }
   }
   if(kind>12.5&&kind<13.5&&evf>15.0&&evf<25.0) vCol*=0.55;
-  vec2 dw=dawnOf(length(ctr-cameraPosition),ph);
+  vec2 dw=dawnOf(cd,ph);
   vCol=vCol*dw.x+(iColor*0.6+mix(vec3(0.30,0.16,0.62),vec3(0.62,0.34,0.12),clamp(uDawn.x/34.0,0.0,1.0)))*dw.y*1.6;
   if(dw.y>0.45) g=3.0+floor(hash(vec2(floor(uTime*18.0),ph*13.7))*90.0);
   if(cutG>0.5) vCol*=0.22; else if(cutG<-0.5) vCol=vCol*1.35+vec3(0.08,0.06,0.04);
-  vUv=glyphUV(g,uv);
+  vUv=glyphUV(g,cuv);
   vPick=uPick>0.5?pickOf(ctr,${PICK_STATIC}.0):0.0;
   vec4 mv=viewMatrix*wp;
   float dd=length(mv.xyz);
@@ -291,11 +303,14 @@ void main(){
 }`;
 /** dyn の文字（その時だけ描く文字）の頂点シェーダー */
 export const DYN_VS = `
-attribute vec3 iPos; attribute vec3 iCol; attribute vec4 iP;
+attribute vec3 iPos; attribute vec4 iCol; attribute vec2 iPar;
 uniform float uFogDen;
 varying vec2 vUv; varying vec3 vCol; varying float vFog; varying float vPick;
 ${GLSL_COMMON}
 void main(){
+  // 縮めて送った値を戻す：iP は、文字・大きさ・描き方と傾き・向き（src/lib/render.ts の flushDyn）
+  float md=floor(iPar.x/128.0);
+  vec4 iP=vec4(iPar.x-md*128.0,iCol.w*${PACK.span}.0,md<0.5?0.0:(md>500.0?2.0:1.0+(md-1.0)/256.0),iPar.y*${PACK.turn}/65535.0);
   vec2 p=position.xy*iP.y;
   vec4 mv;
   if(iP.z<0.5){ mv=viewMatrix*vec4(iPos,1.0); mv.xy+=p; }
@@ -305,7 +320,7 @@ void main(){
     else w+=vec3(p.x*c,p.y,-p.x*s);
     mv=viewMatrix*vec4(w,1.0);
   }
-  vCol=iCol; vUv=glyphUV(iP.x,uv);
+  vCol=iCol.rgb*${PACK.glow}.0; vUv=glyphUV(iP.x,uv);
   vPick=uPick>0.5?pickOf(iPos,${PICK_DYN}.0):0.0;
   float dd=length(mv.xyz); vFog=1.0-exp(-uFogDen*uFogDen*dd*dd);
   // 目の前で大きく写る字（主の体・階段の印）は、明るいと画面全体が白く飛ぶ（手元の武器の字は、これより小さい）：写る大きさに合わせて、色を保ったまま、にじみ始める明るさ
@@ -316,15 +331,15 @@ void main(){
 }`;
 /** 粒子（点）の頂点シェーダーとフラグメントシェーダー */
 export const PT_VS = `
-attribute vec3 aCol; attribute float aSize; attribute float aGlyph;
+attribute vec4 aCol; attribute float aGlyph;
 uniform float uScale; uniform float uFogDen;
 varying vec3 vCol; varying float vGlyph;
 void main(){
   vec4 mv=viewMatrix*vec4(position,1.0);
   float dd=length(mv.xyz);
-  vCol=aCol*exp(-uFogDen*uFogDen*dd*dd)*smoothstep(0.25,1.4,dd);
+  vCol=aCol.rgb*${PACK.glow}.0*exp(-uFogDen*uFogDen*dd*dd)*smoothstep(0.25,1.4,dd);
   vGlyph=aGlyph;
-  gl_PointSize=clamp(aSize*uScale/max(-mv.z,0.05),0.0,256.0);
+  gl_PointSize=clamp(aCol.w*${PACK.span}.0*uScale/max(-mv.z,0.05),0.0,256.0);
   gl_Position=projectionMatrix*mv;
 }`;
 export const PT_FS = `

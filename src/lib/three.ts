@@ -4,6 +4,7 @@
 // three.js は npm の three から組み立てに入れる（CDN からは読まない）。型は @types/three。
 import {
   AdditiveBlending,
+  Box3,
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,
@@ -51,6 +52,7 @@ import { nth } from './array.ts';
 /** three.js の使う部品と、画面の後処理の部品（光のにじみなど）。使う物だけを並べる（丸ごと入れると、組み立てた物が約1MB大きくなる） */
 export const T = {
   AdditiveBlending,
+  Box3,
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,

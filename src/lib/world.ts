@@ -27,8 +27,8 @@ export const D4 = [
   [0, 1],
   [0, -1],
 ] as const;
-/** 描画のまとまり（チャンク）の大きさと、横・奥の数 */
-export const CHUNK = 8,
+/** 描画のまとまり（区切り。視野の外と壁の向こうを、この単位で描かない）の大きさ（マス）と、横・奥の数 */
+export const CHUNK = 4,
   CXN = Math.ceil(MW / CHUNK),
   CZN = Math.ceil(MH / CHUNK);
 

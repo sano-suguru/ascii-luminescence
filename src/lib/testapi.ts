@@ -350,6 +350,10 @@ export function initTestApi(): void {
         if (o.w !== undefined && !(Number.isInteger(o.w) && o.w > 0)) return 'w must be a positive integer';
         return measure(o.cells, o.parts, o.w);
       },
+      // 階の灯り：種類・位置・届く距離・強さ・色
+      lights() {
+        return level().lights.map((L) => ({ type: L.type, x: L.x, y: L.y, z: L.z, rad: L.rad, int: L.int, col: [...L.col] }));
+      },
       // 今の階の部屋：真ん中の座標と、出来事・特別な部屋・脇の小部屋の種類（見どころの画面写真を撮る時に）
       rooms() {
         return level().rooms.map((r) => ({
