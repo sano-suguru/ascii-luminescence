@@ -588,6 +588,16 @@ export function beastForm2(ty: { col: Color; spec?: BeastBody | undefined }): Bo
           { piv: i },
         );
       }
+      // 節と節の間の、少し低い継ぎ目（節だけだと間が空いて、体の地を敷けない。頭へ上る急な所は、間が広いので3本）
+      const n = i === segs - 1 ? 0 : f < 0.25 ? 3 : 1;
+      for (let q = 1; q <= n; q++) {
+        const f2 = (i + q / (n + 1)) / (segs - 1),
+          y2 = f2 < 0.25 ? 0.9 - f2 * 2.6 : 0.26;
+        for (let k = 0; k < 9; k++) {
+          const a = ((k + 0.5) / 9) * Math.PI;
+          lit(Math.cos(a) * 0.2, y2 + Math.sin(a) * 0.14, 0.9 - f2 * 2.4, k % 2 ? ':' : '=', 1, 0.75, C, 'seg', { piv: i + q / (n + 1) });
+        }
+      }
       for (const sd of [-1, 1]) {
         const part = (i % 2 === 0) === sd > 0 ? 'legL' : 'legR',
           top = c[1];

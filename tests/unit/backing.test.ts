@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { lookup, must } from '../../src/lib/array.ts';
 import { makeBacking, withBacking } from '../../src/lib/bodies/backing.ts';
+import { beastSamples } from '../../src/lib/bodies/lords.ts';
 import { addLooks, buildForm } from '../../src/lib/bodies/build.ts';
 import { MTYPES } from '../../src/lib/creatures.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
@@ -12,6 +13,7 @@ const solid = Object.entries(MTYPES).filter(([, ty]) => ty.solid);
 const boss = ['olddragon', 'deepkraken', 'lichking', 'spiderqueen', 'nagaqueen', 'shadowking', 'shadowbeast'].map(
   (form) => [form, { ...lookup(MTYPES, 'T'), look: null, form, scale: 2, boss: true }] as const,
 );
+const beasts = beastSamples().map((b) => [b.name, { ...lookup(MTYPES, 'T'), ...b, look: null, form: 'beast', beast: true }] as const);
 type P = { x: number; y: number; z: number };
 const dist = (a: P, b: P): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 /** 時計を進めながら、出来上がるまで描いた時の形と、かかったフレーム数 */
@@ -55,6 +57,17 @@ describe('体の地', () => {
       }
       for (const v of [b.x, b.y, b.z, b.s, ...must(b.col)]) expect(Number.isFinite(v)).toBe(true);
     }
+  });
+  it.each(beasts)('忘れられた獣 %s：胴の節々まで地がある', (_k, ty) => {
+    const form = buildForm(ty),
+      trunk = form.some((p) => p.part === 'seg') ? 'seg' : 'body';
+    expect(makeBacking(form, ty.col).filter((b) => b.part === trunk).length).toBeGreaterThan(
+      form.filter((p) => p.part === trunk).length * 0.1,
+    );
+  });
+  it('翼には敷かない（薄い面なので、地が手前の文字を隠して裂けて見える）', () => {
+    for (const ty of [lookup(MTYPES, 'D'), lookup(MTYPES, 'v'), lookup(MTYPES, 'A')])
+      expect(makeBacking(buildForm(ty), ty.col).some((b) => b.part === 'wing')).toBe(false);
   });
   it.each(['T', 'O', 'Y', 'Uw'])('%s：太い体では、文字の3つに1つほどまで丸がある（部位ごと抜けていない）', (k) => {
     const ty = lookup(MTYPES, k),

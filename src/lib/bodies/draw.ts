@@ -708,6 +708,8 @@ export function drawMonster0(m: Mon, t: number): void {
     const cos = key && dirs ? (dirs[o3] ?? 0) * kx + (dirs[o3 + 1] ?? 0) * key.y + (dirs[o3 + 2] ?? 0) * kz : 0,
       side = key ? 1 + (cos > 0 ? LIT_SIDE : DARK_SIDE) * cos * key.k : 1;
     if (p.back) {
+      // 水の中のウナギには敷かない（下で文字を暗くして遠くでは隠すのに、地だけが影になって居場所が分かってしまう）
+      if (ty.form === 'eel' && wy < 0) continue;
       // 体の地：揺らぎも震えも付けず、隣の丸とそろった色で塗る（乱数は引かない）。手前の文字を隠さないように、目から少し遠ざける
       let bc: readonly [number, number, number] = p.col || c;
       if (tChill > 0) bc = tintCol(bc, AIL_TINT.chill.col, tChill);

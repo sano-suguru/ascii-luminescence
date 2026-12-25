@@ -7,12 +7,13 @@ import type { Color } from '../color.ts';
 import { G_DISC } from '../glyphs.ts';
 import type { Body, Glyph, Vec3 } from './kit.ts';
 
-/** 地を敷かない部位：光・細い物・ひとりでに回る物・光の線の羽（王の影の一つ目の姿） */
-const BARE = new Set(['flame', 'orbit', 'spin', 'tongue', 'ap', 'eye', 'pulse', 'wisp', 'maw', 'feather', 'sword', 'blade', 'sea']);
+/**
+ * 地を敷かない部位：光・細い物・ひとりでに回る物・光の線の羽（王の影の一つ目の姿）と、翼。
+ * 翼は内側の無い薄い面なので、浅い角度から見ると地が手前の文字を隠して裂けて見え、文字のまばらな翼（天使）では丸だけが見える
+ */
+const BARE = new Set(['flame', 'orbit', 'spin', 'tongue', 'ap', 'eye', 'pulse', 'wisp', 'maw', 'feather', 'wing', 'sword', 'blade', 'sea']);
 /** これより明るい文字（目・光の輪・冠など）は、光る物と見て、体の面に数えない */
 const LIGHT = 1.7;
-/** 裏表のある薄い面の部位：内側が無いので、丸を寄せずに文字と同じ所へ置く（描く時に目から遠ざけるので、どちらから見ても文字の裏になる） */
-const SHEET = new Set(['wing']);
 // 長さはどれも、その部位の文字の大きさ（真ん中の値）の倍で決める（文字の大きさと間は、生き物ごとに違うため）
 /** 体の内側の向きと色を決める時に見る、まわりの広さ */
 const NEAR = 2.4;
@@ -30,9 +31,6 @@ const FLOOR = 0.28;
 const INSET = 0.8;
 /** 丸の縁を、一番近い文字の真ん中からこれだけ内側に収める（外へ出ると、輪郭がもこもこして見える） */
 const EDGE = 0.05;
-/** 薄い面の丸の半径と、まわりの点の真ん中がこれより離れていれば面の縁と見て敷かない長さ */
-const SHEET_R = 0.72,
-  RIM = 0.45;
 /** 地の色の、3つの平均の明るさの上限（白い体の地が、粘土のように明るく見えないように） */
 const DARK = 0.3;
 /** 文字が、もうある丸の真ん中からこれ（丸の半径の倍）より近ければ、その丸で足りると見る */
@@ -151,8 +149,7 @@ function* grow(form: readonly Glyph[], base: Color): Generator<number, Glyph[]> 
   }
   const out: Glyph[] = [];
   for (const pts of parts.values()) {
-    const sheet = SHEET.has(pts[0]?.part ?? ''),
-      u = middle(pts.map((p) => p.s)),
+    const u = middle(pts.map((p) => p.s)),
       all = buckets(u, pts),
       d3: number[] = [];
     for (const p of pts) if (d3.push(third(p, u, all.near)) % STEP === 0) yield STEP;
@@ -165,7 +162,7 @@ function* grow(form: readonly Glyph[], base: Color): Generator<number, Glyph[]> 
       return !(p.y >= 0 && p.y < u * FLOOR) && d > u * TIGHT && d < full * Math.min(1, p.s / u) && !inLine(all.near(p, d * 1.1));
     });
     const kept = buckets(u * NEAR, face),
-      reach = Math.max(depth, u * (SHEET_R + EDGE)) * THIN,
+      reach = depth * THIN,
       mine = buckets<Glyph>(reach);
     let n = 0;
     for (const p of face) {
@@ -191,24 +188,21 @@ function* grow(form: readonly Glyph[], base: Color): Generator<number, Glyph[]> 
         green += c[1] * k;
         blue += c[2] * k;
       }
-      if (sheet && Math.hypot(x, y, z) > qs.length * u * RIM) continue;
       // 内側の向き：面の向きの分かる点はその裏、ほかはまわりの点の真ん中
       if (p.n) [x, y, z] = [-p.n[0], -p.n[1], -p.n[2]];
       const l = Math.hypot(x, y, z) || 1;
       // 寄せる深さ：まわりの文字から一番離れる所（大きな体では上限まで、細い手足では芯まで）。edge はそこから一番近い文字まで
       let to: P3 = p,
         edge = 0;
-      if (!sheet) {
-        const close = qs.filter((q) => dist(p, q) < depth * 2);
-        for (const f of [1, 0.75, 0.5, 0.25]) {
-          const k = (depth * f) / l,
-            c = { x: p.x + x * k, y: p.y + y * k, z: p.z + z * k };
-          let e = Infinity;
-          for (const q of close) e = Math.min(e, dist(q, c));
-          if (e > edge) [to, edge] = [c, e];
-        }
+      const close = qs.filter((q) => dist(p, q) < depth * 2);
+      for (const f of [1, 0.75, 0.5, 0.25]) {
+        const k = (depth * f) / l,
+          c = { x: p.x + x * k, y: p.y + y * k, z: p.z + z * k };
+        let e = Infinity;
+        for (const q of close) e = Math.min(e, dist(q, c));
+        if (e > edge) [to, edge] = [c, e];
       }
-      const r = sheet ? u * SHEET_R : edge - u * EDGE;
+      const r = edge - u * EDGE;
       if (r <= 0) continue;
       const disc: Glyph = { ...p, x: to.x, y: to.y, z: to.z, g: G_DISC, s: r * 2, b: 1, col: shade(red, green, blue, w), back: true };
       mine.add(disc);
