@@ -102,7 +102,7 @@ export function handSummary(h: Side): string {
   const no = rs
     .filter((r) => lookup(RUNE_DEF, r.type).cat === 'mod' && !modWorks(lookup(RUNE_DEF, r.type).mk ?? '', H))
     .map((r) => runeName(r));
-  if (no.length) parts.push(say`<span class="dim">${no.join(say('・'))}はこの手には効かない</span>`);
+  if (no.length) parts.push(say`<span class="dim">この手に効かない：${no.join(say('・'))}</span>`);
   return parts.join(say('　'));
 }
 /** 名前を付ける手（武器と、syncHand が決める性質・発動） */

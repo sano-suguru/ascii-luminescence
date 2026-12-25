@@ -434,7 +434,7 @@ export const EN: Readonly<Record<string, string>> = {
   '{0}と{1}を、交互に撃つ{2}': 'Alternates {0} and {1}: {2}',
   '（{0} ×{1}：{2}%）': ' ({0} x{1}: {2}%)',
   '{0}、ひとりでに撃つ': '{0}: attacks on its own',
-  '<span class="dim">{0}はこの手には効かない': '<span class="dim">No effect on this hand: {0}',
+  '<span class="dim">この手に効かない：{0}': '<span class="dim">No effect on this hand: {0}',
   '{0}：': '{0}: ',
   '武器・ルーン・護符にマウスを乗せると': 'Hover over a weapon, rune or charm',
   '武器・ルーン・護符を押すと': 'Tap a weapon, rune or charm',
@@ -460,7 +460,7 @@ export const EN: Readonly<Record<string, string>> = {
   '選んで、光る枠を押す　続けて2回押すと自動ではめる　空いた所を押すと取り消し':
     'Pick, then tap a glowing slot   Double-tap: auto-fit   Tap empty space: cancel',
   'で選んで、光る枠へ　{0} で自動ではめる　{1} で取り消し・閉じる':
-    ': pick, then choose a glowing slot   {0}: auto-fit   {1}: cancel/close',
+    'to pick, then choose a glowing slot   {0} to auto-fit   {1} to cancel/close',
   '<span class="lab">閉じると付け替えの詠唱（約1.5秒）。石碑のそばなら一瞬':
     '<span class="lab">Swapping takes about 1.5 s after you close this. Instant near a runestone',
   // legend.ts
@@ -870,7 +870,7 @@ export const EN: Readonly<Record<string, string>> = {
   '1回押すと詳しい説明が出る。もう1回押すと決まる': 'Tap once for details, again to choose',
   '上下で選び、{0} で決める': 'Up/down to highlight, {0} to choose',
   '<span class="lab">（恩恵{0}）': '<span class="lab">(Boon{0})',
-  'II（2回目で強まる）': ' II (second pick, stronger)',
+  'II（2回目で強まる）': 'II (second pick, stronger)',
   '・代償あり': ', with a cost',
   '恩恵「{0}」を得た。{1}。': 'You gained the boon "{0}". {1}.',
   '+-- 主の祭壇 ---': "+-- The Lord's Altar ---",
@@ -880,7 +880,7 @@ export const EN: Readonly<Record<string, string>> = {
   '<button class="row" data-cancel="1">[やめる]</button>': '<button class="row" data-cancel="1">[Leave]</button>',
   'クリックで選ぶ　Esc・右クリックでやめる': 'Click to choose   Esc or right-click to leave',
   '1回押すと説明、もう1回で決まる': 'Tap once for details, again to choose',
-  'で決める　{0} でやめる': ': choose   {0}: leave',
+  'で決める　{0} でやめる': 'to choose   {0} to leave',
   '<span class="lab">ルーンは袋に入る。祭壇のそばでは、{0} の付け替えに詠唱はいらない':
     '<span class="lab">Runes go into your bag. Near an altar, swapping with {0} is instant',
   // pickup.ts

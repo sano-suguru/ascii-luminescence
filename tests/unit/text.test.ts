@@ -3,12 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { boxText, padTo, visW, wrapPlain } from '../../src/lib/text.ts';
 
 describe('visW', () => {
-  it('半角は1マス、全角は2マス、全角スペースは1マス、← → は2マス', () => {
+  it('半角は1マス、全角は2マス、全角スペースと ← → は2マス', () => {
     expect(visW('abc')).toBe(3);
     expect(visW('日本語')).toBe(6);
     expect(visW('ルーン')).toBe(6);
     expect(visW('！？')).toBe(4);
-    expect(visW('　')).toBe(1);
+    expect(visW('　')).toBe(2);
     expect(visW('←→')).toBe(4);
     expect(visW('ᚦᛏ')).toBe(2); // ルーン文字は半角
   });
