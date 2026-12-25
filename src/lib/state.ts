@@ -77,8 +77,6 @@ export interface Clock {
   /** 見えるマスを数え直すまでと、ミニマップを描き直すまでの溜め（秒） */
   fovT: number;
   mapT: number;
-  /** 次に描き直す、ミニマップの半分（0 は上、1 は下。src/lib/loop.ts の tick が入れ替える） */
-  mapHalf: 0 | 1;
   /** 画質を決めるために数えている秒・フレームの時間の和・数（src/lib/quality.ts）と、数え始めるまで様子を見ている秒 */
   perfT: number;
   perfAcc: number;
@@ -95,7 +93,6 @@ export const clock: Clock = {
   last: 0,
   fovT: 0,
   mapT: 0,
-  mapHalf: 0,
   perfT: 0,
   perfAcc: 0,
   perfN: 0,

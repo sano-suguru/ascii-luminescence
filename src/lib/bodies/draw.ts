@@ -424,7 +424,7 @@ export function drawMonster0(m: Mon, t: number): void {
     ez = pose ? gfx.camera.position.z - m.z : 0,
     elx = ex * cy - ez * sy,
     elz = ex * sy + ez * cy,
-    at: [number, number, number] = [0, 0, 0],
+    at = new Float64Array(3),
     shimCore = 0.85 + 0.15 * Math.sin(t * 2.3 + m.ph), // 芯の揺らぎ（どの点も同じ）
     form = m.drawForm || m.form,
     // 体を照らす一番強い灯りの向き（体の向きに合わせた座標で）
@@ -433,9 +433,11 @@ export function drawMonster0(m: Mon, t: number): void {
     kz = key ? key.x * sy + key.z * cy : 0;
   // 点ごとに見た目の乱数を引く時（ひるみ・見えない敵）は、乱数の並びを変えないように省かない
   const dirs = key && facing(form);
-  let o3 = -3;
-  for (const p of !fj && !m.ty.invisible && unseen(m, form) ? [] : even(form)) {
-    o3 += 3;
+  const pts = !fj && !m.ty.invisible && unseen(m, form) ? [] : even(form);
+  // 番号で回す（for...of は、点ごとに小さな物を作っては捨てる。1フレームに何千点も描くので、捨てた物の片付けで時間のかかるフレームができる）
+  for (let pi = 0; pi < pts.length; pi++) {
+    const p = nth(pts, pi),
+      o3 = pi * 3;
     if (p.part === 'tongue' && Math.sin(t * 2.3 + m.ph) < 0.6) continue;
     if (p.part === 'maw' && pose && gapeAt(p, pose) < 0.02) continue;
     if (sink > 0 && p.y - sink < KRAKEN_WATER) continue;
@@ -446,9 +448,9 @@ export function drawMonster0(m: Mon, t: number): void {
       // 構えで動いても目の側へは回って来ないほど、裏を向いた面の点（動かす前に省く）
       if (p.n && toward(p.n, elx - lx * sc, ey - ly * sc, elz - lz * sc) < AWAY) continue;
       poseAt(p, pose, at);
-      lx = at[0];
-      ly = at[1];
-      lz = at[2];
+      lx = at[0] ?? 0;
+      ly = at[1] ?? 0;
+      lz = at[2] ?? 0;
     }
     switch (p.part) {
       case 'tent': {
