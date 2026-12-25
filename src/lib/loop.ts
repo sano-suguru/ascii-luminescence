@@ -2,7 +2,7 @@
 // 画面の大きさに合わせる applySize、毎フレームの frame、テスト用モードの1歩 testTick、ゲームの一歩 stepTick・tick と、tick の段ごとの見た目の乱数
 // （keyedPhase・tickRandOn・inPhase・inMobPhase）、テスト用モードの __test.cam で置いたカメラ（placeTestCam・withTestCam）、画質を変える setQuality。
 import { stepDawn } from './dawn.ts';
-import { drawEnding, updateEnding } from './ending.ts';
+import { drawEnding, drawRise, updateEnding } from './ending.ts';
 import { padStep } from './gamepad.ts';
 import { must } from './array.ts';
 import { drawSwing } from './aim.ts';
@@ -309,7 +309,10 @@ export function tick(raw: number, draw: boolean): void {
   inPhase('acts draw', () => drawActs(t));
   inPhase('charms draw', () => drawCharms(t));
   inPhase('echo draw', () => drawEchoes(t));
-  inPhase('ending draw', () => drawEnding(t));
+  inPhase('ending draw', () => {
+    drawRise(t);
+    drawEnding(t);
+  });
   flushDyn();
   inPhase('particles', () => updateParticles(dt, t));
   clock.fovT += dt;

@@ -2,6 +2,7 @@
 // 階を移る処理の部品（場所の名前・次の場所へ進む・階を作る・最深部の支度と、最深部を進める updateFinal・王の影を立ち上がらせる spawnFinalBoss・層の名前・部屋の出来事・見えるマス）。
 // 状態の入れ物 adv（探索）・here（今いる場所）・player・ui に頼る物。
 import { lookup, must, nth } from './array.ts';
+import { banner, bannerTop } from './banner.ts';
 import { MTYPES } from './creatures.ts';
 import { makeRune, applyOpen, resetRunes } from './gear.ts';
 import { type Level, generateLevel } from './generate.ts';
@@ -308,8 +309,11 @@ export function setupFinal(): void {
   here.monsters = here.monsters.filter((m) => m.ty.critter);
   here.finalSt = { c0, boss: null, bossT: -1, summonT: 12, said: false };
 }
+/** 伝説の物が3つそろってから王の影が立ち上がるまでの秒と、そのうち、三つの光が手を離れてからの秒（src/lib/ending.ts の drawRise が描く） */
+export const RISE_WAIT = 6.4,
+  LIGHTS_GO = 3.8;
 /**
- * 最深部を dt 秒進める：着いた時の一言、伝説の物が3つそろっていれば少し後に王の影が立ち上がる。影は体力が半分を切ると二つ目の姿になり、
+ * 最深部を dt 秒進める：着いた時の一言、伝説の物が3つそろっていれば、三つの光が立つ所へ飛んでいき、王の影が立ち上がる。影は体力が半分を切ると二つ目の姿になり、
  * 生きている間は、亡霊が4体より少なければ、14秒ごとに2体呼び出す
  */
 export function updateFinal(dt: number): void {
@@ -322,9 +326,14 @@ export function updateFinal(dt: number): void {
     );
   }
   // with the three legendary things in hand, the shadow rises a little after you arrive
-  if (!here.finalSt.boss && here.finalSt.bossT < 0 && legendAll()) here.finalSt.bossT = 3.2;
+  if (!here.finalSt.boss && here.finalSt.bossT < 0 && legendAll()) here.finalSt.bossT = RISE_WAIT;
   if (here.finalSt.bossT > 0) {
+    const was = here.finalSt.bossT;
     here.finalSt.bossT -= dt;
+    if (was > LIGHTS_GO && here.finalSt.bossT <= LIGHTS_GO) {
+      sHeal(player.x, player.z);
+      msg(say('<b style="color:#ffd98a">*</b>三つの光が手を離れ、闇の奥へ飛んでいく。'));
+    }
     if (here.finalSt.bossT <= 0) spawnFinalBoss();
   }
   const b = here.finalSt.boss;
@@ -410,10 +419,10 @@ export function spawnFinalBoss(): void {
     );
   }
   msg(say`<b style="color:#a98cff">&amp;</b>三つの光に照らされて、底の闇がひとところに集まっていく……`);
-  setTimeout(
-    () => msg(say`<b style="color:#a98cff">&amp;</b><b style="color:#c9b8ff">${last.title}${last.name}の影</b>が立ち上がった。`),
-    1400,
-  );
+  setTimeout(() => {
+    msg(say`<b style="color:#a98cff">&amp;</b><b style="color:#c9b8ff">${last.title}${last.name}の影</b>が立ち上がった。`);
+    banner(bannerTop(say('闇の底')), say`${last.title}${last.name}の影`);
+  }, 1400);
 }
 /** 新しい層に入ると体が強くなる（本道の4つの層で一度ずつ。最大体力 +4） */
 export function strataGrowth(): void {
@@ -489,22 +498,9 @@ export function settleSlotPick(): void {
 }
 /** 層の名前を、画面の真ん中に少しの間出す */
 export function showStratum(st: { name: string; special?: boolean; branch?: boolean; realm?: boolean; n?: number }): void {
-  const el = document.getElementById('stratum');
-  if (!el) return;
   // oxlint-disable-next-line typescript/no-misused-spread -- 層の名前は絵文字の無い日本語（1文字ずつ空ける）
   const name = lang.table ? sayTitle(st.name) : [...st.name].join(' ');
-  el.innerHTML = `<span class="r">-  -  -</span>   ${st.special ? say('特 別 な 階') : st.branch ? say('支 道') : st.realm ? say('異 界') : say`第 ${st.n} 層`}   <span class="r">-  -  -</span>\n<b>${name}</b>`;
-  el.classList.remove('show');
-  // oxlint-disable-next-line typescript/no-meaningless-void-operator -- 読むと、ブラウザが配置を計算し、動きが初めからになる
-  void el.offsetWidth;
-  el.classList.add('show');
-  clearTimeout(showStratum.t);
-  showStratum.t = setTimeout(() => el.classList.remove('show'), 5600);
-}
-// 型だけの declare namespace で、関数の欄の型を付ける（組み立てで消える）
-export declare namespace showStratum {
-  /** 名前を消す時計 */
-  let t: ReturnType<typeof setTimeout> | undefined;
+  banner(bannerTop(st.special ? say('特 別 な 階') : st.branch ? say('支 道') : st.realm ? say('異 界') : say`第 ${st.n} 層`), name);
 }
 /** 部屋の出来事を作る（神託・転移・噴き出し・目覚める像・崩れる床・水攻めと溶岩・霊） */
 export function initEvents(): void {

@@ -2,19 +2,22 @@
 // その後に、勝った時の画面（src/lib/results.ts の victory）を出す。勝ちの記録（伝承・途中の保存を消す）は、倒した瞬間に winRun が済ませているので、
 // ここの途中で閉じても失わない。波の絵は src/lib/shaders.ts の dayOf、霧が晴れるのは src/lib/camera.ts の updateAtmosphere。
 // この間は自由に歩けて、傷は受けない（src/lib/combat.ts の hurtPlayer）。残った敵は、波が届くと崩れる。
+// 王の影が立ち上がる前の、三つの光が飛んでいく絵（drawRise）もここで描く。
 import { must, nth, lookup } from './array.ts';
 import { sChime, sHeal } from './audio.ts';
+import { banner } from './banner.ts';
 import { flashK } from './calm.ts';
 import { crumble } from './debris.ts';
 import { G } from './glyphs.ts';
 import { say, sayTitle } from './lang.ts';
+import { LIGHTS_GO } from './levels.ts';
 import { LEGEND_KINDS, LEGEND_ORDER } from './names.ts';
 import { dyn, spawn } from './particles.ts';
 import { mr } from './random.ts';
 import { victory } from './results.ts';
 import { clamp } from './rng.ts';
 import { adv, gfx, here, player, ui } from './state.ts';
-import { CELL, MW } from './world.ts';
+import { CELL, MW, cpos } from './world.ts';
 
 /** 波が広がり始める秒・題を出す秒・結果の画面を出す秒 */
 const WAVE = 1.7,
@@ -109,41 +112,45 @@ export function drawEnding(t: number): void {
     }
   // 三つの光：手元から柱へ飛び、まわりながら昇る
   LEGEND_ORDER.forEach((k, j) => {
-    const fly = clamp((w.t - 0.3 - j * 0.2) / 1.3, 0, 1),
-      e = fly * fly * (3 - 2 * fly),
-      up = Math.max(0, w.t - 1.8 - j * 0.2),
-      a = (j / 3) * 6.2832 + t * 1.6,
-      ring = 1.3 * e,
-      tx = w.x + Math.cos(a) * ring,
-      tz = w.z + Math.sin(a) * ring,
-      kd = lookup(LEGEND_KINDS, k),
-      x = player.x + (tx - player.x) * e,
-      z = player.z + (tz - player.z) * e,
-      y = 1.1 + Math.sin(e * 3.1416) * 1.6 + Math.min(top - 2, up * 0.7);
-    for (let q = 0; q < 6; q++) {
-      const b = q ? 1.2 - q * 0.17 : 1.25;
-      dyn(
-        x - q * 0.09 * Math.cos(a + 1.57),
-        y - q * 0.12,
-        z - q * 0.09 * Math.sin(a + 1.57),
-        G(q ? '.' : kd.ch),
-        q ? 0.16 : 0.5,
-        nth(kd.col, 0) * b,
-        nth(kd.col, 1) * b,
-        nth(kd.col, 2) * b,
-      );
-    }
+    const up = Math.max(0, w.t - 1.8 - j * 0.2);
+    light(k, j, clamp((w.t - 0.3 - j * 0.2) / 1.3, 0, 1), w.x, w.z, 1.3, Math.min(top - 2, up * 0.7), t, 1);
   });
+}
+/** 王の影が立ち上がる前：三つの光が手を離れて影の立つ所へ飛び、輪を縮めながら闇に飲まれていく（目を、立ち上がる所へ導く） */
+export function drawRise(t: number): void {
+  const st = here.finalSt;
+  if (!st || st.boss || !(st.bossT > 0) || st.bossT > LIGHTS_GO || !ui.started) return;
+  const [x, z] = cpos(st.c0),
+    u = LIGHTS_GO - st.bossT,
+    gone = clamp((u - 2.7) / 1, 0, 1);
+  LEGEND_ORDER.forEach((k, j) =>
+    light(k, j, clamp((u - j * 0.25) / 1.9, 0, 1), x, z, 1.6 * (1 - gone), 1.4 * (1 - gone), t, 1 - gone * 0.8),
+  );
+}
+/** 飛んでいく光を1つ描く：伝説の物 k（並びの番号 j）が、手元から（x・z）のまわりの輪（半径 ring）へ、割合 fly だけ飛んだ所。up は輪の高さ、b は明るさ */
+function light(k: string, j: number, fly: number, x: number, z: number, ring: number, up: number, t: number, b: number): void {
+  const kd = lookup(LEGEND_KINDS, k),
+    e = fly * fly * (3 - 2 * fly),
+    a = (j / 3) * 6.2832 + t * 1.6,
+    // 尾：少し前にいた所へ、点を並べる
+    at = (q: number): [number, number, number] => {
+      const f = Math.max(0, e - q * 0.012),
+        aq = a - q * 0.09;
+      return [
+        player.x + (x + Math.cos(aq) * ring - player.x) * f,
+        1.1 + Math.sin(f * 3.1416) * 1.6 + up * f,
+        player.z + (z + Math.sin(aq) * ring - player.z) * f,
+      ];
+    };
+  for (let q = 0; q < 9; q++) {
+    const [px, py, pz] = at(q),
+      c = (q ? 1.3 - q * 0.13 : 1.25) * b;
+    dyn(px, py, pz, G(q ? '.' : kd.ch), q ? 0.17 : 0.5, nth(kd.col, 0) * c, nth(kd.col, 1) * c, nth(kd.col, 2) * c);
+  }
 }
 /** 真ん中に出す題（層の名前と同じ所） */
 function title(): void {
-  const el = document.getElementById('stratum');
-  if (!el) return;
   const R = must(adv.HIST).rulers,
     last = nth(R, R.length - 1);
-  el.innerHTML = `${say`${last.title}${last.name}の影が、ほどけていく`}\n<b>${sayTitle('光は戻った')}</b>`;
-  el.classList.remove('show');
-  // oxlint-disable-next-line typescript/no-meaningless-void-operator -- 読むと、ブラウザが配置を計算し、動きが初めからになる
-  void el.offsetWidth;
-  el.classList.add('show');
+  banner(say`${last.title}${last.name}の影が、ほどけていく`, sayTitle('光は戻った'));
 }

@@ -69,7 +69,6 @@ const FN_FIELDS = [
   [updatePlayer, 'sealT'],
   [houndScent, 'msgT'],
   [advance, 'bounced'],
-  [showStratum, 't'],
 ];
 /** 値を1つの文字列にする（生き物は種類と位置、配列の型は指紋、関数は fn。見た目だけの欄（VISUAL_KEYS）は書かない） */
 const text = (v) =>
