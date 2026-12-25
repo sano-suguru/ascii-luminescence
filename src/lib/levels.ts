@@ -2,6 +2,7 @@
 // 階を移る処理の部品（場所の名前・次の場所へ進む・階を作る・最深部の支度と、最深部を進める updateFinal・王の影を立ち上がらせる spawnFinalBoss・層の名前・部屋の出来事・見えるマス）。
 // 状態の入れ物 adv（探索）・here（今いる場所）・player・ui に頼る物。
 import { lookup, must, nth } from './array.ts';
+import { startDawn } from './dawn.ts';
 import { MTYPES } from './creatures.ts';
 import { makeRune, applyOpen, resetRunes } from './gear.ts';
 import { type Level, generateLevel } from './generate.ts';
@@ -839,6 +840,7 @@ export function newLevel(seedOverride?: number): void {
   if (level().stratum !== here.lastStratum) {
     if (here.lastStratum !== null) {
       showStratum(level().stratum);
+      startDawn();
       if (level().stratum.msg) msg(`<b style="color:#c9b8ff">=</b>${level().stratum.msg}`);
     }
     here.lastStratum = level().stratum;

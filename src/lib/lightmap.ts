@@ -3,6 +3,7 @@
 // lantern（手元の灯り）と、灯りを描画に渡す配列 SL・DLP・DLC に頼る物。灯りの計算そのもの（迷宮の生成も使う）は src/lib/light.ts。
 // updateLights を呼ぶのは描画（src/lib/loop.ts の tick）。flicker はランプの時に見た目の乱数 mr() を引く。
 import { must, nth } from './array.ts';
+import { flashK } from './calm.ts';
 import { bodyN } from './gear.ts';
 import type { LevelLight } from './generate.ts';
 import { LANTERN } from './light.ts';
@@ -186,7 +187,7 @@ export function updateLights(t: number): void {
   const flOn = vfx.zapFlash && vfx.zapFlash.t > 0;
   if (flOn) {
     const s5 = NDL - 1,
-      k5 = must(vfx.zapFlash, '稲妻の光り').t > 900 ? 1 : Math.min(1, must(vfx.zapFlash, '稲妻の光り').t / 0.16);
+      k5 = must(vfx.zapFlash, '稲妻の光り').t > 900 ? 1 : Math.min(1, must(vfx.zapFlash, '稲妻の光り').t / 0.16) * flashK();
     DLP[s5 * 4] = must(vfx.zapFlash, '稲妻の光り').x;
     DLP[s5 * 4 + 1] = must(vfx.zapFlash, '稲妻の光り').y;
     DLP[s5 * 4 + 2] = must(vfx.zapFlash, '稲妻の光り').z;

@@ -87,6 +87,8 @@ await withBrowser(async ({ browser, base }) => {
   await find('[ ライセンス ]');
   await press('A');
   for (let i = 0; i < 50 && !(await text('#intropanel')).includes('three.js'); i++) await new Promise((r) => setTimeout(r, 100));
+  // 一覧は読み終わった時に描き直される。印は次のコマで付け直されるので、1コマ進めてから探す
+  await frames(pg, 2);
   await find('Noto Sans Runic');
   await press('A', 'A');
   is(

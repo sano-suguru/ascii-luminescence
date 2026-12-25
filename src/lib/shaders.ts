@@ -261,6 +261,7 @@ void main(){
     a=0.55;
   }
   float dd=distance(cameraPosition,vW); float fog=1.0-exp(-uFogDen*uFogDen*dd*dd);
+  vec2 dw=dawnOf(dd,0.2); col=col*dw.x+vec3(0.12,0.16,0.3)*dw.y;
   gl_FragColor=vec4(mix(col,uFogColor,fog),a);
   if(uPick>0.5){ float pk=pickOf(vW,${PICK_WATER}.0); if(uPick>1.5&&pk<0.5) discard; gl_FragColor=vec4(vec3(pk),1.0); }
 }`;
