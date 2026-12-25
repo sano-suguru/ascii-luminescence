@@ -8,6 +8,7 @@ import { must, nth } from './array.ts';
 import { aimOrigin, handUp } from './aim.ts';
 import { G } from './glyphs.ts';
 import { vmGlyph, vmGlyphS } from './hands.ts';
+import { ceilAt } from './lightmap.ts';
 import { jagged } from './math.ts';
 import { dyn, spawn } from './particles.ts';
 import { mpick, mr } from './random.ts';
@@ -170,6 +171,38 @@ export function addRipple(x: number, z: number, r: number, col: readonly number[
     re: 0,
     pts: [],
   });
+}
+/** 性質の反応の輪が広がりきる秒と、消えきる秒 */
+const BURST_GROW = 0.28,
+  BURST_LIFE = 0.5;
+/** 性質の反応の輪を足す：真ん中 c から、こちらを向いた輪と、床を走る輪（届く広さ r まで）。chars の文字を交互に並べる。inward なら外から縮む（毒が染み込む） */
+export function addBurst(c: readonly [number, number, number], r: number, col: readonly number[], chars: string, inward = false): void {
+  fight.boltFx.push({ a: c, b: c, col, style: inward ? 'sink' : 'burst', chars, amp: r, t: 0, life: BURST_LIFE, re: 0, pts: [] });
+}
+/** 反応の輪を描く（乱数は引かない。こちらを向いた輪は、近くで画面を覆わないよう、半径 1.7 まで） */
+function drawBurst(f: Bolt): void {
+  if (Math.hypot(f.a[0] - player.x, f.a[2] - player.z) > 34) return;
+  const u = Math.min(1, f.t / BURST_GROW),
+    out = 1 - (1 - u) ** 3,
+    grow = f.style === 'sink' ? 1 - 0.8 * out : 0.15 + 0.85 * out,
+    fade = Math.max(0, 1 - f.t / f.life),
+    chars = f.chars || '*',
+    cam = Math.atan2(player.x - f.a[0], player.z - f.a[2]),
+    c = f.col;
+  for (const up of [true, false]) {
+    const r = (up ? Math.min(1.7, f.amp) : f.amp) * grow,
+      n = Math.min(72, Math.max(14, Math.round((Math.PI * 2 * r) / 0.26))),
+      bb = (up ? 3.4 : 2.4) * fade * fade;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + (up ? 0 : 0.1),
+        side = Math.cos(a) * r,
+        x = up ? f.a[0] + Math.cos(cam) * side : f.a[0] + side,
+        y = up ? f.a[1] + Math.sin(a) * r : 0.08,
+        z = up ? f.a[2] - Math.sin(cam) * side : f.a[2] + Math.sin(a) * r;
+      if (y < 0.06) continue;
+      dyn(x, y, z, G(chars.charAt(i % chars.length)), up ? 0.24 : 0.2, (c[0] ?? 0) * bb, (c[1] ?? 0) * bb, (c[2] ?? 0) * bb);
+    }
+  }
 }
 /** 歩く輪（style 'wake'）の色（しぶきと同じ水の色）・広がる速さ（1秒に何進むか）・同時に出ている数の上限（超えたら古い物から消す） */
 const WAKE_COL = [0.25, 0.55, 0.9] as const,
@@ -412,6 +445,10 @@ export function drawBoltFx(_t: number, dt: number): void {
       drawRipple(f);
       continue;
     }
+    if (f.style === 'burst' || f.style === 'sink') {
+      drawBurst(f);
+      continue;
+    }
     f.re -= dt;
     if (f.re <= 0) {
       f.re = 0.07;
@@ -465,7 +502,9 @@ export function drawBoltFx(_t: number, dt: number): void {
   fight.boltFx = fight.boltFx.filter((f) => f.t < f.life);
 }
 
-/** 床の目印（雨や落ちてくる物の落ちる場所）：回る点の輪。星の目印は + の輪と、真ん中の *。魔法の場（30 より遠い物は描かない）：性質ごとの文字の輪（できてから 1.5 秒かけて明るくなる） */
+/** 星が天井から床まで落ちる秒 */
+const STAR_FALL = 0.3;
+/** 床の目印（雨や落ちてくる物の落ちる場所）：回る点の輪。星の目印は + の輪と、真ん中の * と、天井から落ちてくる星。魔法の場（30 より遠い物は描かない）：性質ごとの文字の輪（できてから 1.5 秒かけて明るくなる） */
 export function drawZones(t: number): void {
   for (const mk of fight.marks) {
     const n = mk.star ? 14 : 18,
@@ -488,7 +527,20 @@ export function drawZones(t: number): void {
         0,
       );
     }
-    if (mk.star) dyn(mk.x, 0.08, mk.z, G('*'), 0.3, c0 * 2.5 * b, c1 * 2.5 * b, c2 * 2.5 * b, 0, 0);
+    if (!mk.star) continue;
+    dyn(mk.x, 0.08, mk.z, G('*'), 0.3, c0 * 2.5 * b, c1 * 2.5 * b, c2 * 2.5 * b, 0, 0);
+    // 落ちてくる星：天井から、だんだん速く。上に尾を引き、目印の時間が切れる時に床へ着く
+    if (mk.t < STAR_FALL) {
+      const top = Math.max(3, (ceilAt(mk.x, mk.z) ?? 6) - 0.3),
+        y = top * (1 - (1 - mk.t / STAR_FALL) ** 1.7);
+      dyn(mk.x, y + 0.25, mk.z, G('*'), 0.6, 0.6 + c0 * 3.4, 0.6 + c1 * 3.4, 0.6 + c2 * 3.4);
+      for (let q = 1; q <= 12; q++) {
+        const yy = y + 0.25 + q * 0.26,
+          k = 3.2 * (1 - q / 13) ** 1.5;
+        if (yy > top + 0.2) break;
+        dyn(mk.x, yy, mk.z, G(q < 7 ? '|' : q < 10 ? "'" : '.'), 0.3 - q * 0.012, c0 * k, c1 * k, c2 * k);
+      }
+    }
   }
   for (const zn of fight.zones) {
     if (Math.hypot(zn.x - player.x, zn.z - player.z) > 30) continue;

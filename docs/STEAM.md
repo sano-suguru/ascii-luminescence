@@ -60,7 +60,8 @@
 - 敵：[x] 全種類（src/lib/creatures.ts の MTYPES）：[PR 240](https://github.com/sano-suguru/ascii-luminescence/pull/240)
 - 主：[x] 不死の王 [x] 年老いた竜 [x] 深みの主 [x] 蜘蛛の女王 [x] ナーガの女王 [x] 王の影：[PR 240](https://github.com/sano-suguru/ascii-luminescence/pull/240)
 - 層と場所：[x] 石の迷宮 [x] 大洞窟 [x] 古代の廃墟 [x] 溶岩の海 [x] 深淵 [x] 特別な階 [x] 支道 [x] 異界：[PR 240](https://github.com/sano-suguru/ascii-luminescence/pull/240)・[PR 241](https://github.com/sano-suguru/ascii-luminescence/pull/241)
-- 魔法と反応・画面の開け閉め・文字の並び・音と動きの合い方・残り火と幻：[ ]
+- [x] 魔法と反応・画面の開け閉め・音と動きの合い方・残り火と幻：[PR 243](https://github.com/sano-suguru/ascii-luminescence/pull/243)
+- [ ] 文字の並び（下の、日英の全画面の目視で見る）
 - [ ] クリアまで通して、質が周りより低い所を直す
 
 ### 終わりの条件の確かめ

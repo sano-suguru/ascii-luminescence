@@ -2,7 +2,7 @@
 // 届いた世界（net.world。src/lib/online.ts）から、今いる場所の物だけを置き、描き、触れた時の事を起こす。
 // - 階の形の指紋（shapeOf）が同じ物だけを置く。迷宮を作った人のゲームの版が違っても、壁の中や水の上には出ない。
 // - 迷宮の生成と、ほかの乱数の並びには触らない：階の物の一覧（D.items）には足さず、仇の姿と位置は残り火の番号から作る乱数（keyedRand）で決める。
-// - 人の形は出さない。幻は、足跡・攻撃の筋・爆発の輪だけ。
+// - 人の形は出さない。幻は、手元の灯り・足跡・攻撃の筋・爆発の輪だけ。
 import { must, nth } from './array.ts';
 import { sChime, sHeal, sPortal } from './audio.ts';
 import { gainExp } from './combat.ts';
@@ -21,6 +21,7 @@ import { padKey } from './padset.ts';
 import { dyn, spawn } from './particles.ts';
 import { expNeed } from './progress.ts';
 import { keyedRand, look, mr } from './random.ts';
+import { clamp } from './rng.ts';
 import { RUNE_DEF } from './runes.ts';
 import { type HereEmber, type HereNote, type Mob, adv, clock, gear, here, net, player, ui, vfx } from './state.ts';
 import { renderStatus } from './status.ts';
@@ -353,10 +354,10 @@ export function drawEchoes(t: number): void {
     for (let q = 0; q < 9; q++) {
       const y = q / 9,
         a = q * 2.4 + t * 1.3,
-        rr = 0.2 * (1 - y) * f;
+        rr = 0.24 * (1 - y) * f;
       dyn(
         e.x + Math.cos(a) * rr,
-        0.12 + y * 0.62 * f,
+        0.12 + y * 0.82 * f,
         e.z + Math.sin(a) * rr,
         G(q < 4 ? '*' : q < 7 ? "'" : '.'),
         0.29 - y * 0.12,
@@ -371,7 +372,12 @@ export function drawEchoes(t: number): void {
     if (e.trace && d < 13) drawGhost(e, t);
   }
 }
-/** 最期の幻：足跡をたどり、放った攻撃の筋・爆発の輪・受けた一撃を、薄い光で順に出す */
+/** 幻の灯りが、倒れた所で床へ落ちて残り火になるまでの秒 */
+const FALL_SEC = 0.9;
+/**
+ * 最期の幻：手元の灯りが足跡の上を進み、放った攻撃の筋・爆発の輪・受けた一撃を順に出し、終わりに床へ落ちて残り火に重なる。
+ * 人の形は出さない（灯りと足跡だけ）
+ */
 function drawGhost(e: HereEmber, t: number): void {
   const T = must(e.trace, '最期の跡'),
     now = e.play,
@@ -383,13 +389,14 @@ function drawGhost(e: HereEmber, t: number): void {
     if (age < 0 || age > 4) continue;
     const x = nth(T.p, i * 2) / 10,
       z = nth(T.p, i * 2 + 1) / 10,
-      b = (age < 0.3 ? 1.6 : 0.75) * (1 - age / 4),
+      b = (age < 0.3 ? 1.8 : 1.1) * (1 - age / 4),
       px = i ? nth(T.p, i * 2 - 2) / 10 : x,
       pz = i ? nth(T.p, i * 2 - 1) / 10 : z,
       yaw = Math.atan2(x - px, z - pz),
       s = i % 2 ? 0.12 : -0.12;
-    dyn(x + Math.cos(yaw) * s, 0.04, z - Math.sin(yaw) * s, G(age < 0.3 ? 'o' : ','), 0.2, 0.45 * b, 0.9 * b, 1.7 * b, 1, yaw);
+    dyn(x + Math.cos(yaw) * s, 0.04, z - Math.sin(yaw) * s, G(age < 0.3 ? 'o' : '0'), 0.3, 0.5 * b, 1.0 * b, 1.9 * b, 1, yaw);
   }
+  ghostLamp(T.p, steps, now - t0, e);
   for (let i = 0; i < T.a.length; i += 7) {
     const age = now - (TRACE_SEC - nth(T.a, i) / 100);
     if (age < 0 || age > 0.7) continue;
@@ -400,6 +407,23 @@ function drawGhost(e: HereEmber, t: number): void {
       // 元の色に、青白さを混ぜる
       col = [(c >> 8) & 15, (c >> 4) & 15, c & 15].map((v, q) => ((v / 15) * 0.7 + nth([0.15, 0.25, 0.4], q)) * 1.5 * f);
     ghostAct(kind, [x ?? 0, z ?? 0, x2 ?? 0, z2 ?? 0], age / 0.7, col, t);
+  }
+}
+/** 幻の灯り：足どり p の、始まりから now 秒の所。後ろに短い尾を引く。足どりが終わると、残り火 e へ落ちる */
+function ghostLamp(p: readonly number[], steps: number, now: number, e: HereEmber): void {
+  const end = (steps - 1) * STEP_SEC;
+  if (now < 0 || now > end + FALL_SEC || steps < 2) return;
+  for (let q = 0; q < 7; q++) {
+    const at = Math.max(0, now - q * 0.09),
+      i = Math.min(steps - 1, at / STEP_SEC),
+      i0 = Math.min(steps - 2, Math.floor(i)),
+      k = i - i0,
+      drop = clamp((at - end) / FALL_SEC, 0, 1),
+      x = ((nth(p, i0 * 2) * (1 - k) + nth(p, i0 * 2 + 2) * k) / 10) * (1 - drop) + e.x * drop,
+      z = ((nth(p, i0 * 2 + 1) * (1 - k) + nth(p, i0 * 2 + 3) * k) / 10) * (1 - drop) + e.z * drop,
+      y = 1.05 + 0.05 * Math.sin(at * 12) - 0.75 * drop * drop,
+      b = (1 - q / 7) ** 2 * Math.min(1, now * 3);
+    dyn(x, y, z, G(q ? (q < 4 ? '*' : '.') : 'o'), q ? 0.22 - q * 0.015 : 0.3, 0.9 * b, 1.7 * b, 2.8 * b);
   }
 }
 function ghostAct(kind: number, [x, z, x2, z2]: [number, number, number, number], k: number, col: number[], t: number): void {
@@ -418,7 +442,7 @@ function ghostAct(kind: number, [x, z, x2, z2]: [number, number, number, number]
   }
   // 攻撃の筋：放った物は先へ走り、敵の攻撃は赤く、受けた所へ走る
   const foe = kind === ACT.foe,
-    n = 9;
+    n = 16;
   for (let q = 0; q < n; q++) {
     const u = q / (n - 1),
       lit = Math.max(0, 1 - Math.abs(u - k * 1.4) * 2.2);
@@ -428,7 +452,7 @@ function ghostAct(kind: number, [x, z, x2, z2]: [number, number, number, number]
       1.0,
       z + (z2 - z) * u,
       G(foe ? '/' : '-'),
-      0.24,
+      0.3,
       (foe ? 1.9 : r) * lit,
       (foe ? 0.45 : g) * lit,
       (foe ? 0.4 : b) * lit,
