@@ -70,6 +70,8 @@ export interface Glyph {
   eg?: number | undefined;
   ec?: Color | undefined;
   eb?: number | undefined;
+  /** 体の地の丸（src/lib/bodies/backing.ts が足す） */
+  back?: boolean | undefined;
   /** 回る物（orbit）の位相のずれ */
   da?: number;
 }

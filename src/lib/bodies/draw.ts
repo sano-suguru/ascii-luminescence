@@ -32,6 +32,7 @@ import {
   spiderAura,
 } from './auras.ts';
 import { KRAKEN, KRAKEN_SINK, KRAKEN_WATER, dragonSleepForm, krakenHead, tailSwish } from './beasts.ts';
+import { withBacking } from './backing.ts';
 import type { Body, Glyph } from './kit.ts';
 import { HIDDEN, RIM, gapeAt, lastPose, mawGlow, poseAt, stained, toward } from './lastking.ts';
 import { beastSleep } from './lords.ts';
@@ -41,6 +42,15 @@ const LIT_SIDE = 0.2,
   DARK_SIDE = 0.62;
 /** 明暗を付けない部位（自分で光る物） */
 const GLOWING = new Set(['core', 'shead', 'eye', 'flame', 'pulse', 'maw', 'orbit', 'wisp']);
+
+/**
+ * 体の地（src/lib/bodies/backing.ts）の明るさ（色に掛ける割合）・まわりの明かりを受ける割合・目から遠ざける長さ（大きさ scale を掛ける前）と、
+ * 目に近い丸を縮める距離（m。近い方で消える。体に入り込まれた時に、画面をふさがないように）
+ */
+const BACK_K = 0.026,
+  BACK_LIT = 0.08,
+  BACK_AWAY = 0.035,
+  BACK_GONE = [0.8, 1] as const;
 
 const evenOf = new WeakMap<Body, Glyph[]>();
 /**
@@ -81,6 +91,7 @@ function even(form: Body): Glyph[] {
       th: p.th ?? NaN,
       sp: p.sp ?? NaN,
       da: p.da ?? NaN,
+      back: p.back,
     }));
     evenOf.set(form, a);
   }
@@ -426,7 +437,9 @@ export function drawMonster0(m: Mon, t: number): void {
     elz = ex * sy + ez * cy,
     at = new Float64Array(3),
     shimCore = 0.85 + 0.15 * Math.sin(t * 2.3 + m.ph), // 芯の揺らぎ（どの点も同じ）
-    form = m.drawForm || m.form,
+    shape = m.drawForm || m.form,
+    // 体の地は、体の文字だけを写し取る時（崩れる体など）には入れない
+    form = ty.solid && !gfx.drawBodyOnly ? withBacking(shape, c) : shape,
     // 体を照らす一番強い灯りの向き（体の向きに合わせた座標で）
     key = gfx.drawBodyOnly ? undefined : keyLight(m),
     kx = key ? key.x * cy - key.z * sy : 0,
@@ -687,6 +700,37 @@ export function drawMonster0(m: Mon, t: number): void {
     const wx = m.x + lx * cy + lz * sy,
       wz = m.z - lx * sy + lz * cy,
       wy = m.y + ly;
+    // のけぞり：足元は残り、上ほど大きく押される
+    const lk = lurchX || lurchZ ? clamp((wy - m.y) / Math.max(0.5, sc), 0.15, 1.6) : 0;
+    // 体の明暗：灯りの側と反対側
+    const cos = key && dirs ? (dirs[o3] ?? 0) * kx + (dirs[o3 + 1] ?? 0) * key.y + (dirs[o3 + 2] ?? 0) * kz : 0,
+      side = key ? 1 + (cos > 0 ? LIT_SIDE : DARK_SIDE) * cos * key.k : 1;
+    if (p.back) {
+      // 体の地：揺らぎも震えも付けず、隣の丸とそろった色で塗る（乱数は引かない）。手前の文字を隠さないように、目から少し遠ざける
+      let bc: readonly [number, number, number] = p.col || c;
+      if (tChill > 0) bc = tintCol(bc, AIL_TINT.chill.col, tChill);
+      if (tPoison > 0) bc = tintCol(bc, AIL_TINT.poison.col, tPoison / 2);
+      if (tBurn > 0) bc = tintCol(bc, AIL_TINT.burn.col, tBurn * 0.7);
+      const { x: cx, y: ceye, z: cz } = gfx.camera.position,
+        away = Math.hypot(wx - cx, wy - ceye, wz - cz) || 1,
+        size = clamp((away - BACK_GONE[0]) / (BACK_GONE[1] - BACK_GONE[0]), 0, 1),
+        q = 1 + (BACK_AWAY * sc) / away,
+        k = BACK_K * m.glow * side,
+        a = litK * BACK_LIT;
+      dyn(
+        cx + (wx - cx) * q + lurchX * lk,
+        ceye + (wy - ceye) * q,
+        cz + (wz - cz) * q + lurchZ * lk,
+        p.g,
+        p.s * sc * size,
+        bc[0] * k + lit[0] * a,
+        bc[1] * k + lit[1] * a,
+        bc[2] * k + lit[2] * a,
+        0,
+        0,
+      );
+      continue;
+    }
     if (ty.invisible) {
       // phantoms are only a shimmer: brief, faint glyphs scattered over the silhouette; now and then the whole shape shows for a moment
       const rv = Math.max(0, (Math.sin(t * 1.1 + m.ph) - 0.88) / 0.12);
@@ -720,10 +764,7 @@ export function drawMonster0(m: Mon, t: number): void {
     if (!isCore && wave(t * 0.8 + p.ph * 11.3) > 0.986) g = G(nth(SWAPSET, Math.floor(t * 3 + p.ph * 7) % SWAPSET.length));
     let k = (rim ? (p.eb ?? p.b) : p.b) * shim * m.glow * 0.62 * (isCore ? near : 1) * (sc < 0.9 ? 1.4 : 1);
     if (pose) k *= p.part === 'maw' ? Math.min(1, gapeAt(p, pose) * 2.5) : mawGlow(p, pose);
-    if (key && dirs) {
-      const cos = (dirs[o3] ?? 0) * kx + (dirs[o3 + 1] ?? 0) * key.y + (dirs[o3 + 2] ?? 0) * kz;
-      k *= 1 + (cos > 0 ? LIT_SIDE : DARK_SIDE) * cos * key.k;
-    }
+    k *= side;
     if (p.part === 'pulse') k *= 0.5 + 0.9 * Math.max(0, Math.sin(t * 2.5 + p.ph * 0.3));
     if (p.part === 'eye')
       k *= (1 + (2 * Math.max(0, Math.sin(t * 0.7 + m.ph) - 0.85)) / 0.15) * (ty.form === 'watcher' && m.noticed ? 1.8 : 1);
@@ -750,8 +791,6 @@ export function drawMonster0(m: Mon, t: number): void {
     const jx = fj ? (mr() - 0.5) * fj : 0,
       jy = fj ? (mr() - 0.5) * fj : 0,
       jz = fj ? (mr() - 0.5) * fj : 0;
-    // のけぞり：足元は残り、上ほど大きく押される
-    const lk = lurchX || lurchZ ? clamp((wy - m.y) / Math.max(0.5, sc), 0.15, 1.6) : 0;
     dyn(
       wx + jx + lurchX * lk,
       wy + jy,

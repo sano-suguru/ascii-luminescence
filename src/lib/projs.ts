@@ -149,6 +149,15 @@ function ailFx(m: Mob, what: string, dt: number, rate: number, one: () => void):
     for (let n = Math.floor(dt * rate + mr()); n > 0; n--) one();
   });
 }
+/** 状態異常の粒を出す所の真ん中：体の地（src/lib/bodies/backing.ts）を敷く生き物では、粒が体の中に隠れないように、見る人の側へ寄せる */
+function ailAt(m: Mob): { x: number; z: number } {
+  if (!m.ty.solid) return m;
+  const dx = player.x - m.x,
+    dz = player.z - m.z,
+    d = Math.hypot(dx, dz) || 1,
+    k = Math.min(0.5 * m.ty.scale, d / 2) / d;
+  return { x: m.x + dx * k, z: m.z + dz * k };
+}
 export function updateStatuses(dt: number): void {
   if (dt > 0)
     for (const m of here.monsters) {
@@ -197,6 +206,7 @@ export function updateStatuses(dt: number): void {
       m.cx = Math.floor(m.x / CELL);
       m.cz = Math.floor(m.z / CELL);
     }
+    const at = ailAt(m);
     if ((st.burn ?? NaN) > 0 && (st.burn ?? NaN) - dt <= 0 && st.scorched && !m.dead && BL('scorch')) {
       m.hp = Math.min((m.maxHp || m.hp) ?? NaN, (m.hp ?? NaN) + (m.maxHp || 10) * 0.3);
       st.scorched = false;
@@ -214,9 +224,9 @@ export function updateStatuses(dt: number): void {
       if (vis)
         ailFx(m, 'burn', dt, 30, () =>
           spawn(
-            m.x + (mr() - 0.5) * 0.7 * m.ty.scale,
+            at.x + (mr() - 0.5) * 0.7 * m.ty.scale,
             cy + (mr() - 0.5) * 0.8 * m.ty.scale,
-            m.z + (mr() - 0.5) * 0.7 * m.ty.scale,
+            at.z + (mr() - 0.5) * 0.7 * m.ty.scale,
             0,
             0.9 + mr(),
             0,
@@ -244,9 +254,9 @@ export function updateStatuses(dt: number): void {
         ailFx(m, 'poison', dt, 18, () => {
           const up = mr() < 0.5;
           spawn(
-            m.x + (mr() - 0.5) * 0.6 * m.ty.scale,
+            at.x + (mr() - 0.5) * 0.6 * m.ty.scale,
             cy + (up ? (mr() - 0.5) * 0.6 * m.ty.scale : 0),
-            m.z + (mr() - 0.5) * 0.6 * m.ty.scale,
+            at.z + (mr() - 0.5) * 0.6 * m.ty.scale,
             0,
             up ? 0.45 : -0.6,
             0,
@@ -266,9 +276,9 @@ export function updateStatuses(dt: number): void {
       if (vis)
         ailFx(m, 'chill', dt, 14, () =>
           spawn(
-            m.x + (mr() - 0.5) * 0.7 * m.ty.scale,
+            at.x + (mr() - 0.5) * 0.7 * m.ty.scale,
             cy + (mr() - 0.5) * 0.8 * m.ty.scale,
-            m.z + (mr() - 0.5) * 0.7 * m.ty.scale,
+            at.z + (mr() - 0.5) * 0.7 * m.ty.scale,
             0,
             0.05,
             0,
@@ -286,7 +296,7 @@ export function updateStatuses(dt: number): void {
       st.pin = (st.pin ?? NaN) - dt;
       if (vis)
         ailFx(m, 'pin', dt, 5, () =>
-          spawn(m.x + (mr() - 0.5) * 0.4, cy + 0.3, m.z + (mr() - 0.5) * 0.4, 0, 0, 0, 0.3, G('#'), 0.12, 1.4, 1.3, 1.0, 0),
+          spawn(at.x + (mr() - 0.5) * 0.4, cy + 0.3, at.z + (mr() - 0.5) * 0.4, 0, 0, 0, 0.3, G('#'), 0.12, 1.4, 1.3, 1.0, 0),
         );
     }
     if ((st.shock ?? NaN) > 0) {
@@ -294,9 +304,9 @@ export function updateStatuses(dt: number): void {
       if (vis)
         ailFx(m, 'shock', dt, 12, () =>
           spawn(
-            m.x + (mr() - 0.5) * 0.5,
+            at.x + (mr() - 0.5) * 0.5,
             cy + (mr() - 0.5) * 0.6,
-            m.z + (mr() - 0.5) * 0.5,
+            at.z + (mr() - 0.5) * 0.5,
             0,
             0,
             0,
