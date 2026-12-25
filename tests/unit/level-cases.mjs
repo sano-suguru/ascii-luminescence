@@ -68,7 +68,6 @@ export const NAMES = [
 ];
 const FN_FIELDS = [
   ['advance', 'bounced'],
-  ['showStratum', 't'],
   ['updatePlayer', 'sealT'],
   ['hurtPlayer', 'mt'],
   ['hurtPlayer', 'mc'],

@@ -3,6 +3,7 @@
 // 状態の入れ物 adv（選んでいる試練・加護の段・年代記）・here（今の階と生き物）・blaze（火と匂い）・player・clock・ui（伝言の時刻）・stealth（忍び足）・vfx（揺れ）に頼る。
 // 見た目の乱数 mr() を引く順番を変えると、同じシードでも違う動きになるので、順番を変えないこと。
 import { lookup, must, nth } from './array.ts';
+import { banner, bannerTop } from './banner.ts';
 import { actStep } from './acts.ts';
 import { hittable, losClear } from './aim.ts';
 import { sHowl, sBubble, sChime, sRumble, sSplash } from './audio.ts';
@@ -10,7 +11,7 @@ import { buildForm } from './bodies/build.ts';
 import { css } from './color.ts';
 import { LORD_HP, type MonsterType, MSTAT, MTYPES } from './creatures.ts';
 import type { Spawn } from './generate.ts';
-import { say } from './lang.ts';
+import { say, sayTitle } from './lang.ts';
 import { levelSeed } from './levels.ts';
 import { msg } from './log.ts';
 import { mname } from './names.ts';
@@ -803,6 +804,7 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
     if (m.visible && dp < 22 && ty.boss) {
       m.seen = true;
       msg(say`<b style="color:${css(c)}">${ty.ch}</b>${mname(m)}がいる。この地の主だ。`);
+      if (m.key === 'lord') banner(bannerTop(say('この地の主')), sayTitle(ty.name));
       sRumble(0.25, 1.6);
     } else if (m.visible && dp < 16 && ty.beast) {
       m.seen = true;

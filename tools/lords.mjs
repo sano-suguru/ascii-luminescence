@@ -69,7 +69,7 @@ await withBrowser(async ({ browser, base }) => {
         const mk = key === 'final' ? 'final' : 'lord';
         if (key === 'final') {
           dbg.give('legends');
-          __test.advance(4);
+          __test.advance(7);
         } else {
           dbg.branch(key, 2);
           __test.advance(2);

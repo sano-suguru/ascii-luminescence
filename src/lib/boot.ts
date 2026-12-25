@@ -63,6 +63,7 @@ async function init(): Promise<void> {
       uCell: U().uCell,
       uCollT: U().uCollT,
       uDawn: U().uDawn,
+      uDay: U().uDay,
       uCamP: U().uCamP,
       uCutP: U().uCutP,
       uCut: U().uCut,

@@ -220,7 +220,7 @@ export const MTYPES: Record<string, MonsterType> = {
   },
   s: {
     ch: 's',
-    name: 'スナップジョー',
+    name: 'ハイエナびと',
     col: [0.88, 0.68, 0.42],
     form: 'humanoid',
     scale: 0.82,
@@ -233,7 +233,7 @@ export const MTYPES: Record<string, MonsterType> = {
   },
   sw: {
     ch: 's',
-    name: 'スナップジョーの見張り',
+    name: 'ハイエナびとの見張り',
     col: [0.95, 0.55, 0.35],
     form: 'humanoid',
     scale: 0.85,

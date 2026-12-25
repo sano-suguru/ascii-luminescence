@@ -124,9 +124,9 @@ export const EN: Readonly<Record<string, string>> = {
   '白い息を吐きながら、地面の匂いを追っている': 'Following a scent, its breath white',
   光のハウンド: 'light hound',
   '灯りの気配に、耳をぴんと立てている': 'Ears pricked at the hint of light',
-  スナップジョー: 'gnoll',
+  ハイエナびと: 'gnoll',
   'ハイエナのような頭を揺らし、焚き火のそばでくつろいでいる': 'Lounging by the campfire, its hyena head swaying',
-  スナップジョーの見張り: 'gnoll sentry',
+  ハイエナびとの見張り: 'gnoll sentry',
   '野営地の周りを、油断なく見回っている': 'Pacing the edge of the camp, ever watchful',
   清掃機: 'sweeper',
   '燃えた跡や灰を、黙々と片付けている': 'Silently clearing away soot and ash',
@@ -254,7 +254,7 @@ export const EN: Readonly<Record<string, string>> = {
   '広場の中央に、{0}{1}の巨像がそびえている。': 'A colossus of {0} {1} towers over the middle of the square.',
   '床一面に聖なる紋様が描かれた部屋。獣たちは、この紋様を越えようとしない。':
     'A room whose floor is covered in holy sigils. Beasts will not cross them.',
-  '焚き火の煙と、獣じみた笑い声。スナップジョーの野営地だ。': 'Campfire smoke and bestial laughter. This is a gnoll camp.',
+  '焚き火の煙と、獣じみた笑い声。ハイエナびとの野営地だ。': 'Campfire smoke and bestial laughter. This is a gnoll camp.',
   '不死の王 {0}': 'Deathless King {0}',
   '{0}{1}の亡霊。王冠だけが、まだ光を失っていない': 'The ghost of {0} {1}. Only the crown still shines',
   年老いた竜: 'elder dragon',
@@ -513,9 +513,6 @@ export const EN: Readonly<Record<string, string>> = {
   '<span class="lab">階段を降りると、少し息が整った。': '<span class="lab">You catch your breath on the stairs.',
   落下の衝撃: 'fall',
   '+-- あ な た は 死 ん だ ---': '+-- Y O U   D I E D ---',
-  '死因      {0}': 'Killed by  {the 0}',
-  '場所      {0}': 'Place      {0}',
-  'Lv{0}　倒した敵 {1}　時間 {2}:{3}': 'Lv{0}   Kills {1}   Time {2}:{3}',
   '{0}の地に、またひとつ灯りが消えた。': 'In the land of {0}, one more light has gone out.',
   // look.ts
   鍛えの祭壇: 'Forging altar',
@@ -983,18 +980,10 @@ export const EN: Readonly<Record<string, string>> = {
   上がったレベル: 'Levels gained',
   新しく記した反応: 'New reactions recorded',
   初めて出会った忘れられた獣: 'Forgotten beasts first met',
-  '<b>伝承</b>': '<b>Lore</b>',
   '（{0}）': ' ({0})',
   '試練（{0}）': 'Trials ({0})',
   薄明: 'Dusk',
   猛り: 'Fury',
-  合計: 'Total',
-  '<span class="lab">累計 {0}　　使える伝承 {1}': '<span class="lab">All time {0}    Available {1}',
-  '<span style="color:#ffe3a0">解放できるものがある（タイトルの［解放］から）':
-    '<span style="color:#ffe3a0">There is something you can unlock (Unlocks, on the title screen)',
-  '<span class="lab">次の解放まで あと {0}（{1} {2}）': '<span class="lab">{0} more until the next unlock ({1}, {2})',
-  '<b>墓に遺すもの</b>　<span class="lab">（ひとつ選ぶ。次の探索で、同じ深さに墓が現れる）':
-    '<b>Leave in your grave</b>   <span class="lab">(pick one, and find it at this depth next run)',
   '<span class="lab">遺さない': '<span class="lab">Nothing',
   新しい探索へ: 'New run',
   'もう一度、同じ世界へ': 'Same world again',
@@ -1557,4 +1546,68 @@ export const EN: Readonly<Record<string, string>> = {
   揺れと光: 'Shake and flashes',
   控えめ: 'Reduced',
   ごく控えめ: 'Minimal',
+  '<b class="by">{0}に倒された</b>': '<b class="by">Slain by {the 0}</b>',
+  '<span class="lab">{0}　Lv{1}　倒した敵 {2}　時間 {3}:{4}': '<span class="lab">{0}   Lv{1}   Kills {2}   Time {3}:{4}',
+  '<b>次の探索へ</b>': '<b>For the next run</b>',
+  '<b>残ったもの</b>': '<b>What you keep</b>',
+  '<b class="got">伝承 +{0}</b>　<span class="lab">これまでの合計 {1}':
+    '<b class="got">Lore +{0}</b>   <span class="lab">{1} gathered so far',
+  '{0}つ解放できる': '{0} ready to unlock',
+  '［タイトルに戻る］から［解放］へ': 'Back to title, then Unlocks',
+  'あと {0} で解放：{1}': '{0} more to unlock: {1}',
+  '墓に遺すもの　<span class="lab">次の探索で、同じ深さの墓から拾える':
+    'Leave in your grave   <span class="lab">pick it up at this depth next run',
+  '火は、止まらずに駆け抜ければ痛くない。囲まれたら、燃えていない所まで一気に走る。':
+    'Fire does no harm if you run straight through. If it closes in, sprint for bare ground.',
+  '沼のガスは、火で爆ぜる。離れた所から先に火をつけておけば、しばらく安全に渡れる。':
+    'Marsh gas explodes when lit. Set it off from a distance first, and the way is safe for a while.',
+  '火と毒が重なると爆ぜる。毒の広がった所へは、離れて火を放つ。': 'Fire and poison explode together. Stand well back when you mix them.',
+  '宝物庫の褒美を取ると、天井が崩れる事がある。取る前に、出口までの道を空けておく。':
+    'Taking a vault’s prize can bring the ceiling down. Clear your way out before you touch it.',
+  '床が崩れる前に、体力を戻しておく。': 'Heal up before the floor gives way.',
+  'どの羽と首が動いたかを見て、かわす。突きと突進は横へよけ、壁にぶつけさせると大きな隙ができる。':
+    'Watch which wing or head moves. Sidestep the dive and the charge: a crash into the wall leaves it wide open.',
+  '止まらずに動き、弾の間を抜ける。杖を払った後が、近づく時。':
+    'Keep moving and slip between the bolts. Close in right after the staff sweep.',
+  '正面に立たず、横へ回る。突進を壁にぶつけさせ、目を回した所を打つ。':
+    'Never stand in front. Bait the charge into a wall and strike while it reels.',
+  '大波が溜まったら、乾いた床へ上がる。大波は、水の中にいる者だけをさらう。':
+    'When the great wave builds, get onto dry floor. It only takes those standing in water.',
+  '巣を火で焼く。そばの巣が燃え落ちると、女王も目を回す。': 'Burn the webs. When one falls in flames beside the queen, she reels.',
+  '尾の薙ぎは、懐か遠くへ。締めつけは、外へ逃げる。': 'For the tail sweep, go in close or far away. For the coils, get out.',
+  '槍は、床に出た線のとおりに伸びる。線から横へ一歩よけ、突いた後に近づく。':
+    'The spear follows the line on the floor. Step aside, then close in after the thrust.',
+  '身を沈めたら、飛びかかってくる。横へよければ、着いた後に隙ができる。':
+    'When it crouches, it is about to pounce. Sidestep, and it lands wide open.',
+  '糸の玉は、横へかわす。張られた巣は、火で焼ける。': 'Sidestep the ball of silk. Webs burn away with fire.',
+  '息は、扇の形に広がる。横か、すぐ脇へ回り込む。': 'Its breath fans out ahead. Circle to its side, or right up beside it.',
+  '崩れた骨の山を打てば、もう起き上がらない。火で倒すと、初めから骨が残らない。':
+    'Strike the heap of bones and it stays down. Kill it with fire and there is no heap at all.',
+  '正面は、盾に弾かれる。転がって、横か背中へ回り込む。': 'Its shield turns blows from the front. Roll around to its side or back.',
+  '体力が半分を切ると、狼になる。変わる前に、一気に削り切る。': 'At half health it turns into a wolf. Burst it down before it can.',
+  '頭の上に金色の印が出たら、光の矢が来る。横へ動くか、転がってかわす。':
+    'A gold mark over its head means an arrow of light. Move sideways, or roll.',
+  '霊剣は、溜めている間に横へ動けば当たらない。近づけば弱い。': 'Move sideways while it conjures and the blades miss. Up close it is weak.',
+  '打つたびに分かれるが、火で焼けば分かれない。通路で戦えば、囲まれない。':
+    'Every hit splits it, but fire does not. Fight in a corridor so it cannot surround you.',
+  '離れた所から破る。吐いたガスのそばで、火を使わない。': 'Pop it from a distance, and keep fire away from the gas.',
+  '棍棒を上げたら、床の円の外へ。振り下ろした後の隙は長い。':
+    'When the club goes up, leave the circle on the floor. It is slow to recover after the slam.',
+  '突進は、壁を背にして横へかわす。壁にぶつかると、しばらく目を回す。':
+    'Stand with a wall behind you and sidestep the charge. Hitting the wall leaves it dazed.',
+  '背中から音がしたら、前へ転がって振り向く。': 'If you hear it behind you, roll forward and turn around.',
+  '地響きは、すぐそばには当たらない。離れるか、懐へ飛び込む。': 'The shockwave misses anyone right beside it. Back away, or dive in close.',
+  '足元へ、溶けた岩を投げてくる。火から離れて、動き続ける。': 'It lobs molten rock at your feet. Stay clear of the fire and keep moving.',
+  '霊の弾は、柱の陰に隠れるか、間を抜けて近づく。': 'Hide behind a pillar from the spirit bolts, or slip between them and close in.',
+  '正面に立たず、横へ回り込む。息を吐いた後の隙に当てる。': 'Never stand in front. Circle around and strike after it breathes.',
+  '［回避］のボタン': 'the Dodge button',
+  '敵の頭に ! が出たら、攻撃の合図。{0} で転がって、かわす。囲まれる前に、通路へ下がる。':
+    'A ! over a foe means an attack is coming. Roll with {0}. Fall back to a corridor before they surround you.',
+  '{0}{1}の影が、ほどけていく': 'The shadow of {0} {1} comes undone',
+  光は戻った: 'The light has returned',
+  'さらに深い闇には、タイトルの［試練］をつけて挑める。': 'For a deeper dark, take on a Trial from the title screen.',
+  '三つの光が手を離れ、闇の奥へ飛んでいった。': 'The three lights leave your hands and fly off into the dark.',
+  闇の底: 'The bottom of the dark',
+  '{0}{1}の影': 'The Shadow of {0} {1}',
+  この地の主: 'Lord of this place',
 };

@@ -85,7 +85,7 @@ import { D4, LQ_DEEP, LQ_WATER, MW, TF, CELL, MH, NCELL, TC, TW, TX } from './wo
 import { clamp } from './rng.ts';
 import { die, openCell } from './levels.ts';
 import { crumble, scatter } from './debris.ts';
-import { victory } from './results.ts';
+import { winRun } from './results.ts';
 import { saveBook } from './save.ts';
 
 /** 今の階 */
@@ -1841,7 +1841,6 @@ export function damageMonster(m: Mob, n: number, how: string): void {
     m.dead = true;
     adv.runStats.kills++;
     lordFell(m);
-    if (m.key === 'final') setTimeout(victory, 1800);
     if (how !== 'env') {
       dropRune(m);
       onKilledBy(m);
@@ -1859,6 +1858,7 @@ export function damageMonster(m: Mob, n: number, how: string): void {
     sWindupCut(m);
     sFell(m.x, m.z);
     msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}を倒した。${how === 'fire' ? '炎に巻かれて崩れ落ちた。' : ''}`);
+    if (m.key === 'final') winRun(m);
   }
 }
 /** 目を回している敵が受ける傷の倍率 */
@@ -1925,7 +1925,8 @@ function collapse(m: Mob): void {
 export function hurtPlayer(n: number, cause: string, from?: { x: number; z: number } | null): void {
   if (ui.godMode) return;
   if (BL('reckless')) n *= BL('reckless') >= 2 ? 1.35 : 1.25;
-  if (adv.dead || !ui.started || ui.gallery || n <= 0) return;
+  // 王の影を倒した後は、傷を受けない（結果の画面が出るまでの間に、残った火などで倒れないように）
+  if (adv.dead || adv.won || !ui.started || ui.gallery || n <= 0) return;
   n = Math.round(wardTake(n) * 10) / 10;
   player.hp -= n;
   player.lastHurt = clock.time;
