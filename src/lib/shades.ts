@@ -169,6 +169,8 @@ export function updateShades(): void {
     .sort((a, b) => a.d - b.d);
   // 足もと：低い所にある楕円体の真下。高い所を飛ぶ体ほど、薄く広い
   for (const { m, k } of near) {
+    // 水から腕だけを出している体（クラーケン）には、床に付いた足もとが無い
+    if (m.ty.form === 'kraken' || m.ty.form === 'deepkraken') continue;
     const sc = m.ty.scale,
       cy = Math.cos(m.yaw ?? 0),
       sy = Math.sin(m.yaw ?? 0),

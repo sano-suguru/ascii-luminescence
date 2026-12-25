@@ -64,9 +64,9 @@ const recall = (v: number, mark: boolean): number => 0.75 / (1 + v * (mark ? 0.4
 
 /**
  * 四角だけでできた文字の形（文字の真ん中から見た、四角の左・上・幅・高さ。字体 JetBrains Mono の 700・13px を測った値）。
- * 床の文字で、マップの6〜9割を占める。文字として書くより何倍も速く、同じ形になる
+ * 床の文字に多く、マップの大半を占める。文字として書くより何倍も速く、同じ形になる
  */
-const BARS: Readonly<Record<string, readonly (readonly [number, number, number, number])[]>> = {
+export const BARS: Readonly<Record<string, readonly (readonly [number, number, number, number])[]>> = {
   '.': [[-1.05, 1.7, 2.1, 2.3]],
   ':': [
     [-1.05, -2.7, 2.1, 2.3],

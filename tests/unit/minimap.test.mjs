@@ -10,7 +10,7 @@ import { clamp } from '../../src/lib/rng.ts';
 import { blaze, here, player, ui } from '../../src/lib/state.ts';
 import { CELL, MH, MW, NCELL, SF_DEAD, TF } from '../../src/lib/world.ts';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
-import { fakeCanvas, minimapCases } from './minimap-cases.mjs';
+import { fakeCanvas, minimapCases, readBars } from './minimap-cases.mjs';
 
 const fnv = (s) => {
   let h = 0x811c9dc5;
@@ -86,11 +86,12 @@ describe('火と灰', () => {
       for (const i of [decoFire, deco]) D.decoCell.set(i, { ch: '%', col: [0.9, 0.88, 0.75] });
       blaze.fire[decoFire] = 0.8;
       MM.drawMap();
+      const log = readBars(fake.log, MM.BARS);
       // そのマスに描いた文字（マスの文字は、上に重ねる物より先に描く）
       const chAt = (i) => {
         const x = MPAD + ((i % MW) - ox + 0.5) * MCW,
           y = MPAD + (Math.floor(i / MW) - oy + 0.5) * MCH;
-        return fake.log.find((l) => l.endsWith(`,${x},${y})`) && l.startsWith('fillText('))?.slice(9, 10);
+        return log.find((l) => l.endsWith(`,${x},${y})`) && l.startsWith('fillText('))?.slice(9, 10);
       };
       expect([deadFire, deadBurnt, decoFire, deco, dead].map(chAt)).toEqual(['^', ',', '^', '%', '"']);
     } finally {
@@ -123,14 +124,15 @@ describe('見えていない所の明るさ', () => {
       // 階段が地図の窓に入るように、階段のそばに立つ
       Object.assign(player, { x: ((D.stairs % MW) + 3) * CELL, z: Math.floor(D.stairs / MW) * CELL, yaw: 0 });
       MM.drawMap();
+      const log = readBars(fake.log, MM.BARS);
       const lin = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4),
         lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b),
         ground = lum([3, 2, 10]);
       /** 文字 ch を描いた時の、地の色との明るさの比の一番小さい値 */
       const ratio = (ch) =>
         Math.min(
-          ...fake.log.flatMap((l, k) => {
-            const c = l.startsWith(`fillText(${ch},`) && /^fillStyle=rgb\((\d+),(\d+),(\d+)\)/.exec(fake.log[k - 1] ?? '');
+          ...log.flatMap((l, k) => {
+            const c = l.startsWith(`fillText(${ch},`) && /^fillStyle=rgb\((\d+),(\d+),(\d+)\)/.exec(log[k - 1] ?? '');
             return c ? [(lum(c.slice(1).map(Number)) + 0.05) / (ground + 0.05)] : [];
           }),
         );
