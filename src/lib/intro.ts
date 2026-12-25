@@ -6,6 +6,8 @@ import { autoSt, canOfferAuto, startAuto } from './auto.ts';
 import { openBestiary, openRange } from './gallery.ts';
 import { resetRunes } from './gear.ts';
 import { say } from './lang.ts';
+import { buildLicencePanel } from './licence.ts';
+import { appShell } from './shell.ts';
 import { initFitIntro } from './layout.ts';
 import { newLevel, showStratum } from './levels.ts';
 import { renderHotbar } from './hotbar.ts';
@@ -201,7 +203,14 @@ export function buildIntroPanel(): void {
     buildWorldPanel(el);
     return;
   }
-  const galRow = say`${f('|')} <button class="sl" id="galB" type="button">[ 図鑑 ]</button>  <button class="sl" id="galR" type="button">[ 試しの間 ]</button>  <button class="sl" id="setB" type="button">[ 設定 ]</button>`;
+  if (ui.introMode === 'lic') {
+    buildLicencePanel(el, buildIntroPanel, () => {
+      ui.introMode = 'main';
+      buildIntroPanel();
+    });
+    return;
+  }
+  const galRow = say`${f('|')} <button class="sl" id="galB" type="button">[ 図鑑 ]</button>  <button class="sl" id="galR" type="button">[ 試しの間 ]</button>  <button class="sl" id="setB" type="button">[ 設定 ]</button>${appShell() ? say('  <button class="sl" id="quitB" type="button">[ 終了 ]</button>') : ''}`;
   // 指で触る端末（スマホなど）では、キーボードの操作の一覧を出さない（使えない操作で、背の低い画面ではタイトルが収まらなくなるため）
   const coarse = !ui.pad && !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   const keyList: [string, string][] = ui.pad
@@ -305,7 +314,7 @@ export function buildIntroPanel(): void {
         ]
       : []),
     // 版（いつ・どのコミットを組み立てたか。不具合の知らせを受けた時に、どの版の話かを見分ける）と、フォントなどのライセンス（組み立てが出すファイル。Artifact 版には無い）
-    say`${f('|')} <span class="lab">版 ${typeof __AL_VER__ === 'string' ? __AL_VER__ : ''}</span>${typeof __AL_LICENSES__ === 'boolean' && __AL_LICENSES__ ? say`  <a class="sl" href="./licenses.txt" target="_blank" rel="noopener">[ ライセンス ]</a>` : ''}`,
+    say`${f('|')} <span class="lab">版 ${typeof __AL_VER__ === 'string' ? __AL_VER__ : ''}</span>${typeof __AL_LICENSES__ === 'boolean' && __AL_LICENSES__ ? say('  <button class="sl" id="licB" type="button">[ ライセンス ]</button>') : ''}`,
     f('+---'),
   ]);
   must(document.getElementById('galB'), '［図鑑］').addEventListener('click', () => {
@@ -316,6 +325,11 @@ export function buildIntroPanel(): void {
     ui.introMode = 'set';
     buildIntroPanel();
   });
+  document.getElementById('licB')?.addEventListener('click', () => {
+    ui.introMode = 'lic';
+    buildIntroPanel();
+  });
+  document.getElementById('quitB')?.addEventListener('click', () => appShell()?.quit());
   must(document.getElementById('worldB'), '［同じ世界］').addEventListener('click', () => {
     ui.introMode = 'world';
     ui.enterArm = 0;

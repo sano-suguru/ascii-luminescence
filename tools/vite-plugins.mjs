@@ -286,12 +286,13 @@ const LICENSED = [
   ['@fontsource/noto-sans-runic', 'フォント Noto Sans Runic'],
   ['three', 'three.js'],
 ];
-export function licenses() {
+/** app：アプリ版（Electron の分を足す） */
+export function licenses(app = false) {
   return {
     name: 'licenses',
     apply: 'build',
     generateBundle() {
-      const text = LICENSED.map(
+      const text = [...LICENSED, ...(app ? [['electron', 'Electron']] : [])].map(
         ([pkg, title]) =>
           `${'='.repeat(72)}\n${title}\n${'='.repeat(72)}\n\n${readFileSync(join(root, 'node_modules', pkg, 'LICENSE'), 'utf8').trim()}\n`,
       );

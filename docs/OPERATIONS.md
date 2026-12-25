@@ -7,6 +7,7 @@
 |---|---|---|
 | Cloudflare Workers（ふだんの公開） | 誰でも | `pnpm build` → dist/ と、オンラインの API（worker/。`docs/ONLINE.md`） |
 | claude.ai の Artifact | 持ち主と、共有した人。スマホの実機で速さを測るのにも使う | `pnpm build:artifact` → .build/artifact/index.html（JS・CSS・フォントを入れた HTML 1つ） |
+| Steam（Windows・Linux） | 買った人 | `pnpm app:pack` → .build/release/（`docs/STEAM_APP.md`） |
 
 ## Cloudflare に公開する（ふだん）
 1. 変更を PR にして、CI（`pnpm check` とブラウザのテスト）が通ってからマージする。
@@ -49,6 +50,7 @@ claude.ai はリンクに付けた指定をゲームのページに渡さない�
   - three.js と Playwright は minor 以上を止めている。Playwright は、中の Chromium の版がクラウド環境の /opt/pw-browsers と合うかを確かめてから上げる（`docs/TESTING.md`）。
   - Dependabot は自分の pnpm で lockfile を作るので、合わない lockfile は CI の `pnpm install --frozen-lockfile` が止める。
     Dependabot の処理そのものの失敗は PR にならず、GitHub の Insights → Dependency graph → Dependabot にしか出ない。PR が長く来ない時はそこを見る。
+- **Electron**：中の Chromium と Node ごと替わるので、上げたら `pnpm app:test` と、配る形（`docs/STEAM_APP.md`）を確かめる。CI も Linux と Windows で起動する。
 - **Node（.node-version）と pnpm（package.json の packageManager）は手で上げる**：新しい版が公開から24時間以上たっているかを確かめ、版を書き換えて `pnpm install`、
   `pnpm verify` を通してから、専用のコミットにする。CI もクラウドのセッションも同じファイルを読む。
 - ワークフローのアクションは、コミットのハッシュで固定する（`uses: owner/name@<40文字> # vX.Y.Z`）。単体テストが止める。

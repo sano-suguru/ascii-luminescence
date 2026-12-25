@@ -12,6 +12,7 @@ import { backPick, clearPick, movePick, pressPick, quickEquip, screenNow, scroll
 import { type Trig, padKind, padVal, shapeStick, trigStep } from './padset.ts';
 import { clamp } from './rng.ts';
 import { SND, adv, fight, gear, keys, player, thumb, ui, vfx } from './state.ts';
+import { appShell } from './shell.ts';
 import { isPaused } from './status.ts';
 import { setInput } from './touch.ts';
 
@@ -114,7 +115,7 @@ export function padStep(raw: number): void {
     },
     now = p.buttons.map((_, i) => val(i) > 0.5),
     hit = (i: number): boolean => now[i] === true && was[i] !== true;
-  if (active(p) && document.hasFocus()) setInput('pad', padKind(p.id));
+  if (active(p) && document.hasFocus()) setInput('pad', appShell()?.deck ? 'deck' : padKind(p.id));
   // 引き金は、遊び方が替わった瞬間に離しても、離したことが伝わるように、いつも読む
   const pulls = { L: trigStep(trig.L, val(B.LT)), R: trigStep(trig.R, val(B.RT)) };
   if (ui.pad && document.hasFocus()) {

@@ -263,7 +263,7 @@ export interface Ui {
   lmx: number;
   lmy: number;
   /** タイトルの画面に出している物（'main'：タイトル、'unlock'：解放の画面） */
-  introMode: 'main' | 'unlock' | 'set' | 'world';
+  introMode: 'main' | 'unlock' | 'set' | 'world' | 'lic';
   /** ［自分の記録を消す］を押した後の、ボタンに出す一言 */
   forget: string;
   /** 指で遊んでいるか（指で触れたら true、マウスを動かしたら false。src/lib/touch.ts。この間は tryLock が捕まえにいかない） */

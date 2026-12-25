@@ -11,6 +11,7 @@ import { noteText } from './online.ts';
 import { say } from './lang.ts';
 import { newLevel, newRun } from './levels.ts';
 import { tryLock } from './screens.ts';
+import { appShell } from './shell.ts';
 import { settingRows, stepSetting } from './settings.ts';
 import { adv, gear, here, net, placeMem, player, saved, ui, vfx } from './state.ts';
 import { bookRows, chronRows, helpRows, isPaused, renderStatus, setHelp } from './status.ts';
@@ -82,6 +83,7 @@ export function renderMenu(): void {
               ? say('本当にタイトルに戻る？（探索は終わる）')
               : say('タイトルに戻る'),
       ],
+      ...(appShell() ? [['quit', saved.RUN_ON ? say('中断してゲームを終える') : say('ゲームを終える')]] : []),
     ];
     el.innerHTML = boxText([
       f(say('+-- メニュー --------------------')),
@@ -129,6 +131,7 @@ export function menuAct(k: string | undefined): void {
     setMenu(false);
     setInv(true);
   } else if (k === 'back') menuGo('');
+  else if (k === 'quit') appShell()?.quit();
   else if (k === 'leave') {
     leaveNote();
     setMenu(false);

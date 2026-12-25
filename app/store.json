@@ -1,0 +1,6 @@
+{
+  "version": "1.0.0",
+  "steamAppId": 0,
+  "steamDepots": { "windows": 0, "linux": 0 },
+  "api": ""
+}

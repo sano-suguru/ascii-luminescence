@@ -12,6 +12,7 @@ import { stepMusic, stepSnd } from './screens.ts';
 import { SND_NAME } from './sound.ts';
 import { MUS, SND, msgs, net, ui } from './state.ts';
 import { canOnline, setOnline } from './online.ts';
+import { appShell } from './shell.ts';
 import { cycleUi, renderStatus } from './status.ts';
 import { padTo } from './text.ts';
 import { TEXT, stepText } from './textsize.ts';
@@ -48,6 +49,13 @@ const LIST: Setting[] = [
       renderStatus();
       renderHotbar();
     },
+  },
+  {
+    k: 'full',
+    name: '窓と全画面',
+    now: () => (appShell()?.full() ? say('全画面') : say('窓')),
+    step: () => appShell()?.setFull(!appShell()?.full()),
+    when: () => appShell()?.deck === false,
   },
   { k: 'snd', name: '音量', now: () => nth(SND_NAME, SND.lv), step: stepSnd },
   { k: 'bgm', name: '音楽', now: () => nth(SND_NAME, MUS.lv), step: stepMusic },

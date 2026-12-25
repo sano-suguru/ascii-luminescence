@@ -35,6 +35,7 @@ Node と pnpm の版は、`.node-version` と `package.json` の `packageManager
 pnpm install --frozen-lockfile
 pnpm dev        # 開発用サーバー（http://localhost:5173/。src/ を変えると読み直す）
 ```
+Steam 用のアプリ（Electron）は `pnpm app`（組み立てて起動する。[docs/STEAM_APP.md](docs/STEAM_APP.md)）。
 公開用の組み立ては `pnpm build`（dist/ に出る）、それを手元で配信するのは `pnpm serve`。
 
 URL に `?dev=1` を付けると開発用モード（全部解放済み。F2 で開発用の命令）になる。

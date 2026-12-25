@@ -96,6 +96,7 @@
 | PV を撮る | `node tools/pv.mjs`（台本は `tools/pv/scenes.mjs`、決まりは `tools/pv/script.mjs` の頭） |
 | 重い場面の速さを、変える前と後で比べる | `pnpm bench`（`pnpm verify` には入らない） |
 | 遊ぶ人と同じ入力で動かして、写真と文字を見る | `node tools/drive.mjs`（手順は `.claude/skills/verify/SKILL.md`） |
+| アプリ版（Electron）の起動・保存・終了 | `pnpm app:test`（`pnpm verify` には入らない。CI では別のジョブ） |
 | 組み立てた JS のエラーの場所 | `pnpm where ファイル:行:列` |
 
 ## テストの中から使う物

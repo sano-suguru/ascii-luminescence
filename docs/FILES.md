@@ -9,6 +9,8 @@
 2. `src/main.js`：フォント（@fontsource）を読み、`src/lib/boot.ts` の `boot` を呼ぶ。
 3. `boot`：下の「用意の順番」のとおりに用意し、最後に `start` を呼ぶ。`start` が呼ぶ `init` が、文字の部品と最初の階を作ってメインループ（`src/lib/loop.ts`）を回し始める。
 
+アプリ版（Electron）は、`app/main.mjs` が窓を作り、`app/preload.cjs` が保存のファイルを localStorage に入れてから、同じ `src/index.html` を開く。
+
 ## 用意の順番
 `boot` は次の順に用意する。順番が大事なのは、次の2つのため。
 - **Math.random を引く物は、1 より後に作る。** 1 の前に引くと、テスト用モードのシードで決まらない。モジュールは 1 より前に読まれるので、
@@ -50,6 +52,7 @@
 ## 保存データ（localStorage）
 探索をまたいで残る物。鍵の名前を変えると、遊んでいる人の記録が消える。
 遊びの記録（`al_meta`・`al_book`・`al_beasts`・`al_runes`・`al_seen`・`al_run`）は、文字を化かして書く（`src/lib/save.ts` の `encode`。頭の印 `REC_PRE` が違う物と読めない物は、無かった事にする）。
+アプリ版では、この全部を1つのファイルに写す（`app/savefile.mjs`。鍵の名前は `al_` と小文字だけにする。ほかの名前は写さない）。
 設定（下の表の `al_look` から後ろ）は、そのままの文字。化かした記録の中身は、開発用モードのコンソールで `dbg.saves()` を呼ぶと見られる。
 テストで記録を作る・読む時は、`encode`・`decode` を通す（単体テストは tests/unit/ui-cases.mjs の `sealed`・`plain`）。
 | 鍵 | 中身 |
