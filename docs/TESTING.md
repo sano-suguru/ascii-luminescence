@@ -93,7 +93,8 @@
 | 本道で入る経験と、着いた場所ごとのレベル（`docs/DESIGN.md` の神託所の集計など） | `node tools/pace.mjs` |
 | 難しさ・武器の釣り合い・退屈な時間（1周を通して、変える前と後で同じシードを比べる） | `pnpm play`（自動で遊ぶ役。人にできる操作だけで遊ぶ。腕前は2つ。中身と使い方は `tools/play.mjs` の頭） |
 | 場面の切り替えの重さ・スマホの遅さ | `node tools/transitions.mjs`・`node tools/auto-run.mjs`、記録は `node tools/diag-report.mjs` |
-| PV を撮る | `node tools/pv.mjs`（台本は `tools/pv/scenes.mjs`、決まりは `tools/pv/script.mjs` の頭） |
+| 予告編を撮る | `node tools/pv.mjs`（台本は `tools/pv/scenes.mjs`、決まりは `tools/pv/script.mjs` の頭） |
+| ストアの写真と題名の絵を作る | `node tools/store.mjs`（中身は `docs/STORE.md`） |
 | 重い場面の速さを、変える前と後で比べる | `pnpm bench`（`pnpm verify` には入らない） |
 | 遊ぶ人と同じ入力で動かして、写真と文字を見る | `node tools/drive.mjs`（手順は `.claude/skills/verify/SKILL.md`） |
 | アプリ版（Electron）の起動・保存・終了 | `pnpm app:test`（`pnpm verify` には入らない。CI では別のジョブ） |

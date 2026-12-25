@@ -52,7 +52,7 @@
 - [x] Linux 版の起動・保存・再開、Windows 版の組み立て（CI は Windows でも起動する）
 
 ### 段階7 ストアの素材
-- [ ] 説明文・タグ・写真・画像一式・予告編・申告の下書き・手続きの一覧
+- [x] 説明文・タグ・写真・画像一式・予告編・申告の下書き・手続きの一覧（`docs/STORE.md`）：[PR 242](https://github.com/sano-suguru/ascii-luminescence/pull/242)
 
 ### 作り込み（ずっと続ける。見て直した物に、日付ではなく PR の番号を付ける）
 - [x] 揺れと点滅を弱める設定：[PR 238](https://github.com/sano-suguru/ascii-luminescence/pull/238)

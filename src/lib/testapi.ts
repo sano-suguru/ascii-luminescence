@@ -735,12 +735,11 @@ export function initTestApi(): void {
           });
         });
       },
-      // stop drawing a creature (the first one alive with this key) for a moment, and draw it again (on false). It stays in the level, so its light still shines
+      // stop drawing every living creature with this key for a moment, and draw them again (on false). It stays in the level, so its light still shines
       hideMonster(key: string, on: boolean) {
-        const m = here.monsters.find((m) => m.key === key && !m.dead);
-        if (!m) return false;
-        m.drawHide = !!on;
-        return true;
+        const ms = here.monsters.filter((m) => m.key === key && !m.dead);
+        for (const m of ms) m.drawHide = !!on;
+        return ms.length > 0;
       },
       // the shapes and first values of the creatures (from the from-th on): for each, its key, a fingerprint of its shape (each point's place, size, brightness, glyph and part,
       // to 1/1000) and the first values makeMonster gives it (facing, the way it heads, the wait, the walk's and the sway's phases, the eel's surfacing, the strike's pause), to 1/10000

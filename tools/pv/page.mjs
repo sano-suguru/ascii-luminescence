@@ -108,6 +108,61 @@ export function installPageLib() {
         if (rock([pos[0] + Math.sin(yaw + da) * d, pos[1], pos[2] + Math.cos(yaw + da) * d])) return false;
     return true;
   };
+  // 景色を撮る所に立つ。pool：水の真ん中から 6 離れて、水を見る。wide：一番遠くまで見通せる床に立って、その向きを見る。
+  // lord：この階の主から 6〜8 離れた、主の見える床に立って、主を見る
+  function standAt(what) {
+    const { w, h } = __test.size(),
+      floor = (x, z) => x > 0 && z > 0 && x < w - 1 && z < h - 1 && __test.cell(z * w + x).floor;
+    let best = null;
+    if (what === 'lord') {
+      const m = st().monsters.find((x) => x[0] === 'lord');
+      for (let k = 0; m && k < 96; k++) {
+        const a = (k / 32) * Math.PI * 2,
+          r = 8 - Math.floor(k / 32),
+          x = m[1] + Math.sin(a) * r,
+          z = m[2] + Math.cos(a) * r;
+        if (!floor(Math.floor(x / 2), Math.floor(z / 2))) continue;
+        dbg.step(x, z);
+        __test.fov();
+        if (!__test.cell(Math.floor(m[2] / 2) * w + Math.floor(m[1] / 2)).seen) continue;
+        best = { x, z, dx: (m[1] - x) / r, dz: (m[2] - z) / r };
+        break;
+      }
+    } else if (what === 'pool') {
+      let n = 0,
+        sx = 0,
+        sz = 0;
+      for (let i = 0; i < w * h; i++)
+        if (__test.cell(i).water) {
+          n++;
+          sx += (i % w) * 2 + 1;
+          sz += Math.floor(i / w) * 2 + 1;
+        }
+      if (n) best = { x: sx / n - 6, z: sz / n, dx: 1, dz: 0 };
+    } else {
+      let far = 0;
+      for (let z = 1; z < h - 1; z++)
+        for (let x = 1; x < w - 1; x++) {
+          if (!floor(x, z)) continue;
+          for (const [dx, dz] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+          ]) {
+            // 3列そろって見通せる長さ（細い通路より、広い所を選ぶ）
+            let n = 0;
+            while ([-2, 0, 2].every((s) => floor(x + dx * (n + 1) + dz * s, z + dz * (n + 1) + dx * s))) n++;
+            if (n > far) [far, best] = [n, { x: x * 2 + 1, z: z * 2 + 1, dx, dz }];
+          }
+        }
+    }
+    if (!best) return false;
+    dbg.step(best.x, best.z);
+    __test.advance(0.2);
+    dbg.look(best.x + best.dx * 6, 1.7, best.z + best.dz * 6);
+    return true;
+  }
   const lib = {
     // 水の中の場面（waterScene）で置いた生き物に名前を付ける：cells の順に as1, as2, …（置いたマスにいない物は飛ばす）
     adopt(key, cells, as) {
@@ -122,6 +177,15 @@ export function installPageLib() {
         // 置いたマスから 1 より遠い物は、置けなかった1体の代わりに選んだ別の生き物なので、名前を付けない
         if (best >= 0 && bd < 1) P.names[`${as}${k + 1}`] = { key, seq: seqAt(best) };
       });
+    },
+    // 階を移る（特別な階・目当ての所）。置く物より先に呼ぶ
+    move(steps) {
+      const notes = [];
+      for (const [op, a] of steps) {
+        const r = op === 'inter' ? dbg.inter(a) : op === 'stand' ? standAt(a) : dbg.to(a);
+        if (!r || typeof r === 'string') notes.push(`${op} ${a}：${r}`);
+      }
+      return notes;
     },
     setup(steps, target, hide) {
       const notes = [],
@@ -138,7 +202,21 @@ export function installPageLib() {
           const r = __test.elem(a, b);
           if (r !== b) notes.push(`elem ${a} ${b}：${r}`);
         } else if (op === 'give') dbg.give(a);
-        else if (op === 'summon') {
+        else if (op === 'adopt') {
+          // もうその階にいる生き物（主など）のうち、一番近い物に名前を付ける
+          let best = -1,
+            bd = 1e9;
+          st().monsters.forEach((m, i) => {
+            const d = Math.hypot(m[1] - st().pos[0], m[2] - st().pos[1]);
+            if (m[0] === a && d < bd) [best, bd] = [i, d];
+          });
+          if (best < 0) notes.push(`adopt ${a}：いない`);
+          else P.names[b.as] = { key: a, seq: seqAt(best) };
+        } else if (op === 'keep') {
+          // 名前を付けた物の他を消す（主の取り巻きなど）
+          const keys = new Set(Object.values(P.names).map((r) => r.key));
+          for (const m of st().monsters) if (!keys.has(m[0])) __test.hideMonster(m[0], true);
+        } else if (op === 'summon') {
           const c = floorAhead(b.ahead, b.spread ?? 0.3, b.angle ?? 0).find((c) => !used.has(c));
           if (c === undefined) {
             notes.push(`summon ${b.as}：${b.ahead} 先に置ける床が無い`);

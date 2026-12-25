@@ -10,6 +10,7 @@
 | オンラインの仕組み・残す物・始める手順 | `docs/ONLINE.md` |
 | テストを書く・直す、何が再現できて何ができないか | `docs/TESTING.md` |
 | Steam 用のアプリ（Electron）と、上げる手順 | `docs/STEAM_APP.md` |
+| ストアの文・絵・予告編・申告と、持ち主の手続き | `docs/STORE.md` |
 | 公開する・依存を足す・上げる・hooks と権限 | `docs/OPERATIONS.md` |
 | コマンド | `package.json` の scripts と、各道具（tools/・tests/）の頭のコメント |
 
