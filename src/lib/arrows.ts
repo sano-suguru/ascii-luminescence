@@ -1,14 +1,15 @@
 // 方向の矢印（arrowTargets・inPlainSight・drawArrows・ARROW_TILT・ARROW_TILT0）：手元の少し上の床に寝かせた文字盤から、
 // 行き先へ向けて矢印を広げる（まっすぐの向きだけで、道は教えない）。近い物は短く太く、遠い物は長く細く。階段はいつも分かる。支道の階段と門は見てから。
 // 祭壇・泉・宝物庫・番人のいる褒美・墓は 20m から（分かれ道では 1.5 倍）、後の4つは見るまで '?'。見通せる所にある物には矢印を出さない。
+// もう1つ、画面の外で溜めている敵の向きを、照準のまわりの赤い ! で知らせる（threats・drawThreats）。背中側から来る技の合図が、音だけにならないように。
 // 描くのは、ゲームの画面に重ねた 2D のキャンバス（#arrows）。キャンバスと描き手と下の HUD は、src/lib/boot.ts の boot が document から ui に入れる
 // （下の HUD の大きさの変わり目を見る ResizeObserver も、そこで作る）。
-// 状態の入れ物 ui・here・player・adv に頼る。呼ぶのは src/lib/loop.ts の tick（段 'runes'）。
+// 状態の入れ物 ui・here・player・adv・gfx に頼る。呼ぶのは src/lib/loop.ts の tick（段 'runes'）。
 import { textScale } from './textsize.ts';
 import { must, nth } from './array.ts';
 import { aimOrigin, losClear, viewDir } from './aim.ts';
 import { clamp } from './rng.ts';
-import { adv, here, player, ui } from './state.ts';
+import { adv, gfx, here, player, ui } from './state.ts';
 import { isPaused } from './status.ts';
 import { CELL, MW, cpos } from './world.ts';
 
@@ -80,6 +81,50 @@ export function inPlainSight(t: ArrowTarget): boolean {
 export const ARROW_TILT = [0.55, 1.15],
   ARROW_TILT0 = 0.8;
 
+/** 画面の外にいて、こちらへの攻撃を溜めている敵：照準から見た向き th（右が正、真後ろが ±π）と、放つまでの秒 left */
+export function threats(): { th: number; left: number }[] {
+  const out: { th: number; left: number }[] = [],
+    half = Math.atan(Math.tan((gfx.camera.fov * Math.PI) / 360) * gfx.camera.aspect);
+  for (const m of here.monsters) {
+    if (m.dead || !((m.wind ?? 0) > 0) || Math.hypot(m.x - player.x, m.z - player.z) > 12) continue;
+    const dx = m.x - player.x,
+      dz = m.z - player.z,
+      th = Math.atan2(dx * Math.cos(player.yaw) - dz * Math.sin(player.yaw), -dx * Math.sin(player.yaw) - dz * Math.cos(player.yaw));
+    if (Math.abs(th) > half * 0.92) out.push({ th, left: m.wind ?? 0 });
+  }
+  return out;
+}
+/** 画面の外の敵の合図を描く：照準を囲む横長の輪の、敵のいる側（真後ろは下）に ! を置く。放つ時が近いほど、濃く大きく */
+function drawThreats(c: CanvasRenderingContext2D, W: number, H: number, ts: { th: number; left: number }[]): void {
+  c.save();
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  for (const t of ts) {
+    const near = clamp(1 - t.left / 1.2, 0, 1),
+      size = H * (0.05 + 0.03 * near) * textScale();
+    // 両脇の小さい印は、輪に沿って並べて、向きの広がりを見せる
+    for (const [da, ch, k] of [
+      [-0.2, '-', 0.7],
+      [0, '!', 1],
+      [0.2, '-', 0.7],
+    ] as const) {
+      const a = t.th + da;
+      c.setTransform(1, 0, 0, 1, W / 2 + Math.sin(a) * H * 0.42, H / 2 - Math.cos(a) * H * 0.27);
+      if (ch === '-') c.rotate(Math.atan2(Math.sin(a) * 0.27, Math.cos(a) * 0.42));
+      c.font = `bold ${size * k}px "M PLUS 1 Code","BIZ UDGothic",monospace`;
+      c.lineWidth = Math.max(2, size * 0.2);
+      c.strokeStyle = 'rgba(4,3,10,0.85)';
+      c.strokeText(ch, 0, 0);
+      c.shadowColor = 'rgba(255,90,60,0.9)';
+      c.shadowBlur = size * 0.5;
+      c.fillStyle = `rgba(255,${Math.round(150 - 60 * near)},${Math.round(110 - 50 * near)},${(0.6 + 0.4 * near).toFixed(2)})`;
+      c.fillText(ch, 0, 0);
+      c.shadowBlur = 0;
+    }
+  }
+  c.restore();
+}
+
 /** 方向の矢印を描く（毎フレーム。前のフレームに描いた物は消してから。止まっている間・図鑑・死んだ後は描かない） */
 export function drawArrows(): void {
   if (!ui.arrowCtx) return;
@@ -96,6 +141,11 @@ export function drawArrows(): void {
     ui.arrowsDrawn = false;
   }
   if (!ui.started || adv.dead || isPaused() || ui.gallery) return;
+  const foes = threats();
+  if (foes.length) {
+    ui.arrowsDrawn = true;
+    drawThreats(c, W, H, foes);
+  }
   const ts = arrowTargets().filter((t) => !inPlainSight(t));
   if (!ts.length) return;
   ui.arrowsDrawn = true;
