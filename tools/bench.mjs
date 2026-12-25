@@ -83,7 +83,7 @@ const setUp = (kind) => {
   if (kind === 'lord') return stand('lord');
   if (kind === 'final' || kind === 'final2') {
     dbg.give('legends');
-    __test.advance(4);
+    __test.advance(7);
     const why = stand('final');
     if (why || kind === 'final') return why;
     for (let q = 0; q < 60 && __test.monsterView('final')?.form !== 'shadowbeast'; q++) {

@@ -123,6 +123,10 @@ export function drawRise(t: number): void {
   const [x, z] = cpos(st.c0),
     u = LIGHTS_GO - st.bossT,
     gone = clamp((u - 2.7) / 1, 0, 1);
+  // 光が集まった所に立つ、細い光の筋（上から闇に飲まれる）
+  if (u > 1.9)
+    for (let y = 0.2; y < 9 * clamp((u - 1.9) / 0.6, 0, 1) * (1 - gone); y += 0.6)
+      dyn(x, y, z, G('|'), 0.4, GOLD[0] * 1.4, GOLD[1] * 1.4, GOLD[2] * 1.4);
   LEGEND_ORDER.forEach((k, j) =>
     light(k, j, clamp((u - j * 0.25) / 1.9, 0, 1), x, z, 1.6 * (1 - gone), 1.4 * (1 - gone), t, 1 - gone * 0.8),
   );
@@ -144,8 +148,10 @@ function light(k: string, j: number, fly: number, x: number, z: number, ring: nu
     };
   for (let q = 0; q < 9; q++) {
     const [px, py, pz] = at(q),
-      c = (q ? 1.3 - q * 0.13 : 1.25) * b;
-    dyn(px, py, pz, G(q ? '.' : kd.ch), q ? 0.17 : 0.5, nth(kd.col, 0) * c, nth(kd.col, 1) * c, nth(kd.col, 2) * c);
+      c = (q ? 1.3 - q * 0.13 : 1.25) * b,
+      // 遠くへ飛んでも、何の光か見えるように、離れるほど大きく描く
+      big = Math.max(1, Math.hypot(px - player.x, pz - player.z) / 9);
+    dyn(px, py, pz, G(q ? '.' : kd.ch), (q ? 0.17 : 0.5) * big, nth(kd.col, 0) * c, nth(kd.col, 1) * c, nth(kd.col, 2) * c);
   }
 }
 /** 真ん中に出す題（層の名前と同じ所） */

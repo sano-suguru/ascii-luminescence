@@ -242,7 +242,7 @@ async function kingChecks(browser, base) {
     __test.advance(4);
     if (__test.state().monsters.some((m) => m[0] === 'final')) return '伝説の物を持っていないのに、王の影が出た';
     dbg.give('legends');
-    __test.advance(4);
+    __test.advance(7);
     const b = __test.state().monsters.find((m) => m[0] === 'final');
     if (!b) return '王の影が出ない';
     const { w } = __test.size(),
