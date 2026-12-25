@@ -38,7 +38,8 @@ const runSeed = () => {
 };
 const ARGS = ['--no-sandbox', '--lang=ja', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   env = { ...process.env, AL_DATA: dir };
-let runs = 0;
+let runs = 0,
+  live = null;
 /** 起動ごとの、通信の記録（Chromium が書く） */
 const netLog = (n) => join(dir, `net-${n}.json`);
 
@@ -64,6 +65,7 @@ async function start() {
     proc = app.process();
     page = await app.firstWindow();
   }
+  live = proc;
   page.on('pageerror', (e) => errs.push(String(e.stack ?? e).slice(0, 400)));
   const gone = new Promise((r) => proc.once('exit', (code) => r(code)));
   await page.waitForSelector('#enter', { timeout: 60000 });
@@ -190,12 +192,11 @@ try {
   ok(saved()?.al_snd !== undefined && saved().al_snd !== snd, `4：閉じる直前に変えた設定が残らない（${snd} → ${saved()?.al_snd}）`);
 } catch (e) {
   errs.push(String(e.stack ?? e));
-} finally {
-  rmSync(dir, { recursive: true, force: true });
 }
-if (errs.length) {
-  console.error('失敗：\n' + errs.join('\n'));
-  process.exit(1);
-}
+if (errs.length) console.error('失敗：\n' + errs.join('\n'));
+// 途中で止まった時は、アプリがまだ動いている。止めてから片付ける（Windows は、使っているファイルを消せないので、少し待ってやり直す）
+live?.kill('SIGKILL');
+rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
+if (errs.length) process.exit(1);
 console.log(`アプリ版（${PACKED ? '配る形' : 'そのまま'}）：起動・保存・落ちた後・壊れた保存・一時停止・全画面・終了：OK`);
 process.exit(0);
