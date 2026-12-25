@@ -13,6 +13,9 @@
   遊びの指紋の元の文にも、見た目だけの欄（形・粒子・描く文字の数など）は書かない（tests/unit/case-out.mjs の `VISUAL_KEYS`）。
   見た目だけの変更で遊びの指紋が落ちたら、その欄を `VISUAL_KEYS` に足すか、見た目の変更が遊びの値をずらしていないか（乱数の分け方）を疑う。
 
+- **オンラインは、手元の実行環境（workerd と空の D1）と、わざと壊した答えで確かめている**（tests/online.mjs・tests/unit/api.test.mjs）。
+  本番の Cloudflare とデータベース・離れた場所どうしの遅れ・無料の枠の減り方は、確かめていない。
+
 ## テスト用モード（`?test=1`）
 同じ手順なら、いつも同じ結果になるモード。テスト用モードかは `src/lib/state.ts` の `TEST` で見て、`src/lib/testmode.ts` の `installTestMode`
 （boot が一番初めに呼ぶ）が時計と乱数を入れ替える。テスト用モードでない時の動きは変えない。開発用モードも必ずオンになる（`seed=`・`depth=` などの URL の指定が使える）。

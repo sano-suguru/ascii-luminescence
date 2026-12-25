@@ -56,6 +56,7 @@ import { charmMult, passAilment, wardTake } from './charms.ts';
 import { dyn, spawn } from './particles.ts';
 import { feltFrom, impact } from './feel.ts';
 import { expNeed, expOf } from './progress.ts';
+import { traceAct } from './trace.ts';
 import { keyedRand, look, mpick, mr, roll } from './random.ts';
 import { RALLY_FROM, RUNE_DEF, SPEED_HIT, TL, TRAIT_V, elemCol, tv, RES, SLEEP_MULT } from './runes.ts';
 import { sEnv } from './sound.ts';
@@ -628,6 +629,12 @@ export function castNow(h: Side, opt?: CastOpt): void {
     dir = opt.dir || fr.d,
     HP = opt.dir ? (bowShotPoint(held) ?? wandPoint(h, held, opt.chanted ? 1 : 0) ?? handPoint(h)) : fr.o;
   if (!opt.auto) player.recover = Math.max(player.recover || 0, (sp.atk === 'bare' ? 0.5 : lookup(RUNE_DEF, must(sp.atk)).rec) ?? NaN);
+  {
+    // 最期の跡に残す攻撃の筋（剣は近くまで、ほかは 8 m 先まで）
+    const [ax, , az] = opt.dir || viewDir(),
+      far = sp.atk === 'blade' || sp.atk === 'bare' || sp.atk === 'gsweep' ? 2.2 : 8;
+    traceAct('swing', player.x, player.z, player.x + ax * far, player.z + az * far, elemCol(sp.elem));
+  }
   if (sp.atk === 'blade' || sp.atk === 'bare') {
     meleeCast(sp, opt.dir || viewDir());
     return;
@@ -1180,6 +1187,7 @@ export function orbBurst(
     R = 1.7 * areaK * (opt.rad || 1),
     c = elemCol(sp.elem),
     ci = Math.floor(z / CELL) * MW + Math.floor(x / CELL);
+  traceAct('blast', x, z, x, z, c);
   look(() => {
     for (let q = 0; q < 28; q++) {
       const a = mr() * 6.28,
@@ -1267,6 +1275,7 @@ export function boom(i: number): void {
     sBoom(clamp(1 - dd / 34, 0.05, 1));
     makeNoise(x, z, 20, 1.3);
   }
+  if (dd < 20) traceAct('blast', x, z, x, z, [1, 0.6, 0.2]);
   if (dd < 30) {
     look(() => {
       for (let q = 0; q < 10; q++) {
@@ -1717,6 +1726,7 @@ export function landElem(sp: Spec, x: number, _y: number, z: number, ci: number)
 }
 /** 倒した時に放つ発動のルーン：手ごとに、一番近い見通せる敵へ術を放つ（剣は近くだけ） */
 export function onKilledBy(m: Mob): void {
+  traceAct('kill', m.x, m.z);
   for (const h of ['L', 'R'] as const) {
     if (h === 'R' && isTwo()) continue;
     const H = must(gear.hands)[h];
@@ -1925,7 +1935,10 @@ export function hurtPlayer(n: number, cause: string, from?: { x: number; z: numb
     player.rallyRate = player.rally / Math.max(1, 4 * (1 + 0.5 * mn) - 0.6);
   }
   vfx.hurtX = vfx.hurtY = 0;
-  if (from) feltFrom(from.x, from.z, n);
+  if (from) {
+    feltFrom(from.x, from.z, n);
+    traceAct('foe', from.x, from.z, player.x, player.z);
+  }
   vfx.hurtFlash = Math.min(1.2, vfx.hurtFlash + 0.35 + n * 0.05);
   vfx.shake = Math.max(vfx.shake, Math.min(0.5, 0.12 + n * 0.03));
   sHurt();

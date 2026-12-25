@@ -4,7 +4,8 @@
 // 書くのは毎フレームの終わり（flushRun。src/lib/loop.ts の frame）：保存の形を作り、時間を除いた中身が前に書いた物と違う時（と、15秒ごと）だけ書く。
 // なので、傷を受けた・拾った・選んだ・倒した、のどれも、その場で書かれる（危なくなってから閉じても、体力は戻らない）。
 // 消すのは、倒れた時・勝った時・新しい探索を始めた時（dropRun）。形を変えたら RUN_VER を上げる（前の形の保存は読まずに捨てる）。
-// 遊ぶ人ごとの番号（al_pid。そのままの文字）と、探索ごとの番号（rid）も入れる。今はどこにも送らない（後でオンラインの要素に使う）。
+// 遊ぶ人ごとの番号（al_pid。そのままの文字）と、探索ごとの番号（rid）も入れる。番号を送るのは、オンラインをつないだ時だけ（src/lib/online.ts）。
+import { okPid } from './wire.ts';
 import { lookup } from './array.ts';
 import { makeHistory } from './history.ts';
 import { say } from './lang.ts';
@@ -46,6 +47,9 @@ export interface RunSave {
     left: Record<string, Item[]>;
   };
   trials: string[];
+  /** 「同じ世界」の週と、済ませた事（ふだんの探索には無い） */
+  week?: number;
+  echo?: string[];
   slotPickN: number;
   shotN: number;
   hands: Hands;
@@ -61,18 +65,19 @@ export interface RunSave {
 
 /** 番号を作る（テスト用モードでは、決まった文字） */
 function newId(tag: string): string {
-  if (TEST) return `test-${tag}-${clock.frame}`;
+  if (TEST) return `test-${tag}-${String(clock.frame).padStart(12, '0')}`;
   try {
     return crypto.randomUUID();
   } catch {
-    return `${Date.now().toString(36)}-${tag}`;
+    // https でない所では randomUUID が無い
+    return [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
   }
 }
-/** 遊ぶ人の番号（無ければ作って保存する。保存が使えない時は、その場だけの番号） */
+/** 遊ぶ人の番号（無いか、送れない形なら作って保存する。保存が使えない時は、その場だけの番号） */
 export function playerId(): string {
   try {
     const v = localStorage.getItem('al_pid');
-    if (v) return v;
+    if (okPid(v)) return v;
     const id = newId('pid');
     localStorage.setItem('al_pid', id);
     return id;
@@ -122,6 +127,7 @@ export function snapRun(pid = ''): RunSave {
       left: rs.left ?? {},
     },
     trials: adv.runTrials,
+    ...(adv.week === undefined ? {} : { week: adv.week, echo: [...(adv.echo ?? [])] }),
     slotPickN: adv.slotPickN,
     shotN: adv.shotN,
     hands: gear.hands ?? { L: emptyHand(), R: emptyHand(), B: { b0: null, b1: null } },
@@ -168,7 +174,8 @@ export function isRunSave(x: unknown): x is RunSave {
     Array.isArray(x['builds']) &&
     isStrs(x['legend']) &&
     Array.isArray(x['extra']) &&
-    isStrs(x['trials'])
+    isStrs(x['trials']) &&
+    (x['week'] === undefined || (typeof x['week'] === 'number' && isStrs(x['echo'])))
   );
 }
 
@@ -207,6 +214,8 @@ function relink(hands: Hands, bag: Rune[]): void {
  * 伝説の物は、階を作る前に年代記から作って、手にした物を入れておく（階を作る時に、手にした物を床に置かないため）
  */
 export function applyRun(s: RunSave): void {
+  adv.week = s.week;
+  adv.echo = s.echo && new Set(s.echo);
   adv.runSeed = s.seed;
   adv.dead = false;
   adv.won = false;

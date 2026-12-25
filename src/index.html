@@ -49,7 +49,9 @@ body.touch.started:not(.over):not(.paused) #tctl{display:block;}
 /* [回避] は、左上の状態の表示（高さが決まっている）のすぐ下に、上から置く */
 #rollB{left:calc(14px + env(safe-area-inset-left,0px));top:calc(138px + env(safe-area-inset-top,0px));padding:10px 8px;font-size:13px;}
 /* [持ち替え] は [右手] の左に並べる（右手の親指で届き、右上のミニマップと下の HUD に重ならない） */
-#swapB{right:calc(104px + env(safe-area-inset-right,0px));bottom:calc(84px + env(safe-area-inset-bottom,0px));padding:10px 8px;font-size:13px;}
+#swapB,#thankB{right:calc(104px + env(safe-area-inset-right,0px));bottom:calc(84px + env(safe-area-inset-bottom,0px));padding:10px 8px;font-size:13px;}
+/* [助かった] は [持ち替え] の下（書き置きの上にいる時だけ出る） */
+#thankB{bottom:calc(14px + env(safe-area-inset-bottom,0px));}
 /* 指で遊ぶ時は、左下の伝言を新しい物から2つだけ出し、横向きなら下の HUD の左端の手前までにする（狭い画面で重なるため。縦向きは幅が足りないので、幅は変えない） */
 @media (orientation:landscape){ body.touch #log{max-width:calc(50vw - 170px - env(safe-area-inset-left,0px))!important;} }
 body.touch #log .m:nth-last-child(n+3){display:none;}
@@ -188,10 +190,11 @@ body.paused :is(#help,#look,#hint,#cross,#stratum){opacity:0!important;}
 #intropanel :is(button.sl,a):hover{color:var(--ink);}
 #intropanel button.sl.on{color:#ffe9c8;text-shadow:0 0 8px rgba(255,170,80,.8);}
 #intropanel :is(button,a):focus-visible{color:#9ff4ff;text-shadow:0 0 8px rgba(120,230,255,.8);}
-#intropanel #enter,#intropanel #cont{font-weight:700;color:#ffe9c8;letter-spacing:0;}
+#intropanel :is(#enter,#cont,#worldGo,#worldOn){font-weight:700;text-shadow:0 0 10px rgba(255,170,80,.9),0 0 30px rgba(255,110,40,.5);color:#ffe9c8;letter-spacing:0;}
 /* 続きから遊べる時の［迷宮に入る］は、控えめに（確かめる言葉を出している間は、目立たせる） */
 #intropanel #enter.sub{font-weight:400;color:inherit;text-shadow:none;}
-#intropanel #enter:hover,#intropanel #enter:focus-visible,#intropanel #cont:hover,#intropanel #cont:focus-visible{color:#fff;text-shadow:0 0 12px rgba(255,190,100,1),0 0 36px rgba(255,140,60,.6);}
+#intropanel #worldB{letter-spacing:0;}
+#intropanel :is(#enter,#cont,#worldGo,#worldOn):is(:hover,:focus-visible){color:#fff;text-shadow:0 0 12px rgba(255,190,100,1),0 0 36px rgba(255,140,60,.6);}
 #intropanel input{font:inherit;width:10ch;background:none;border:0;padding:0;margin:0;color:#ffe9c8;outline:none;caret-color:#ffe9c8;}
 #intropanel input::placeholder{color:var(--shade);}
 @media (max-height:560px){ #intropanel{font-size:11px;line-height:1.55;} }
@@ -291,6 +294,7 @@ body:not(.started) #hud{opacity:0;}
   <button id="castR" data-say>[右手]</button>
   <button id="castL" data-say>[左手]</button>
   <button id="swapB" data-say hidden>[持ち替え]</button>
+  <button id="thankB" data-say hidden>[助かった]</button>
   <div id="stick" hidden><div id="knob"></div></div>
 </div>
 

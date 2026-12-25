@@ -110,6 +110,8 @@ describe('送られた物の確かめ', () => {
         const b = branchAtDepth(d, adv.runSeed);
         if (b) for (let l = 1; l <= BRANCHES[b].len; l++) go.add(`d${d}.${b}${l}`);
       }
+      // 伝説の物を取り残した支道は、最深部の手前に、口がもう一度開く
+      for (const b in BRANCHES) for (let l = 1; l <= BRANCHES[b].len; l++) go.add(`d${FINAL_DEPTH - 1}.${b}${l}`);
     }
     const realm = (p) => Object.hasOwn(REALMS, p.split('.')[1] ?? '');
     expect(go).toEqual(new Set(PLACES.filter((p) => p.includes('.') && !realm(p))));

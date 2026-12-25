@@ -1,6 +1,7 @@
 // 入力：マウスを捕まえた・捕まえられなかった時の受け取りと指で遊ぶ時の土台を用意する initPointer、
 // マウスとキーの処理を用意する initInput（診断の記録もここで始める）、キーの処理 onKeyDown、次のビルドに持ち替える nextBuild（ホイールと、指の操作の [持ち替え]）、
 // 装備の画面とメニューを開け閉めする togglePack・toggleMenu（Tab・Esc とタッチのボタン）。
+import { thankNote } from './echo.ts';
 import { must, nth } from './array.ts';
 import { pressCast, releaseCast, startRoll } from './chant.ts';
 import { setDbg } from './debug.ts';
@@ -15,9 +16,9 @@ import { say } from './lang.ts';
 import { mouseK, turnBy } from './lookset.ts';
 import { renderMenu, returnToTitle, setMenu } from './menu.ts';
 import { closeAltar, renderAltar, renderLevelUp } from './panels.ts';
-import { startNewRun } from './results.ts';
+import { saveGrave, startNewRun } from './results.ts';
 import { lockFailed, menuOnHide, menuOnUnlock, relockClick, stepSnd, tryLock, updateResume } from './screens.ts';
-import { adv, clock, gear, gfx, guide, keys, saved, ui } from './state.ts';
+import { adv, clock, gear, gfx, guide, here, keys, saved, ui } from './state.ts';
 import { clearHint, cycleUi, flashHint, isPaused, renderChron, renderHelp, renderStatus, setHelp } from './status.ts';
 import { initTouch } from './touch.ts';
 import { initTouchpad, releaseTouch } from './touchpad.ts';
@@ -161,6 +162,7 @@ function onKeyDown(e: KeyboardEvent): void {
   if (ui.started && e.code === 'Space') {
     startRoll();
   }
+  if (ui.started && e.code === 'KeyF') thankNote();
   if (ui.started && e.code === 'KeyP') {
     ui.perfOn = !ui.perfOn;
     renderStatus();
@@ -205,6 +207,13 @@ export function toggleMenu(): void {
 }
 /** マウスとキーの処理を用意する（診断の記録もここで始める） */
 export function initInput(): void {
+  // 結果の画面の［タイトルに戻る］（［新しい探索へ］は、結果の画面を出す所が受け取る）。新しい探索へ暗くなり始めた後は、受け取らない
+  document.getElementById('death')?.addEventListener('click', (e) => {
+    if (!(e.target instanceof Element) || !e.target.closest('#toTitleB') || here.trans?.run) return;
+    saveGrave();
+    document.body.classList.remove('over');
+    returnToTitle();
+  });
   canvas().addEventListener('contextmenu', (e) => e.preventDefault());
   // the bestiary: the wheel moves in and out, a drag with the left button turns the creature and moves the camera up and down (galleryWheel, galleryDrag)
   canvas().addEventListener(

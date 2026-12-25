@@ -1,5 +1,6 @@
 // テスト用モードの道具 window.__test。テスト用モード（?test=1）の時だけ initTestApi が置く。
 // 使い方は docs/TESTING.md の「テスト用モード」。ゲームは自分では進まないので、advance（描かずに進める）か frames（描いて進める）で進める。
+import { placeName } from './echo.ts';
 import { movesOf, startMove } from './acts.ts';
 import { lookup, must, nth } from './array.ts';
 import { beginCast, releaseCast } from './chant.ts';
@@ -39,6 +40,7 @@ import {
   gear,
   gfx,
   here,
+  net,
   iceT,
   MUS,
   player,
@@ -483,6 +485,24 @@ export function initTestApi(): void {
       // count the cells in sight now (the game does it every 0.1 s; a check that looks every frame should not miss a short moment)
       fov() {
         computeFOV();
+      },
+      // 「同じ世界」の様子：つなぐか・今いる階に置いた残り火と書き置き・足元の書き置き・仇・受け取った数・端末に残している送り物の数
+      echoes() {
+        return {
+          on: net.on,
+          link: net.link,
+          week: adv.week ?? null,
+          place: placeName(),
+          shape: net.shape,
+          embers: net.embers.map(({ id, x, z, by, avenged, trace }) => ({ id, x, z, by, avenged, trace: !!trace })),
+          notes: net.notes.map(({ id, x, z, t, w, thanks, mine }) => ({ id, x, z, t, w, thanks, mine })),
+          near: net.near?.id ?? null,
+          foe: net.foe ? { id: net.foe.id, key: net.foe.m.key, i: here.monsters.indexOf(net.foe.m) } : null,
+          vows: net.vows.map((v) => ({ id: v.id, key: v.m.key })),
+          thanks: net.thanks,
+          avenged: net.avenged,
+          out: JSON.parse(localStorage.getItem('al_out') ?? '[]').length,
+        };
       },
       // unseen: put it down as not seen yet, so the first sight of it gives its line (summon itself counts it as seen)
       summon(key: string, i: number, { unseen = false }: { unseen?: boolean } = {}) {

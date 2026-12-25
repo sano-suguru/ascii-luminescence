@@ -1,20 +1,23 @@
 // メニュー（Esc・[メニュー]・パッドのメニューのボタン）と、タイトルへ戻る処理（探索の途中を保存している時は、保存を残して戻る「中断」）。
 // 操作の案内・年代記・魔導書・設定は、メニューの中に開き、[戻る] で一覧に戻る（ui.menuPage）。探索しながら見る操作の案内と年代記（? と J のキー）は、案内の欄 #help に出す。
-import { must } from './array.ts';
+import { must, nth } from './array.ts';
 import { sTick } from './audio.ts';
 import { resetRunes } from './gear.ts';
 import { renderHotbar } from './hotbar.ts';
 import { setInv } from './inventory.ts';
 import { redrawIntroLater } from './intro.ts';
+import { canNote, leaveNote } from './echo.ts';
+import { noteText } from './online.ts';
 import { say } from './lang.ts';
 import { newLevel, newRun } from './levels.ts';
 import { tryLock } from './screens.ts';
 import { settingRows, stepSetting } from './settings.ts';
-import { adv, gear, here, placeMem, player, saved, ui, vfx } from './state.ts';
+import { adv, gear, here, net, placeMem, player, saved, ui, vfx } from './state.ts';
 import { bookRows, chronRows, helpRows, isPaused, renderStatus, setHelp } from './status.ts';
-import { boxText } from './text.ts';
+import { boxText, padTo } from './text.ts';
+import { NOTE_T, NOTE_W } from './wire.ts';
 
-/** メニューの中に開く物（操作の案内・年代記・魔導書・設定）を k にする（'' なら一覧）。送った所を一番上に戻す */
+/** メニューの中に開く物（操作の案内・年代記・魔導書・設定・書き置き）を k にする（'' なら一覧）。送った所を一番上に戻す */
 export function menuGo(k: string): void {
   ui.menuPage = k;
   renderMenu();
@@ -24,11 +27,29 @@ export function menuGo(k: string): void {
 const f = (t: string): string => `<span class="f">${t}</span>`;
 /** メニューの1行 */
 const row = (html: string): string => `${f('|')} ${html}`;
+/** 書き置きを選ぶ画面：文と言葉を1つずつ選び、下に、できる文を出す */
+const noteRows = (): string[] => {
+  const pick = (k: string, name: string, now: string): string =>
+    row(`<button class="row" data-set="${k}"><span class="mk"> </span>${padTo(name, 8)}&lt; ${now} &gt;</button>`);
+  return [
+    f(say('+-- 書き置き ----------------------')),
+    row(say('<span class="lab">足元に残す。読む人には、その人の言葉で出る。</span>')),
+    f('|'),
+    pick('note-t', say('文'), say(nth(NOTE_T, net.pen.t)).replace('{0}', '...')),
+    pick('note-w', say('言葉'), say(nth(NOTE_W, net.pen.w))),
+    f('|'),
+    row(`  <b style="color:#ffd98c">${padTo(noteText(net.pen.t, net.pen.w), 40)}</b>`),
+    f('|'),
+    row(say('<button class="row" data-k="leave"><span class="mk"> </span>[ここに残す]</button>')),
+  ];
+};
 /** メニューの中に開く物の行（終わりの枠を除く） */
 const pageRows = (k: string): string[] =>
-  k === 'set'
-    ? [f(say('+-- 設定 ----------------------')), ...settingRows('row', '<span class="mk"> </span>').map(row)]
-    : (k === 'help' ? helpRows() : k === 'chron' ? chronRows() : bookRows()).slice(0, -1);
+  k === 'note'
+    ? noteRows()
+    : k === 'set'
+      ? [f(say('+-- 設定 ----------------------')), ...settingRows('row', '<span class="mk"> </span>').map(row)]
+      : (k === 'help' ? helpRows() : k === 'chron' ? chronRows() : bookRows()).slice(0, -1);
 /** メニューを描く（開いている物があれば、それと [戻る]） */
 export function renderMenu(): void {
   const el = document.getElementById('menu');
@@ -45,6 +66,7 @@ export function renderMenu(): void {
     const items = [
       ['resume', say('探索を続ける')],
       ['pack', say('持ち物を見る')],
+      ...(canNote() ? [['note', say('書き置きを残す')]] : []),
       ['help', say`操作の案内`],
       ['chron', say('年代記')],
       ['book', say('魔導書')],
@@ -73,9 +95,12 @@ export function renderMenu(): void {
       else menuAct(b.dataset['k']);
     };
 }
-/** メニューの中の設定 k を dir だけ動かす */
+/** メニューの中の設定 k（か、書き置きの文と言葉）を dir だけ動かす */
 export function menuSet(k: string, dir: number): void {
-  stepSetting(k, dir);
+  const turn = (at: number, n: number): number => (at + dir + n) % n;
+  if (k === 'note-t') net.pen.t = turn(net.pen.t, NOTE_T.length);
+  else if (k === 'note-w') net.pen.w = turn(net.pen.w, NOTE_W.length);
+  else stepSetting(k, dir);
   sTick();
   renderMenu();
 }
@@ -104,7 +129,11 @@ export function menuAct(k: string | undefined): void {
     setMenu(false);
     setInv(true);
   } else if (k === 'back') menuGo('');
-  else if (k === 'help' || k === 'chron' || k === 'book' || k === 'set') {
+  else if (k === 'leave') {
+    leaveNote();
+    setMenu(false);
+    if (!ui.plFailed) tryLock();
+  } else if (k === 'help' || k === 'chron' || k === 'book' || k === 'set' || k === 'note') {
     // 案内の欄 #help に出したままの操作の案内は消す（メニューを閉じた後に、同じ物が残って見えるため）
     if (k === 'help') setHelp(false);
     menuGo(k);
@@ -167,6 +196,7 @@ export function returnToTitle(): void {
   ui.endDraw = null;
   const gp = document.getElementById('gal');
   if (gp) gp.classList.remove('show');
+  adv.week = adv.echo = undefined;
   adv.runSeed = (Math.random() * 1e9) >>> 0;
   adv.shotN = 0;
   here.depth = ui.startDepth;

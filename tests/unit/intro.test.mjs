@@ -55,6 +55,9 @@ vi.mock('../../src/lib/screens.ts', async (orig) => ({
   stepSnd: rec('stepSnd'),
   lockFailed: rec('lockFailed'),
 }));
+// 「同じ世界」の週と残りの日数は、走らせた日で変わらないように決めておく
+vi.mock('../../src/lib/wire.ts', async (orig) => ({ ...(await orig()), weekOf: () => 3000 }));
+vi.mock('../../src/lib/online.ts', async (orig) => ({ ...(await orig()), weekLeft: () => 'あと 3日' }));
 vi.mock('../../src/lib/took.ts', async (orig) => ({ ...(await orig()), took: rec('took') }));
 vi.mock('../../src/lib/log.ts', async (orig) => ({ ...(await orig()), msg: rec('msg') }));
 vi.mock('../../src/lib/touch.ts', async (orig) => ({
@@ -175,7 +178,7 @@ describe('指紋', () => {
     expect(calls.filter((c) => c.name === 'enter' && c.mock.includes('took')).length).toBeGreaterThan(5);
     expect(calls.filter((c) => c.mock.includes('setDbg') || c.dom.includes('dbgp')).length).toBeGreaterThan(0);
     caseOut('intro', all);
-    expect([fnv(all), all.length]).toEqual(['414ab62e', 3360023]);
+    expect([fnv(all), all.length]).toEqual(['b798ed83', 3354451]);
   }, 120000);
   it('開発用の命令（8の場合）の指紋', async () => {
     const all = await debugCases(F, 8),
@@ -187,6 +190,6 @@ describe('指紋', () => {
       ).toBe(true);
     expect(calls.filter((c) => c.threw).map((c) => `${c.name}:${c.threw}`)).toEqual([]);
     caseOut('debug', all);
-    expect([fnv(all), all.length]).toEqual(['22f61de7', 1214114]);
+    expect([fnv(all), all.length]).toEqual(['34b648bc', 1224479]);
   }, 120000);
 });

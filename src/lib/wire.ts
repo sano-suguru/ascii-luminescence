@@ -88,6 +88,8 @@ export const okPid = (x: unknown): x is string => typeof x === 'string' && /^[0-
  * 場所の名前の全部。本道は 'd5'、特別な階・異界・支道は 'd2.town'・'d5.ice'・'d2.crypt1'（最後の数は支道の何階目か）。数は、本道のどの深さから入ったか。
  * ゲームが場所のシードを決める物（src/lib/levels.ts の levelSeed）と同じだけの事を表す。実際に行ける所だけを入れる（特別な階の深さは interAt）
  */
+const levelsOf = (d: number, b: { key: string; len: number }): string[] =>
+  Array.from({ length: b.len }, (_, i) => `d${d}.${b.key}${i + 1}`);
 export const PLACES: readonly string[] = [
   ...Array.from({ length: FINAL_DEPTH }, (_, i) => `d${i + 1}`),
   'd2.town',
@@ -96,10 +98,12 @@ export const PLACES: readonly string[] = [
   'd5.oracle',
   'd9.fortress',
   'd10.fortress',
-  // 支道は、at の範囲のどれかの深さから入る
-  ...Object.values(BRANCHES).flatMap(({ key, len, at: [lo, hi] }) =>
-    Array.from({ length: (hi - lo + 1) * len }, (_, i) => `d${lo + Math.floor(i / len)}.${key}${(i % len) + 1}`),
-  ),
+  // 支道は、at の範囲のどれかの深さから入る。伝説の物を取り残した支道は、最深部の手前の階に、口がもう一度開く（levels.ts の openLostBranch）
+  ...Object.values(BRANCHES).flatMap((b) => {
+    const [lo, hi] = b.at,
+      ds = new Set([...Array.from({ length: hi - lo + 1 }, (_, i) => lo + i), FINAL_DEPTH - 1]);
+    return [...ds].flatMap((d) => levelsOf(d, b));
+  }),
   // 最深部には、異界の門が無い
   ...Object.values(REALMS).flatMap((r) => Array.from({ length: FINAL_DEPTH - r.minD }, (_, i) => `d${r.minD + i}.${r.key}`)),
 ];
@@ -107,9 +111,10 @@ export const okPlace = (x: unknown): x is string => typeof x === 'string' && PLA
 
 /** 生き物ではない死因 */
 export const HAZARDS = ['@fire', '@blast', '@fall', '@rock', '@?'] as const;
-/** 倒した物：生き物の種類の記号か、HAZARDS のどれか。lord と X は、迷宮ごとに作る主と獣 */
+const MADE = ['lord', 'X', 'final'];
+/** 倒した物：生き物の種類の記号か、HAZARDS のどれか。lord・X・final は、迷宮ごとに作る主と獣と、王の影（サーバーの表には無い） */
 export const okKiller = (x: unknown): x is string =>
-  typeof x === 'string' && (x === 'lord' || x === 'X' || Object.hasOwn(MTYPES, x) || HAZARDS.some((h) => h === x));
+  typeof x === 'string' && (MADE.includes(x) || Object.hasOwn(MTYPES, x) || HAZARDS.some((h) => h === x));
 /** 遺した物：武器でないルーンか護符の種類。無ければ '' */
 export const okGift = (x: unknown): x is string =>
   x === '' || (typeof x === 'string' && Object.hasOwn(RUNE_DEF, x) && ['elem', 'trig', 'mod', 'body'].includes(lookup(RUNE_DEF, x).cat));

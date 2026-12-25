@@ -92,6 +92,23 @@ describe('探索の途中の保存', () => {
     adv.lvl.pending = 0;
     expect(snapRun().lvl.firstDone).toBe(true);
   });
+  it('「同じ世界」の週と、済ませた残り火を覚える。ふだんの探索と、週の欄の無い前の保存は、ふだんの探索のまま', () => {
+    expect(snapRun()).not.toHaveProperty('week');
+    adv.week = 2950;
+    adv.echo = new Set(['d4', 'gd1']);
+    const s = snapRun();
+    adv.week = adv.echo = undefined;
+    const v = decode(encode(s));
+    if (!isRunSave(v)) throw new Error('保存の形でない');
+    applyRun(v);
+    expect([adv.week, [...(adv.echo ?? [])]]).toEqual([2950, ['d4', 'gd1']]);
+    const { week: _w, echo: _e, ...old } = v;
+    if (!isRunSave(old)) throw new Error('週の欄の無い前の保存が、読めない');
+    applyRun(old);
+    expect([adv.week, adv.echo]).toEqual([undefined, undefined]);
+    // 週だけあって、済ませた事の無い物は、壊れている
+    expect(isRunSave({ ...old, week: 2950 })).toBe(false);
+  });
   it('版が違う・欄が足りない物は、保存の形と見なさない', () => {
     const s = snapRun();
     expect(isRunSave({ ...s, v: RUN_VER + 1 })).toBe(false);

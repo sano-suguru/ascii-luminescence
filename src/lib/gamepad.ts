@@ -3,6 +3,7 @@
 // 画面の中：十字キーか左スティックで選び、A で決定、B で戻る。右スティックで送る。装備の画面の X は、自動ではめる。
 // 標準の並び（Gamepad の mapping が standard）のパッドだけを読む。並びの分からないパッドは、どのボタンが何か決められないため（Steam を通せば、どのパッドも標準の並びになる）。
 // 溜めを離す瞬間は src/lib/padset.ts の trigStep。設定の段も padset.ts。
+import { thankNote } from './echo.ts';
 import { dropCast, pressCast, releaseCast, startRoll } from './chant.ts';
 import { sndInit } from './audio.ts';
 import { galleryDrag, galleryHold, galleryReset, galleryZoom } from './gallery.ts';
@@ -160,6 +161,7 @@ function inPlay(p: Gamepad, dt: number, hit: (i: number) => boolean, pulls: Reco
   for (const h of ['L', 'R'] as const) if (pulls[h] > 0 && gear.hands) pressCast(h);
   if (hit(B.LB) || hit(B.A)) startRoll();
   if (hit(B.RB)) act?.build();
+  if (hit(B.X)) thankNote();
   if (hit(B.Y) || hit(B.SELECT)) act?.pack();
   else if (hit(B.START)) act?.menu();
 }
