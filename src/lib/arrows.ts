@@ -81,7 +81,7 @@ export function inPlainSight(t: ArrowTarget): boolean {
 export const ARROW_TILT = [0.55, 1.15],
   ARROW_TILT0 = 0.8;
 
-/** 画面の外にいて、こちらへの攻撃を溜めている敵：照準から見た向き th（右が正、真後ろが ±π）と、放つまでの秒 left */
+/** 画面の外にいて、こちらへの攻撃を溜めている敵：照準から見た向き th（右が正、真後ろは、右回りでも左回りでも半回転）と、放つまでの秒 left */
 export function threats(): { th: number; left: number }[] {
   const out: { th: number; left: number }[] = [],
     half = Math.atan(Math.tan((gfx.camera.fov * Math.PI) / 360) * gfx.camera.aspect);
