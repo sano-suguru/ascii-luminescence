@@ -48,7 +48,7 @@ export function updateEnding(dt: number): void {
   u.x = w.x;
   u.y = w.z;
   u.z = r;
-  u.w = w.t < WAVE ? 0 : 1;
+  u.w = w.t < WAVE ? 0 : flashK();
   if (!on && w.t < END) document.body.classList.add('win');
   on = true;
   if (at(WAVE)) sHeal(w.x, w.z);

@@ -41,9 +41,9 @@
 
 ### 段階5 最初の10分から、クリアまで
 - [x] 最初の1分の見せ場：[PR 238](https://github.com/sano-suguru/ascii-luminescence/pull/238)
-- [ ] 結果の画面（なぜ・何が残った・次に何を試せる）と、最初の解放の早さ
+- [x] 結果の画面（なぜ・何が残った・次に何を試せる）と、最初の解放の早さ：[PR 239](https://github.com/sano-suguru/ascii-luminescence/pull/239)
 - [ ] 層・特別な階・支道と異界・主
-- [ ] 王の影と勝利
+- [x] 王の影と勝利：[PR 239](https://github.com/sano-suguru/ascii-luminescence/pull/239)
 - [ ] 難しさの目標を、使っていないシードで測る
 
 ### 段階6 Steam 用のアプリ
