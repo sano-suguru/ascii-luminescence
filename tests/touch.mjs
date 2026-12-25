@@ -724,7 +724,7 @@ await withBrowser(async ({ browser, base }) => {
     f = await fits('#altarp', 'レベルアップの画面');
     await reaches(pg, '#altarp', 'レベルアップの画面');
     if (f.bar) errs.push('狭い画面：レベルアップの画面の間も、[装備] [メニュー] が出ている');
-    if (!(await text('#altarp')).includes('1回押すと説明が出る')) errs.push('狭い画面：レベルアップの画面の案内が、指の言い方でない');
+    if (!(await text('#altarp')).includes('1回押すと詳しい説明が出る')) errs.push('狭い画面：レベルアップの画面の案内が、指の言い方でない');
     for (let i = 0; i < 20 && (await E(() => document.getElementById('altarp').classList.contains('open'))); i++) {
       await advance(pg, 0.6);
       await tap('#altarp button[data-lk="0"]');

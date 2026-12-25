@@ -42,7 +42,7 @@
 ### 段階5 最初の10分から、クリアまで
 - [x] 最初の1分の見せ場：[PR 238](https://github.com/sano-suguru/ascii-luminescence/pull/238)
 - [x] 結果の画面（なぜ・何が残った・次に何を試せる）と、最初の解放の早さ：[PR 239](https://github.com/sano-suguru/ascii-luminescence/pull/239)
-- [ ] 層・特別な階・支道と異界・主
+- [x] 層・特別な階・支道と異界・主：[PR 240](https://github.com/sano-suguru/ascii-luminescence/pull/240)・[PR 241](https://github.com/sano-suguru/ascii-luminescence/pull/241)
 - [x] 王の影と勝利：[PR 239](https://github.com/sano-suguru/ascii-luminescence/pull/239)
 - [x] 難しさの目標を、使っていないシードで測る（シード541〜580。勝率・時間・倒れる深さを大きく動かす変更をしたら、また別のシードで測る）
 
@@ -56,10 +56,10 @@
 
 ### 作り込み（ずっと続ける。見て直した物に、日付ではなく PR の番号を付ける）
 - [x] 揺れと点滅を弱める設定：[PR 238](https://github.com/sano-suguru/ascii-luminescence/pull/238)
-- 武器：[ ] 小剣 [ ] 細剣 [ ] 両手剣 [ ] 短弓 [ ] 長弓 [ ] 連弩 [ ] 樫の小杖 [ ] 籠手 [ ] 隕鉄の小杖 [ ] 長杖 [ ] 素手
-- 敵：[ ] 全種類（src/lib/creatures.ts の MTYPES）
-- 主：[ ] 不死の王 [ ] 年老いた竜 [ ] 深みの主 [ ] 蜘蛛の女王 [ ] ナーガの女王 [ ] 王の影
-- 層と場所：[ ] 石の迷宮 [ ] 大洞窟 [ ] 古代の廃墟 [ ] 溶岩の海 [ ] 深淵 [ ] 特別な階 [ ] 支道 [ ] 異界
+- 武器：[x] 小剣 [x] 細剣 [x] 両手剣 [x] 短弓 [x] 長弓 [x] 連弩 [x] 樫の小杖 [x] 籠手 [x] 隕鉄の小杖 [x] 長杖 [x] 素手：[PR 240](https://github.com/sano-suguru/ascii-luminescence/pull/240)
+- 敵：[x] 全種類（src/lib/creatures.ts の MTYPES）：[PR 240](https://github.com/sano-suguru/ascii-luminescence/pull/240)
+- 主：[x] 不死の王 [x] 年老いた竜 [x] 深みの主 [x] 蜘蛛の女王 [x] ナーガの女王 [x] 王の影：[PR 240](https://github.com/sano-suguru/ascii-luminescence/pull/240)
+- 層と場所：[x] 石の迷宮 [x] 大洞窟 [x] 古代の廃墟 [x] 溶岩の海 [x] 深淵 [x] 特別な階 [x] 支道 [x] 異界：[PR 240](https://github.com/sano-suguru/ascii-luminescence/pull/240)・[PR 241](https://github.com/sano-suguru/ascii-luminescence/pull/241)
 - 魔法と反応・画面の開け閉め・文字の並び・音と動きの合い方・残り火と幻：[ ]
 - [ ] クリアまで通して、質が周りより低い所を直す
 

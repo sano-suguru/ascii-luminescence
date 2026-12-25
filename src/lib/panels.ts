@@ -17,7 +17,19 @@ import { padKey } from './padset.ts';
 import { grabItem } from './pickup.ts';
 import { BLESS } from './progress.ts';
 import { keyedRand, shuffle } from './random.ts';
-import { CAT_BR, CAT_NAME, RUNE_DEF, RUNE_TYPES, detailLines, runeCol, runeName } from './runes.ts';
+import {
+  CAT_BR,
+  CAT_NAME,
+  DETAIL_ROWS,
+  type Gist,
+  RUNE_DEF,
+  RUNE_TYPES,
+  detailLines,
+  gistLines,
+  gistOf,
+  runeCol,
+  runeName,
+} from './runes.ts';
 import { tryLock, updateResume } from './screens.ts';
 import { lockedOf } from './unlocks.ts';
 import { type LevelOpt, adv, fight, gear, here, player, ui } from './state.ts';
@@ -80,10 +92,10 @@ export function renderLevelUp(): void {
     rows = [f(say`+-- レベルが上がった（Lv${adv.lvl.n - adv.lvl.pending + 1}） ---`), f('|')];
   ui.lvlOpts.forEach((o, i) => rows.push(`${f('|')}  <button class="row ao" data-lk="${i}">${clipHtml(lvlLine(o), ALTAR_W - 6)}</button>`));
   rows.push(f('|'));
-  for (let i = 0; i < 5; i++) rows.push(`${f('|')} <span class="ldet">${padTo('', ALTAR_W - 3)}</span>`);
+  for (let i = 0; i < DETAIL_ROWS; i++) rows.push(`${f('|')} <span class="ldet">${padTo('', ALTAR_W - 3)}</span>`);
   rows.push(
     f('|'),
-    `${f('|')} <span class="lab">${byInput(say('マウスを乗せると説明が出る。クリックで選ぶ'), say('1回押すと説明が出る。もう1回押すと決まる'), say`上下で選び、${padKey('A')} で決める`)}</span>`,
+    `${f('|')} <span class="lab">${byInput(say('マウスを乗せると詳しい説明が出る。クリックで選ぶ'), say('1回押すと詳しい説明が出る。もう1回押すと決まる'), say`上下で選び、${padKey('A')} で決める`)}</span>`,
     f('+---'),
   );
   el.innerHTML = boxText(rows, ALTAR_W);
@@ -114,19 +126,19 @@ export function renderLevelUp(): void {
     });
   }
 }
-/** レベルアップの画面の、下の説明の4行（選択肢 o の説明。無ければ案内） */
+/** レベルアップの選択肢 o の、名前と効き目 */
+function levelGist(o: LevelOpt): Gist {
+  if (o.kind !== 'bless') return gistOf(o.ru);
+  const B = lookup(BLESS, o.k),
+    l = BL(o.k) + 1;
+  return { name: say(B.name) + (l > 1 ? ' II' : ''), col: B.cost ? '#ff9a8a' : '#ffe3a0', desc: B.d(l) };
+}
+/** レベルアップの画面の、下の説明の行（選択肢 o の説明。無ければ、全部の選択肢の効き目） */
 export function setLevelDetail(o: LevelOpt | null | undefined): void {
   const el = document.getElementById('altarp');
   if (!el) return;
   let L: string[];
-  if (!o)
-    L = [
-      say`<span class="lab">${byInput(say('選択肢にマウスを乗せると'), say('選択肢を押すと'), say('選ぶと'))}、ここに説明が出る</span>`,
-      '',
-      '',
-      '',
-      '',
-    ];
+  if (!o) L = gistLines(ui.lvlOpts.map(levelGist));
   else if (o.kind === 'bless') {
     const B = lookup(BLESS, o.k),
       l = BL(o.k) + 1,
@@ -217,7 +229,7 @@ export function renderAltar(): void {
     ];
   for (const o of opts) rows.push(`${f('|')}  <button class="row ao" data-k="${o.slot}">${clipHtml(altarLine(o), ALTAR_W - 6)}</button>`);
   rows.push(f('|'));
-  for (let i = 0; i < 5; i++) rows.push(`${f('|')} <span class="adet">${padTo('', ALTAR_W - 3)}</span>`);
+  for (let i = 0; i < DETAIL_ROWS; i++) rows.push(`${f('|')} <span class="adet">${padTo('', ALTAR_W - 3)}</span>`);
   rows.push(
     f('|'),
     say`${f('|')} <span class="lab">${byInput(say('クリックで選ぶ　Esc・右クリックでやめる'), say('1回押すと説明、もう1回で決まる'), say`${padKey('A')} で決める　${padKey('B')} でやめる`)}</span>　<button class="row" data-cancel="1">[やめる]</button>`,
@@ -261,7 +273,7 @@ export function renderAltar(): void {
     });
   }
 }
-/** 祭壇の画面の、下の説明の5行（選択肢 o の説明。無ければ案内） */
+/** 祭壇の画面の、下の説明の行（選択肢 o の説明。無ければ、全部の選択肢の効き目） */
 export function setAltarDetail(o: Item | null | undefined): void {
   const el = document.getElementById('altarp');
   if (!el) return;

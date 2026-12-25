@@ -20,12 +20,15 @@ import { mulberry32 } from './rng.ts';
 import {
   CAT_BR,
   CAT_NAME,
+  type Gist,
   RUNE_DEF,
   RUNE_TYPES,
   type Rune,
   TIER_COL,
   TRAITS,
   detailLines,
+  gistLines,
+  gistOf,
   rollTraits,
   runeCol,
   runeName,
@@ -717,16 +720,25 @@ function seeRune(t: string): void {
     saveSet('al_runes', saved.RSEEN);
   }
 }
-/** 祭壇の選択肢 o の説明の5行（祭壇の画面の下に出す。HTML の文字列。o が無ければ、案内の1行） */
+/** 祭壇の選択肢 o の、名前と効き目 */
+function altarGist(o: Item): Gist {
+  if (o.opt === 'heal') return { name: say('癒し'), col: '#ff9aa8', desc: say('温かな光が、傷を大きく塞ぐ') };
+  if (o.opt === 'forge') {
+    const w = must(o.forgeW, '鍛える武器'),
+      t = { k: String(o.forgeK), lv: o.forgeTo ?? 1 };
+    return { name: `${lookup(RUNE_DEF, w.type).name} ${trName(w.type, t)}`, col: '#bcdcff', desc: trDesc(w.type, t) };
+  }
+  return gistOf(must(o.rune, '祭壇のルーン'));
+}
+/** 祭壇の選択肢 o の説明の行（祭壇の画面の下に出す。HTML の文字列。o が無ければ、全部の選択肢の効き目） */
 export function altarDetail(o: Item | null | undefined): string[] {
-  if (!o)
-    return [
-      say`<span class="lab">${byInput(say('選択肢にマウスを乗せると'), say('選択肢を押すと'), say('選ぶと'))}、ここに説明が出る</span>`,
-      '',
-      '',
-      '',
-      '',
-    ];
+  if (!o) {
+    const opts = altarOpts();
+    // 枠を開ける選択肢は、名前だけで分かる
+    return opts[0]?.opt === 'open'
+      ? [say('    <span class="lab">選ぶと、その枠が開く。ほかの選択肢は消える</span>')]
+      : gistLines(opts.map(altarGist));
+  }
   if (o.opt === 'heal')
     return [
       say('<b style="color:#ff9aa8">+</b> 癒し'),

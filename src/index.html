@@ -109,17 +109,17 @@ body:not(.touch) #log{bottom:calc(16px + 1.7em + 6px + env(safe-area-inset-botto
 #cross.chant{text-shadow:0 0 6px rgba(0,0,0,.9),0 0 6px currentColor;}
 #cross.full{text-shadow:0 0 6px rgba(0,0,0,.9),0 0 8px currentColor;animation:crossPulse 1.1s ease-in-out infinite;}
 @keyframes crossPulse{0%,100%{opacity:.78;}50%{opacity:1;}}
-/* 十字の下：「クリックで視点操作に戻る」（出る時は、いつも十字のすぐ下の同じ場所）、照準の先の説明の順。縦に並べるので重ならない。案内と、行く手を塞がれた時などの一言（#hint）は、その下 */
-#under{position:absolute;left:50%;top:calc(50% + 22px*var(--ts,1));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;}
+/* 十字の下：「クリックで視点操作に戻る」（出る時は、いつも十字のすぐ下の同じ場所）、照準の先の説明の順。縦に並べるので重ならない。方向の矢印（#arrows）より手前に出す（矢印が文を横切ると読めない）。案内と、行く手を塞がれた時などの一言（#hint）は、その下 */
+#under{position:absolute;left:50%;top:calc(50% + 22px*var(--ts,1));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;z-index:10;}
 #resume{font-size:calc(13px*var(--ts,1));color:var(--mist);display:none;white-space:nowrap;}
 body.paused #resume,body.over #resume,body:not(.started) #resume{display:none!important;}
 #look,#hint{text-wrap:balance;}
 #look{max-width:min(560px*var(--ts,1),80vw);font-size:calc(13px*var(--ts,1));line-height:1.5;text-align:center;
   transition:opacity .35s ease;}
-#look:not(:empty){padding:0 12px;background:rgba(6,4,14,.55);}
+#look:not(:empty){padding:0 12px;background:rgba(6,4,14,.72);}
 #look:empty{display:none;}
 #look b{font-weight:800;margin-right:.5em;font-size:1.08em;}
-#look span{color:var(--mist);margin-left:.8em;}
+#look span{color:#b7b1de;margin-left:.8em;}
 #hint{max-width:min(560px*var(--ts,1),86vw);font-size:calc(13px*var(--ts,1));line-height:1.5;text-align:center;color:#ffd9a8;padding:3px 12px;background:rgba(6,4,14,.72);}
 #hint:empty{display:none;}
 /* 案内の一言は、狙っている敵に重ならないように、両手の間まで下げる。左下の伝言が5行あっても届かない高さにする
@@ -145,6 +145,8 @@ body.over::after{content:'';position:fixed;inset:0;background:rgba(0,0,0,.55);po
 #death button.row:hover{color:#fff3c8;}
 #hotbar{position:absolute;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);margin:0;white-space:pre;font:inherit;font-size:calc(13px*var(--ts,1));line-height:1.7;text-align:center;color:var(--mist);pointer-events:none;}
 /* 詠唱の溜めは溜めている手の名前の上、付け替えの進みは真ん中の上に浮かせる（名前の行は動かさない） */
+/* 明るい床（溶岩・光る水）の上でも読めるように、薄い下地を敷く */
+#hotbar:not(:empty){padding:0 10px;background:rgba(6,4,14,.5);}
 #hotbar .hand{position:relative;}
 #hotbar .bar{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);}
 #hotbar .on{color:var(--ink);text-shadow:0 0 8px rgba(255,220,160,.6);}
@@ -211,7 +213,7 @@ body.paused :is(#help,#look,#hint,#cross,#stratum){opacity:0!important;}
 #intropanel input{font:inherit;width:10ch;background:none;border:0;padding:0;margin:0;color:#ffe9c8;outline:none;caret-color:#ffe9c8;}
 #intropanel input::placeholder{color:var(--shade);}
 @media (max-height:560px){ #intropanel{font-size:11px;line-height:1.55;} }
-#status,#log,#help,#pack,#menu,#death,#hotbar,#cross{font-family:"M PLUS 1 Code","BIZ UDGothic","JetBrains Mono",ui-monospace,monospace;}
+#status,#log,#help,#pack,#menu,#death,#hotbar,#cross{font-family:"M PLUS 1 Code","BIZ UDGothic","JetBrains Mono","Noto Sans Runic","Segoe UI Historic",ui-monospace,monospace;}
 #pack,#menu{background:rgba(4,3,12,.93)!important;}
 #help{background:rgba(3,2,10,.72)!important;}
 #death{background:rgba(10,3,8,.9)!important;}

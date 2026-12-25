@@ -4,7 +4,7 @@ import { say } from './lang.ts';
 import { clamp } from './rng.ts';
 import { css, cssOf } from './color.ts';
 import { ALTAR_W } from './hud.ts';
-import { wrapPlain } from './text.ts';
+import { visW, wrapPlain } from './text.ts';
 
 /** 特性の段（0 から 5）。特性の説明 trDesc は、範囲の外の段では空を返す */
 export type TraitLv = 0 | 1 | 2 | 3 | 4 | 5;
@@ -684,6 +684,34 @@ export const trDesc = (w: string, t: { k: string | undefined; lv: number | undef
     lv = TRAIT_LVS.find((x) => x === t.lv);
   return T && lv !== undefined ? T.d(lv) : '';
 };
+/** 祭壇とレベルアップの画面の、下の説明の行の数（3つの選択肢の効き目を、2行ずつ並べられる） */
+export const DETAIL_ROWS = 6;
+/** 選択肢の名前・色・効き目（祭壇とレベルアップの画面で、どれも選んでいない時に並べる） */
+export interface Gist {
+  name: string;
+  col: string;
+  desc: string;
+}
+/** ルーン・護符・武器 ru の、名前と効き目 */
+export function gistOf(ru: Rune): Gist {
+  const d = lookup(RUNE_DEF, ru.type);
+  return { name: runeName(ru), col: d.cat === 'atk' ? '#e6e0ff' : cssOf(runeCol(ru)), desc: say(String(d.desc)) };
+}
+/** 選択肢の名前と効き目を並べた行（1つにつき2行まで。HTML の文字列）。乗せて回らなくても、見比べて選べるように */
+export function gistLines(list: readonly Gist[]): string[] {
+  return list.flatMap((g) => {
+    const text = g.name + say('：') + g.desc,
+      wide = wrapPlain(text, ALTAR_W - 4),
+      // 2行目が1、2文字だけになる時は、早めに折る
+      ls = wide.length === 2 && visW(wide[1] ?? '') < 8 ? wrapPlain(text, ALTAR_W - 14) : wide;
+    return ls.slice(0, 2).map((t, i) => {
+      const cut = i === 1 && ls.length > 2 ? t.slice(0, -1) + '…' : t;
+      return i
+        ? `  <span class="lab">${cut}</span>`
+        : `<span style="color:${g.col}">${g.name}</span><span class="lab">${cut.slice(g.name.length)}</span>`;
+    });
+  });
+}
 /** ルーン ru の説明の5行（装備の画面と祭壇の画面の下に出す。HTML の文字列） */
 export function detailLines(ru: Rune): string[] {
   const d = lookup(RUNE_DEF, ru.type),
