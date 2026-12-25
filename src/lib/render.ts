@@ -10,7 +10,8 @@ import { RUNE_FONT } from './runes.ts';
 import { FADE_BACK, FADE_FINE, WATER_FS, WATER_VS } from './shaders.ts';
 import { buf, cellData, DLC, DLP, gfx, hudInfo, SL, SLP, ui } from './state.ts';
 import { fogCol, T } from './three.ts';
-import type { Box3, BufferGeometry, Camera, Vector3 } from 'three';
+import type { Box3, BufferGeometry, Camera, ShaderMaterial, Vector3, WebGLRenderTarget, WebGLRenderer } from 'three';
+import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { CELL, MH, MW, NCELL } from './world.ts';
 
 // ---------------------------------------------------------------- glyph atlas
@@ -148,6 +149,49 @@ export function cullChunks(): void {
 }
 
 /**
+ * 光のにじみ（UnrealBloomPass）の描き方：明るい所を抜き出し、ぼかして重ねた絵（renderTargetsHorizontal の1枚目）を作る所まで。元の画面には足さない
+ * （元の画面は1画素に4つの点を持つので、画面の全体に足すと、塗る手間と縮める手間がもう一度かかる。最後の後処理が tGlow で読んで足す）
+ */
+function glowPass(b: UnrealBloomPass): UnrealBloomPass['render'] {
+  // 画面いっぱいの板は、部品が持っている物を使う（three.js の物を新しく作ると乱数を引き、テスト用モードの後の並びがずれる）
+  const quad: unknown = Reflect.get(b, '_fsQuad'),
+    first = must(b.renderTargetsHorizontal[0], 'にじみの絵'),
+    across = new T.Vector2(1, 0),
+    down = new T.Vector2(0, 1);
+  if (!(quad instanceof T.FullScreenQuad)) throw new TypeError('UnrealBloomPass の _fsQuad が無い（three.js の版が変わった？）');
+  const draw = (r: WebGLRenderer, m: ShaderMaterial, to: WebGLRenderTarget): void => {
+    quad.material = m;
+    r.setRenderTarget(to);
+    quad.render(r);
+  };
+  const set = (m: ShaderMaterial, k: string, v: unknown): void => {
+    must(m.uniforms[k], k).value = v;
+  };
+  return (r, _to, from) => {
+    const auto = r.autoClear;
+    r.autoClear = false; // どの絵も全部の画素を塗るので、消さない
+    set(b.materialHighPassFilter, 'tDiffuse', from.texture);
+    set(b.materialHighPassFilter, 'luminosityThreshold', b.threshold);
+    draw(r, b.materialHighPassFilter, b.renderTargetBright);
+    let src = b.renderTargetBright;
+    b.separableBlurMaterials.forEach((m, i) => {
+      const h = nth(b.renderTargetsHorizontal, i),
+        v = nth(b.renderTargetsVertical, i);
+      set(m, 'colorTexture', src.texture);
+      set(m, 'direction', across);
+      draw(r, m, h);
+      set(m, 'colorTexture', h.texture);
+      set(m, 'direction', down);
+      draw(r, m, v);
+      src = v;
+    });
+    set(b.compositeMaterial, 'bloomStrength', b.strength);
+    set(b.compositeMaterial, 'bloomRadius', b.radius);
+    draw(r, b.compositeMaterial, first);
+    r.autoClear = auto;
+  };
+}
+/**
  * 描画の部品を作る（描く画面・描画する部品・場面・カメラ・後処理と光のにじみ・マスの絵・分け合う値・置いた文字と粒子の形）。どれも作る時に乱数を引くので、
  * テスト用モードの入れ替えの後に呼ぶ。WebGL を作れなかった時は、わけを出して false を返す（呼ぶ所が、ゲームの用意をそこでやめる）
  */
@@ -197,10 +241,13 @@ export function initRenderer(): boolean {
     /}\s*$/,
     'vec3 b=gl_FragColor.rgb; float m=max(b.r,max(b.g,b.b)),o=max(0.0,m-0.1); gl_FragColor.rgb=b*((m-o+o/(1.0+4.0*o))/max(m,1e-4)); }',
   );
+  gfx.bloom.render = glowPass(gfx.bloom);
   gfx.composer.addPass(gfx.bloom);
   const FinalShader = {
     uniforms: {
       tDiffuse: { value: null },
+      tGlow: { value: null },
+      uGlow: { value: 1 },
       uTime: { value: 0 },
       uRes: { value: new T.Vector2(1, 1) },
       uExposure: { value: 1.1 },
@@ -214,7 +261,7 @@ export function initRenderer(): boolean {
     },
     vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
     fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float uTime; uniform vec2 uRes; uniform float uExposure; uniform float uFade; uniform float uHeat; uniform float uSwim; uniform float uHurt; uniform vec2 uHurtDir; uniform float uSlow; uniform vec3 uTint;
+    uniform sampler2D tDiffuse; uniform sampler2D tGlow; uniform float uGlow; uniform float uTime; uniform vec2 uRes; uniform float uExposure; uniform float uFade; uniform float uHeat; uniform float uSwim; uniform float uHurt; uniform vec2 uHurtDir; uniform float uSlow; uniform vec3 uTint;
     varying vec2 vUv;
     float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
     vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
@@ -223,7 +270,7 @@ export function initRenderer(): boolean {
       uv0.x+=sin(vUv.y*38.0+uTime*2.2)*0.0016*uSwim;
       vec2 c=uv0-0.5; float r2=dot(c,c);
       vec2 off=c*(0.0008+r2*0.0045);
-      vec3 col=vec3(texture2D(tDiffuse,uv0+off).r,texture2D(tDiffuse,uv0).g,texture2D(tDiffuse,uv0-off).b);
+      vec3 col=vec3(texture2D(tDiffuse,uv0+off).r,texture2D(tDiffuse,uv0).g,texture2D(tDiffuse,uv0-off).b)+texture2D(tGlow,uv0).rgb*uGlow;
       col*=uExposure;
       float mx=max(col.r,max(col.g,col.b)); col*=mix(1.0,1.6/max(mx,1.6),0.75); // keep the hue of the brightest glyphs
       col=aces(col);
@@ -243,6 +290,8 @@ export function initRenderer(): boolean {
     }`,
   };
   gfx.finalPass = new T.ShaderPass(FinalShader);
+  // ShaderPass は値を写し取る時に、描いた絵（RenderTarget の texture）を空にするので、作った後に渡す
+  must(gfx.finalPass.uniforms['tGlow']).value = must(gfx.bloom.renderTargetsHorizontal[0], 'にじみの絵').texture;
   gfx.composer.addPass(gfx.finalPass);
 
   // ---------------------------------------------------------------- shared uniforms

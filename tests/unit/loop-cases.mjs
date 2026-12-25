@@ -228,7 +228,7 @@ export async function loopCases(F, seeds, page) {
       for (const k of ['bpPos', 'bpCol', 'bpSize', 'bpGly']) gfx[k] = new T.BufferAttribute(new Float32Array(3), 3);
       gfx.finalPass = {
         uniforms: Object.fromEntries(
-          ['uTime', 'uFade', 'uHurt', 'uHurtDir', 'uExposure', 'uHeat', 'uSwim', 'uSlow']
+          ['uTime', 'uFade', 'uHurt', 'uHurtDir', 'uExposure', 'uHeat', 'uSwim', 'uSlow', 'uGlow']
             .map((k) => [k, { value: 0 }])
             .concat([
               ['uRes', { value: v2() }],

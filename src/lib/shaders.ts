@@ -32,8 +32,10 @@ float pickOf(vec3 p, float bit){
  */
 export const PACK = { weight: 2, size: 4, color: 4, emis: 4, glow: 16, span: 8, turn: 6.2831853 } as const;
 /** 遠くで省く文字が、縮んで消えきる距離（m）：奥の層（霧でほとんど見えない）・細かい文字（床の字の列が、画面の1画素ほどに詰まる） */
-export const FADE_BACK = 24,
+export const FADE_BACK = 30,
   FADE_FINE = 13;
+/** 床の細かい文字の大きさ（初めからある床の文字の何倍か）。まわりに細かい文字がある間は、初めからある文字もこの大きさに縮む */
+export const FINE_SIZE = 0.64;
 /** 測る描画で、描く部品ごとの印（マスの印の絵の赤に、和で入れる）：迷宮の動かない文字・水面・置いた文字 */
 export const PICK_STATIC = 1,
   PICK_WATER = 2,
@@ -55,7 +57,8 @@ void main(){
   vec3 ctr=position;
   // 奥の層と細かい文字は、遠いほど縮めて、区切りごと省く所では消えている
   float cd=distance(ctr,cameraPosition), size=iLight.w*${PACK.size}.0;
-  if(iKind.y>0.5){ float cut=iKind.y>1.5?${FADE_FINE}.0:${FADE_BACK}.0; size*=1.0-smoothstep(cut*0.7,cut,cd); }
+  if(iKind.y>2.5) size*=mix(${FINE_SIZE},1.0,smoothstep(${FADE_FINE}.0*0.7,${FADE_FINE}.0,cd));
+  else if(iKind.y>0.5){ float cut=iKind.y>1.5?${FADE_FINE}.0:${FADE_BACK}.0; size*=1.0-smoothstep(cut*0.7,cut,cd); if(iKind.y>1.5) size*=smoothstep(1.9,3.4,cd); }
   int corner=gl_VertexID&3;
   vec2 cuv=vec2(float(corner&1),1.0-float(corner>>1)), pos=cuv-0.5;
   if(kind>4.5&&kind<5.5) pos.x+=sin(uTime*1.4+ph*40.0)*0.16*(pos.y+0.5);

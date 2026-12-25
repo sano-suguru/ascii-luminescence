@@ -335,6 +335,7 @@ export function tick(raw: number, draw: boolean): void {
   updateGuide(dt);
   stepDawn(dt);
   must(must(gfx.finalPass, '後処理').uniforms['uTime']).value = t;
+  must(must(gfx.finalPass, '後処理').uniforms['uGlow']).value = must(gfx.bloom, '光のにじみ').enabled ? 1 : 0;
   must(must(gfx.finalPass, '後処理').uniforms['uFade']).value = clamp(here.fade, 0, 1);
   must(must(gfx.finalPass, '後処理').uniforms['uHurtDir']).value = { x: vfx.hurtX, y: vfx.hurtY };
   must(must(gfx.finalPass, '後処理').uniforms['uHurt']).value =
