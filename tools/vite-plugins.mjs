@@ -35,6 +35,8 @@ const inRanges = (rs, ch) => {
   const c = ch.codePointAt(0);
   return rs.some(([a, b]) => c >= a && c <= b);
 };
+// M PLUS 1 Code の全角スペースは半角の幅しか無く、文の区切りが詰まって読めない。その面から外し、次の候補の BIZ UDGothic（全角の幅）で描く
+const noWideSpace = (css) => css.replace(/U\+3000,|,U\+3000(?=;)/gi, '');
 export function fontCss() {
   return {
     name: 'font-css',
@@ -45,6 +47,9 @@ export function fontCss() {
         if (!/[\\/]@fontsource[\\/].*\.css$/.test(path)) return null;
         let out = code.replace(/,\s*url\([^)]*\.woff\)\s*format\(['"]woff['"]\)/g, '');
         if (/\.woff\)/.test(out)) throw new Error(`woff の候補を外せなかった（@fontsource の書き方が変わった？）：${id}`);
+        if (/[\\/]m-plus-1-code[\\/]/.test(path)) out = noWideSpace(out);
+        if (/[\\/]m-plus-1-code[\\/]/.test(path) && /U\+3000/i.test(out))
+          throw new Error(`全角スペースを外せなかった（@fontsource の書き方が変わった？）：${id}`);
         if (/[\\/]biz-udgothic[\\/]/.test(path)) {
           const faces = (out.match(/\/\*[^*]*\*\/\s*@font-face\s*\{[^}]*\}|@font-face\s*\{[^}]*\}/g) || []).map((f) => ({
             f,
@@ -93,7 +98,7 @@ function cjkFallback() {
     return out.join(',');
   };
   const faces = (pkg, w, weight) =>
-    readFileSync(join(root, `node_modules/@fontsource/${pkg}/${w}.css`), 'utf8')
+    (pkg === 'm-plus-1-code' ? noWideSpace : String)(readFileSync(join(root, `node_modules/@fontsource/${pkg}/${w}.css`), 'utf8'))
       .split('@font-face')
       .slice(1)
       .map((f) => {
