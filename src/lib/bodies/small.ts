@@ -308,8 +308,8 @@ export function wispForm(ty: BodyType): Body {
 export function eelForm(ty: BodyType): Body {
   const { S, pts, put, lit, ell } = q3({ scale: 1.5 }),
     C = ty.col,
-    DARK: Color = [C[0] * 0.6, C[1] * 0.6, C[2] * 0.65],
-    BELLY: Color = [0.75, 0.9, 0.7],
+    DARK: Color = [C[0] * 0.8, C[1] * 0.8, C[2] * 0.9],
+    BELLY: Color = [0.45, 1.0, 0.85],
     Y = 0.06,
     // 太さ：頭の後ろが一番太く、尾へ細くなる
     r = (z: number): number => 0.085 * Math.min(1, 0.35 + (z + 0.85) * 0.75);
@@ -319,7 +319,7 @@ export function eelForm(ty: BodyType): Body {
       const a = (k / n) * Math.PI * 2 + z * 9,
         nx = Math.cos(a),
         ny = Math.sin(a);
-      put(nx * r(z), Y + ny * r(z), z, nx, ny, 0.1, SCALE, ny < -0.4 ? BELLY : Math.sin(z * 22) > 0.5 ? DARK : C, 'eelw');
+      put(nx * r(z), Y + ny * r(z), z, nx, ny, 0.1, ['=', '=', '%', '#'], ny < -0.4 ? BELLY : Math.sin(z * 22) > 0.5 ? DARK : C, 'eelw');
     }
   }
   // 背びれと尾びれ

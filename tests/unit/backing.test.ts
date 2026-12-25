@@ -1,9 +1,10 @@
 // 体の地（src/lib/bodies/backing.ts）：地を敷く種類の体で、丸が体の外へはみ出さないか、文字の間を埋めるか、乱数を引かないか、手足と同じ部位で動くか、フレームに分けて作っても同じ物になるか。
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { lookup, must } from '../../src/lib/array.ts';
 import { makeBacking, withBacking } from '../../src/lib/bodies/backing.ts';
 import { addLooks, buildForm } from '../../src/lib/bodies/build.ts';
 import { MTYPES } from '../../src/lib/creatures.ts';
+import { mulberry32 } from '../../src/lib/rng.ts';
 
 addLooks();
 const solid = Object.entries(MTYPES).filter(([, ty]) => ty.solid);
@@ -23,13 +24,21 @@ function grown(form: ReturnType<typeof buildForm>, col: (typeof MTYPES)[string][
 }
 
 describe('体の地', () => {
+  // 形は見た目の乱数で毎回少し変わるので、決まった種で作る
+  const real = Math.random;
+  beforeEach(() => {
+    Math.random = mulberry32(7);
+  });
+  afterEach(() => {
+    Math.random = real;
+  });
   it('敷かないのは、透けるのが持ち味の物（幽霊・リッチ・鬼火・ゼリー・ブロート・光のハウンド）だけ', () =>
     expect(
       Object.keys(MTYPES)
         .filter((k) => !lookup(MTYPES, k).solid)
         .sort(),
     ).toEqual(['J', 'L', 'P', 'W', 'Zl', 'b', 'w']));
-  it.each([...solid, ...boss])('%s：丸は、同じ部位の一番近い文字の真ん中から外へ出ず、文字より少ない', (_k, ty) => {
+  it.each([...solid, ...boss])('%s：丸は、同じ部位の一番近い文字から大きくはみ出さず、文字より少ない', (_k, ty) => {
     const form = buildForm(ty),
       back = makeBacking(form, ty.col);
     expect(back.length).toBeGreaterThan(0);
