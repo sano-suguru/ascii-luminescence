@@ -106,9 +106,9 @@
       "globals": { "__test": "readonly", "dbg": "readonly" }
     },
     {
-      // 場面が切り替わる時の確かめとタイトルを写す道具：テスト用モードでないページの page.evaluate の中で、dbg と画面の部品（document・window）を使う
-      "files": ["tools/transitions.mjs", "tools/title-shots.mjs"],
-      "globals": { "dbg": "readonly", "document": "readonly", "window": "readonly" }
+      // 場面が切り替わる時の確かめ・タイトルを写す道具・ストアの絵を作る道具：テスト用モードでないページの page.evaluate の中で、dbg と画面の部品（document・window）を使う
+      "files": ["tools/transitions.mjs", "tools/title-shots.mjs", "tools/store.mjs"],
+      "globals": { "dbg": "readonly", "document": "readonly", "window": "readonly", "Image": "readonly" }
     },
     {
       // PV を撮る道具：ページの中に入れる道具（tools/pv/page.mjs）と page.evaluate の中で、__test・dbg と画面の部品を使う
