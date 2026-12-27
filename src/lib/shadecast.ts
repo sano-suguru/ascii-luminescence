@@ -11,6 +11,25 @@ const TAU = Math.PI * 2;
 /** 柱の太さ（半径 m） */
 const PILLAR = 0.55;
 
+// 照明ごとに同じ向きへ飛ばすので、向きとマスを一つ越える距離は共有する。
+function rays(n: number) {
+  return Array.from({ length: n }, (_, k) => {
+    const a = ((k + 0.5) / n) * TAU,
+      dx = Math.cos(a),
+      dz = Math.sin(a);
+    return {
+      dx,
+      dz,
+      sx: dx > 0 ? 1 : -1,
+      sz: dz > 0 ? 1 : -1,
+      gx: CELL / Math.max(Math.abs(dx), 1e-6),
+      gz: CELL / Math.max(Math.abs(dz), 1e-6),
+    };
+  });
+}
+const fixed = rays(DIRS),
+  moving = rays(MAP_WIDTH);
+
 /**
  * 点 (x, z) から、dirs 個の向きそれぞれに、壁か柱に当たるまでの距離（far で頭打ち）を out の o 番目から書く。
  * 向き k は、x を cos、z を sin とした角 (k + 0.5) / dirs 周
@@ -25,15 +44,10 @@ export function castWalls(
   o: number,
 ): void {
   const cx = Math.floor(x / CELL),
-    cz = Math.floor(z / CELL);
+    cz = Math.floor(z / CELL),
+    lines = dirs === DIRS ? fixed : dirs === MAP_WIDTH ? moving : rays(dirs);
   for (let k = 0; k < dirs; k++) {
-    const a = ((k + 0.5) / dirs) * TAU,
-      dx = Math.cos(a),
-      dz = Math.sin(a),
-      sx = dx > 0 ? 1 : -1,
-      sz = dz > 0 ? 1 : -1,
-      gx = CELL / Math.max(Math.abs(dx), 1e-6),
-      gz = CELL / Math.max(Math.abs(dz), 1e-6);
+    const { dx, dz, sx, sz, gx, gz } = nth(lines, k);
     let ix = cx,
       iz = cz,
       tx = ((dx > 0 ? (cx + 1) * CELL - x : x - cx * CELL) / CELL) * gx,
@@ -122,9 +136,7 @@ export function castMap(L: { x: number; z: number; rad: number }, tile: ArrayLik
   };
   castWalls(L.x, L.z, L.rad + 1, tile, DIRS, m.wall, 0);
   for (let k = 0; k < DIRS; k++) {
-    const a = ((k + 0.5) / DIRS) * TAU,
-      dx = Math.cos(a),
-      dz = Math.sin(a),
+    const { dx, dz } = nth(fixed, k),
       end = nth(m.wall, k);
     for (let d = HOLDER; d < end; d += STEP * 0.6) {
       const h = props.height(L.x + dx * d, L.z + dz * d);
@@ -139,8 +151,9 @@ export function castMap(L: { x: number; z: number; rad: number }, tile: ArrayLik
     let near = 1e9,
       far = 0;
     for (let q = k + DIRS - AROUND; q <= k + DIRS + AROUND; q++) {
-      const wall = nth(m.wall, q % DIRS);
-      near = Math.min(near, wall, nth(m.prop, q % DIRS));
+      const i = q % DIRS,
+        wall = m.wall[i] ?? 0;
+      near = Math.min(near, wall, m.prop[i] ?? 0);
       far = Math.max(far, wall);
     }
     m.clear[k] = near;

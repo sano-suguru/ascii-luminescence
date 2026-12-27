@@ -127,7 +127,7 @@ const statueForm = (kind: string, cell: number) =>
 /** 文字ごとの値の型：位置は小数、ほかは小さな整数に縮める（頂点1つが 48 バイト。値の幅は PACK） */
 type Packed = Float32Array | Int16Array | Uint16Array | Uint8Array;
 /** dst の a 番目の文字の、1つ目の頂点に書いた size 個の値を、残りの3つの頂点にも写す */
-function toQuad(dst: Packed, a: number, size: number): void {
+function toQuad(dst: Uint32Array | Uint16Array, a: number, size: number): void {
   const o = a * 4 * size;
   for (let i = 0; i < size; i++) {
     const v = dst[o + i] ?? 0;
@@ -313,6 +313,134 @@ function lightGlyphs(w: GlyphWork, n: number): void {
     for (let i = 0; i < 3; i++) LW[k3 + i] = (LW[k3 + i] ?? 0) * dim;
   }
 }
+/** 文字を空間と段で分ける。区切りの中では、遠い時に先に隠す段を末尾に置く。 */
+function buildChunks(w: GlyphWork, n: number): void {
+  const { PO, RO, SZ, GL, CO, EM, LI, LW, CK, RF, RK } = w;
+  const NK = CHUNK_COLUMNS * CHUNK_ROWS * RANKS,
+    keyOf = (k: number): number => nth(CK, k) * RANKS + (nth(RK, k) % RANKS),
+    start = new Int32Array(NK + 1);
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- 区切りの番号と段から作る番号は 0 から NK-1 なので、要素はいつもある
+  for (let k = 0; k < n; k++) (start[keyOf(k) + 1] as number)++;
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- 上と同じ
+  for (let c = 0; c < NK; c++) (start[c + 1] as number) += nth(start, c);
+  const order = new Int32Array(n),
+    fill = start.slice(0, NK);
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- 上と同じ
+  for (let k = 0; k < n; k++) order[(fill[keyOf(k)] as number)++] = k;
+  // 全区切りで四角を同じ順に描く。最大の区切り用の頂点番号を階に一つだけ持ち、範囲だけ変える。
+  let largest = 0;
+  for (let i = 0; i < NK; i += RANKS) largest = Math.max(largest, nth(start, i + RANKS) - nth(start, i));
+  const indices = sentAttr(quadIndex(largest), 1);
+  const inRefs = new Int16Array(CELL_COUNT).fill(-1);
+  const part = new THREE.Box3(),
+    center = new THREE.Vector3();
+  for (let c = 0; c < CHUNK_COLUMNS * CHUNK_ROWS; c++) {
+    const from = nth(start, c * RANKS),
+      cnt = nth(start, (c + 1) * RANKS) - from;
+    if (!cnt) continue;
+    // 文字1つは四角1枚（頂点4つ）。文字ごとの値は、4つの頂点に同じ値を写す
+    const nv = cnt * 4,
+      pos = new Float32Array(nv * 3),
+      rot = new Int16Array(nv * 4),
+      lw = new Uint16Array(nv * 4),
+      co = new Uint16Array(nv * 4),
+      em = new Uint16Array(nv * 2),
+      id = new Uint8Array(nv * 4),
+      kd = new Uint8Array(nv * 2),
+      // 1頂点分をまとめて写す。整数に詰めた値も浮動小数もビット列のまま。同じバッファで追加の配列領域は使わない。
+      positions = new Uint32Array(pos.buffer),
+      rotations = new Uint32Array(rot.buffer),
+      lights = new Uint32Array(lw.buffer),
+      colors = new Uint32Array(co.buffer),
+      emission = new Uint32Array(em.buffer),
+      ids = new Uint32Array(id.buffer),
+      kinds = new Uint16Array(kd.buffer),
+      bounds = new Float32Array(Math.ceil(cnt / GLYPHS_PER_SECTION) * 6),
+      refs: number[] = [],
+      box = new THREE.Box3();
+    let big = 0,
+      margin = 0;
+    for (let a = 0; a < cnt; a++) {
+      const k = nth(order, from + a),
+        k3 = k * 3,
+        k4 = k * 4,
+        o2 = a * 8,
+        o3 = a * 12,
+        o4 = a * 16;
+      const x = nth(PO, k3),
+        y = nth(PO, k3 + 1),
+        z = nth(PO, k3 + 2),
+        size = nth(SZ, k),
+        ref = nth(RF, k);
+      pos[o3] = x;
+      pos[o3 + 1] = y;
+      pos[o3 + 2] = z;
+      for (let i = 0; i < 4; i++) rot[o4 + i] = Math.round((RO[k4 + i] ?? 0) * 32767);
+      for (let i = 0; i < 3; i++) {
+        lw[o4 + i] = u16(LW[k3 + i] ?? 0, PACK.weight);
+        co[o4 + i] = u16(CO[k3 + i] ?? 0, PACK.color);
+        id[o4 + 1 + i] = (LI[k3 + i] ?? -1) + 1;
+      }
+      lw[o4 + 3] = u16(size, PACK.size);
+      co[o4 + 3] = u16(EM[k4 + 1] ?? 0, 1);
+      id[o4] = GL[k] ?? 0;
+      em[o2] = u16(EM[k4] ?? 0, PACK.emis);
+      em[o2 + 1] = u16(EM[k4 + 3] ?? 0, 1);
+      const kind = EM[k4 + 2] ?? 0;
+      kd[o2] = kind;
+      kd[o2 + 1] = RK[k] ?? 0;
+      toQuad(positions, a, 3);
+      toQuad(rotations, a, 2);
+      toQuad(lights, a, 2);
+      toQuad(colors, a, 2);
+      toQuad(emission, a, 1);
+      toQuad(ids, a, 1);
+      toQuad(kinds, a, 1);
+      part.expandByPoint(center.set(x, y, z));
+      // STATIC_VS で揺れる草、倒れる木、浮き沈みする水面も収める。
+      if (kind === 13) part.expandByPoint(center.set(x, y * 0.16, z));
+      margin = Math.max(margin, size * 0.84 + 0.07 + (kind === 13 ? 0.035 * Math.abs(y) : 0));
+      if ((a + 1) % GLYPHS_PER_SECTION === 0 || a === cnt - 1) {
+        const at = Math.floor(a / GLYPHS_PER_SECTION) * 6;
+        part.expandByScalar(margin);
+        part.min.toArray(bounds, at);
+        part.max.toArray(bounds, at + 3);
+        part.makeEmpty();
+        margin = 0;
+      }
+      if (x < box.min.x) box.min.x = x;
+      if (y < box.min.y) box.min.y = y;
+      if (z < box.min.z) box.min.z = z;
+      if (x > box.max.x) box.max.x = x;
+      if (y > box.max.y) box.max.y = y;
+      if (z > box.max.z) box.max.z = z;
+      if (size > big) big = size;
+      if (ref >= 0 && inRefs[ref] !== c) {
+        inRefs[ref] = c;
+        refs.push(ref);
+      }
+    }
+    // 文字の大きさの分と、揺れる・浮き沈みする分
+    box.expandByScalar(big * 0.75 + 0.15);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', sentAttr(pos, 3));
+    geo.setAttribute('iRot', sentAttr(rot, 4, true));
+    geo.setAttribute('iLight', sentAttr(lw, 4, true));
+    geo.setAttribute('iCol', sentAttr(co, 4, true));
+    geo.setAttribute('iEmit', sentAttr(em, 2, true));
+    geo.setAttribute('iId', sentAttr(id, 4));
+    geo.setAttribute('iKind', sentAttr(kd, 2));
+    geo.setIndex(indices);
+    geo.setDrawRange(0, cnt * 6);
+    const mesh = new THREE.Mesh(geo, graphics.staticMaterial);
+    mesh.frustumCulled = false;
+    must(graphics.scene).add(mesh);
+    geo.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); // three.js は、これで近い区切りから描く
+    const upTo = (r: number): number => nth(start, c * RANKS + r + 1) - from;
+    graphics.chunks.push({ mesh, box, bounds, ends: [upTo(KEEP), upTo(BACK), upTo(FINE)], refs: Int16Array.from(refs), seen: true });
+  }
+}
+
 /** 最後の buildWorld を始めた時の、迷宮の乱数の所 */
 let builtFrom: number | null = null;
 /** 今の階を、組み立てた時と同じ乱数で、もう一度組み立てる（迷宮の乱数は進めない。描く画面が落ちて戻った時に使う） */
@@ -2941,122 +3069,7 @@ export function buildWorld(): void {
   // 輪郭を作る自発光の文字には、ほかの灯りを重ねない。前の階の値を残さない。
   LI.fill(-1, fixedCount * 3, n * 3);
   LW.fill(0, fixedCount * 3, n * 3);
-  // ---- split into spatial chunks so whole regions can be culled each frame. Inside a chunk the glyphs are ordered by rank, so far chunks draw a shorter range
-  const NK = CHUNK_COLUMNS * CHUNK_ROWS * RANKS,
-    keyOf = (k: number): number => nth(CK, k) * RANKS + (nth(RK, k) % RANKS),
-    start = new Int32Array(NK + 1);
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- 区切りの番号と段から作る番号は 0 から NK-1 なので、要素はいつもある
-  for (let k = 0; k < n; k++) (start[keyOf(k) + 1] as number)++;
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- 上と同じ
-  for (let c = 0; c < NK; c++) (start[c + 1] as number) += nth(start, c);
-  const order = new Int32Array(n),
-    fill = start.slice(0, NK);
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- 上と同じ
-  for (let k = 0; k < n; k++) order[(fill[keyOf(k)] as number)++] = k;
-  // 全区切りで四角を同じ順に描く。最大の区切り用の頂点番号を階に一つだけ持ち、範囲だけ変える。
-  let largest = 0;
-  for (let i = 0; i < NK; i += RANKS) largest = Math.max(largest, nth(start, i + RANKS) - nth(start, i));
-  const indices = sentAttr(quadIndex(largest), 1);
-  const inRefs = new Int16Array(CELL_COUNT).fill(-1);
-  const part = new THREE.Box3(),
-    center = new THREE.Vector3();
-  for (let c = 0; c < CHUNK_COLUMNS * CHUNK_ROWS; c++) {
-    const from = nth(start, c * RANKS),
-      cnt = nth(start, (c + 1) * RANKS) - from;
-    if (!cnt) continue;
-    // 文字1つは四角1枚（頂点4つ）。文字ごとの値は、4つの頂点に同じ値を写す
-    const nv = cnt * 4,
-      pos = new Float32Array(nv * 3),
-      rot = new Int16Array(nv * 4),
-      lw = new Uint16Array(nv * 4),
-      co = new Uint16Array(nv * 4),
-      em = new Uint16Array(nv * 2),
-      id = new Uint8Array(nv * 4),
-      kd = new Uint8Array(nv * 2),
-      bounds = new Float32Array(Math.ceil(cnt / GLYPHS_PER_SECTION) * 6),
-      refs: number[] = [],
-      box = new THREE.Box3();
-    let big = 0,
-      margin = 0;
-    for (let a = 0; a < cnt; a++) {
-      const k = nth(order, from + a),
-        k3 = k * 3,
-        k4 = k * 4,
-        o2 = a * 8,
-        o3 = a * 12,
-        o4 = a * 16;
-      const x = nth(PO, k3),
-        y = nth(PO, k3 + 1),
-        z = nth(PO, k3 + 2),
-        size = nth(SZ, k),
-        ref = nth(RF, k);
-      pos[o3] = x;
-      pos[o3 + 1] = y;
-      pos[o3 + 2] = z;
-      for (let i = 0; i < 4; i++) rot[o4 + i] = Math.round((RO[k4 + i] ?? 0) * 32767);
-      for (let i = 0; i < 3; i++) {
-        lw[o4 + i] = u16(LW[k3 + i] ?? 0, PACK.weight);
-        co[o4 + i] = u16(CO[k3 + i] ?? 0, PACK.color);
-        id[o4 + 1 + i] = (LI[k3 + i] ?? -1) + 1;
-      }
-      lw[o4 + 3] = u16(size, PACK.size);
-      co[o4 + 3] = u16(EM[k4 + 1] ?? 0, 1);
-      id[o4] = GL[k] ?? 0;
-      em[o2] = u16(EM[k4] ?? 0, PACK.emis);
-      em[o2 + 1] = u16(EM[k4 + 3] ?? 0, 1);
-      const kind = EM[k4 + 2] ?? 0;
-      kd[o2] = kind;
-      kd[o2 + 1] = RK[k] ?? 0;
-      toQuad(pos, a, 3);
-      toQuad(rot, a, 4);
-      toQuad(lw, a, 4);
-      toQuad(co, a, 4);
-      toQuad(em, a, 2);
-      toQuad(id, a, 4);
-      toQuad(kd, a, 2);
-      part.expandByPoint(center.set(x, y, z));
-      // STATIC_VS で揺れる草、倒れる木、浮き沈みする水面も収める。
-      if (kind === 13) part.expandByPoint(center.set(x, y * 0.16, z));
-      margin = Math.max(margin, size * 0.84 + 0.07 + (kind === 13 ? 0.035 * Math.abs(y) : 0));
-      if ((a + 1) % GLYPHS_PER_SECTION === 0 || a === cnt - 1) {
-        const at = Math.floor(a / GLYPHS_PER_SECTION) * 6;
-        part.expandByScalar(margin);
-        part.min.toArray(bounds, at);
-        part.max.toArray(bounds, at + 3);
-        part.makeEmpty();
-        margin = 0;
-      }
-      if (x < box.min.x) box.min.x = x;
-      if (y < box.min.y) box.min.y = y;
-      if (z < box.min.z) box.min.z = z;
-      if (x > box.max.x) box.max.x = x;
-      if (y > box.max.y) box.max.y = y;
-      if (z > box.max.z) box.max.z = z;
-      if (size > big) big = size;
-      if (ref >= 0 && inRefs[ref] !== c) {
-        inRefs[ref] = c;
-        refs.push(ref);
-      }
-    }
-    // 文字の大きさの分と、揺れる・浮き沈みする分
-    box.expandByScalar(big * 0.75 + 0.15);
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', sentAttr(pos, 3));
-    geo.setAttribute('iRot', sentAttr(rot, 4, true));
-    geo.setAttribute('iLight', sentAttr(lw, 4, true));
-    geo.setAttribute('iCol', sentAttr(co, 4, true));
-    geo.setAttribute('iEmit', sentAttr(em, 2, true));
-    geo.setAttribute('iId', sentAttr(id, 4));
-    geo.setAttribute('iKind', sentAttr(kd, 2));
-    geo.setIndex(indices);
-    geo.setDrawRange(0, cnt * 6);
-    const mesh = new THREE.Mesh(geo, graphics.staticMaterial);
-    mesh.frustumCulled = false;
-    must(graphics.scene).add(mesh);
-    geo.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); // three.js は、これで近い区切りから描く
-    const upTo = (r: number): number => nth(start, c * RANKS + r + 1) - from;
-    graphics.chunks.push({ mesh, box, bounds, ends: [upTo(KEEP), upTo(BACK), upTo(FINE)], refs: Int16Array.from(refs), seen: true });
-  }
+  buildChunks(glyphWork, n);
   const og = new THREE.BufferGeometry();
   og.setAttribute('position', new THREE.Float32BufferAttribute(occ, 3));
   noBounds(og);
