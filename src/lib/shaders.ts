@@ -1,10 +1,17 @@
-// 描画のシェーダーのソース（GLSL の文字列）と、描画用の配列の大きさ。
-// シェーダーのソースは、three.js の ShaderMaterial に渡す GLSL。迷宮の大きさ（MW・MH・CELL）と灯りの数（NSL・NDL）をソースに埋め込む。
-import { CELL, CELL_ROWS, MH, MW, NDL, NFOOT, NSH, NSL } from './world.ts';
+import {
+  CELL,
+  CELL_ROWS,
+  MAP_HEIGHT,
+  MAP_WIDTH,
+  MAX_DYNAMIC_LIGHTS,
+  MAX_FOOT_SHADOWS,
+  MAX_BODY_SHADOWS,
+  MAX_STATIC_LIGHTS,
+} from './world.ts';
 
 /**
  * どのシェーダーも使う関数（hash と、文字の絵の表の中の座標 glyphUV）と、測る描画の値。
- * 測る描画（src/lib/measure.ts）：uPick が 0 ならふだんどおり。1 なら、色の代わりに、見たい物を白・ほかの物を黒で描く。2 なら、見たい物だけを白で描く。
+ * 測る描画：uPick が 0 ならふだんどおり。1 なら、色の代わりに、見たい物を白・ほかの物を黒で描く。2 なら、見たい物だけを白で描く。
  * 見たい物は、描く部品の印（PICK_STATIC・PICK_WATER・PICK_DYN）とマスで決める：マスの印の絵 uPickMask の赤に、そのマスで見たい部品の印の和が入っている。
  * pickOf(点, 印) は、点のあるマスで、その部品が見たい物なら 1
  */
@@ -21,8 +28,8 @@ vec2 dawnOf(float d, float ph){
 uniform float uPick; uniform sampler2D uPickMask;
 float pickOf(vec3 p, float bit){
   vec2 c=floor(p.xz/${CELL}.0);
-  if(c.x<0.0||c.y<0.0||c.x>=${MW}.0||c.y>=${MH}.0) return 0.0;
-  float m=floor(texture2D(uPickMask,(c+0.5)/vec2(${MW}.0,${MH}.0)).r*255.0+0.5);
+  if(c.x<0.0||c.y<0.0||c.x>=${MAP_WIDTH}.0||c.y>=${MAP_HEIGHT}.0) return 0.0;
+  float m=floor(texture2D(uPickMask,(c+0.5)/vec2(${MAP_WIDTH}.0,${MAP_HEIGHT}.0)).r*255.0+0.5);
   return mod(floor(m/bit),2.0);
 }
 `;
@@ -42,14 +49,14 @@ export const PICK_STATIC = 1,
   PICK_DYN = 4;
 /**
  * 迷宮の動かない文字（壁・床・備品など）の頂点シェーダー。文字1つは四角1枚（頂点4つ。角は頂点の番号の下の2桁）で、値は文字ごと（4つの頂点に同じ値。
- * src/lib/build.ts の buildWorld が PACK の上限で縮めて写す）：position は真ん中の位置、iRot は向き（左右の向きの cos・sin と、上下の傾きの cos・sin）、iLight は3つの灯りの重みと大きさ、
+ * buildWorld が PACK の上限で縮めて写す）：position は真ん中の位置、iRot は向き（左右の向きの cos・sin と、上下の傾きの cos・sin）、iLight は3つの灯りの重みと大きさ、
  * iCol は色と揺れの位相、iEmit は光りと溶岩の冷めた皮か、iId は文字と3つの灯りの番号（1 から。0 は無し）、iKind は種類と遠くで省く段
  */
 export const STATIC_VS = `
-#define NSL ${NSL}
-#define NDL ${NDL}
+#define NSL ${MAX_STATIC_LIGHTS}
+#define NDL ${MAX_DYNAMIC_LIGHTS}
 attribute vec4 iRot; attribute vec4 iLight; attribute vec4 iCol; attribute vec2 iEmit; attribute vec4 iId; attribute vec4 iKind;
-uniform vec4 uSh[${NSH * 3}]; uniform int uShN; uniform vec4 uFoot[${NFOOT}]; uniform int uFootN;
+uniform vec4 uSh[${MAX_BODY_SHADOWS * 3}]; uniform int uShN; uniform vec4 uFoot[${MAX_FOOT_SHADOWS}]; uniform int uFootN;
 uniform float uTime; uniform vec3 uSL[NSL]; uniform vec4 uDLP[NDL]; uniform vec3 uDLC[NDL]; uniform float uFogDen; uniform float uRamp[16]; uniform float uAmb; uniform sampler2D uCell; uniform float uCollT; uniform vec4 uDay; uniform vec3 uCamP; uniform vec3 uCutP; uniform float uCut;
 varying vec2 vUv; varying vec3 vCol; varying float vFog; varying float vPick;
 ${GLSL_COMMON}
@@ -72,7 +79,7 @@ void main(){
     if(tc<0.97&&dc<rc){ if(fract(ph*91.7)>0.1) wp.xyz=vec3(0.0,-1000.0,0.0); else cutG=1.0; }
     else if(tc<0.97&&dc<rc+0.35) cutG=-1.0; }
   // cell state: r = firelight (smooth), g = own fire, b = ash, a = event flag (100 statue gone, 200 floor collapsed)
-  vec2 csz=vec2(${MW}.0,${CELL_ROWS}.0);
+  vec2 csz=vec2(${MAP_WIDTH}.0,${CELL_ROWS}.0);
   float fireL=texture2D(uCell,(ctr.xz+n.xz*0.6)/(csz*${CELL}.0)).r;
   vec4 cs=texture2D(uCell,(floor(ctr.xz/${CELL}.0)+0.5)/csz);
   float evf=cs.a*255.0;
@@ -107,7 +114,7 @@ void main(){
     if(x<=0.0) continue;
     // 0 番（手元の灯り）は、目のすぐそばなので、さえぎられた所は写らない。ほかの灯りは、その向きの壁までの距離より先に届かない
     if(i>0){
-      float far=texture2D(uCell,vec2(fract(atan(-d.z,-d.x)/6.2831853+1.0),(${MH}.5+1.0+float(i))/${CELL_ROWS}.0)).r*uDLP[i].w;
+      float far=texture2D(uCell,vec2(fract(atan(-d.z,-d.x)/6.2831853+1.0),(${MAP_HEIGHT}.5+1.0+float(i))/${CELL_ROWS}.0)).r*uDLP[i].w;
       x*=1.0-smoothstep(0.5,1.1,length(d.xz)-far);
     }
     float ndl=max(dot(n,d/max(dist,0.001))*0.6+0.4,0.0);
@@ -212,8 +219,8 @@ export const WATER_VS = `
 varying vec3 vW;
 void main(){ vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
 export const WATER_FS = `
-#define NSL ${NSL}
-#define NDL ${NDL}
+#define NSL ${MAX_STATIC_LIGHTS}
+#define NDL ${MAX_DYNAMIC_LIGHTS}
 uniform sampler2D uAtlas; uniform sampler2D uWater; uniform sampler2D uWaterL; uniform float uTime;
 uniform vec3 uSL[NSL]; uniform vec4 uSLP[NSL]; uniform vec4 uDLP[NDL]; uniform vec3 uDLC[NDL]; uniform float uFogDen; uniform vec3 uFogColor;
 varying vec3 vW;
@@ -234,7 +241,7 @@ vec3 glint(vec3 p, vec3 n, vec3 v, vec3 lp, vec3 lc, float reach){
 // 点 p の、階の灯りの光の筋。まわりの4マスの近い灯り（uWaterL）を、マスの真ん中までの近さで混ぜる
 // （p のマスの灯りだけで数えると、マスの境で灯りが入れ替わった所で、筋が横にまっすぐ切れる）
 vec3 glintCells(vec3 p, vec3 n, vec3 v){
-  vec2 csz=vec2(${MW}.0,${MH}.0), fq=p.xz/${CELL}.0-0.5, f0=floor(fq), ft=fq-f0;
+  vec2 csz=vec2(${MAP_WIDTH}.0,${MAP_HEIGHT}.0), fq=p.xz/${CELL}.0-0.5, f0=floor(fq), ft=fq-f0;
   vec3 s=vec3(0.0);
   for(int j=0;j<4;j++){
     vec2 o=vec2(mod(float(j),2.0),floor(float(j)/2.0));
@@ -246,7 +253,7 @@ vec3 glintCells(vec3 p, vec3 n, vec3 v){
   return s;
 }
 void main(){
-  vec2 csz=vec2(${MW}.0,${MH}.0); vec2 cc=floor(vW.xz/${CELL}.0);
+  vec2 csz=vec2(${MAP_WIDTH}.0,${MAP_HEIGHT}.0); vec2 cc=floor(vW.xz/${CELL}.0);
   if(cc.x<0.0||cc.y<0.0||cc.x>=csz.x||cc.y>=csz.y) discard;
   vec4 w=texture2D(uWater,(cc+0.5)/csz);
   if(w.r<0.25) discard;
@@ -334,7 +341,6 @@ void main(){
   gl_FragColor=vec4(mix(vCol,uFogColor,vFog),a);
   if(uPick>0.5){ if(uPick>1.5&&vPick<0.5) discard; gl_FragColor=vec4(vec3(vPick),1.0); }
 }`;
-/** dyn の文字（その時だけ描く文字）の頂点シェーダー */
 export const DYN_VS = `
 attribute vec3 iPos; attribute vec4 iCol; attribute vec2 iPar;
 uniform float uFogDen;
@@ -389,11 +395,9 @@ void main(){
   gl_FragColor=vec4(vCol*k,1.0);
 }`;
 
-/** 1フレームに置ける dyn の文字の上限（超えた分は描かない） */
-export const DYN_MAX = 30000;
-/** 粒子の配列の大きさ：塵 DUST_N・ガス GAS_N・そのほかの粒子 P_MAX。PT_TOTAL はその合計、P0 はそのほかの粒子の始まりの番号 */
-export const DUST_N = 900,
-  GAS_N = 700,
-  P_MAX = 3600,
-  PT_TOTAL = DUST_N + GAS_N + P_MAX,
-  P0 = DUST_N + GAS_N;
+export const MAX_DYNAMIC_GLYPHS = 30000;
+export const DUST_COUNT = 900,
+  MAX_GAS_POINTS = 700,
+  MAX_PARTICLES = 3600,
+  MAX_POINTS = DUST_COUNT + MAX_GAS_POINTS + MAX_PARTICLES,
+  PARTICLE_OFFSET = DUST_COUNT + MAX_GAS_POINTS;

@@ -1,11 +1,7 @@
-// ゲームパッドの設定と計算：見回す速さ・曲線・遊び・振動・狙いの手助けの段（設定の画面で変え、localStorage に段の番号で残す）と、
-// スティックの倒しを速さに直す shapeStick、引き金をいつ押した・離したとみなすか trigStep、ボタンの呼び名 padKey（つないだ機器に合わせる）。
-// パッドを毎フレーム読んで動かす処理は src/lib/gamepad.ts、パネルの中を選ぶ処理は src/lib/padnav.ts。
 import { lookup, nth } from './array.ts';
 import { clamp } from './rng.ts';
 import { ui } from './state.ts';
 
-/** 1つの設定（残す名前・段の値・段の名前・初めの段） */
 interface Dial {
   key: string;
   values: readonly number[];
@@ -14,7 +10,7 @@ interface Dial {
 }
 /**
  * look：いっぱいに倒した時に、1秒に何ラジアン回るか。curve：倒し具合を何乗するか（大きいほど、少し倒した時にゆっくり回り、狙いやすい）。
- * dead：スティックの遊び（これより浅い倒しは無い物とする。手を離しても勝手に動くパッドでは大きくする）。rumble：振動の強さ。assist：狙いの手助け（gamepad.ts の lookStep と aim.ts の aimTarget）
+ * dead：スティックの遊び（これより浅い倒しは無い物とする。手を離しても勝手に動くパッドでは大きくする）。rumble：振動の強さ。assist：狙いの手助け
  */
 export const PADSET: Record<'look' | 'curve' | 'dead' | 'rumble' | 'assist', Dial> = {
   look: { key: 'al_padlook', values: [1.7, 2.3, 3, 3.9, 5], names: ['とても遅い', '遅い', 'ふつう', '速い', 'とても速い'], at: 2 },
@@ -25,11 +21,8 @@ export const PADSET: Record<'look' | 'curve' | 'dead' | 'rumble' | 'assist', Dia
 };
 export type PadDial = keyof typeof PADSET;
 
-/** 設定 k の今の値 */
 export const padVal = (k: PadDial): number => nth(PADSET[k].values, PADSET[k].at);
-/** 設定 k の今の段の名前 */
 export const padName = (k: PadDial): string => nth(PADSET[k].names, PADSET[k].at);
-/** 設定 k を dir だけ隣の段にして（端を越えたら反対の端へ）、残す */
 export function turnDial(k: PadDial, dir: number): void {
   const d = PADSET[k],
     n = d.values.length;
@@ -40,7 +33,6 @@ export function turnDial(k: PadDial, dir: number): void {
     // 残せない時（プライベートモードなど）は、残さないだけ
   }
 }
-/** 残した設定を読む（ページを開いた時に1回。無い・読めない・表に無い番号なら、初めのまま） */
 export function loadPadset(): void {
   try {
     for (const d of Object.values(PADSET)) {
@@ -91,7 +83,6 @@ export function trigStep(t: Trig, v: number): -1 | 0 | 1 {
   return 1;
 }
 
-/** つないだ機器の種類（ボタンの呼び名が違う） */
 export type PadKind = 'xbox' | 'ps' | 'nin' | 'deck';
 /** 機器の名前（Gamepad の id）から種類を決める。分からなければ Xbox の呼び名にする（Steam は、どのパッドも Xbox 360 のパッドに見せる） */
 export function padKind(id: string): PadKind {
@@ -107,5 +98,4 @@ const KEYS: Record<PadKind, Record<string, string>> = {
   nin: { A: 'B', B: 'A', X: 'Y', Y: 'X', LB: 'L', RB: 'R', LT: 'ZL', RT: 'ZR', START: '+', L3: 'L3', R3: 'R3' },
   deck: { A: 'A', B: 'B', X: 'X', Y: 'Y', LB: 'L1', RB: 'R1', LT: 'L2', RT: 'R2', START: 'START', L3: 'L3', R3: 'R3' },
 };
-/** 今つないでいる機器での、ボタン k の呼び名 */
 export const padKey = (k: string): string => lookup(KEYS[ui.padKind], k);

@@ -1,8 +1,3 @@
-// 世界の中の手がかりと詠唱の見た目（src/lib/arrows.ts の方向の矢印、camera.ts の updateSectionAir、fixtures.ts の drawRunesWorld、
-// chantfx.ts の simPath・drawCastFx・updateCross）の単体テスト。
-// 指紋は、hints-cases.mjs の場合の結果。動きを意図して変えた時や、場合の入力を変えた時は、変わり方を確かめてから作り直す（何が変わったかは、コミットと PR に書く）。
-// 階は Node で本物の迷宮を生成するので、迷宮の生成を変えると、この指紋も変わる（その時は generate.test.ts の指紋と一緒に作り直す）。
-// テストを .mjs で書くのは、偽の描き手・キャンバス・画面の部品を、本物の型に合わせられないため。
 import { describe, expect, it } from 'vitest';
 import * as AR from '../../src/lib/arrows.ts';
 import * as CA from '../../src/lib/camera.ts';

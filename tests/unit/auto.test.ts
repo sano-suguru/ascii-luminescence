@@ -1,4 +1,3 @@
-// 自動で試す（src/lib/auto.ts）の単体テスト：URL の読み方
 import { describe, expect, it } from 'vitest';
 import { AUTO_STEPS, autoMode } from '../../src/lib/auto.ts';
 

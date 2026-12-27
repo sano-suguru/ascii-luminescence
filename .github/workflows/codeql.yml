@@ -1,4 +1,3 @@
-# CodeQL：JavaScript の静的解析（危ない書き方・弱点になりうる所を探す）
 name: codeql
 on:
   push:

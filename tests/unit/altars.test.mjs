@@ -1,10 +1,7 @@
-// 祭壇とルーンを置く処理（src/lib/altars.ts）と、解放の確かめ（src/lib/unlocks.ts）・ルーンの種類を選ぶ randomRuneType（src/lib/gear.ts）の単体テスト。
-// 指紋は、altar-cases.mjs の場合の結果。
-// 迷宮の生成は使わないので、生成を変えてもこの指紋は変わらない。テストを .mjs で書くのは、テストの中で作る小さな階を、生成の結果の型に合わせられないため
 import { describe, expect, it } from 'vitest';
 import * as AL from '../../src/lib/altars.ts';
 import { randomRuneType } from '../../src/lib/gear.ts';
-import { adv, player, saved } from '../../src/lib/state.ts';
+import { adventure, player, saved } from '../../src/lib/state.ts';
 import * as UN from '../../src/lib/unlocks.ts';
 import { altarCases } from './altar-cases.mjs';
 import { caseOut } from './case-out.mjs';
@@ -17,13 +14,13 @@ const fnv = (s) => {
 
 describe('解放の確かめ', () => {
   it('解放していない武器・ルーンは出ない。開発用モードでは、すべて出る', () => {
-    const keep = { DEVALL: saved.DEVALL, META: saved.META };
+    const keep = { unlockAll: saved.unlockAll, progress: saved.progress };
     try {
-      saved.DEVALL = false;
-      saved.META = { ...saved.META, unl: ['w_rain'] };
+      saved.unlockAll = false;
+      saved.progress = { ...saved.progress, unl: ['w_rain'] };
       expect(UN.weaponPool()).toEqual(['blade', 'bolt', 'orb', 'beam', 'dash', 'rain', 'rapid']);
       expect([UN.lockedOf('rune', 'poison'), UN.lockedOf('rune', 'fire'), UN.unlocked('w_rain')]).toEqual([true, false, true]);
-      saved.DEVALL = true;
+      saved.unlockAll = true;
       expect(UN.weaponPool().length).toBe(10);
     } finally {
       Object.assign(saved, keep);
@@ -33,24 +30,24 @@ describe('解放の確かめ', () => {
 
 describe('祭壇', () => {
   it('鍛えの祭壇の深さは、層の中で探索のシードで決まる（層の外は -1）', () => {
-    const keep = adv.runSeed;
+    const keep = adventure.runSeed;
     try {
-      adv.runSeed = 12345;
+      adventure.runSeed = 12345;
       expect(['cavern', 'ruins', 'magma', 'abyss'].map(AL.forgeDepthOf)).toEqual([5, 8, 10, -1]);
     } finally {
-      adv.runSeed = keep;
+      adventure.runSeed = keep;
     }
   });
   it('癒しの1行は、今の体力と、癒した後の体力（最大の5割を足す）', () => {
-    const keep = [player.hp, adv.PLAYER_MAX];
+    const keep = [player.hp, adventure.maxHp];
     try {
       player.hp = 10;
-      adv.PLAYER_MAX = 40;
+      adventure.maxHp = 40;
       expect(AL.altarLine({ i: 0, kind: 'rune', taken: false, opt: 'heal' })).toBe(
         '癒し        <b style="color:#ff9aa8">+</b> 体力 10 → 30',
       );
     } finally {
-      [player.hp, adv.PLAYER_MAX] = keep;
+      [player.hp, adventure.maxHp] = keep;
     }
   });
   it('ルーンの種類は重みの割合で選び、選べなければ火', () => {

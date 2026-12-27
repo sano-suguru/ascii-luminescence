@@ -1,7 +1,4 @@
-// 特性を名前で読む所（TL(術, '名前')・tv(術, '名前')・wTL(手, '名前')）が、どれも特性の表（src/lib/runes.ts の TRAITS）にある名前かを、
-// src/lib/ の .ts を構文の木で調べて確かめる。武器に特性を付ける所（rollTraits・鍛えの祭壇・試しの間・墓のルーン）は TRAITS の名前しか付けないので、
-// 表に無い名前を読む所は、ゲームの中ではいつも 0 になる（効かない処理が残る）。
-// テストを .mjs で書くのは、構文の木の型を、as を使わずに付けられないため。
+// 表に無い特性を参照しても例外にならず、効果が常に 0 になってしまう。
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseAst } from 'vite';
@@ -9,11 +6,11 @@ import { describe, expect, it } from 'vitest';
 import { TRAITS } from '../../src/lib/runes.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
-const READERS = new Set(['TL', 'tv', 'wTL']);
+const READERS = new Set(['traitLevel', 'traitValue', 'weaponTraitLevel']);
 
 /**
  * TypeScript の文 text の中の、特性を名前で読む所 [名前か null（名前が文字列でない）, 行]。
- * TL・tv・wTL の定義の中（tv が TL を呼ぶ所）は数えない
+ * traitLevel・traitValue・weaponTraitLevel の定義の中（traitValue が traitLevel を呼ぶ所）は数えない
  */
 export function traitReads(text) {
   const ast = parseAst(text, { lang: 'ts' }),
@@ -44,16 +41,20 @@ describe('特性の名前', () => {
       reads = files.flatMap((f) => traitReads(readFileSync(join(ROOT, f), 'utf8')).map(([k, ln]) => [k, `${f}:${ln}`])),
       bad = reads.filter(([k]) => k === null || !known.has(k)).map(([k, at]) => `${k ?? '（文字列でない）'} ${at}`);
     expect(bad).toEqual([]);
-    // 調べ方が中身を通っているか：読む所と名前の種類が十分ある（数・ホーミング・跳ね返りは sp.aff で読むので、TL では読まない）
+    // 調べ方が中身を通っているか：読む所と名前の種類が十分ある（数・ホーミング・跳ね返りは sp.aff で読むので、traitLevel では読まない）
     expect([reads.length > 20, new Set(reads.map(([k]) => k)).size > 12]).toEqual([true, true]);
   });
   it('調べ方：表に無い名前・文字列でない名前を見つける', () => {
-    expect(traitReads("const a = TL(sp, 'echo'),\n  b = tv(sp, 'speed');\nwTL(h, k);")).toEqual([
+    expect(traitReads("const a = traitLevel(sp, 'echo'),\n  b = traitValue(sp, 'speed');\nweaponTraitLevel(h, k);")).toEqual([
       ['echo', 1],
       ['speed', 2],
       [null, 3],
     ]);
-    expect(traitReads("function f(){\n  return TL(p.sp, 'pin') + other(sp, 'x');\n}")).toEqual([['pin', 2]]);
-    expect(traitReads('export const tv = (sp, k) => TRAIT_V[k][TL(sp, k)];\nfunction wTL(h, k) { return TL(h, k); }')).toEqual([]);
+    expect(traitReads("function f(){\n  return traitLevel(p.sp, 'pin') + other(sp, 'x');\n}")).toEqual([['pin', 2]]);
+    expect(
+      traitReads(
+        'export const traitValue = (sp, k) => TRAIT_VALUES[k][traitLevel(sp, k)];\nfunction weaponTraitLevel(h, k) { return traitLevel(h, k); }',
+      ),
+    ).toEqual([]);
   });
 });

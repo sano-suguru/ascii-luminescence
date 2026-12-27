@@ -1,8 +1,3 @@
-// 詠唱と転がり・飛ぶ物と戦いの跡を進める処理・詠唱の声・剣の波を描く・火とガスと地面を進める処理・部屋の出来事と罠・神託所の手がかり
-// （src/lib/chant.ts・projs.ts・audio.ts・fx.ts・ground.ts・events.ts・legend.ts）の単体テスト。
-// 指紋は、step-cases.mjs の場合の結果。動きを意図して変えた時は、変わり方を確かめてから作り直す（何が変わったかは、コミットと PR に書く）。
-// 階は Node で本物の迷宮を生成するので、迷宮の生成を変えると、この指紋も変わる（その時は generate.test.ts の指紋と一緒に作り直す）。
-// テストを .mjs で書くのは、偽の画面の部品・偽の Web Audio を、本物の型に合わせられないため。
 import { describe, expect, it } from 'vitest';
 import * as AUDIO from '../../src/lib/audio.ts';
 import * as CHANT from '../../src/lib/chant.ts';

@@ -1,27 +1,16 @@
-// 乱数（mr・mpick・rand・R・RI・pick など）。
-//   見た目の乱数（mr・mpick）：Math.random。テスト用モードでは、シードで決まる物に入れ替わる。withVisualRand の間だけ、渡した並びになる（図鑑で生き物を出している間と、生き物の形と初めの値を作る間）。
-//     tick の段の中の見た目だけの所は、look で包むと、段の見た目用の並び（withLookRand）から引く
-//   迷宮の乱数（rand・R・RI・pick）：迷宮の生成が、階ごとのシードで setRand して使う。同じシードなら同じ迷宮になる
-//   出来事ごとの乱数（keyedRand）：祭壇の中身・レベルアップの選択肢など、遊びの中身を選ぶ所が、出来事の鍵から作る。見た目の乱数の並びに左右されない
-//   音の乱数（sndRand）：音だけが使う、見た目の乱数とは別の並び。音を足したり変えたりしても、見た目の乱数の並びは変わらない
-//   音楽の乱数（musRand）：音楽（src/lib/music.ts）だけが使う、効果音の乱数ともまた別の並び
+// 乱数を引く順番も再現条件になる。迷宮、出来事、演出、効果音、音楽の間で並びを共有しない。
 import { nth } from './array.ts';
 import { mulberry32, mulberryOn } from './rng.ts';
 
-// 今の見た目の乱数。ふだんは Math.random を呼ぶ。呼んだ時の Math.random を使う（テスト用モードは、ゲームの最初に Math.random をシードで決まる物に入れ替える。
-// このモジュールはそれより先に読まれるので、読んだ時の Math.random を覚えておくと、入れ替える前の物を使ってしまう）
+// 読み込み時に Math.random を覚えると、起動時にテスト用の乱数に差し替えても効かなくなる。
 const viaMath = (): number => Math.random();
 let visual: () => number = viaMath;
 
 /** 見た目の乱数（0 以上 1 未満）。ふだんは Math.random、withVisualRand の間は渡した並び */
-export const mr = (): number => visual();
-/**
- * fn を呼ぶ間だけ、見た目の乱数 mr() が f を読む（終わると、例外の時も元に戻す。入れ子にできる。f が mr なら、今の並びのまま呼ぶ）。
- * 生き物の形と初めの値を作る間（src/lib/monsters.ts の makeMonster）と、図鑑で生き物を出している間（src/lib/gallery.ts の showBeast・src/lib/loop.ts の stepTick）に包む。
- * そうすると、ほかの所で見た目の乱数を引く回数が変わっても、生き物の形と初めの値・図鑑の写真は変わらない。Math.random を直に呼ぶ所は変わらない
- */
+export const visualRandom = (): number => visual();
+// 図鑑を開く順番や別の演出での乱数の消費が姿に響かないようにする。Math.random の直呼びには効かない。
 export const withVisualRand = <T>(f: () => number, fn: () => T): T => {
-  if (f === mr) return fn(); // visual を mr にすると、mr が自分を呼び続けて止まらない
+  if (f === visualRandom) return fn(); // visual を visualRandom にすると、visualRandom が自分を呼び続けて止まらない
   const old = visual;
   visual = f;
   try {
@@ -31,21 +20,12 @@ export const withVisualRand = <T>(f: () => number, fn: () => T): T => {
   }
 };
 
-/**
- * 生き物 m が初めて描かれる時に作って覚える見た目（眠った姿・まわりの飾りなど）を、m だけの並び m.rnd で作る（fn を呼ぶ間だけ mr() が m.rnd を読む。
- * m.rnd が無ければ、今の並びのまま呼ぶ）。いつ初めて描かれるか、それまでに見た目の乱数を何回引いたかで、見た目が変わらないように。
- * m.rnd は見た目だけに使う。遊びの値（当たり・動き・体力など）は引かない（形を作る時に引く回数につられて、ずれるため。遊びの値は keyedRand で作る）
- */
+// 姿を生成する時期が違っても同じ個体に見えるようにする。戦闘の値には使わない。
 export const withMobRand = <T>(m: { rnd?: () => number }, fn: () => T): T => (m.rnd ? withVisualRand(m.rnd, fn) : fn());
 
-// tick の段の見た目用の並びを作る物（withLookRand の間だけ。作るのは、段の中で初めて look を呼んだ時）と、作った並び
+// 演出のない段では乱数生成器を作らない。
 let lookMake: (() => () => number) | null = null;
 let lookRand: (() => number) | null = null;
-/**
- * fn を呼ぶ間、look が使う見た目用の並びを make で作る物にする（src/lib/loop.ts の inPhase・inMobPhase が、段ごとに包む。入れ子にできる）。
- * 段の中の mr() は、遊び（動き・当たり）と見た目（粒・飾り）が1本の並びを分け合う。見た目の所を look で包むと、そこは別の並びから引くので、
- * 粒を足したり減らしたりしても、続く遊びの乱数がずれない
- */
 export const withLookRand = <T>(make: () => () => number, fn: () => T): T => {
   const oldMake = lookMake,
     oldRand = lookRand;
@@ -59,7 +39,7 @@ export const withLookRand = <T>(make: () => () => number, fn: () => T): T => {
   }
 };
 /**
- * 見た目だけの所（粒を出す・飾りを揺らす）を包む。fn を呼ぶ間、mr() は段の見た目用の並びから引く。
+ * 見た目だけの所（粒を出す・飾りを揺らす）を包む。fn を呼ぶ間、visualRandom() は段の見た目用の並びから引く。
  * 段の外（withLookRand の外。単体テストが関数を直に呼ぶ時など）では、今の並びのまま呼ぶ。中で遊びの値を変えないこと
  */
 export const look = <T>(fn: () => T): T => {
@@ -67,24 +47,23 @@ export const look = <T>(fn: () => T): T => {
   lookRand ??= lookMake();
   return withVisualRand(lookRand, fn);
 };
-/** look(mr) と同じ値を、並びを入れ替えずに1つ引く（粒子を出す spawn のように、何度も呼ばれる所に） */
-export const lookMr = (): number => {
-  if (!lookMake) return mr();
+/** look(visualRandom) と同じ値を、並びを入れ替えずに1つ引く（粒子を出す spawn のように、何度も呼ばれる所に） */
+export const lookRandom = (): number => {
+  if (!lookMake) return visualRandom();
   lookRand ??= lookMake();
   return lookRand();
 };
 
-/** 配列から1つ選ぶ（mr を使う）。空の配列は渡さないこと */
-export const mpick = <T>(a: readonly T[]): T => nth(a, Math.floor(mr() * a.length));
+/** 配列から1つ選ぶ（visualRandom を使う）。空の配列は渡さないこと */
+export const pickVisual = <T>(a: readonly T[]): T => nth(a, Math.floor(visualRandom() * a.length));
 
 // 今の迷宮の乱数。初めは見た目の乱数と同じ（迷宮の生成が、階ごとに seedRand で入れ替える）
-let current: () => number = mr;
+let current: () => number = visualRandom;
 // 今の迷宮の乱数が、シードからの並び（seedRand）なら、どこまで引いたか
 let seeded: { a: number } | null = null;
 
 /** 迷宮の乱数（0 以上 1 未満） */
 export const rand = (): number => current();
-/** 迷宮の乱数を入れ替える（例：setRand(mulberry32(seed))） */
 export const setRand = (f: () => number): void => {
   current = f;
   seeded = null;
@@ -109,9 +88,9 @@ export const withRandAt = (at: number, fn: () => void): void => {
   }
 };
 /** a 以上 b 未満の数（迷宮の乱数） */
-export const R = (a: number, b: number): number => a + rand() * (b - a);
+export const randomRange = (a: number, b: number): number => a + rand() * (b - a);
 /** a 以上 b 以下の整数（迷宮の乱数） */
-export const RI = (a: number, b: number): number => Math.floor(a + rand() * (b - a + 1));
+export const randomInt = (a: number, b: number): number => Math.floor(a + rand() * (b - a + 1));
 /** 配列から1つ選ぶ（迷宮の乱数）。空の配列は渡さないこと */
 export const pick = <T>(a: readonly T[]): T => nth(a, Math.floor(rand() * a.length));
 /**
@@ -157,7 +136,7 @@ const firstSeed = (): number => {
 let sound: () => number = mulberry32(firstSeed());
 
 /** 音の乱数（0 以上 1 未満）。音の高さ・長さ・左右のゆらぎや、まわりの音を鳴らすかなど、音だけに使う */
-export const sndRand = (): number => sound();
+export const soundRandom = (): number => sound();
 /** 音の乱数を入れ替え、前の物を返す（例：setSoundRand(mulberry32(seed))。テストは、返った物で元に戻す） */
 export const setSoundRand = (f: () => number): (() => number) => {
   const old = sound;
@@ -165,18 +144,17 @@ export const setSoundRand = (f: () => number): (() => number) => {
   return old;
 };
 
-// 音楽の乱数。効果音の sndRand とも分ける：音楽は小節ごとにたくさん引くので、同じ並びにすると、効果音の鳴り方や
+// 音楽の乱数。効果音の soundRandom とも分ける：音楽は小節ごとにたくさん引くので、同じ並びにすると、効果音の鳴り方や
 // 詠唱の声の音節の時刻（詠唱の円の文字が光る時刻）が、音楽を変えただけでずれる。テスト用モードは、ゲームの最初に setMusicRand でシードで決める
 let music: () => number = mulberry32((firstSeed() ^ 0x2545f491) >>> 0);
 
-/** 音楽の乱数（0 以上 1 未満）。src/lib/music.ts だけが使う */
-export const musRand = (): number => music();
-/** 音楽の乱数を入れ替え、前の物を返す */
+/** 効果音の有無で曲が変わらないよう、音楽だけの乱数を使う。 */
+export const musicRandom = (): number => music();
 export const setMusicRand = (f: () => number): (() => number) => {
   const old = music;
   music = f;
   return old;
 };
 
-/** a 以上 b 以下の整数（見た目の乱数 mr） */
-export const roll = (a: number, b: number): number => a + Math.floor(mr() * (b - a + 1));
+/** a 以上 b 以下の整数（見た目の乱数 visualRandom） */
+export const roll = (a: number, b: number): number => a + Math.floor(visualRandom() * (b - a + 1));

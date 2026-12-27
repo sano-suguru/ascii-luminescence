@@ -1,29 +1,19 @@
-// テストの道具：タイトルの画面（src/lib/intro.ts）・入力（src/lib/input.ts）・開発用の命令（src/lib/debug.ts）を、たくさんの場合で呼び、結果を1つの文字列にまとめる。
-// F は関数をまとめた物。intro.test.mjs が、この文字列の指紋を確かめる。
-// ここで確かめない処理（新しい階・音・図鑑・メニュー・装備の画面・詠唱など）は、intro.test.mjs が vi.mock で、呼んだ時の記録だけ取る物に入れ替える
-// （記録は globalThis.__alMock.log。返す値は __alMock.ret で場合ごとに決める）。
-// タイトルと入力の場合：記録 META・開発用モード・持ち主・指で触る端末・自動で試すかを変えてタイトルを用意し、タイトルのボタンを押し・シードを打ち・描き直し・
-// [迷宮に入る] を押す。続けて、マウスとキーの処理を用意し、開け閉めの状態を変えながら、キー・マウス・ホイール・離れる・隠れる・マウスを捕まえた知らせと、
-// 指の操作のボタン（[装備]・[メニュー]・[持ち替え]・図鑑の指）を乱数で混ぜて送る。
-// 開発用の命令の場合：Node で本物の迷宮を生成し、祭壇・泉・生き物を置いて、dbg の全部の命令・F2 の画面とそのボタン・URL の指定を通す。
-// 記録するのは、返す値と、呼ぶたびの状態（ui・記録・探索・場所・プレイヤー・押しているキー）と、画面の部品にした事と、入れ替えた処理を呼んだ記録の並び。
-// テストを .mjs で書くのは、偽の画面の部品を、本物の型に合わせられないため。
-// 書き換えた状態と、document・window・location・localStorage・performance・setTimeout・Math.random は、終わったら元に戻す。
+import { snapshotRunStats } from './case-out.mjs';
+// 入力の影響を切り分けるため、画面遷移は呼び出しだけを記録する。
 import { addLooks } from '../../src/lib/bodies/build.ts';
-import { MTYPES } from '../../src/lib/creatures.ts';
+import { MONSTER_TYPES } from '../../src/lib/creatures.ts';
 import { makeRune } from '../../src/lib/gear.ts';
 import { makeHistory } from '../../src/lib/history.ts';
 import { makeMonster } from '../../src/lib/monsters.ts';
 import { META_DEF } from '../../src/lib/progress.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
-import { adv, blaze, clock, fight, gear, gfx, here, keys, player, saved, ui } from '../../src/lib/state.ts';
-import { NCELL, TF, cpos } from '../../src/lib/world.ts';
+import { adventure, blaze, clock, fight, gear, graphics, currentLocation, keys, player, saved, ui } from '../../src/lib/state.ts';
+import { CELL_COUNT, TILE_FLOOR, cellCenter } from '../../src/lib/world.ts';
 import { autoSt } from '../../src/lib/auto.ts';
 import { fnv, text } from './fight-cases.mjs';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
 import { plain, sealed, swapGlobals } from './ui-cases.mjs';
 
-/** 確かめる関数の名前（場合が全部を呼ぶか、intro.test.mjs が確かめる。ほかの関数は、これらの中から呼ばれる） */
 export const NAMES = [
   'initIntro',
   'buildIntroPanel',
@@ -190,58 +180,81 @@ function fakePage(log) {
   return page;
 }
 
-/** 呼ぶたびの状態（DOM の部品は名前にする） */
+// 指紋は改名前のキーと順序で比較する。
+const uiSnapshotKeys = {
+  lastMouseX: 'lmx',
+  lastMouseY: 'lmy',
+  levelUpOpenedAtMs: 'lvlOpenT',
+  altarOpenedAtMs: 'altarOpenT',
+  minimapCanvas: 'mapC',
+  minimapContext: 'mctx',
+  arrowCanvas: 'arrowCv',
+  restartConfirmUntilMs: 'enterArm',
+  secondsUntilSeenCheck: 'seenT',
+  targetCheckedAtSeconds: 'aimT',
+};
 const stateOf = () =>
   text({
-    ui: Object.fromEntries(Object.entries(ui).filter(([k]) => !['introEl', 'errEl', 'gallery'].includes(k))),
+    ui: Object.fromEntries(
+      Object.entries(ui)
+        .filter(([k]) => !['introEl', 'errEl', 'gallery'].includes(k))
+        .map(([key, value]) => [uiSnapshotKeys[key] ?? key, value]),
+    ),
     gallery: ui.gallery && { mode: ui.gallery.mode, idx: ui.gallery.idx, drag: ui.gallery.drag },
-    META: saved.META,
-    DEVALL: saved.DEVALL,
-    run: [adv.runSeed, adv.dead, adv.PLAYER_MAX, adv.lvl, adv.runTrials, adv.runStats],
-    here: [here.depth, here.branch, here.realm, here.inter],
+    META: saved.progress,
+    DEVALL: saved.unlockAll,
+    run: [
+      adventure.runSeed,
+      adventure.dead,
+      adventure.maxHp,
+      adventure.progress,
+      adventure.runTrials,
+      snapshotRunStats(adventure.runStats),
+    ],
+    here: [currentLocation.depth, currentLocation.branch, currentLocation.realm, currentLocation.inter],
     fight: [fight.rains.length, fight.marks.length, fight.zones.length, fight.laters.length],
     player: [player.x, player.z, player.yaw, player.pitch, player.hp],
     keys: { ...keys },
-    explored: here.explored ? fnv(String(here.explored.reduce((a, b) => a + b, 0))) : null,
-    wheelT: gfx.canvas?.wheelT,
-    monsters: here.monsters.length,
+    explored: currentLocation.explored ? fnv(String(currentLocation.explored.reduce((a, b) => a + b, 0))) : null,
+    wheelT: graphics.canvas?.wheelT,
+    monsters: currentLocation.monsters.length,
   });
 
 /** 状態の初めの値（場合ごとに戻す） */
 function keepState() {
   return {
-    here: { ...here },
-    adv: { ...adv },
+    currentLocation: { ...currentLocation },
+    adventure: { ...adventure },
     player: { ...player },
     ui: { ...ui },
     gear: { ...gear },
-    gfx: { ...gfx },
+    graphics: { ...graphics },
     saved: { ...saved },
     fight: { ...fight },
     autoOn: autoSt.on,
-    time: clock.time,
+    time: clock.gameTimeSeconds,
     fire: blaze.fire,
     random: Math.random,
-    lord: MTYPES['lord'],
-    X: MTYPES['X'],
+    lord: MONSTER_TYPES['lord'],
+    X: MONSTER_TYPES['X'],
   };
 }
 function restoreState(k) {
   for (const f of Object.keys(ui)) if (!(f in k.ui)) delete ui[f];
   Object.assign(ui, k.ui);
-  Object.assign(here, k.here);
-  Object.assign(adv, k.adv);
+  Object.assign(currentLocation, k.currentLocation);
+  Object.assign(adventure, k.adventure);
   Object.assign(player, k.player);
   Object.assign(gear, k.gear);
-  Object.assign(gfx, k.gfx);
+  Object.assign(graphics, k.graphics);
   Object.assign(saved, k.saved);
   Object.assign(fight, k.fight);
   autoSt.on = k.autoOn;
-  clock.time = k.time;
+  clock.gameTimeSeconds = k.time;
   blaze.fire = k.fire;
   Math.random = k.random;
-  MTYPES['lord'] = k.lord;
-  MTYPES['X'] = k.X;
+  MONSTER_TYPES['lord'] = k.lord;
+  MONSTER_TYPES['X'] = k.X;
   for (const c of Object.keys(keys)) delete keys[c];
 }
 
@@ -341,23 +354,23 @@ function setupLevel(s, c) {
   const { r } = c;
   addLooks();
   const place = PLACES[(s * 7) % PLACES.length];
-  adv.runSeed = (r() * 4294967296) >>> 0;
-  Object.assign(here, {
+  adventure.runSeed = (r() * 4294967296) >>> 0;
+  Object.assign(currentLocation, {
     depth: place.depth,
     branch: place.branch ? { ...place.branch } : null,
     realm: place.realm ? { ...place.realm } : null,
     inter: place.inter ? { ...place.inter } : null,
   });
-  const res = gen(c.env, (r() * 4294967296) >>> 0, place, adv.runSeed);
-  if (res.lordType) MTYPES['lord'] = res.lordType;
-  if (res.beastType) MTYPES['X'] = res.beastType;
-  here.D = res.level;
-  here.fixtures = res.level.fixtures;
-  here.explored = new Uint8Array(NCELL);
-  blaze.fire = new Float32Array(NCELL);
-  adv.HIST = makeHistory(adv.runSeed);
-  adv.lvl = { n: 3, exp: 1, pending: 0, bless: {}, strata: new Set() };
-  adv.runState = {
+  const res = gen(c.env, (r() * 4294967296) >>> 0, place, adventure.runSeed);
+  if (res.lordType) MONSTER_TYPES['lord'] = res.lordType;
+  if (res.beastType) MONSTER_TYPES['X'] = res.beastType;
+  currentLocation.level = res.level;
+  currentLocation.fixtures = res.level.fixtures;
+  currentLocation.explored = new Uint8Array(CELL_COUNT);
+  blaze.fire = new Float32Array(CELL_COUNT);
+  adventure.history = makeHistory(adventure.runSeed);
+  adventure.progress = { n: 3, exp: 1, pending: 0, bless: {}, strata: new Set() };
+  adventure.runState = {
     startChosen: false,
     altar1: false,
     taken: new Set(),
@@ -365,8 +378,8 @@ function setupLevel(s, c) {
     bodyOpen: Math.floor(r() * 3),
     slotPend: null,
   };
-  adv.PLAYER_MAX = 40;
-  const [sx, sz] = cpos(here.D.start);
+  adventure.maxHp = 40;
+  const [sx, sz] = cellCenter(currentLocation.level.start);
   Object.assign(player, { x: sx, z: sz, yaw: 0, pitch: 0, hp: 30, rally: 2 });
   return [sx, sz];
 }
@@ -417,10 +430,10 @@ export async function introCases(F, seeds) {
     M.ret.canOfferAuto = chance(0.3);
     M.ret.homeHint = chance(0.3);
     M.ret.owner = chance(0.4);
-    adv.runSeed = (r() * 4294967296) >>> 0;
-    here.depth = pick([1, 3, 6]);
+    adventure.runSeed = (r() * 4294967296) >>> 0;
+    currentLocation.depth = pick([1, 3, 6]);
     ui.started = false;
-    gfx.canvas = page.make('gl', 'canvas');
+    graphics.canvas = page.make('gl', 'canvas');
     ui.introEl = page.byId.get('intro');
     c.call('initIntro', () => F.initIntro());
     c.block(false);
@@ -435,7 +448,7 @@ export async function introCases(F, seeds) {
         c.call(`click ${b.id || Object.entries(b.dataset).join()}`, () => b.click());
       } else if (what < 0.6) {
         const si = page.byId.get('seedIn');
-        if (si) si.value = pick(['', '12345', ' 77 ', 'abc', String(adv.runSeed), '4294967295']);
+        if (si) si.value = pick(['', '12345', ' 77 ', 'abc', String(adventure.runSeed), '4294967295']);
         c.call('seed', () => 0);
       } else if (what < 0.75) {
         page.document.activeElement = chance(0.5) ? (page.byId.get('seedIn') ?? null) : null;
@@ -443,16 +456,16 @@ export async function introCases(F, seeds) {
         const si = page.byId.get('seedIn');
         if (si && chance(0.5)) c.call('blur seedIn', () => page.fire(si, 'blur'));
       } else if (what < 0.85) {
-        saved.DEVALL = chance(0.5);
+        saved.unlockAll = chance(0.5);
         ui.owner = chance(0.5);
         autoSt.on = chance(0.2);
         M.ret.canOfferAuto = chance(0.4);
         c.call('buildIntroPanel', () => F.buildIntroPanel());
       } else {
         // 開発用モードの時だけ、始める深さを変えてから入る
-        ui.startDepth = pick([1, 3, 6, here.depth]);
+        ui.startDepth = pick([1, 3, 6, currentLocation.depth]);
         const si = page.byId.get('seedIn');
-        if (si) si.value = pick(['', '99', String(adv.runSeed), 'x1']);
+        if (si) si.value = pick(['', '99', String(adventure.runSeed), 'x1']);
         if (!page.byId.get('enter'))
           c.call('click back', () => (page.byId.get('unlBack') ?? page.byId.get('setBack') ?? page.byId.get('worldBack')).click());
         c.call('enter', () => page.byId.get('enter').click());
@@ -472,8 +485,8 @@ export async function introCases(F, seeds) {
       if (chance(0.25)) {
         for (const f of OPEN_FLAGS) ui[f] = chance(0.15);
         ui.started = chance(0.85);
-        adv.dead = chance(0.1);
-        saved.DEVALL = chance(0.6);
+        adventure.dead = chance(0.1);
+        saved.unlockAll = chance(0.6);
         gear.hands = chance(0.9) ? { L: {}, R: {} } : null;
         ui.gallery = chance(0.2)
           ? { mode: chance(0.8) ? 'beast' : 'range', idx: Math.floor(r() * 5), drag: chance(0.3) ? { x: 5, y: 7 } : null }
@@ -484,7 +497,7 @@ export async function introCases(F, seeds) {
         gear.buildIdx = pick([0, 1, 2]);
       }
       const ev = r(),
-        cv = gfx.canvas,
+        cv = graphics.canvas,
         mouse = () => ({
           button: pick([0, 0, 2, 1]),
           buttons: pick([0, 1, 1]),
@@ -510,7 +523,7 @@ export async function introCases(F, seeds) {
       } else if (ev < 0.7) {
         c.call('wheel', () => page.fire(cv, 'wheel', { deltaY: Math.floor(r() * 200 - 100), deltaMode: pick([0, 1, 2]) }));
         c.tick(pick([100, 400]));
-        clock.time += pick([0.1, 0.5]);
+        clock.gameTimeSeconds += pick([0.1, 0.5]);
       } else if (ev < 0.75) {
         c.call('contextmenu', () => page.fire(cv, 'contextmenu'));
         c.call('blur', () => page.fire('window', 'blur'));
@@ -527,7 +540,7 @@ export async function introCases(F, seeds) {
       } else if (ev < 0.96) {
         c.call('touch build', () => padHooks.build());
         c.call('touch gallery on', () => padHooks.gallery.on());
-        clock.time += 0.4;
+        clock.gameTimeSeconds += 0.4;
       } else {
         const f = pick(['togglePack', 'toggleMenu', 'nextBuild']);
         c.call(f, () => F[f]());
@@ -557,30 +570,30 @@ export async function debugCases(F, seeds) {
   return run(seeds, async (s, c) => {
     const { r, pick, chance, page } = c;
     const [sx, sz] = setupLevel(s, c);
-    gfx.canvas = page.make('gl', 'canvas');
+    graphics.canvas = page.make('gl', 'canvas');
     ui.introEl = page.byId.get('intro');
     c.call('initIntro', () => F.initIntro());
-    saved.META = { ...META_DEF, unl: [], trials: [], lore: Math.floor(r() * 40) };
-    saved.DEVALL = true;
+    saved.progress = { ...META_DEF, unl: [], trials: [], lore: Math.floor(r() * 40) };
+    saved.unlockAll = true;
     ui.started = true;
-    adv.dead = false;
+    adventure.dead = false;
     // 生き物：階の物と、主・強敵・小さな生き物・おとなしい物
-    here.monsters = [];
+    currentLocation.monsters = [];
     const floor = [];
-    for (let i = 0; i < NCELL; i++) if (here.D.tile[i] === TF) floor.push(i);
+    for (let i = 0; i < CELL_COUNT; i++) if (currentLocation.level.tile[i] === TILE_FLOOR) floor.push(i);
     for (const key of [
       'lord',
-      ...Object.keys(MTYPES)
+      ...Object.keys(MONSTER_TYPES)
         .filter((k) => k !== 'lord')
         .slice(0, 14),
     ]) {
-      if (!MTYPES[key]) continue;
+      if (!MONSTER_TYPES[key]) continue;
       const i = pick(floor),
         m = makeMonster({ key, cx: i % 120, cz: Math.floor(i / 120), g: chance(0.5) ? 1 : -1, lead: true });
       if (chance(0.3)) m.elite = true;
-      here.monsters.push(m);
+      currentLocation.monsters.push(m);
     }
-    for (const m of here.monsters) if (chance(0.2)) m.dead = true;
+    for (const m of currentLocation.monsters) if (chance(0.2)) m.dead = true;
     M.ret.legend = chance(0.7) ? { have: new Set() } : null;
     // 命令を全部
     const dbg = F.dbg;
@@ -616,16 +629,16 @@ export async function debugCases(F, seeds) {
     ui.started = true;
     // window.dbg（開発用モードのオンとオフ）
     c.call('initDbg', () => F.initDbg());
-    saved.DEVALL = chance(0.5);
+    saved.unlockAll = chance(0.5);
     c.call('window.dbg.heal', () => globalThis.window.dbg.heal());
     c.call('window.dbg.help', () => typeof globalThis.window.dbg.help);
-    saved.DEVALL = true;
+    saved.unlockAll = true;
     // F2 の画面：開く・ボタンを押す・閉じる
     for (let n = 0; n < 8; n++) {
       ui.started = chance(0.9);
-      adv.dead = chance(0.1);
-      saved.DEVALL = chance(0.9);
-      page.document.pointerLockElement = chance(0.5) ? gfx.canvas : null;
+      adventure.dead = chance(0.1);
+      saved.unlockAll = chance(0.9);
+      page.document.pointerLockElement = chance(0.5) ? graphics.canvas : null;
       c.call('setDbg on', () => F.setDbg(true));
       const btns = page.byId.get('dbgp').querySelectorAll('button[data-c]');
       if (btns.length) {
@@ -637,7 +650,7 @@ export async function debugCases(F, seeds) {
     // URL の指定
     for (let n = 0; n < 3; n++) {
       c.location.search = pick(URLS);
-      saved.DEVALL = chance(0.3);
+      saved.unlockAll = chance(0.3);
       c.call(`dbgUrl ${c.location.search}`, () => F.dbgUrl());
     }
     c.call('rune', () => makeRune('fire').type);

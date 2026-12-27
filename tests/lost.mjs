@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-// 描く画面が落ちた時（webglcontextlost）の立て直し（src/lib/lost.ts）と、マウスの見回し方の設定が本物のページで効くか。
-// 1. 探索中に落とすと、メニューが開いて止まり、一言が出る。戻すと一言が消え、止まったままでも描き直され、同じ画面が写る（落ちる前の画面写真と比べる。2枚は tests/out/lost/）。
-// 2. 戻らないまま LOST_WAIT 秒たつと、[読み直す] が出る。
-// 3. 設定の［マウスの見回す速さ］と［上下の見回し］を押すと、ドラッグで回る量が、段のとおりに変わる。
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import pixelmatch from 'pixelmatch';

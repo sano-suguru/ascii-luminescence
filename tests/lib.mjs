@@ -1,4 +1,3 @@
-// テストの共通部分：組み立て・配信・ブラウザ・テスト用モードのページ。
 import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +18,7 @@ export const arg = (k, d) => {
 };
 
 // 順番に確かめる物 list のうち、--part i/n の組の分だけを返す（書かなければ全部）。並びのとおりに n 個へ区切るので、どの物も、ちょうど1つの組に入る。
-// 長いテストを、CI の別のランナーで分けて走らせるため（tests/run.mjs の PARTS）
+// 長いテストを、CI の別のランナーで分けて走らせるため（TEST_PARTS）
 export const partOf = (list, spec = arg('--part', '1/1')) => {
   const m = /^([1-9]\d*)\/([1-9]\d*)$/.exec(spec ?? ''),
     [i, n] = [Number(m?.[1]), Number(m?.[2])];
@@ -38,8 +37,7 @@ export const GL_ARGS = [
   '--font-render-hinting=none',
 ];
 
-// ゲームの文言を含む全部の文のファイル（src/index.html と src/lib/ の .ts）と、それをつないだ文（index.html は、コメントを除いた本文。
-// CSS の content なども描かれうるので残す）。文字を調べるテスト（使う文字・文字の幅）が使う
+// CSS の content も画面に出るので文字の検査に含める。
 export const GAME_FILES = [
   'src/index.html',
   ...readdirSync(join(ROOT, 'src/lib'), { recursive: true })
@@ -67,7 +65,7 @@ export const gameText = () =>
   }).join('\n');
 
 // ページのエラーの「assets/index-xxxx.js:行:列」に、src/lib/ の場所を書き足す（組み立てた JS は書き直されていて、行が違うため）。
-// ソースマップは公開物に入れず、.build/maps/<mode>/ に置いている（vite.config.mjs）
+// ソースマップは公開物から分離している。
 let mapDir = null;
 const maps = {};
 export const annotate = (s) =>
@@ -79,20 +77,17 @@ export const annotate = (s) =>
         return p ? `${all} (${p.source}:${p.line}:${p.column + 1})` : all;
       });
 
-// 組み立てて配信し、ブラウザを開く。fn が終わったら必ず閉じる。
-// root：組み立てる作業場所（既定はこの作業場所。tools/field.mjs の --rev が、前の版の src を置いた一時的な作業場所を渡す。その時は AL_PREBUILT によらず組み立てる）
+// 別の版と比べる時は一時ディレクトリごとにビルドする。
 export async function withBrowser(fn, { prod = false, root = ROOT } = {}) {
   mkdirSync(OUT, { recursive: true });
-  // テスト版は .build/test/、prod は公開用と同じ dist/（three.js とフォントは、どちらも組み立てに入っている。違いはテスト版の cjkFallback だけ）
-  // テストをまとめて走らせる時（tests/run.mjs）は、テスト版を先に1回だけ組み立てて AL_PREBUILT を渡すので、ここでは組み立てない
-  // （同時に走るテストが、同じ .build/test/ に組み立てるとぶつかるため）
+  // 並列テストが同じ出力先を上書きしないよう、事前にビルドしたものを共有する。
   const mode = prod ? 'production' : 'test',
     dir = join(root, prod ? 'dist' : '.build/test');
   if (prod || root !== ROOT || process.env.AL_PREBUILT !== '1')
     await build({ configFile: join(root, 'vite.config.mjs'), mode, logLevel: 'warn' });
   else console.log('組み立ては済んでいるので、組み立てない（AL_PREBUILT=1。1つだけ走らせる時は、この環境変数を消すこと）');
   mapDir = join(root, '.build/maps', mode);
-  // サンドボックスの iframe（tests/frame.mjs）から読めるように、CORS の見出しを付ける
+  // サンドボックス内の iframe からも読めるようにする。
   const srv = await serve(dir, 0, { cors: true });
   // システムのフォントを見せない（tests/fonts.conf）。テスト版は日本語も同梱のフォントで描くので、どのマシンでも同じ文字になる。
   // 公開用の版（prod）は、JetBrains Mono を指定した所の日本語をシステムのフォントで描くので、FONTCONFIG_FILE を替えない（システムのフォントも見せる）。
@@ -108,8 +103,7 @@ export async function withBrowser(fn, { prod = false, root = ROOT } = {}) {
 
 // ページを作る。ページのエラーは errs に集める（ページの中の iframe のエラーも）。ポインタロックは止める。
 // still: CSS のアニメーションとトランジションを止める（実際の時間で進むので、撮るたびに画面写真が変わる。いつも終わった後の姿にする）
-// realLock: ポインタロックを止めない（ブラウザ本来の動きのまま。tests/frame.mjs のサンドボックスの iframe で使う）
-// device: Playwright の端末の名前（'iPhone 13 landscape' など）。その端末の画面の大きさ・タッチ・UA で開く（width・height は使わない。tests/touch.mjs）
+// 実際のポインタロックを試す場合だけ realLock を指定する。端末指定は幅と高さに優先する。
 // hud: false なら、画面に重ねた表示（状態・ミニマップ・伝言・操作の案内・矢印・照準など。描く画面 #gl のほか全部）を隠す。世界の見た目を写す道具が使い、
 //      --hud を付けた時だけ表示を出す（tools/ の field・glare・lords・zap・frost・scene・ailment）
 export async function newPage(
@@ -241,7 +235,7 @@ export const nearAltar = (pg) =>
     dbg.step(ax + (px - ax) * k, az + (pz - az) * k);
     return true;
   });
-// 生き物を水の中に置く場面（tools/zap.mjs・tools/frost.mjs と tests/world.mjs が使う）：右手を武器 weapon にして性質 elem（書かなければ雷）を付け、生き物を全部消して、水のマスが固まっている所に、鍵 key の生き物を count 体
+// 生き物を水の中に置く場面：右手を武器 weapon にして性質 elem（書かなければ雷）を付け、生き物を全部消して、水のマスが固まっている所に、鍵 key の生き物を count 体
 // （当てる1体 target と、そのまわり 1.6〜4.5 の、互いに 1.4 以上離れた水のマス。dry なら水の外にも1体）置いて止め（__test.hold）、プレイヤーを当てる1体から 3.5〜5.5 離れた
 // 水でない床（水の外の1体から 2.5 以上離れた所）に立たせる。置いた物が全部見える所を選ぶ。{ok, stand, target, cells（置いた順。dry の1体は最後）, dry} か {err} を返す
 // floor なら、水のマスの代わりに、水から 2.5 以上離れた、まわりの8マスも床のマスに置く（dry は使わない）
@@ -296,7 +290,7 @@ export const waterScene = (pg, { key, count, dry, weapon, elem = 'thunder', floo
     },
     [key, count, dry, weapon, elem, onFloor],
   );
-// 場面（waterScene の結果 s）を、置いたカメラで写す所に置く（tools/zap.mjs・tools/frost.mjs が使う）。view は high（置いた物の真ん中の、プレイヤー側の少し手前の高い所から、ほぼ真下を見る）か
+// 場面（waterScene の結果 s）を、置いたカメラで写す所に置く。view は high（置いた物の真ん中の、プレイヤー側の少し手前の高い所から、ほぼ真下を見る）か
 // side（置いた物の真ん中から見て、プレイヤーの向きを 40〜120 度回した横から、目の高さで見る）。置けたら __test.cam の結果、どこも見通せなければ目に戻して null
 export const sceneCam = (pg, s, view) =>
   pg.evaluate(
@@ -330,7 +324,7 @@ export const sceneCam = (pg, s, view) =>
     [s, view],
   );
 
-// 見る所を選ぶ（tools/scene.mjs と tests/world.mjs が使う）。まとまり patch（__test.find の1つ）の部品 parts を、見え方 view で、一番よく見える角度を探す。見る点の高さは lookY（__test.find が返す）。
+// まとまり patch（__test.find の1つ）の部品 parts を、見え方 view で、一番よく見える角度を探す。見る点の高さは lookY（__test.find が返す）。
 // view：eye（岸に立ち、目の高さから見たい物を見る）・across（岸に立ち、見たい物の向こうを水平に近く見渡す）・high（岸の上の高い所から見下ろす）。
 // 立つ所は、まとまりのまわりの歩ける床（patch.shore）から、見る点（まとまりの真ん中に一番近いマス。大きなまとまりでは、立つ所から 5 入ったマス）を囲む8つの向きごとに1つずつ選ぶ（2.5〜14 の、5 に近い所）。
 // 角度ごとに、プレイヤーをそこに立たせて向かせ、__test.cam でカメラを置き、1フレーム描いてから __test.measure で測る。

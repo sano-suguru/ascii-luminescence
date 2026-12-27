@@ -1,28 +1,33 @@
-// テストの道具：見た物の記録・図鑑・試しの間（src/lib/gallery.ts）を、たくさんの場合で呼び、結果を1つの文字列にまとめる。
-// F は関数をまとめた物。gallery.test.mjs が、この文字列の指紋を確かめる。
-// 図鑑と試しの間の部屋は Node で本物の迷宮を生成する（newLevel）ので、迷宮の生成を変えると、この指紋も変わる。
-// 1つの場合では、見た生き物・開発用モード・忘れられた獣の記録（無い・ある・壊れている）を変えて図鑑を開き、生き物を切り替え、
-// 一歩ずつ進めながら、ホイール・ドラッグ・つまむ・指を置く・戻す・__test.galleryShow のように向きと姿を止める・止めをやめる・描く・説明を書き直す、を乱数で混ぜる。
-// 続けて、探索の中で見た物を記録し（trackSeen）、試しの間を開いて、的を倒し・ダメージを数え・起き上がらせる。
-// three.js の物（場面・水面の絵・階の文字の部品）は Node でも本物を作り、描画する部品 renderer だけ偽物にする。
-// 書き換えた状態と、document・window・localStorage・performance・setTimeout・Math.random・音の乱数は、終わったら元に戻す。
 import { sndInit } from '../../src/lib/audio.ts';
 import { addLooks } from '../../src/lib/bodies/build.ts';
-import { MTYPES } from '../../src/lib/creatures.ts';
+import { MONSTER_TYPES } from '../../src/lib/creatures.ts';
 import { addDummyKinds } from '../../src/lib/gallery.ts';
-import { P, dCol, dPar, dPos } from '../../src/lib/particles.ts';
+import { particles, glyphColors, glyphParams, glyphPositions } from '../../src/lib/particles.ts';
 import { setSoundRand } from '../../src/lib/random.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
-import { RES } from '../../src/lib/runes.ts';
-import { SND, adv, buf, clock, fight, gear, gfx, here, msgs, player, saved, ui, vfx } from '../../src/lib/state.ts';
-import { T } from '../../src/lib/three.ts';
-import { MH, MW, NCELL } from '../../src/lib/world.ts';
+import { ELEMENT_MULTIPLIERS } from '../../src/lib/runes.ts';
+import {
+  soundState,
+  adventure,
+  renderCounts,
+  clock,
+  fight,
+  gear,
+  graphics,
+  currentLocation,
+  logMessages,
+  player,
+  saved,
+  ui,
+  vfx,
+} from '../../src/lib/state.ts';
+import { THREE } from '../../src/lib/three.ts';
+import { MAP_HEIGHT, MAP_WIDTH, CELL_COUNT } from '../../src/lib/world.ts';
 import { fakeAudioClass } from './fake-audio.mjs';
 import { fakeCamera, fakeTimers, fakeUniforms, hashArr } from './fight-cases.mjs';
 import { plain, sealed, swapGlobals } from './ui-cases.mjs';
-import { VISUAL_KEYS, asPhase } from './case-out.mjs';
+import { snapshotRunStats, VISUAL_KEYS, asPhase } from './case-out.mjs';
 
-/** 確かめる関数の名前（場合が全部を呼ぶか、gallery.test.mjs が確かめる） */
 export const NAMES = [
   'seenKey',
   'trackSeen',
@@ -64,7 +69,7 @@ const text = (v) =>
                 : k === 'ty' && x && typeof x === 'object'
                   ? (x.name ?? 'ty')
                   : (k === 'm' || k === 'leader') && x && typeof x === 'object' && 'ty' in x
-                    ? `#${here.monsters.indexOf(x)}`
+                    ? `#${currentLocation.monsters.indexOf(x)}`
                     : x,
   );
 const restore = (obj, copy) => {
@@ -99,28 +104,28 @@ const BEASTS = [
 export async function galleryCases(F, seeds, page) {
   const out = [];
   const keep = {
-    here: { ...here },
-    adv: { ...adv },
+    currentLocation: { ...currentLocation },
+    adventure: { ...adventure },
     player: { ...player },
     ui: { ...ui },
     vfx: { ...vfx },
     fight: { ...fight },
-    SND: { ...SND },
-    buf: { ...buf },
+    soundState: { ...soundState },
+    renderCounts: { ...renderCounts },
     gear: { ...gear },
-    gfx: { ...gfx },
+    graphics: { ...graphics },
     saved: { ...saved },
-    time: clock.time,
+    time: clock.gameTimeSeconds,
     random: Math.random,
     sound: setSoundRand(Math.random),
-    msgs: [...msgs],
-    types: Object.keys(MTYPES),
-    res: Object.keys(RES),
+    msgs: [...logMessages],
+    types: Object.keys(MONSTER_TYPES),
+    res: Object.keys(ELEMENT_MULTIPLIERS),
   };
   const LOOK_FIELDS = ['look', 'form', 'trail', 'col', 'lcol'],
-    keptTypes = Object.entries(MTYPES).map(([k, t]) => [k, LOOK_FIELDS.map((f) => [f, Object.getOwnPropertyDescriptor(t, f)])]);
+    keptTypes = Object.entries(MONSTER_TYPES).map(([k, t]) => [k, LOOK_FIELDS.map((f) => [f, Object.getOwnPropertyDescriptor(t, f)])]);
   addLooks();
-  // 試しの間の的の種類（ゲームでは src/lib/boot.ts の boot が足す）
+  // 試しの間の的の種類（ゲームでは boot が足す）
   addDummyKinds();
   const alog = [],
     stored = [],
@@ -128,8 +133,8 @@ export async function galleryCases(F, seeds, page) {
     focus = [];
   let beasts = '[]',
     msgN = 0;
-  msgs.push = (...a) => (msgN++, Array.prototype.push.apply(msgs, a));
-  // 画面の部品には style も持たせる（マウスを捕まえられない時に、src/lib/screens.ts の updateResume が書く）
+  logMessages.push = (...a) => (msgN++, Array.prototype.push.apply(logMessages, a));
+  // 画面の部品には style も持たせる（マウスを捕まえられない時に、updateResume が書く）
   const doc = {
     ...page.document,
     getElementById: (id) => {
@@ -142,22 +147,34 @@ export async function galleryCases(F, seeds, page) {
     document: doc,
     window: { AudioContext: fakeAudioClass(alog, 'running') },
     localStorage: { setItem: (k, v) => stored.push([k, plain(v)]), getItem: (k) => (k === 'al_beasts' ? sealed(beasts) : null) },
-    performance: { now: () => clock.time * 1000 },
+    performance: { now: () => clock.gameTimeSeconds * 1000 },
     setTimeout: timers.setTimeout,
     clearTimeout: timers.clearTimeout,
   });
   try {
     Math.random = mulberry32(3);
-    Object.assign(SND, { ctx: null, master: null, inp: null, wet: null, noise: null, on: true });
+    Object.assign(soundState, { ctx: null, master: null, input: null, wet: null, noise: null, on: true });
     sndInit();
     // three.js の物は、乱数を数える前に作る（作る時に Math.random を引く）
-    gfx.scene = new T.Scene();
-    gfx.staticMat = new T.ShaderMaterial();
-    gfx.occMat = new T.ShaderMaterial();
-    gfx.waterTex = new T.DataTexture(new Float32Array(NCELL * 4), MW, MH, T.RGBAFormat, T.FloatType);
-    gfx.waterLTex = new T.DataTexture(new Float32Array(NCELL * 4), MW, MH, T.RGBAFormat, T.FloatType);
-    gfx.renderer = { setClearColor: () => undefined };
-    gfx.canvas = { focus: () => focus.push('focus') };
+    graphics.scene = new THREE.Scene();
+    graphics.staticMaterial = new THREE.ShaderMaterial();
+    graphics.occlusionMaterial = new THREE.ShaderMaterial();
+    graphics.waterTexture = new THREE.DataTexture(
+      new Float32Array(CELL_COUNT * 4),
+      MAP_WIDTH,
+      MAP_HEIGHT,
+      THREE.RGBAFormat,
+      THREE.FloatType,
+    );
+    graphics.waterLightTexture = new THREE.DataTexture(
+      new Float32Array(CELL_COUNT * 4),
+      MAP_WIDTH,
+      MAP_HEIGHT,
+      THREE.RGBAFormat,
+      THREE.FloatType,
+    );
+    graphics.renderer = { setClearColor: () => undefined };
+    graphics.canvas = { focus: () => focus.push('focus') };
     for (let s = 1; s <= seeds; s++) {
       const r = mulberry32(s * 16807 + 7),
         pick = (a) => a[Math.floor(r() * a.length)],
@@ -172,14 +189,14 @@ export async function galleryCases(F, seeds, page) {
       stored.length = 0;
       alog.length = 0;
       focus.length = 0;
-      msgs.length = 0;
-      gfx.camera = fakeCamera();
-      gfx.U = { ...fakeUniforms(), uFogDen: { value: 0.05 } };
-      gfx.cellTex = { needsUpdate: false };
-      gfx.chunks = [];
-      gfx.occMesh = null;
-      buf.dn = 0;
-      buf.pN = 0;
+      logMessages.length = 0;
+      graphics.camera = fakeCamera();
+      graphics.uniforms = { ...fakeUniforms(), uFogDen: { value: 0.05 } };
+      graphics.cellTexture = { needsUpdate: false };
+      graphics.chunks = [];
+      graphics.occlusionMesh = null;
+      renderCounts.dynamicGlyphCount = 0;
+      renderCounts.particleCount = 0;
       ui.introEl = doc.getElementById('intro');
       Object.assign(ui, {
         started: false,
@@ -187,53 +204,70 @@ export async function galleryCases(F, seeds, page) {
         godMode: false,
         locked: false,
         invOpen: false,
-        seenT: chance(0.5) ? 0 : 0.3,
+        secondsUntilSeenCheck: chance(0.5) ? 0 : 0.3,
         touch: chance(0.3),
       });
-      here.lastStratum = null;
-      here.showroomGen = false;
-      saved.META = { lore: 0, spent: 0, unl: [], grave: null, trials: [] };
-      saved.DEVALL = chance(0.4);
-      saved.SEEN = new Set(Object.keys(MTYPES).filter(() => chance(0.4)));
-      if (chance(0.5)) saved.SEEN.add('lord:lair');
-      if (chance(0.5)) saved.SEEN.add('final');
-      if (chance(0.3)) saved.SEEN.add('');
-      saved.RSEEN = new Set(chance(0.5) ? ['blade', 'bolt', 'orb', 'fire'] : []);
-      saved.BOOK = new Set();
-      saved.LEGEND = null;
+      currentLocation.lastStratum = null;
+      currentLocation.showroomGen = false;
+      saved.progress = { lore: 0, spent: 0, unl: [], grave: null, trials: [] };
+      saved.unlockAll = chance(0.4);
+      saved.seenCreatures = new Set(Object.keys(MONSTER_TYPES).filter(() => chance(0.4)));
+      if (chance(0.5)) saved.seenCreatures.add('lord:lair');
+      if (chance(0.5)) saved.seenCreatures.add('final');
+      if (chance(0.3)) saved.seenCreatures.add('');
+      saved.seenRunes = new Set(chance(0.5) ? ['blade', 'bolt', 'orb', 'fire'] : []);
+      saved.knownReactions = new Set();
+      saved.legend = null;
       beasts = pick(['[]', JSON.stringify(BEASTS), JSON.stringify(BEASTS.slice(1)), '{']);
-      for (const b of BEASTS) if (chance(0.5)) saved.SEEN.add('beast:' + b.seed + ':' + b.name);
-      adv.HIST_SEED = -1;
-      adv.runSeed = 1234 + s;
-      adv.runState = { startChosen: false, altar1: false, taken: new Set(), lordsDone: new Set() };
-      adv.runStats = { kills: 0, t0: 0 };
+      for (const b of BEASTS) if (chance(0.5)) saved.seenCreatures.add('beast:' + b.seed + ':' + b.name);
+      adventure.historySeed = -1;
+      adventure.runSeed = 1234 + s;
+      adventure.runState = { startChosen: false, altar1: false, taken: new Set(), lordsDone: new Set() };
+      adventure.runStats = { kills: 0, startedAtSeconds: 0 };
       gear.runeUid = 1;
       player.hp = 20;
-      adv.won = false;
-      adv.dead = false;
-      clock.time = 10 + r() * 50;
+      adventure.won = false;
+      adventure.dead = false;
+      clock.gameTimeSeconds = 10 + r() * 50;
       const calls = [];
       const state = () =>
         text({
           gallery: ui.gallery,
           player: { ...player },
-          cam: [gfx.camera.position, gfx.camera.rotation],
-          U: [gfx.U.uCut.value, gfx.U.uCamP.value, gfx.U.uCutP.value],
+          cam: [graphics.camera.position, graphics.camera.rotation],
+          U: [graphics.uniforms.uCut.value, graphics.uniforms.uCamP.value, graphics.uniforms.uCutP.value],
           zap: vfx.zapFlash,
-          mons: here.monsters.map((m) => [m.key, m.x, m.y, m.z, m.yaw, m.sleep, m.moving, m.walk, m.dead, m.dsum, m.dT, m.blades]),
-          gal: MTYPES['__gal'] && MTYPES['__gal'].name,
-          seen: saved.SEEN,
-          seenT: ui.seenT,
-          place: [here.depth, here.inter, adv.runSeed, adv.runState],
-          fix: here.fixtures.length,
-          lights: here.D && here.D.lights.map((L) => L.int),
+          mons: currentLocation.monsters.map((m) => [
+            m.key,
+            m.x,
+            m.y,
+            m.z,
+            m.yaw,
+            m.sleep,
+            m.moving,
+            m.walk,
+            m.dead,
+            m.dsum,
+            m.dT,
+            m.blades,
+          ]),
+          gal: MONSTER_TYPES['__gal'] && MONSTER_TYPES['__gal'].name,
+          seen: saved.seenCreatures,
+          seenT: ui.secondsUntilSeenCheck,
+          place: [currentLocation.depth, currentLocation.inter, adventure.runSeed, adventure.runState],
+          fix: currentLocation.fixtures.length,
+          lights: currentLocation.level && currentLocation.level.lights.map((L) => L.int),
           bag: gear.bag.map((ru) => [ru.type, ru.traits, ru.strong]),
           hands: gear.hands,
-          dn: buf.dn,
-          dyn: [hashArr(dPos, 0, buf.dn * 3), hashArr(dCol, 0, buf.dn * 3), hashArr(dPar, 0, buf.dn * 4)],
-          pN: buf.pN,
-          P: P.length,
-          started: [ui.started, adv.dead, player.hp, adv.runStats],
+          dn: renderCounts.dynamicGlyphCount,
+          dyn: [
+            hashArr(glyphPositions, 0, renderCounts.dynamicGlyphCount * 3),
+            hashArr(glyphColors, 0, renderCounts.dynamicGlyphCount * 3),
+            hashArr(glyphParams, 0, renderCounts.dynamicGlyphCount * 4),
+          ],
+          pN: renderCounts.particleCount,
+          P: particles.length,
+          started: [ui.started, adventure.dead, player.hp, snapshotRunStats(adventure.runStats)],
           focus,
         });
       const call = (name, ...args) => {
@@ -257,7 +291,7 @@ export async function galleryCases(F, seeds, page) {
           dom: text(page.log.splice(0)),
           stored: text(stored.splice(0)),
           // 文字を描いたか（描いた数 dn は見た目だけの欄なので state に書かない。場合が中身を通っているかを数えるため）
-          drew: buf.dn > 0,
+          drew: renderCounts.dynamicGlyphCount > 0,
           state: state(),
         });
         return ret;
@@ -286,27 +320,27 @@ export async function galleryCases(F, seeds, page) {
                 pitch: pick([null, 0, 0.5, 1.3, -0.3]),
                 center: chance(0.5),
               };
-        } else if (what < 0.36) call('drawGallery', clock.time);
+        } else if (what < 0.36) call('drawGallery', clock.gameTimeSeconds);
         else if (what < 0.38) call('galleryLine');
         else if (what < 0.4) call('renderGallery');
         else if (what < 0.41) call('galleryDesc', g);
         else if (what < 0.43 && g.m) g.m.sleep = !g.m.sleep;
         else {
-          clock.time += 1 / 30;
+          clock.gameTimeSeconds += 1 / 30;
           call('updateGallery', pick([1 / 30, 1 / 30, 0.2, 2, 0]));
         }
       }
-      call('drawGallery', clock.time);
+      call('drawGallery', clock.gameTimeSeconds);
       // 探索の中で見た物を記録する（図鑑を閉じて、生き物を近く・遠くに置く）
       ui.gallery = null;
       ui.started = chance(0.85);
-      for (const m of here.monsters) {
+      for (const m of currentLocation.monsters) {
         m.visible = chance(0.8);
         m.hidden = chance(0.1);
         m.x = player.x + (r() - 0.5) * 60;
         m.z = player.z + (r() - 0.5) * 60;
       }
-      for (const m of here.monsters) call('seenKey', m);
+      for (const m of currentLocation.monsters) call('seenKey', m);
       for (let k = 0; k < 4; k++) call('trackSeen', pick([0.1, 0.3, 0.6]));
       // 試しの間
       gear.hands = null;
@@ -323,13 +357,13 @@ export async function galleryCases(F, seeds, page) {
           d.m.dsum = (d.m.dsum || 0) + Math.floor(r() * 40);
           d.m.dT = pick([0, 0.5, 2]);
         } else if (what < 0.35) call('spawnDummy', d);
-        else if (what < 0.4) call('drawGallery', clock.time);
+        else if (what < 0.4) call('drawGallery', clock.gameTimeSeconds);
         else {
-          clock.time += 1 / 30;
+          clock.gameTimeSeconds += 1 / 30;
           call('updateGallery', pick([1 / 30, 0.5, 1.6]));
         }
       }
-      call('drawGallery', clock.time);
+      call('drawGallery', clock.gameTimeSeconds);
       call('galleryRoom', 1000 + s);
       call('showroom');
       out.push(JSON.stringify({ s, calls }));
@@ -338,29 +372,29 @@ export async function galleryCases(F, seeds, page) {
     restoreGlobals();
     Math.random = keep.random;
     setSoundRand(keep.sound);
-    delete msgs.push;
-    msgs.length = 0;
-    msgs.push(...keep.msgs);
-    clock.time = keep.time;
-    for (const k of Object.keys(MTYPES)) if (!keep.types.includes(k)) delete MTYPES[k];
-    for (const k of Object.keys(RES)) if (!keep.res.includes(k)) delete RES[k];
+    delete logMessages.push;
+    logMessages.length = 0;
+    logMessages.push(...keep.msgs);
+    clock.gameTimeSeconds = keep.time;
+    for (const k of Object.keys(MONSTER_TYPES)) if (!keep.types.includes(k)) delete MONSTER_TYPES[k];
+    for (const k of Object.keys(ELEMENT_MULTIPLIERS)) if (!keep.res.includes(k)) delete ELEMENT_MULTIPLIERS[k];
     for (const [k, fs] of keptTypes)
       for (const [f, d] of fs) {
-        const t = MTYPES[k];
+        const t = MONSTER_TYPES[k];
         if (!t) continue;
         if (d) Object.defineProperty(t, f, d);
         else delete t[f];
       }
-    restore(here, keep.here);
-    restore(adv, keep.adv);
+    restore(currentLocation, keep.currentLocation);
+    restore(adventure, keep.adventure);
     restore(player, keep.player);
     restore(ui, keep.ui);
     restore(vfx, keep.vfx);
     restore(fight, keep.fight);
-    restore(SND, keep.SND);
-    restore(buf, keep.buf);
+    restore(soundState, keep.soundState);
+    restore(renderCounts, keep.renderCounts);
     restore(gear, keep.gear);
-    restore(gfx, keep.gfx);
+    restore(graphics, keep.graphics);
     restore(saved, keep.saved);
   }
   return out.join('\n');

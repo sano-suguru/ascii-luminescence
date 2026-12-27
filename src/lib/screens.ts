@@ -1,11 +1,9 @@
-// マウスを捕まえる（ポインタロック）・音量と音楽の音量。状態の入れ物 ui・SND・MUS に頼る。
-// ポインタロックの変わり目（pointerlockchange・pointerlockerror）を受け取る登録は、src/lib/input.ts の initPointer にある。
 import { must, nth } from './array.ts';
 import { say } from './lang.ts';
 import { msg } from './log.ts';
 import { SND_LV, SND_NAME } from './sound.ts';
 import { musicLevel } from './music.ts';
-import { MUS, SND, adv, ui } from './state.ts';
+import { musicState, soundState, adventure, ui } from './state.ts';
 import { flashHint, isPaused } from './status.ts';
 
 /**
@@ -13,7 +11,7 @@ import { flashHint, isPaused } from './status.ts';
  * （祭壇・装備の画面を Esc で閉じた後や、外した直後に掛け直して断られた後）。この時は「クリックで視点操作に戻る」を出し、
  * 描く画面のクリックは捕まえ直すだけにする（攻撃しない）。パッドで遊んでいる間は、マウスが要らないので出さない
  */
-export const lockLost = (): boolean => ui.started && !adv.dead && ui.lockedOnce && !ui.plFailed && !ui.locked && !ui.pad;
+export const lockLost = (): boolean => ui.started && !adventure.dead && ui.lockedOnce && !ui.plFailed && !ui.locked && !ui.pad;
 
 /** 描く画面を押した時：lockLost なら捕まえ直すだけにして true を返す（攻撃・詠唱・ドラッグを始めない）。そうでなければ何もせず false */
 export function relockClick(): boolean {
@@ -23,7 +21,7 @@ export function relockClick(): boolean {
 }
 
 /** 探索中で、止まっている画面（メニュー・装備・レベルアップ・祭壇・F2 など）が開いていないか */
-const playing = (): boolean => ui.started && !adv.dead && !isPaused();
+const playing = (): boolean => ui.started && !adventure.dead && !isPaused();
 /** マウスが外れた時（pointerlockchange）に、メニューを開くか。playing の時だけ */
 export const menuOnUnlock = (was: boolean): boolean => was && !ui.locked && playing();
 /**
@@ -90,34 +88,39 @@ export function loadSndLevel(): void {
     const v = level('al_snd'),
       m = level('al_bgm');
     if (v >= 0) {
-      SND.lv = v;
-      SND.on = nth(SND_LV, v) > 0;
+      soundState.volumeLevel = v;
+      soundState.on = nth(SND_LV, v) > 0;
     }
-    if (m >= 0) MUS.lv = m;
+    if (m >= 0) musicState.volumeLevel = m;
   } catch {
     // 読めない時（サンドボックスなど）は、初めの段のまま
   }
 }
 /** 音量を dir だけ隣の段にする（大・中・小・オフの順に回る）。音を鳴らし始めていれば、0.25秒かけて変える。画面の下に1.2秒（実時間）出す。選んだ段は al_snd に残す（残せなくても続ける） */
 export function stepSnd(dir = 1): void {
-  SND.lv = (SND.lv + dir + SND_LV.length) % SND_LV.length;
-  SND.on = nth(SND_LV, SND.lv) > 0;
+  soundState.volumeLevel = (soundState.volumeLevel + dir + SND_LV.length) % SND_LV.length;
+  soundState.on = nth(SND_LV, soundState.volumeLevel) > 0;
   try {
-    localStorage.setItem('al_snd', String(SND.lv));
+    localStorage.setItem('al_snd', String(soundState.volumeLevel));
   } catch {
     // 残せない時は、残さないだけ
   }
-  if (SND.master) SND.master.gain.setTargetAtTime(nth(SND_LV, SND.lv), must(SND.ctx, 'SND.ctx').currentTime, 0.25);
-  flashHint(say`音量：${nth(SND_NAME, SND.lv)}`, 1200);
+  if (soundState.master)
+    soundState.master.gain.setTargetAtTime(
+      nth(SND_LV, soundState.volumeLevel),
+      must(soundState.ctx, 'オーディオコンテキスト').currentTime,
+      0.25,
+    );
+  flashHint(say`音量：${nth(SND_NAME, soundState.volumeLevel)}`, 1200);
 }
 /** 音楽の音量を dir だけ隣の段にする（大・中・小・オフの順に回る）。選んだ段は al_bgm に残す（残せなくても続ける） */
 export function stepMusic(dir = 1): void {
-  MUS.lv = (MUS.lv + dir + SND_LV.length) % SND_LV.length;
+  musicState.volumeLevel = (musicState.volumeLevel + dir + SND_LV.length) % SND_LV.length;
   try {
-    localStorage.setItem('al_bgm', String(MUS.lv));
+    localStorage.setItem('al_bgm', String(musicState.volumeLevel));
   } catch {
     // 残せない時は、残さないだけ
   }
   musicLevel();
-  flashHint(say`音楽：${nth(SND_NAME, MUS.lv)}`, 1200);
+  flashHint(say`音楽：${nth(SND_NAME, musicState.volumeLevel)}`, 1200);
 }

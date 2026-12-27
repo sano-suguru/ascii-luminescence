@@ -1,6 +1,5 @@
-// 灯りの計算。
 import { nth } from './array.ts';
-import { CELL, MH, MW, NCELL, TP, TW } from './world.ts';
+import { CELL, MAP_HEIGHT, MAP_WIDTH, CELL_COUNT, TILE_PILLAR, TILE_WALL } from './world.ts';
 
 /** 灯り（位置と届く半径。vis はその灯りから見えるマス） */
 export interface Light {
@@ -15,7 +14,7 @@ export type LitLight = Omit<Light, 'vis'> & { vis: ArrayLike<number> | null };
 
 /** 灯りから見えるマス（壁と柱で遮る）。tile はマスごとのタイルの種類 */
 export function computeVis(L: Pick<Light, 'x' | 'z' | 'rad'>, tile: ArrayLike<number>): Uint8Array {
-  const vis = new Uint8Array(NCELL);
+  const vis = new Uint8Array(CELL_COUNT);
   const lcx = Math.floor(L.x / CELL),
     lcz = Math.floor(L.z / CELL),
     r = Math.ceil(L.rad / CELL) + 1;
@@ -23,7 +22,7 @@ export function computeVis(L: Pick<Light, 'x' | 'z' | 'rad'>, tile: ArrayLike<nu
     for (let dx = -r; dx <= r; dx++) {
       const cx = lcx + dx,
         cz = lcz + dz;
-      if (cx < 0 || cz < 0 || cx >= MW || cz >= MH) continue;
+      if (cx < 0 || cz < 0 || cx >= MAP_WIDTH || cz >= MAP_HEIGHT) continue;
       const tx = (cx + 0.5) * CELL,
         tz = (cz + 0.5) * CELL,
         ddx = tx - L.x,
@@ -43,21 +42,21 @@ export function computeVis(L: Pick<Light, 'x' | 'z' | 'rad'>, tile: ArrayLike<nu
         // 前の一歩と同じ、何も無いマスなら、もう調べない
         if (ccx === px && ccz === pz) continue;
         if (ccx === cx && ccz === cz) break;
-        const tt = tile[ccz * MW + ccx];
-        if (tt !== TP) {
+        const tt = tile[ccz * MAP_WIDTH + ccx];
+        if (tt !== TILE_PILLAR) {
           px = ccx;
           pz = ccz;
         }
-        if (tt === TW) {
+        if (tt === TILE_WALL) {
           ok = false;
           break;
         }
-        if (tt === TP && Math.hypot(sx - (ccx + 0.5) * CELL, sz - (ccz + 0.5) * CELL) < 0.5) {
+        if (tt === TILE_PILLAR && Math.hypot(sx - (ccx + 0.5) * CELL, sz - (ccz + 0.5) * CELL) < 0.5) {
           ok = false;
           break;
         }
       }
-      if (ok) vis[cz * MW + cx] = 1;
+      if (ok) vis[cz * MAP_WIDTH + cx] = 1;
     }
   return vis;
 }
@@ -80,7 +79,7 @@ export function litAt(lights: readonly LitLight[], ref: number): number[] {
 /**
  * 点 (x, y, z) を照らす強い灯りを3つまで選び、番号を outI に、重みを outW に、o 番目から書く。
  * nx が null でなければ、面の向き (nx, ny, nz) で重みを変える。ref が 0 以上なら、そのマスが見える灯りだけ。
- * 同じマスの点を続けて調べる時は、そのマスの litAt を1回だけ作って渡す。open を渡すと、灯りの番号と重みを受け取って、その灯りの届く割合を返す（影。src/lib/shadecast.ts）
+ * 同じマスの点を続けて調べる時は、そのマスの litAt を1回だけ作って渡す。open を渡すと、灯りの番号と重みを受け取って、その灯りの届く割合を返す（影）
  */
 export function topLights(
   lights: readonly LitLight[],

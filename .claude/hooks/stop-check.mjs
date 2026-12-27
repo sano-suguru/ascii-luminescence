@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Stop：作業を終える前に、src・tools・設定が変わっていれば pnpm check（構文・lint・整形・単体テスト・組み立て）を通す。
-// 落ちたら exit 2 で止めて直させる。2回目（stop_hook_active）は止めない（無限ループを防ぐ）。
+// 修正の後も失敗し続けて終了できなくなるのを防ぐため、同じ Stop の再実行は止めない。
 import { execSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';

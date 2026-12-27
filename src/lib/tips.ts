@@ -1,6 +1,5 @@
-// 倒れた後の画面の「次は」の一言：何に倒されたかから、次に試せる事を1つ選ぶ（結果の画面 src/lib/levels.ts の die が出す）。
-// 中身は docs/DESIGN.md の「戦い方の違う敵」「主と王の影」の対処と同じ事を書く。技や対処を変えたら、ここも直す。
-import { MTYPES } from './creatures.ts';
+// 敵の技や対処を変えた時は、倒れた後に勧める行動がまだ有効か確かめる。
+import { MONSTER_TYPES } from './creatures.ts';
 import { say } from './lang.ts';
 import { padKey } from './padset.ts';
 import { byInput } from './touch.ts';
@@ -22,7 +21,7 @@ const LORDS: Record<string, string> = {
   蜘蛛の女王: '巣を火で焼く。そばの巣が燃え落ちると、女王も目を回す。',
   ナーガの女王: '尾の薙ぎは、懐か遠くへ。締めつけは、外へ逃げる。',
 };
-/** 生き物の種類（src/lib/creatures.ts の MTYPES の鍵 → 一言） */
+/** 生き物の種類（MONSTER_TYPES の鍵 → 一言） */
 const FOES: Record<string, string> = {
   k: '槍は、床に出た線のとおりに伸びる。線から横へ一歩よけ、突いた後に近づく。',
   j: '身を沈めたら、飛びかかってくる。横へよければ、着いた後に隙ができる。',
@@ -50,7 +49,7 @@ export function tipFor(cause: string): string {
   if (THINGS[cause]) return say(THINGS[cause]);
   for (const [k, t] of Object.entries(LORDS)) if (cause.includes(k)) return say(t);
   // 「氷のハウンド」と「氷のハウンドの凍る息」のどちらでも引く。名前が名前の頭に入っている物があるので、長い名前から見る
-  const by = Object.entries(MTYPES)
+  const by = Object.entries(MONSTER_TYPES)
     .filter(([, ty]) => cause.startsWith(ty.name))
     .toSorted((a, b) => b[1].name.length - a[1].name.length)[0];
   const t = by && FOES[by[0]];

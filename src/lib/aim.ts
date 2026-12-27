@@ -1,32 +1,36 @@
-// 照準と線（aimOrigin・viewDir・groundPoint・starPoint・reflectDir・hittable・handUp・aimPoint・centerPoint・castPoint・handPoint・aimTarget・assistPoint・vmScale・bowShotPoint・wandPoint・gauntPoint・shotFrame・
-// drawSwing・doorBlock・losClear・beamFrame）：目の位置と見ている向き、攻撃や投げた物が出る所、照準の先の点と生き物、狙いを助ける点、撃つ所と向き（弓は構えた矢じりから）、手元の武器を壁の手前に縮める倍率、
-// 手の前の点、詠唱の円の位置、武器を振った線、閉じた扉・見通し・地面に落とす所・跳ね返る向き。
-// 状態の入れ物 player・ui（照準の先を探した時刻 aimT と生き物 crossMon は読み書きする）・gfx（カメラの位置。読むだけ）・here（今の階）・clock・fight（撃ち続けている光線。読むだけ）に頼る。
 import { must, nth } from './array.ts';
-import { G } from './glyphs.ts';
-import { dyn } from './particles.ts';
+import { glyphIndex } from './glyphs.ts';
+import { addDynamicGlyph } from './particles.ts';
 import { clamp } from './rng.ts';
 import { VM_MODELS, vmGauntPose, vmLowL, vmWandAt, vmWandPose, vmXbowPose } from './hands.ts';
 import { seekable } from './monsters.ts';
 import { padVal } from './padset.ts';
-import { type Mob, type Monster, clock, fight, gfx, here, player, ui, vmKick, vmKickLift, vmWandK } from './state.ts';
-import { CELL, MH, MW, NCELL, TW, TX } from './world.ts';
+import {
+  currentLevel,
+  type Mob,
+  type Monster,
+  clock,
+  fight,
+  graphics,
+  currentLocation,
+  player,
+  ui,
+  weaponKickTime,
+  bowReleaseDraw,
+  wandPose,
+} from './state.ts';
+import { CELL, MAP_HEIGHT, MAP_WIDTH, CELL_COUNT, TILE_WALL, TILE_CRYSTAL } from './world.ts';
 
-/** 今の階 */
-const level = () => must(here.D, '今の階 here.D');
 type V3 = [number, number, number];
 
-// where attacks and thrown things start: the eye
-/** 攻撃や投げた物が出る所：目（カメラ） */
 export function aimOrigin(): V3 {
-  return [gfx.camera.position.x, gfx.camera.position.y, gfx.camera.position.z];
+  return [graphics.camera.position.x, graphics.camera.position.y, graphics.camera.position.z];
 }
 /** 見ている向き（長さ1） */
 export function viewDir(): V3 {
   const cp = Math.cos(player.pitch);
   return [-Math.sin(player.yaw) * cp, Math.sin(player.pitch), -Math.cos(player.yaw) * cp];
 }
-/** 攻撃が当たる生き物か（倒れていない、穏やかでない） */
 export const hittable = (m: Monster): boolean => !m.dead && !m.ty.peaceful;
 /** 見ている向きの、前・右・上（どれも長さ1。上は、向きと右に直交して上を向く物） */
 export function handUp(): [V3, V3, V3] {
@@ -48,7 +52,6 @@ export function handUp(): [V3, V3, V3] {
     [ux / l, uy / l, uz / l],
   ];
 }
-// what the crosshair points at: the first wall, floor or creature along the line of sight
 /** 照準の先の点：見ている向きに進んで、最初に当たる壁・床・天井・生き物（40 まで。何にも当たらなければ、その先の点） */
 export function aimPoint(): V3 {
   const [ox, oy, oz] = aimOrigin(),
@@ -56,14 +59,20 @@ export function aimPoint(): V3 {
   let x = ox,
     y = oy,
     z = oz;
-  const near = here.monsters.filter((m) => hittable(m) && Math.hypot(m.x - ox, m.z - oz) < 42);
+  const near = currentLocation.monsters.filter((m) => hittable(m) && Math.hypot(m.x - ox, m.z - oz) < 42);
   for (let s = 0; s < 160; s++) {
     x += dx * 0.25;
     y += dy * 0.25;
     z += dz * 0.25;
-    const ci = Math.floor(z / CELL) * MW + Math.floor(x / CELL);
-    if (ci < 0 || ci >= NCELL) break;
-    if (level().tile[ci] === TW || level().tile[ci] === TX || y < 0.02 || y > (level().ceil[ci] ?? NaN)) return [x, y, z];
+    const ci = Math.floor(z / CELL) * MAP_WIDTH + Math.floor(x / CELL);
+    if (ci < 0 || ci >= CELL_COUNT) break;
+    if (
+      currentLevel().tile[ci] === TILE_WALL ||
+      currentLevel().tile[ci] === TILE_CRYSTAL ||
+      y < 0.02 ||
+      y > (currentLevel().ceil[ci] ?? NaN)
+    )
+      return [x, y, z];
     for (const m of near) {
       if (m.ty.habitat === 'deep' && (m.rise || 0) < 0.3) continue;
       const cy = m.hidden ? (m.y ?? NaN) + 1.3 : must(m.y, '足もとの高さ y') + (m.ty.flier ? 0 : 0.6 * m.ty.scale);
@@ -72,19 +81,17 @@ export function aimPoint(): V3 {
   }
   return [x, y, z];
 }
-/** 照準の少し前（0.95 先）の点 */
 export function centerPoint(): V3 {
   const [o0, o1, o2] = aimOrigin(),
     [f] = handUp();
   return [o0 + nth(f, 0) * 0.95, o1 + nth(f, 1) * 0.95, o2 + nth(f, 2) * 0.95];
 }
-// the chant circle: born at the hand, drawn to the crosshair as the chant fills
 /** 詠唱の円の位置：手の前で生まれ、溜まる（k が 0 から 1）につれて照準の前へ寄る。
- *  小杖（手 h の武器 weapon）は先の玉、籠手は甲の水晶、連弩は箱の上のまわり（wandPoint・gauntPoint・xbowPoint。溜めが切れて戻る途中に溜め直した時も、描いた姿の溜まり具合 vmWandK に合わせる） */
+ *  小杖（手 h の武器 weapon）は先の玉、籠手は甲の水晶、連弩は箱の上のまわり（wandPoint・gauntPoint・xbowPoint。溜めが切れて戻る途中に溜め直した時も、描いた姿の溜まり具合 wandPose に合わせる） */
 export function castPoint(h: string, k: number, weapon?: string): V3 {
   // 両手持ちの杖は、右手の側に描いた溜まり具合を読む（左手で溜めた時は、wandPoint が lowL を掛けるので、その分を割っておく）
   const M = weapon ? VM_MODELS[weapon] : undefined,
-    drawn = h === 'L' && !M?.two ? vmWandK.L.k : vmWandK.R.k,
+    drawn = h === 'L' && !M?.two ? wandPose.L.k : wandPose.R.k,
     kk = Math.max(k, Math.min(1, drawn / (h === 'L' ? vmLowL(weapon) : 1))),
     w = wandPoint(h, weapon, kk) ?? gauntPoint(h, weapon, kk, 'gem') ?? xbowPoint(h, weapon, kk, 'box');
   if (w) return w;
@@ -93,7 +100,6 @@ export function castPoint(h: string, k: number, weapon?: string): V3 {
     e = 1 - Math.pow(1 - clamp(k, 0, 1), 2.2);
   return [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, a[2] + (b[2] - a[2]) * e];
 }
-/** 手の前の点（左手 'L' は左、ほかは右。少し下） */
 export function handPoint(h: string): V3 {
   const [o0, o1, o2] = aimOrigin(),
     [f, r, u] = handUp(),
@@ -104,7 +110,6 @@ export function handPoint(h: string): V3 {
     o2 + nth(f, 2) * 0.95 + nth(r, 2) * s * 0.38 - nth(u, 2) * 0.27,
   ];
 }
-/** 武器を振った線（振った残りの秒 player.swing の間、目の前に弧を描く。波を撃つ途中は描かない） */
 export function drawSwing(): void {
   if (!((player.swing ?? NaN) > 0) || player.swingWave) return;
   const k = 1 - (player.swing ?? NaN) / 0.22,
@@ -129,11 +134,11 @@ export function drawSwing(): void {
     const a = (q / 6 - 0.5) * 1.6 + (k - 0.5) * 1.2,
       u = Math.sin(a) * 0.75,
       v = Math.cos(a) * 0.35 - 0.2;
-    dyn(
+    addDynamicGlyph(
       cx0 + fx * 0.9 + rx * u + ux * v,
       cy0 + fy * 0.9 + uy * v,
       cz0 + fz * 0.9 + rz * u + uz * v,
-      G(q % 2 ? '/' : '-'),
+      glyphIndex(q % 2 ? '/' : '-'),
       0.16,
       nth(player.swingCol || [0.8, 0.75, 0.65], 0) * 2 * (1 - k * 0.6),
       nth(player.swingCol || [0.8, 0.75, 0.65], 1) * 2 * (1 - k * 0.6),
@@ -144,8 +149,8 @@ export function drawSwing(): void {
 /** マスに閉じた扉があるか（燃え尽きた扉と、半分より開いた扉は通す。マップの外のマスは扉が無い） */
 export function doorBlock(ci: number): boolean {
   // マップの外のマスも渡される（光線がマップの端で止まった所など）。その時は扉が無い（範囲の外の読みは undefined で、比べると false）
-  const di = level().doorAt[ci],
-    d = (di ?? NaN) >= 0 ? nth(level().doors, must(di)) : null;
+  const di = currentLevel().doorAt[ci],
+    d = (di ?? NaN) >= 0 ? nth(currentLevel().doors, must(di)) : null;
   return !!d && !d.gone && d.o < 0.5;
 }
 /** 2つの点の間を、壁・閉じた扉・天井に遮られずに見通せるか（0.3 ごとに調べる。マップの外に出たら見通せない） */
@@ -157,10 +162,10 @@ export function losClear(ax: number, ay: number, az: number, bx: number, by: num
       x = ax + (bx - ax) * f,
       y = ay + (by - ay) * f,
       z = az + (bz - az) * f,
-      ci = Math.floor(z / CELL) * MW + Math.floor(x / CELL);
-    if (ci < 0 || ci >= NCELL) return false;
-    const tt = level().tile[ci];
-    if (tt === TW || tt === TX || doorBlock(ci) || y > (level().ceil[ci] ?? NaN)) return false;
+      ci = Math.floor(z / CELL) * MAP_WIDTH + Math.floor(x / CELL);
+    if (ci < 0 || ci >= CELL_COUNT) return false;
+    const tt = currentLevel().tile[ci];
+    if (tt === TILE_WALL || tt === TILE_CRYSTAL || doorBlock(ci) || y > (currentLevel().ceil[ci] ?? NaN)) return false;
   }
   return true;
 }
@@ -177,20 +182,21 @@ export function groundPoint(o: readonly number[], d: readonly number[], maxD?: n
     x += nth(d, 0) * 0.3;
     y += nth(d, 1) * 0.3;
     z += nth(d, 2) * 0.3;
-    for (const m of here.monsters) {
+    for (const m of currentLocation.monsters) {
       if (!seekable(m)) continue;
       const cy = m.y + 0.6 * m.ty.scale;
       if (Math.hypot(m.x - x, cy - y, m.z - z) < 0.6 + 0.35 * m.ty.scale) return [m.x, m.z];
     }
-    const ci = Math.floor(z / CELL) * MW + Math.floor(x / CELL);
-    if (ci < 0 || ci >= NCELL || level().tile[ci] === TW || level().tile[ci] === TX || doorBlock(ci)) return [px, pz];
+    const ci = Math.floor(z / CELL) * MAP_WIDTH + Math.floor(x / CELL);
+    if (ci < 0 || ci >= CELL_COUNT || currentLevel().tile[ci] === TILE_WALL || currentLevel().tile[ci] === TILE_CRYSTAL || doorBlock(ci))
+      return [px, pz];
     if (y <= 0.05) return [x, z];
     px = x;
     pz = z;
   }
   return [x, z];
 }
-/** 照準の線が地面に着く所（隕鉄の小杖の光の柱が降る所。src/lib/combat.ts の castNow と、詠唱の道の見え方 src/lib/chantfx.ts の drawCastFx が使う） */
+/** 照準の線が地面に着く所（隕鉄の小杖の光の柱が降る所。castNow と、詠唱の道の見え方 drawCastFx が使う） */
 export const starPoint = (): [number, number] => groundPoint(aimOrigin(), viewDir(), 22);
 /** 跳ね返る向き：少し先が床か天井なら上下を、壁なら当たった向きを反す（角なら両方） */
 export function reflectDir(x: number, y: number, z: number, d: readonly number[]): V3 {
@@ -200,10 +206,15 @@ export function reflectDir(x: number, y: number, z: number, d: readonly number[]
     ox = Math.floor(x / CELL),
     oz = Math.floor(z / CELL);
   const solidAt = (a: number, b: number): boolean =>
-    a < 0 || b < 0 || a >= MW || b >= MH || level().tile[b * MW + a] === TW || level().tile[b * MW + a] === TX;
+    a < 0 ||
+    b < 0 ||
+    a >= MAP_WIDTH ||
+    b >= MAP_HEIGHT ||
+    currentLevel().tile[b * MAP_WIDTH + a] === TILE_WALL ||
+    currentLevel().tile[b * MAP_WIDTH + a] === TILE_CRYSTAL;
   let r: V3 = [nth(d, 0), nth(d, 1), nth(d, 2)];
-  const ci = Math.floor(z / CELL) * MW + Math.floor(x / CELL);
-  if (y + nth(d, 1) * s < 0.02 || y + nth(d, 1) * s > (level().ceil[ci] ?? NaN)) {
+  const ci = Math.floor(z / CELL) * MAP_WIDTH + Math.floor(x / CELL);
+  if (y + nth(d, 1) * s < 0.02 || y + nth(d, 1) * s > (currentLevel().ceil[ci] ?? NaN)) {
     r[1] = -nth(r, 1);
     return r;
   }
@@ -219,16 +230,16 @@ export function reflectDir(x: number, y: number, z: number, d: readonly number[]
 }
 /**
  * 照準の先の生き物：見えている敵のうち、目から 28 以内で、照準からの角度が体の大きさの分の内にあり、見通せる物（角度と距離で一番近い物）。
- * 0.1 秒ごとに探し直し、間は前の答えを返す（ui.aimT・ui.crossMon）
+ * 0.1 秒ごとに探し直し、間は前の答えを返す（ui.targetCheckedAtSeconds・ui.crossMon）
  */
 export function aimTarget(): Mob | null {
-  if (clock.time - ui.aimT < 0.1) return ui.crossMon;
-  ui.aimT = clock.time;
+  if (clock.gameTimeSeconds - ui.targetCheckedAtSeconds < 0.1) return ui.crossMon;
+  ui.targetCheckedAtSeconds = clock.gameTimeSeconds;
   ui.crossMon = null;
   const [ox, oy, oz] = aimOrigin(),
     [vx, vy, vz] = viewDir();
   let ba = 1e9;
-  for (const m of here.monsters) {
+  for (const m of currentLocation.monsters) {
     if (!seekable(m) || !m.visible) continue;
     if (m.ty.habitat === 'deep' && (m.rise || 0) < 0.3) continue;
     const cy = m.y + 0.6 * m.ty.scale,
@@ -261,11 +272,11 @@ export function assistPoint(o: readonly number[], kind: string | undefined): V3 
 }
 /**
  * 手元の武器を目に向かって縮める倍率（0.3 から 1）。目の前 0.62 までに壁・閉じた扉があれば、その手前に収まるように縮める
- * （手元の武器を描く src/lib/held.ts の drawViewWeapons と、手元の武器の中の点 heldPoint が使う）
+ * （手元の武器を描く drawViewWeapons と、手元の武器の中の点 heldPoint が使う）
  */
 export function vmScale(): number {
-  const D = here.D;
-  if (!D) return 1;
+  const level = currentLocation.level;
+  if (!level) return 1;
   const [f, r] = handUp(),
     [ex, , ez] = aimOrigin();
   let dw = 0.62;
@@ -273,8 +284,8 @@ export function vmScale(): number {
     for (let st = 0.05; st <= 0.62; st += 0.04) {
       const x = ex + nth(f, 0) * st + nth(r, 0) * side,
         z = ez + nth(f, 2) * st + nth(r, 2) * side,
-        ci = Math.floor(z / CELL) * MW + Math.floor(x / CELL);
-      if (ci < 0 || ci >= NCELL || D.tile[ci] === TW || D.tile[ci] === TX || doorBlock(ci)) {
+        ci = Math.floor(z / CELL) * MAP_WIDTH + Math.floor(x / CELL);
+      if (ci < 0 || ci >= CELL_COUNT || level.tile[ci] === TILE_WALL || level.tile[ci] === TILE_CRYSTAL || doorBlock(ci)) {
         dw = Math.min(dw, st - 0.07);
         break;
       }
@@ -282,13 +293,13 @@ export function vmScale(): number {
   return clamp(dw / 0.62, 0.3, 1);
 }
 /** 手元の武器の形の中の点 p（目から見た 右・上・前）の、世界の中の点（描いた武器と同じく、壁が近いと目に向かって縮み、mirror なら左右を入れ替える）。
- *  歩く時の揺れ（src/lib/held.ts の bob・sway。0.01 より小さい）は足さないので、歩いている間は、描いた武器と少しずれる */
+ *  歩く時の揺れ（bob・sway。0.01 より小さい）は足さないので、歩いている間は、描いた武器と少しずれる */
 function heldPoint(p: readonly number[], mirror: boolean): V3 {
   const [ex, ey, ez] = aimOrigin(),
     [f, r, u] = handUp(),
     q = vmScale(),
-    // 手元の武器と同じく、横に狭い画面では横を縮める（src/lib/held.ts の drawViewWeapons）
-    x = nth(p, 0) * Math.min(1, (gfx.camera.aspect || 1.78) / (16 / 9)) * (mirror ? -1 : 1),
+    // 手元の武器と同じく、横に狭い画面では横を縮める
+    x = nth(p, 0) * Math.min(1, (graphics.camera.aspect || 1.78) / (16 / 9)) * (mirror ? -1 : 1),
     y = nth(p, 1),
     z = nth(p, 2);
   return [
@@ -297,13 +308,13 @@ function heldPoint(p: readonly number[], mirror: boolean): V3 {
     ez + (nth(f, 2) * z + nth(r, 2) * x + nth(u, 2) * y) * q,
   ];
 }
-/** 弓（手元の形が bow の武器 weapon）を引ききった時の矢じりの、世界の中の点。弓でなければ null（形と矢じりは src/lib/hands.ts） */
+/** 弓を引ききった時の矢じりのワールド座標。 */
 export function bowShotPoint(weapon: string | undefined): V3 | null {
   const M = weapon ? VM_MODELS[weapon] : undefined;
   return M && M.kind === 'bow' ? heldPoint(M.shot, false) : null;
 }
 /** 小杖（手 h の、手元の形が wand の武器 weapon）を溜まり具合 k まで掲げた時の、先の玉の世界の中の点（玉はここから飛ぶ）。小杖でなければ null。
- *  描く姿と同じく、放った後（src/lib/combat.ts の castNow が入れる vmKick から、振り下ろして戻るまで）は、振っている姿の玉
+ *  描く姿と同じく、放った後（castNow が入れる weaponKickTime から、振り下ろして戻るまで）は、振っている姿の玉
  *  （放ったその時は、溜めて放ったなら掲げた所、溜めずに撃ったなら少しだけ上げた所） */
 export function wandPoint(h: string, weapon: string | undefined, k: number): V3 | null {
   const M = weapon ? VM_MODELS[weapon] : undefined;
@@ -311,16 +322,19 @@ export function wandPoint(h: string, weapon: string | undefined, k: number): V3 
   // 両手の杖（満ち月の長杖）は、右手の側に1本だけ描くので、左手で撃つ時も右手の姿の月から。左手で溜める間は少しだけ掲げる（M.lowL）
   const s: 'L' | 'R' = h === 'L' && !M.two ? 'L' : 'R',
     kk = M.lowL && h === 'L' ? k * M.lowL : k;
-  return heldPoint(vmWandAt(M, vmWandPose(M, kk, clock.time - (vmKick[s] || -9), vmKickLift[s]), M.orb), s === 'L');
+  return heldPoint(vmWandAt(M, vmWandPose(M, kk, clock.gameTimeSeconds - (weaponKickTime[s] || -9), bowReleaseDraw[s]), M.orb), s === 'L');
 }
 /** 連弩（手 h の、手元の形が xbow の武器 weapon）を溜まり具合 k まで向けた時の、台座に乗せた矢じり（at が 'shot'。矢はここから飛ぶ）か
  *  箱の上（'box'。詠唱の円はここのまわり）の、世界の中の点。連弩でなければ null。
- *  描く姿と同じく、続けて n 本撃つ間（src/lib/combat.ts の castNow が入れる vmKick から）は、跳ねる弩の点 */
+ *  描く姿と同じく、続けて n 本撃つ間（castNow が入れる weaponKickTime から）は、跳ねる弩の点 */
 export function xbowPoint(h: string, weapon: string | undefined, k: number, at: 'shot' | 'box', n = 3): V3 | null {
   const M = weapon ? VM_MODELS[weapon] : undefined;
   if (!M || M.kind !== 'xbow') return null;
   const s: 'L' | 'R' = h === 'L' ? 'L' : 'R';
-  return heldPoint(vmWandAt(M, vmXbowPose(M, k, clock.time - (vmKick[s] || -9), vmKickLift[s], n), M[at]), s === 'L');
+  return heldPoint(
+    vmWandAt(M, vmXbowPose(M, k, clock.gameTimeSeconds - (weaponKickTime[s] || -9), bowReleaseDraw[s], n), M[at]),
+    s === 'L',
+  );
 }
 /** 籠手（手 h の、手元の形が gaunt の武器 weapon）を溜まり具合 k まで上げた時の、手のひら（光線が出る所）か甲の水晶 at の、世界の中の点。籠手でなければ null。
  *  手 h が光線を撃っている間（fight.beamRun。発動で撃つ物は除く）は、撃っている姿（開いた手。撃ち始めの押し返しと震えも、描く姿と同じ）。
@@ -330,7 +344,7 @@ export function gauntPoint(h: string, weapon: string | undefined, k: number, at:
   if (!M || M.kind !== 'gaunt') return null;
   const br = fight.beamRun,
     firing = !!br && !br.auto && br.h === h;
-  return heldPoint(vmWandAt(M, vmGauntPose(M, firing ? 1 : k, firing && br ? clock.time - br.at : -1), M[at]), h === 'L');
+  return heldPoint(vmWandAt(M, vmGauntPose(M, firing ? 1 : k, firing && br ? clock.gameTimeSeconds - br.at : -1), M[at]), h === 'L');
 }
 /**
  * 撃つ所 o と向き d（長さ1）：弓（weapon）は構えた矢じりから、小杖は先の玉（wandPoint。詠唱した時は掲げた所）から、連弩は溜めきった姿の台座の矢じり（xbowPoint。続けて撃つ本数 n）から、

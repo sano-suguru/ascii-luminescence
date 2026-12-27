@@ -1,8 +1,4 @@
-// 生き物の表 MTYPES と、生き物の強さの表 MSTAT。
-// MTYPES は、探索の途中で種類が足される（その階の主 lord・忘れられた獣 X・王の影 final・図鑑の見本 __gal・試しの間の的）ので、表そのものは書き換えてよい。
-// 足された種類は、次に置き換えられるまで残る（前の階・前の探索の lord も残る）。読む側は、今の階の主かどうかを here.D などで見ること。
-// 足された種類も、初めからある種類と同じ MTYPES[key] で読むので、状態の入れ物ではなく、この表のモジュールに置く。
-
+// MONSTER_TYPES には前の階や前の探索の主も残る。表にいるだけでは今の階の主とは限らない。
 import type { Color } from './color.ts';
 import type { BeastBody } from './bodies/lords.ts';
 import { DUMMY_KINDS } from './names.ts';
@@ -38,7 +34,7 @@ export interface MonsterType {
   /** 住む所（bog・amph・lava・deep） */
   habitat?: string;
   heavy?: boolean;
-  /** 体の内側に暗い地を敷いて、文字の間から後ろが透けないようにする（src/lib/bodies/backing.ts） */
+  /** 体の内側に暗い地を敷いて、文字の間から後ろが透けないようにする */
   solid?: boolean;
   golem?: boolean;
   dragon?: boolean;
@@ -48,24 +44,24 @@ export interface MonsterType {
   flier?: boolean;
   peaceful?: boolean;
   invisible?: boolean;
-  /** 倒れても、骨の山から一度だけ起き上がる（骸骨兵。火で倒れた時と、骨の山を打たれた時は起き上がらない。src/lib/combat.ts の damageMonster） */
+  /** 倒れても、骨の山から一度だけ起き上がる（骸骨兵。火で倒れた時と、骨の山を打たれた時は起き上がらない） */
   rise?: boolean;
-  /** 打たれるたびに、残った体力を分け合って2つに分かれる（ピンクゼリー。火で受けた傷では分かれない。src/lib/combat.ts の splitBody） */
+  /** 打たれるたびに、残った体力を分け合って2つに分かれる（ピンクゼリー。火で受けた傷では分かれない） */
   split?: boolean;
-  /** 正面からの攻撃が通りにくい（動く鎧。上から落ちる攻撃は通る。向き直るのが遅い。src/lib/combat.ts の applyHit） */
+  /** 正面からの攻撃が通りにくい（動く鎧。上から落ちる攻撃は通る。向き直るのが遅い） */
   guard?: boolean;
-  /** 体力が半分を切ると、この鍵の種類に変わる（人狼が狼の姿に。src/lib/monsters.ts の shapeShift。呼ぶのは src/lib/combat.ts の damageMonster） */
+  /** 体力が半分を切ると、この鍵の種類に変わる（人狼が狼の姿に。shapeShift。呼ぶのは damageMonster） */
   shift?: string;
-  /** 近づいて殴る代わりに、離れて光の矢を撃つ（天使。src/lib/foeshots.ts の shooterStep。間を保って動く。src/lib/monsters.ts の chooseNext） */
+  /** 近づいて殴る代わりに、離れて光の矢を撃つ（天使。shooterStep。間を保って動く） */
   shooter?: boolean;
-  /** 見た目（形の上に足す特徴。人型・四つ足・死者・主。src/lib/bodies/build.ts の addLooks が足し、人型の主は元の生き物から引き継ぐ） */
+  /** 見た目（形の上に足す特徴。人型・四つ足・死者・主。addLooks が足し、人型の主は元の生き物から引き継ぐ） */
   look?: string | null | undefined;
   /** ここから下は、探索の途中で足される種類（その階の主 lord・王の影 final・忘れられた獣 X と図鑑の見本・試しの間の的）だけが持つ欄 */
   /** 主：元の生き物の記号（王の影は 'final'） */
   sk?: string;
   /** 主と王の影 */
   boss?: boolean;
-  /** 忘れられた獣（src/lib/bodies/lords.ts の makeBeastType） */
+  /** 忘れられた獣 */
   beast?: boolean;
   /** 忘れられた獣の体の作り（翼・脚・目など） */
   spec?: BeastBody;
@@ -78,7 +74,7 @@ export interface MonsterType {
 }
 
 /** 生き物の表（種類の記号 → 種類） */
-export const MTYPES: Record<string, MonsterType> = {
+export const MONSTER_TYPES: Record<string, MonsterType> = {
   r: {
     ch: 'r',
     name: 'ネズミ',
@@ -659,7 +655,7 @@ export const MTYPES: Record<string, MonsterType> = {
 
 /**
  * 生き物の強さ [体力, 最小のダメージ, 最大のダメージ, 攻撃の間の秒]（このゲームの数。段ごとに決めた）。
- * final・final2 は王の影の一つ目と二つ目の姿、dummy などは試しの間の的。表に無い種類は、src/lib/monsters.ts の statOf が並の強さにする
+ * final・final2 は王の影の一つ目と二つ目の姿、dummy などは試しの間の的。表に無い種類は、statOf が並の強さにする
  */
 export const MSTAT: Partial<Record<string, readonly [number, number, number, number]>> = {
   r: [5, 1, 3, 1.0],

@@ -1,71 +1,61 @@
-// テストの道具：詠唱と当たり（src/lib/combat.ts）・照準と線（aim.ts の doorBlock など）・術の中身（gear.ts の specOf・resetRunes・applyOpen）・術の音（audio.ts の castSound）・
-// 結果の画面（results.ts）・プレイヤーの動き（player.ts）・生き物の動き（monsters.ts の updateMonster）を、たくさんの場合で呼び、結果を1つの文字列にまとめる。
-// F は関数をまとめた物。fight.test.mjs が、この文字列の指紋を確かめる。
-// 階は Node で本物の迷宮を生成する（gen-places.ts の全部の場所）ので、迷宮の生成を変えると、この指紋も変わる。
-// 1つの場合では、本物の階に、表の全部の種類の生き物をいろいろな状態で置き、両手の武器と枠（性質・効き方・発動）と特性と加護をシードの乱数で選んで、
-// 武器の種類ごとの詠唱・当たり・反応・ダメージ・プレイヤーの傷・生き物とプレイヤーの動きを、決まった「場面」と乱数の両方で呼ぶ。
-// 遅れて起きること（fight.laters・fight.zapQueue）と setTimeout は、ゲームの時計を進めながら、ここで流す（ゲームでは毎フレームの処理が流す。src/lib/projs.ts の updateZones など）。
-// 返す値と、呼ぶたびの状態（プレイヤー・生き物・飛ぶ物などの戦いの状態・火と地面のマス・粒子・伝言・画面の部品・音の記録・保存した物）と、
-// 見た目の乱数と音の乱数を引いた数を記録する。テストを .mjs で書くのは、偽の画面の部品・偽の Web Audio を、本物の型に合わせられないため。
-// 書き換えた状態と、document・window・localStorage・performance・setTimeout・Math.random・音の乱数は、終わったら元に戻す。
+// フレーム処理を通らないので、遅れて当たる攻撃とタイマーもゲームの時計に合わせて進める。
 import { sndInit } from '../../src/lib/audio.ts';
 import { addLooks } from '../../src/lib/bodies/build.ts';
-import { MTYPES } from '../../src/lib/creatures.ts';
+import { MONSTER_TYPES } from '../../src/lib/creatures.ts';
 import { makeRune } from '../../src/lib/gear.ts';
 import { makeHistory } from '../../src/lib/history.ts';
 import { makeBeastType } from '../../src/lib/bodies/lords.ts';
 import { DEBRIS_MAX } from '../../src/lib/debris.ts';
 import { makeMonster } from '../../src/lib/monsters.ts';
-import { P } from '../../src/lib/particles.ts';
+import { particles } from '../../src/lib/particles.ts';
 import { setSoundRand } from '../../src/lib/random.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 import { RUNE_TYPES, TRAITS } from '../../src/lib/runes.ts';
 import {
-  SND,
-  adv,
+  soundState,
+  adventure,
   beamHold,
   blaze,
-  buf,
+  renderCounts,
   clock,
   edge,
   fight,
   gear,
-  gfx,
-  here,
+  graphics,
+  currentLocation,
   keys,
-  msgs,
+  logMessages,
   player,
   saved,
   stealth,
   ui,
   vfx,
-  vmKick,
-  vmKickLift,
+  weaponKickTime,
+  bowReleaseDraw,
 } from '../../src/lib/state.ts';
 import {
   CELL,
-  D4,
+  CARDINAL_DIRECTIONS,
   LQ_BOG,
   LQ_DEEP,
   LQ_LAVA,
   LQ_WATER,
-  MW,
-  NCELL,
+  MAP_WIDTH,
+  CELL_COUNT,
   SF_BRIM,
   SF_ICE,
   SF_MUD,
-  TC,
-  TF,
-  TP,
-  TX,
-  cpos,
+  TILE_CHASM,
+  TILE_FLOOR,
+  TILE_PILLAR,
+  TILE_CRYSTAL,
+  cellCenter,
 } from '../../src/lib/world.ts';
 import { fakeAudioClass } from './fake-audio.mjs';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
 import { plain, swapGlobals } from './ui-cases.mjs';
-import { VISUAL_KEYS, asPhase, stateFp } from './case-out.mjs';
+import { snapshotRunStats, VISUAL_KEYS, asPhase, stateFp } from './case-out.mjs';
 
-/** 確かめる関数の名前（場合が全部を呼ぶか、fight.test.mjs が確かめる） */
 export const NAMES = [
   'castNow',
   'meleeCast',
@@ -233,7 +223,7 @@ export const text = (v) =>
                   : k === 'ty' && x && typeof x === 'object'
                     ? (x.name ?? 'ty')
                     : k !== '' && x && typeof x === 'object' && 'ty' in x && 'cx' in x
-                      ? `#${here.monsters.indexOf(x)}`
+                      ? `#${currentLocation.monsters.indexOf(x)}`
                       : x,
   );
 /** 写しから元に戻す（写しに無い欄は消す） */
@@ -343,40 +333,40 @@ export async function fightCases(F, seeds, page) {
   const env = await loadEnv(),
     out = [];
   const keep = {
-    here: { ...here },
-    adv: { ...adv },
+    currentLocation: { ...currentLocation },
+    adventure: { ...adventure },
     player: { ...player },
     ui: { ...ui },
     vfx: { ...vfx },
     blaze: { ...blaze },
     fight: { ...fight },
     stealth: { ...stealth },
-    SND: { ...SND },
-    buf: { ...buf },
+    soundState: { ...soundState },
+    renderCounts: { ...renderCounts },
     gear: { ...gear },
-    gfx: { ...gfx },
+    graphics: { ...graphics },
     edge: { ...edge },
-    vmKick: { ...vmKick },
-    vmKickLift: { ...vmKickLift },
+    vmKick: { ...weaponKickTime },
+    vmKickLift: { ...bowReleaseDraw },
     beamHold: JSON.parse(JSON.stringify(beamHold)),
     keys: { ...keys },
-    saved: { ...saved, BOOK: saved.BOOK, META: saved.META },
-    time: clock.time,
-    lord: MTYPES['lord'],
-    X: MTYPES['X'],
+    saved: { ...saved, knownReactions: saved.knownReactions, progress: saved.progress },
+    time: clock.gameTimeSeconds,
+    lord: MONSTER_TYPES['lord'],
+    X: MONSTER_TYPES['X'],
     random: Math.random,
     sound: setSoundRand(Math.random),
-    msgs: [...msgs],
+    msgs: [...logMessages],
   };
   const LOOK_FIELDS = ['look', 'form', 'trail', 'col', 'lcol'],
-    keptTypes = Object.entries(MTYPES).map(([k, t]) => [k, LOOK_FIELDS.map((f) => [f, Object.getOwnPropertyDescriptor(t, f)])]);
+    keptTypes = Object.entries(MONSTER_TYPES).map(([k, t]) => [k, LOOK_FIELDS.map((f) => [f, Object.getOwnPropertyDescriptor(t, f)])]);
   addLooks();
   const alog = [],
     stored = [],
     timers = fakeTimers();
   let msgN = 0,
     noStore = false;
-  msgs.push = (...a) => (msgN++, Array.prototype.push.apply(msgs, a));
+  logMessages.push = (...a) => (msgN++, Array.prototype.push.apply(logMessages, a));
   const restoreGlobals = swapGlobals({
     document: page.document,
     window: { AudioContext: fakeAudioClass(alog, 'running') },
@@ -387,13 +377,13 @@ export async function fightCases(F, seeds, page) {
       },
       getItem: () => null,
     },
-    performance: { now: () => clock.time * 1000 },
+    performance: { now: () => clock.gameTimeSeconds * 1000 },
     setTimeout: timers.setTimeout,
     clearTimeout: timers.clearTimeout,
   });
   try {
     Math.random = mulberry32(1);
-    Object.assign(SND, { ctx: null, master: null, inp: null, wet: null, noise: null, on: true });
+    Object.assign(soundState, { ctx: null, master: null, input: null, wet: null, noise: null, on: true });
     sndInit();
     for (let s = 1; s <= seeds; s++) {
       const r = mulberry32(s * 48271 + 11),
@@ -410,43 +400,49 @@ export async function fightCases(F, seeds, page) {
       timers.clear();
       stored.length = 0;
       alog.length = 0;
-      msgs.length = 0;
+      logMessages.length = 0;
       const place = pick(PLACES);
-      adv.runSeed = (r() * 4294967296) >>> 0;
-      adv.shotN = 0;
-      Object.assign(here, {
+      adventure.runSeed = (r() * 4294967296) >>> 0;
+      adventure.shotSequence = 0;
+      Object.assign(currentLocation, {
         depth: place.depth,
         branch: place.branch ? { ...place.branch } : null,
         realm: place.realm ? { ...place.realm } : null,
         inter: place.inter ? { ...place.inter } : null,
       });
-      const res = gen(env, (r() * 4294967296) >>> 0, place, adv.runSeed);
-      if (res.lordType) MTYPES['lord'] = res.lordType;
-      if (res.beastType) MTYPES['X'] = res.beastType;
+      const res = gen(env, (r() * 4294967296) >>> 0, place, adventure.runSeed);
+      if (res.lordType) MONSTER_TYPES['lord'] = res.lordType;
+      if (res.beastType) MONSTER_TYPES['X'] = res.beastType;
       const D = res.level;
-      here.D = D;
-      here.fixtures = D.fixtures;
-      adv.HIST = makeHistory(adv.runSeed);
-      adv.HIST_SEED = adv.runSeed;
-      saved.BOOK = new Set(chance(0.5) ? [] : ['steam', 'blast']);
-      saved.META = { lore: Math.floor(r() * 200), spent: Math.floor(r() * 50), unl: [], grave: null, trials: [] };
-      saved.LEGEND = null;
-      saved.DEVALL = chance(0.5);
-      adv.runTrials = chance(0.3) ? ['dusk'] : [];
-      adv.dead = false;
-      adv.won = false;
-      adv.PLAYER_MAX = 40 + Math.floor(r() * 3) * 4;
-      adv.lvl = { n: 1 + Math.floor(r() * 5), exp: Math.floor(r() * 30), pending: 0, bless: {}, strata: new Set() };
-      for (const b of BLESS_KEYS) if (chance(0.35)) adv.lvl.bless[b] = 1 + Math.floor(r() * 2);
-      adv.runStats = { kills: 0, t0: 0, maxDepth: here.depth, book0: chance(0.5) ? 0 : 1, beastsNew: Math.floor(r() * 2) };
-      adv.runState = { startChosen: true, altar1: true, taken: new Set(), lordsDone: new Set(), bodyOpen: Math.floor(r() * 3) };
+      currentLocation.level = D;
+      currentLocation.fixtures = D.fixtures;
+      adventure.history = makeHistory(adventure.runSeed);
+      adventure.historySeed = adventure.runSeed;
+      saved.knownReactions = new Set(chance(0.5) ? [] : ['steam', 'blast']);
+      saved.progress = { lore: Math.floor(r() * 200), spent: Math.floor(r() * 50), unl: [], grave: null, trials: [] };
+      saved.legend = null;
+      saved.unlockAll = chance(0.5);
+      adventure.runTrials = chance(0.3) ? ['dusk'] : [];
+      adventure.dead = false;
+      adventure.won = false;
+      adventure.maxHp = 40 + Math.floor(r() * 3) * 4;
+      adventure.progress = { n: 1 + Math.floor(r() * 5), exp: Math.floor(r() * 30), pending: 0, bless: {}, strata: new Set() };
+      for (const b of BLESS_KEYS) if (chance(0.35)) adventure.progress.bless[b] = 1 + Math.floor(r() * 2);
+      adventure.runStats = {
+        kills: 0,
+        startedAtSeconds: 0,
+        maxDepth: currentLocation.depth,
+        initialReactionCount: chance(0.5) ? 0 : 1,
+        beastsNew: Math.floor(r() * 2),
+      };
+      adventure.runState = { startChosen: true, altar1: true, taken: new Set(), lordsDone: new Set(), bodyOpen: Math.floor(r() * 3) };
       Object.assign(ui, {
         started: true,
         gallery: null,
         godMode: chance(0.1),
         invOpen: false,
         tallMsg: chance(0.3),
-        aimT: -9,
+        targetCheckedAtSeconds: -9,
         crossMon: null,
         graveCands: [],
         graveSel: 0,
@@ -455,22 +451,22 @@ export async function fightCases(F, seeds, page) {
         noticeMsgT: {},
         hintSeq: 0,
       });
-      Object.assign(here, { finalSt: null, trans: null, lockCell: -1 });
-      clock.time = 20 + r() * 100;
+      Object.assign(currentLocation, { finalEncounter: null, transition: null, lockCell: -1 });
+      clock.gameTimeSeconds = 20 + r() * 100;
       Object.assign(vfx, { shake: 0, flash: 0, hurtFlash: 0, zapFlash: null });
-      buf.pN = 0;
+      renderCounts.particleCount = 0;
       stealth.sneak = chance(0.3);
       stealth.range = 6 + r() * 10;
-      SND.on = true;
+      soundState.on = true;
       // 偽の Web Audio の時計は止まっているので、続けて鳴らさない音（当たり・画面の音）の時刻を、場合ごとに戻す
-      SND.hitT = SND.tickT = -1;
+      soundState.lastHitSeconds = soundState.lastUiTickSeconds = -1;
       Object.assign(blaze, {
-        fire: new Float32Array(NCELL),
-        fuel: new Float32Array(NCELL),
-        burnt: new Uint8Array(NCELL),
-        cellFlag: new Uint8Array(NCELL),
-        fireLight: new Float32Array(NCELL),
-        scent: new Float32Array(NCELL),
+        fire: new Float32Array(CELL_COUNT),
+        fuel: new Float32Array(CELL_COUNT),
+        burnt: new Uint8Array(CELL_COUNT),
+        cellFlag: new Uint8Array(CELL_COUNT),
+        fireLight: new Float32Array(CELL_COUNT),
+        scent: new Float32Array(CELL_COUNT),
         burning: [],
         frozen: new Map(),
         trampled: [],
@@ -495,19 +491,19 @@ export async function fightCases(F, seeds, page) {
         rallyMotes: [],
         debris: [],
       });
-      Object.assign(vmKick, { L: -9, R: -9 });
-      Object.assign(vmKickLift, { L: 1, R: 1 });
+      Object.assign(weaponKickTime, { L: -9, R: -9 });
+      Object.assign(bowReleaseDraw, { L: 1, R: 1 });
       for (const h of ['L', 'R']) Object.assign(beamHold[h], { hold: 0, last: -9 });
       Object.assign(edge, { t: 0, k: '', idle: 0, hint: 0 });
       for (const k of Object.keys(keys)) delete keys[k];
-      gfx.camera = fakeCamera();
-      gfx.U = fakeUniforms();
-      gfx.finalPass = { uniforms: { uHeat: { value: 0 } } };
-      gfx.cellTex = { needsUpdate: false };
+      graphics.camera = fakeCamera();
+      graphics.uniforms = fakeUniforms();
+      graphics.finalPass = { uniforms: { uHeat: { value: 0 } } };
+      graphics.cellTexture = { needsUpdate: false };
       const floors = [];
-      for (let i = 0; i < NCELL; i++) if (D.tile[i] === TF) floors.push(i);
+      for (let i = 0; i < CELL_COUNT; i++) if (D.tile[i] === TILE_FLOOR) floors.push(i);
       const c0 = pick(floors),
-        [px, pz] = cpos(c0);
+        [px, pz] = cellCenter(c0);
       Object.assign(player, {
         x: px,
         z: pz,
@@ -517,7 +513,7 @@ export async function fightCases(F, seeds, page) {
         pitch: (r() - 0.5) * 0.6,
         eye: 1.62,
         bob: 0,
-        hp: adv.PLAYER_MAX,
+        hp: adventure.maxHp,
         rally: chance(0.6) ? r() * 10 : 0,
         roll: null,
         lunge: null,
@@ -529,12 +525,12 @@ export async function fightCases(F, seeds, page) {
       const near = (rr) => {
         const cx = Math.floor((player.x + (r() - 0.5) * rr) / CELL),
           cz = Math.floor((player.z + (r() - 0.5) * rr) / CELL);
-        return Math.max(0, Math.min(NCELL - 1, cz * MW + cx));
+        return Math.max(0, Math.min(CELL_COUNT - 1, cz * MAP_WIDTH + cx));
       };
       const nearFloor = (rr) => {
         for (let k = 0; k < 20; k++) {
           const i = near(rr);
-          if (D.tile[i] === TF) return i;
+          if (D.tile[i] === TILE_FLOOR) return i;
         }
         return c0;
       };
@@ -547,7 +543,7 @@ export async function fightCases(F, seeds, page) {
         if (w === 2) D.liquid[i] = pick([LQ_WATER, LQ_DEEP, LQ_BOG]);
         if (w === 3) D.surface[i] = pick([SF_ICE, SF_MUD, SF_BRIM]);
         if (w === 4) D.thin[i] = 1;
-        if (w === 5 && i !== c0) D.tile[i] = pick([TC, TX]);
+        if (w === 5 && i !== c0) D.tile[i] = pick([TILE_CHASM, TILE_CRYSTAL]);
         if (w === 6 && i !== c0) D.liquid[i] = LQ_LAVA;
         if (w === 7) blaze.fire[i] = r();
         if (w === 8) D.bridge[i] = 1;
@@ -583,15 +579,17 @@ export async function fightCases(F, seeds, page) {
       gear.castSt = null;
       gear.swapSt = chance(0.1) ? { t: 0, dur: 1, snap: null, last: 0 } : null;
       // 生き物：階に湧く物の一部と、表の全部の種類（プレイヤーのまわりに）
-      here.monsters = [];
-      const kinds = Object.keys(MTYPES).filter((k) => MTYPES[k].col && !MTYPES[k].dummy);
-      for (const sp of D.spawns.slice(0, 8)) if (MTYPES[sp.key]) here.monsters.push(makeMonster({ ...sp }));
+      currentLocation.monsters = [];
+      const kinds = Object.keys(MONSTER_TYPES).filter((k) => MONSTER_TYPES[k].col && !MONSTER_TYPES[k].dummy);
+      for (const sp of D.spawns.slice(0, 8)) if (MONSTER_TYPES[sp.key]) currentLocation.monsters.push(makeMonster({ ...sp }));
       for (const key of kinds) {
         if (!chance(0.5)) continue;
         const i = nearFloor(chance(0.6) ? 6 : 14);
-        here.monsters.push(makeMonster({ key, cx: i % MW, cz: (i / MW) | 0, g: chance(0.4) ? 1 : -1, lead: chance(0.5) }));
+        currentLocation.monsters.push(
+          makeMonster({ key, cx: i % MAP_WIDTH, cz: (i / MAP_WIDTH) | 0, g: chance(0.4) ? 1 : -1, lead: chance(0.5) }),
+        );
       }
-      const mons = here.monsters.filter(Boolean);
+      const mons = currentLocation.monsters.filter(Boolean);
       for (const m of mons) {
         m.hp = m.maxHp = 5 + Math.floor(r() * 40);
         if (chance(0.5)) Object.assign(m, { x: player.x + (r() - 0.5) * 5, z: player.z + (r() - 0.5) * 5 });
@@ -611,20 +609,20 @@ export async function fightCases(F, seeds, page) {
             poison: chance(0.3) ? r() * 3 : 0,
             shock: chance(0.3) ? r() : 0,
           };
-        if (chance(0.3)) m.playerT = clock.time - r() * 3;
+        if (chance(0.3)) m.playerT = clock.gameTimeSeconds - r() * 3;
         if (chance(0.2)) m.rise = r();
         if (chance(0.2)) m.surf = r();
         if (chance(0.1)) m.hidden = true;
         if (chance(0.2)) m.flee = r() * 2;
         if (m.ty.conj && !m.blades) m.blades = [{ a: 0, x: m.x, y: 1.5, z: m.z }];
       }
-      const foes = () => here.monsters.filter((m) => m && !m.dead && !m.ty.critter && !m.ty.peaceful);
-      const anyMon = () => pick(here.monsters.filter(Boolean));
+      const foes = () => currentLocation.monsters.filter((m) => m && !m.dead && !m.ty.critter && !m.ty.peaceful);
+      const anyMon = () => pick(currentLocation.monsters.filter(Boolean));
       const calls = [];
       const state = () =>
         text({
           player: { ...player },
-          mons: here.monsters,
+          mons: currentLocation.monsters,
           fight: { ...fight, laters: fight.laters.map((l) => [l.t, !!l.done]), zapQueue: fight.zapQueue.map((z) => [z.t, !!z.done]) },
           vfx,
           blaze: {
@@ -645,9 +643,16 @@ export async function fightCases(F, seeds, page) {
             items: D.items,
             flags: [D.swimMsg, D.iceMsg, D.crackMsg],
           },
-          adv: { lvl: adv.lvl, runStats: adv.runStats, runState: adv.runState, dead: adv.dead, won: adv.won, max: adv.PLAYER_MAX },
+          adv: {
+            lvl: adventure.progress,
+            runStats: snapshotRunStats(adventure.runStats),
+            runState: adventure.runState,
+            dead: adventure.dead,
+            won: adventure.won,
+            max: adventure.maxHp,
+          },
           ui: {
-            aimT: ui.aimT,
+            aimT: ui.targetCheckedAtSeconds,
             crossMon: ui.crossMon,
             graveCands: ui.graveCands.map((x) => x.uid),
             graveSel: ui.graveSel,
@@ -655,20 +660,20 @@ export async function fightCases(F, seeds, page) {
           },
           hands: gear.hands,
           bag: gear.bag.map((x) => x.uid),
-          here: { trans: here.trans, branch: here.branch },
+          here: { trans: currentLocation.transition, branch: currentLocation.branch },
           beamHold,
-          vmKick,
-          vmKickLift,
+          vmKick: weaponKickTime,
+          vmKickLift: bowReleaseDraw,
           edge,
-          cam: gfx.camera,
-          U: gfx.U,
-          heat: gfx.finalPass.uniforms.uHeat.value,
-          pN: buf.pN,
-          p: Object.values(P)
-            .map((a) => hashArr(a, 0, buf.pN))
+          cam: graphics.camera,
+          U: graphics.uniforms,
+          heat: graphics.finalPass.uniforms.uHeat.value,
+          pN: renderCounts.particleCount,
+          p: Object.values(particles)
+            .map((a) => hashArr(a, 0, renderCounts.particleCount))
             .join(''),
-          book: [...saved.BOOK],
-          meta: saved.META,
+          book: [...saved.knownReactions],
+          meta: saved.progress,
           fn: FN_FIELDS.map(([f, k]) => F[f][k]),
         });
       const call = (name, ...args) => {
@@ -691,7 +696,7 @@ export async function fightCases(F, seeds, page) {
           msg: msgN - g0,
           timers: timers.st.n - t0,
           state: stateFp(state(), fnv),
-          msgs: msgs.map((m) => m.html).join('|'),
+          msgs: logMessages.map((m) => m.html).join('|'),
         });
         return ret;
       };
@@ -701,9 +706,9 @@ export async function fightCases(F, seeds, page) {
       const tidy = () => Object.assign(fight, { projs: [], boltFx: [], debris: [] });
       // ゲームの時計を進め、遅れて起きることと setTimeout を流す
       const tick = (dt) => {
-        clock.time += dt;
+        clock.gameTimeSeconds += dt;
         for (const l of fight.laters)
-          if (!l.done && l.t <= clock.time) {
+          if (!l.done && l.t <= clock.gameTimeSeconds) {
             l.done = true;
             try {
               asPhase(calls.length, () => l.fn());
@@ -865,15 +870,16 @@ export async function fightCases(F, seeds, page) {
         const m = pick(fs);
         // 水の中（伝わる・効きが増す）
         if (chance(0.5)) {
-          const ci = m.cz * MW + m.cx;
+          const ci = m.cz * MAP_WIDTH + m.cx;
           D.liquid[ci] = LQ_WATER;
-          for (const o of fs) if (chance(0.4)) D.liquid[o.cz * MW + o.cx] = LQ_DEEP;
+          for (const o of fs) if (chance(0.4)) D.liquid[o.cz * MAP_WIDTH + o.cx] = LQ_DEEP;
         }
         const w = Math.floor(r() * 8);
         if (w === 0) call('chainLightning', m, 1 + Math.floor(r() * 3), 3, 1 + r());
         else if (w === 1) call('conductWater', m, 4);
-        else if (w === 2) call('landElem', sp0('orb', pick(ELEMS)), m.x, 0.3, m.z, pick([m.cz * MW + m.cx, -1, NCELL, nearFloor(8)]));
-        else if (w === 3) call('burstFire', pick([m.cz * MW + m.cx, nearFloor(8)]), r() * 2, 0.9);
+        else if (w === 2)
+          call('landElem', sp0('orb', pick(ELEMS)), m.x, 0.3, m.z, pick([m.cz * MAP_WIDTH + m.cx, -1, CELL_COUNT, nearFloor(8)]));
+        else if (w === 3) call('burstFire', pick([m.cz * MAP_WIDTH + m.cx, nearFloor(8)]), r() * 2, 0.9);
         else if (w === 4) {
           const i = nearFloor(chance(0.5) ? 2 : 10);
           D.gas[i] = 0.5;
@@ -892,16 +898,16 @@ export async function fightCases(F, seeds, page) {
         const m = pick(fs);
         const w = Math.floor(r() * 6);
         if (w === 0) m.sleep = true;
-        if (w === 1 && here.branch) {
+        if (w === 1 && currentLocation.branch) {
           m.key = 'lord';
-          saved.LEGEND = null;
+          saved.legend = null;
         }
         if (w === 2) {
           m.key = 'final';
           m.invulnT = chance(0.5) ? 1 : 0;
         }
         if (w === 3) m.ty = { ...m.ty, dummy: true };
-        if (chance(0.5)) m.playerT = clock.time;
+        if (chance(0.5)) m.playerT = clock.gameTimeSeconds;
         if (chance(0.3)) m.hp = 1;
         call('damageMonster', m, pick([0, 1, 5, 30, 200]), pick(['blade', 'fire', 'magic', 'env', 'thunder']));
         if (chance(0.3)) call('hitReact', m, pick([1, 6, 20]));
@@ -934,25 +940,25 @@ export async function fightCases(F, seeds, page) {
       const fallen = [];
       for (let k = 0; k < DEBRIS_MAX + 3; k++) {
         const i = nearFloor(6),
-          m = makeMonster({ key: pick(kinds), cx: i % MW, cz: (i / MW) | 0, g: 1 });
-        here.monsters.push(m);
+          m = makeMonster({ key: pick(kinds), cx: i % MAP_WIDTH, cz: (i / MAP_WIDTH) | 0, g: 1 });
+        currentLocation.monsters.push(m);
         fallen.push(m);
-        m.playerT = clock.time;
+        m.playerT = clock.gameTimeSeconds;
         call('damageMonster', m, 9999, pick(['blade', 'fire', 'magic', 'thunder']));
         tick(0.1);
       }
       const cap = { bodies: fight.debris.length, hurried: fight.debris.filter((d) => d.hurry !== Infinity).length };
-      here.monsters = here.monsters.filter((m) => !fallen.includes(m));
+      currentLocation.monsters = currentLocation.monsters.filter((m) => !fallen.includes(m));
       // ---- 場面：照準と線
       tidy();
       for (let k = 0; k < 6; k++) {
-        gfx.camera.position.set(player.x, player.eye, player.z);
+        graphics.camera.position.set(player.x, player.eye, player.z);
         const i = near(10);
         call('doorBlock', D.doors.length && chance(0.5) ? pick(D.doors).i : i);
         call('losClear', player.x, 1.2, player.z, player.x + (r() - 0.5) * 20, r() * 3, player.z + (r() - 0.5) * 20);
         call('groundPoint', [player.x, 1.5, player.z], dir(), chance(0.5) ? undefined : 8);
         call('reflectDir', player.x + (r() - 0.5) * 4, r() * 4, player.z + (r() - 0.5) * 4, dir());
-        if (chance(0.5)) ui.aimT = -9;
+        if (chance(0.5)) ui.targetCheckedAtSeconds = -9;
         call('aimTarget');
         call('assistPoint', [player.x, 1.5, player.z], pick(['bolt', 'beam', 'orb', undefined]));
         call('shotFrame', pick(['L', 'R']), chance(0.5), pick(['bolt', 'beam', undefined]));
@@ -974,10 +980,17 @@ export async function fightCases(F, seeds, page) {
         const fl = foes().filter((o) => o.ty.flier);
         if (fl.length) {
           ui.crossMon = pick(fl);
-          ui.aimT = clock.time;
+          ui.targetCheckedAtSeconds = clock.gameTimeSeconds;
           call('assistPoint', [player.x, 1.5, player.z], 'bolt');
         }
-        call('landElem', sp0('orb', 'fire'), player.x, 0.3, player.z, Math.floor(player.z / CELL) * MW + Math.floor(player.x / CELL));
+        call(
+          'landElem',
+          sp0('orb', 'fire'),
+          player.x,
+          0.3,
+          player.z,
+          Math.floor(player.z / CELL) * MAP_WIDTH + Math.floor(player.x / CELL),
+        );
         if (foes().length && chance(0.5)) {
           const fl = foes().filter((o) => o.ty.flier);
           const m = fl.length && chance(0.5) ? pick(fl) : pick(foes());
@@ -1004,9 +1017,9 @@ export async function fightCases(F, seeds, page) {
         if (chance(0.25)) player.hp = 2;
         call('hurtPlayer', pick([0, 1, 3, 8]), pick(['炎', '爆発', 'ネズミ']));
         tick(0.1);
-        if (adv.dead) {
-          adv.dead = false;
-          player.hp = adv.PLAYER_MAX;
+        if (adventure.dead) {
+          adventure.dead = false;
+          player.hp = adventure.maxHp;
         }
       }
       ui.godMode = false;
@@ -1022,23 +1035,23 @@ export async function fightCases(F, seeds, page) {
       // ---- 場面：結果の画面
       tidy();
       {
-        const md = adv.runStats.maxDepth,
-          meta = saved.META,
-          dev = saved.DEVALL;
-        adv.runStats.maxDepth = 12;
+        const md = adventure.runStats.maxDepth,
+          meta = saved.progress,
+          dev = saved.unlockAll;
+        adventure.runStats.maxDepth = 12;
         call('runLore', true);
-        adv.runStats.maxDepth = 1;
+        adventure.runStats.maxDepth = 1;
         call('runLore', false);
-        adv.runStats.maxDepth = md;
-        saved.META = { ...meta, lore: 0, spent: 0 };
-        saved.DEVALL = false;
+        adventure.runStats.maxDepth = md;
+        saved.progress = { ...meta, lore: 0, spent: 0 };
+        saved.unlockAll = false;
         call('loreRows', { parts: [['a', '', 1]], base: 1, mult: 1, total: 1 }, (t) => t);
-        saved.META = meta;
-        saved.DEVALL = dev;
+        saved.progress = meta;
+        saved.unlockAll = dev;
       }
       call('resultPlace');
       call('runLore', chance(0.5));
-      if (chance(0.5)) adv.runStats.loreRes = undefined;
+      if (chance(0.5)) adventure.runStats.loreRes = undefined;
       ui.gallery = chance(0.2) ? { mode: 'beast' } : null;
       call('awardLore', chance(0.5));
       ui.gallery = null;
@@ -1046,14 +1059,14 @@ export async function fightCases(F, seeds, page) {
       ui.graveCands = call('graveCandidates');
       ui.graveSel = Math.floor(r() * (ui.graveCands.length + 1));
       call('graveRows', (t) => `[${t}]`);
-      adv.won = chance(0.2);
+      adventure.won = chance(0.2);
       call('saveGrave');
-      adv.won = chance(0.3);
-      saved.LEGEND = null;
-      adv.dead = chance(0.3);
+      adventure.won = chance(0.3);
+      saved.legend = null;
+      adventure.dead = chance(0.3);
       if (chance(0.5)) call('victory');
-      adv.won = false;
-      adv.dead = false;
+      adventure.won = false;
+      adventure.dead = false;
       call('resetRunes');
       // ---- 場面：分かれ道ごと（加護の効く間・効かない当たり・吹き飛び・立ち直り・発動のルーンの届く所・魔法の場の数・音が鳴らない・保存できない・画面の部品が無い）
       tidy();
@@ -1061,7 +1074,11 @@ export async function fightCases(F, seeds, page) {
         const fs = foes();
         if (fs.length) {
           const m = pick(fs);
-          Object.assign(player, { ctrUntil: clock.time + 1, swapEdgeUntil: clock.time + 1, momUntil: clock.time + 1 });
+          Object.assign(player, {
+            ctrUntil: clock.gameTimeSeconds + 1,
+            swapEdgeUntil: clock.gameTimeSeconds + 1,
+            momUntil: clock.gameTimeSeconds + 1,
+          });
           call('applyHit', m, 3, sp0('bolt', 'fire'));
           Object.assign(player, { ctrUntil: 0, swapEdgeUntil: 0, momUntil: 0 });
           const m2 = pick(fs);
@@ -1083,9 +1100,9 @@ export async function fightCases(F, seeds, page) {
           }
           fight.hitSrcPoint = null;
           player.rally = 0.01;
-          call('rallyOnHit', Object.assign(pick(fs), { playerT: clock.time }), 0.05, 'blade');
+          call('rallyOnHit', Object.assign(pick(fs), { playerT: clock.gameTimeSeconds }), 0.05, 'blade');
           player.rally = 20;
-          call('rallyOnHit', Object.assign(pick(fs), { playerT: clock.time, hp: 0 }), 4, 'fire');
+          call('rallyOnHit', Object.assign(pick(fs), { playerT: clock.gameTimeSeconds, hp: 0 }), 4, 'fire');
           for (const atkW of ['blade', 'dash', 'gsword']) {
             for (const h of ['L', 'R']) {
               gear.hands[h].atk = withTraits(atkW);
@@ -1103,13 +1120,13 @@ export async function fightCases(F, seeds, page) {
           gear.hands = hs;
         }
         for (let k = 0; k < 16; k++) call('addZone', player.x + k * 2, player.z, 1, sp0('orb', 'fire'), 2, false);
-        SND.on = false;
+        soundState.on = false;
         call('castSound', { elem: 'fire' }, player.x, player.z);
-        SND.on = true;
+        soundState.on = true;
         noStore = true;
-        saved.RSEEN = new Set();
+        saved.seenRunes = new Set();
         call('resetRunes');
-        saved.BOOK = new Set();
+        saved.knownReactions = new Set();
         if (foes().length) {
           const m = pick(foes());
           m.st = { burn: 1 };
@@ -1120,53 +1137,57 @@ export async function fightCases(F, seeds, page) {
         call('applyOpen', 'slotL');
         ui.invOpen = false;
         page.hide.add('death');
-        adv.dead = false;
+        adventure.dead = false;
         call('victory');
         page.hide.delete('death');
         // もう終わった探索では、何もしない
         call('victory');
         // 倒した瞬間：勝ちを決めて、伝承を受け取る。2度目は何もしない
-        adv.won = false;
+        adventure.won = false;
         call('winRun', { x: player.x, z: player.z }); // 倒れた後は、勝ちにしない
-        adv.dead = false;
+        adventure.dead = false;
         call('winRun', { x: player.x, z: player.z });
         call('winRun', { x: player.x, z: player.z });
         // 勝った時の画面の［新しい探索へ］（指で遊ぶ時はキーが無いので押して進む）：暗くし始める（真っ暗になった時に tick が newRun を呼ぶ）
         {
-          adv.dead = false;
-          here.trans = null;
-          here.fade = 1;
+          adventure.dead = false;
+          currentLocation.transition = null;
+          currentLocation.fade = 1;
           call('victory');
           const el = page.els['death'];
           if (!el || !el.onclick) throw new Error('勝った時の画面に、押した時の処理が無い');
           el.onclick({ target: { closest: () => ({ id: 'other' }) } });
-          const before = here.trans;
+          const before = currentLocation.transition;
           el.onclick({ target: { closest: () => ({ id: 'newRunB' }) } });
-          if (before !== null || !here.trans || !here.trans.run || here.trans.t !== 0)
-            throw new Error(`勝った時の画面の［新しい探索へ］で暗くし始めない（${JSON.stringify(here.trans)}）`);
-          here.trans = null;
+          if (before !== null || !currentLocation.transition || !currentLocation.transition.run || currentLocation.transition.t !== 0)
+            throw new Error(`勝った時の画面の［新しい探索へ］で暗くし始めない（${JSON.stringify(currentLocation.transition)}）`);
+          currentLocation.transition = null;
         }
-        adv.won = false;
-        adv.dead = false;
-        saved.LEGEND = null;
+        adventure.won = false;
+        adventure.dead = false;
+        saved.legend = null;
         // 水の中の敵（7体より多い・雷の効き目のある物）に雷が伝わる・水に雷を落とす
         {
-          if (MTYPES['Y'])
-            here.monsters.push(makeMonster({ key: 'Y', cx: Math.floor(player.x / CELL), cz: Math.floor(player.z / CELL), g: -1 }));
+          if (MONSTER_TYPES['Y'])
+            currentLocation.monsters.push(
+              makeMonster({ key: 'Y', cx: Math.floor(player.x / CELL), cz: Math.floor(player.z / CELL), g: -1 }),
+            );
           for (let q = 0; q < 8; q++)
-            here.monsters.push(makeMonster({ key: 'k', cx: Math.floor(player.x / CELL), cz: Math.floor(player.z / CELL), g: -1 }));
+            currentLocation.monsters.push(
+              makeMonster({ key: 'k', cx: Math.floor(player.x / CELL), cz: Math.floor(player.z / CELL), g: -1 }),
+            );
           const fs2 = [...foes().filter((o) => o.key === 'Y'), ...foes()].slice(0, 9);
           for (const o of fs2) {
             Object.assign(o, { x: player.x + (r() - 0.5) * 3, z: player.z + (r() - 0.5) * 3, dead: false });
             o.cx = Math.floor(o.x / CELL);
             o.cz = Math.floor(o.z / CELL);
-            D.liquid[o.cz * MW + o.cx] = LQ_WATER;
+            D.liquid[o.cz * MAP_WIDTH + o.cx] = LQ_WATER;
           }
           const y = fs2[fs2.length - 1];
           if (y) {
             call('conductWater', fs2[1] ?? y, 6);
             call('conductWater', y, 6);
-            call('landElem', sp0('orb', 'thunder'), y.x, 0.2, y.z, y.cz * MW + y.cx);
+            call('landElem', sp0('orb', 'thunder'), y.x, 0.2, y.z, y.cz * MAP_WIDTH + y.cx);
           }
         }
         // 閉じた扉へ光線を撃つ
@@ -1174,12 +1195,12 @@ export async function fightCases(F, seeds, page) {
           const d = pick(D.doors);
           d.o = 0;
           d.gone = false;
-          const [dx2, dz2] = cpos(d.i),
+          const [dx2, dz2] = cellCenter(d.i),
             w = gear.hands.R.atk;
           gear.hands.R.atk = makeRune('beam');
-          for (const [ax, az] of D4) {
-            const ci = d.i - ax - az * MW;
-            if (D.tile[ci] !== TF) continue;
+          for (const [ax, az] of CARDINAL_DIRECTIONS) {
+            const ci = d.i - ax - az * MAP_WIDTH;
+            if (D.tile[ci] !== TILE_FLOOR) continue;
             Object.assign(player, { x: dx2 - ax * CELL, z: dz2 - az * CELL });
             fight.beamIgT = -9;
             call('fireBeam', 'R', [ax, 0, az], [player.x, 1.2, player.z], false);
@@ -1190,7 +1211,7 @@ export async function fightCases(F, seeds, page) {
         }
         // 深い水の中で歩く（水しぶき・目が低い）
         {
-          const ci = Math.floor(player.z / CELL) * MW + Math.floor(player.x / CELL);
+          const ci = Math.floor(player.z / CELL) * MAP_WIDTH + Math.floor(player.x / CELL);
           D.liquid[ci] = LQ_DEEP;
           D.bridge[ci] = 0;
           keys.KeyW = true;
@@ -1201,22 +1222,22 @@ export async function fightCases(F, seeds, page) {
         // 当たり判定：マップの外・崩れた穴・柱・置物
         call('solidAt', -1, -1, 0.3);
         const i = nearFloor(6),
-          [ix, iz] = cpos(i);
-        D.pit = new Uint8Array(NCELL);
-        D.tile[i + 1] = TC;
+          [ix, iz] = cellCenter(i);
+        D.pit = new Uint8Array(CELL_COUNT);
+        D.tile[i + 1] = TILE_CHASM;
         D.pit[i + 1] = chance(0.5) ? 1 : 0;
         call('solidAt', ix + CELL * 0.9, iz, 0.3);
-        D.tile[i - 1] = TP;
+        D.tile[i - 1] = TILE_PILLAR;
         call('solidAt', ix - CELL * 0.6, iz, 0.3);
         call('solidAt', ix - CELL * 0.1, iz, 0.1);
-        D.solid.set(i + MW, 0.5);
+        D.solid.set(i + MAP_WIDTH, 0.5);
         call('solidAt', ix, iz + CELL * 0.8, 0.3);
         call('solidAt', ix, iz + CELL * 0.1, 0.1);
         // 死んでいる時は動かない・クモの巣
-        adv.dead = true;
+        adventure.dead = true;
         call('updatePlayer', 0.1);
-        adv.dead = false;
-        D.webAt = new Map([[Math.floor(player.z / CELL) * MW + Math.floor(player.x / CELL), { i: 0, gone: false }]]);
+        adventure.dead = false;
+        D.webAt = new Map([[Math.floor(player.z / CELL) * MAP_WIDTH + Math.floor(player.x / CELL), { i: 0, gone: false }]]);
         keys.KeyW = true;
         call('updatePlayer', 0.1);
         keys.KeyW = false;
@@ -1238,7 +1259,7 @@ export async function fightCases(F, seeds, page) {
           };
         if (chance(0.1)) player.roll = { t: 0, dx: 0, dz: 1 };
         if (chance(0.05)) ui.started = !ui.started;
-        if (chance(0.05)) here.trans = chance(0.5) ? null : { phase: 'out', t: 0 };
+        if (chance(0.05)) currentLocation.transition = chance(0.5) ? null : { phase: 'out', t: 0 };
         const dt = pick([1 / 30, 0.1, 0.25]);
         call('updatePlayer', dt);
         if (chance(0.2)) call('solidAt', player.x + (r() - 0.5) * 2, player.z + (r() - 0.5) * 2, pick([0.3, 0.5]));
@@ -1246,20 +1267,20 @@ export async function fightCases(F, seeds, page) {
       }
       // 裂け目の縁・溶岩・鉄格子・結晶に押し当てる
       for (const [tile, liq] of [
-        [TC, 0],
-        [TF, LQ_LAVA],
-        [TX, 0],
+        [TILE_CHASM, 0],
+        [TILE_FLOOR, LQ_LAVA],
+        [TILE_CRYSTAL, 0],
         ['gate', 0],
       ]) {
         const i = nearFloor(4),
-          d = pick(D4),
-          j = i + d[0] + d[1] * MW;
+          d = pick(CARDINAL_DIRECTIONS),
+          j = i + d[0] + d[1] * MAP_WIDTH;
         if (tile === 'gate') D.gate = { cell: j, o: 0.2 };
         else {
           D.tile[j] = tile;
           D.liquid[j] = liq;
         }
-        const [ix, iz] = cpos(i);
+        const [ix, iz] = cellCenter(i);
         Object.assign(player, {
           x: ix + d[0] * 0.5,
           z: iz + d[1] * 0.5,
@@ -1270,20 +1291,20 @@ export async function fightCases(F, seeds, page) {
           yaw: Math.atan2(-d[0], -d[1]),
         });
         ui.started = true;
-        here.trans = null;
+        currentLocation.transition = null;
         for (const k of Object.keys(keys)) keys[k] = false;
         keys.KeyW = true;
-        for (let q = 0; q < (tile === TC ? 16 : 4); q++) call('updatePlayer', 0.1);
+        for (let q = 0; q < (tile === TILE_CHASM ? 16 : 4); q++) call('updatePlayer', 0.1);
         keys.KeyW = false;
         call('updatePlayer', 0.5);
         call('updatePlayer', 0.5);
       }
       // ---- 場面：生き物の動き（全部の生き物を、何歩か）
       tidy();
-      const kinds2 = Object.keys(MTYPES).filter((k) => MTYPES[k].col && !MTYPES[k].dummy);
-      for (const key of [...kinds2, 'X'].filter((k) => MTYPES[k] && chance(0.5))) {
+      const kinds2 = Object.keys(MONSTER_TYPES).filter((k) => MONSTER_TYPES[k].col && !MONSTER_TYPES[k].dummy);
+      for (const key of [...kinds2, 'X'].filter((k) => MONSTER_TYPES[k] && chance(0.5))) {
         const i = nearFloor(chance(0.5) ? 3 : 12),
-          m = makeMonster({ key, cx: i % MW, cz: (i / MW) | 0, g: -1 });
+          m = makeMonster({ key, cx: i % MAP_WIDTH, cz: (i / MAP_WIDTH) | 0, g: -1 });
         if (m.ty.conj && !m.blades) m.blades = [{ a: 0, x: m.x, y: 1.5, z: m.z }];
         Object.assign(m, {
           noticed: chance(0.5),
@@ -1292,10 +1313,10 @@ export async function fightCases(F, seeds, page) {
           visible: chance(0.5),
           rise: chance(0.5) ? r() : undefined,
         });
-        here.monsters.push(m);
+        currentLocation.monsters.push(m);
       }
       // 場面：遠くの小さな生き物・群れの頭から離れた物・水面に出るうなぎ・溶岩の生き物と火の猟犬と氷の猟犬（燃える床の上）・忘れられた獣
-      for (const m of here.monsters) {
+      for (const m of currentLocation.monsters) {
         if (!m || m.dead) continue;
         if (m.ty.critter && chance(0.3)) Object.assign(m, { x: player.x + 70, z: player.z });
         if (m.ty.habitat === 'bog' || m.ty.habitat === 'deep')
@@ -1303,14 +1324,14 @@ export async function fightCases(F, seeds, page) {
         if (m.ty.form === 'eel') Object.assign(m, { surf: chance(0.5) ? 0 : 0.97, surfT: -1, x: player.x + 2, z: player.z });
         if ((m.ty.habitat === 'lava' || m.ty.hound || m.ty.beast) && !m.ty.flier) {
           Object.assign(m, { sleep: false, moving: 1, wait: 0 });
-          const ci = m.cz * MW + m.cx;
-          if (ci >= 0 && ci < NCELL) {
+          const ci = m.cz * MAP_WIDTH + m.cx;
+          if (ci >= 0 && ci < CELL_COUNT) {
             blaze.fuel[ci] = 1;
             blaze.fire[ci] = m.ty.hound === 'ice' ? 0.5 : 0;
             D.liquid[ci] = 0;
           }
         }
-        if (!m.ty.flier && chance(0.3)) m.leader = Object.assign(pick(here.monsters.filter(Boolean)), {});
+        if (!m.ty.flier && chance(0.3)) m.leader = Object.assign(pick(currentLocation.monsters.filter(Boolean)), {});
       }
       // 燃える鱗の獣・歌う獣（探索のシードの年代記から作る、本物の忘れられた獣）・遠くの水の中のうなぎ・雷の効き目のある物
       {
@@ -1319,49 +1340,49 @@ export async function fightCases(F, seeds, page) {
           const sd = (s * 1000 + k) >>> 0,
             ty = makeBeastType(makeHistory(sd), sd);
           if (!ty.spec[want]) continue;
-          MTYPES['X'] = ty;
+          MONSTER_TYPES['X'] = ty;
           const i = nearFloor(4),
-            m = makeMonster({ key: 'X', cx: i % MW, cz: (i / MW) | 0, g: -1 });
+            m = makeMonster({ key: 'X', cx: i % MAP_WIDTH, cz: (i / MAP_WIDTH) | 0, g: -1 });
           Object.assign(m, { sleep: false, noticed: true, moving: 1, wait: 0 });
           blaze.fuel[i] = 1;
           blaze.fire[i] = 0;
-          here.monsters.push(m);
+          currentLocation.monsters.push(m);
           break;
         }
-        for (const key of ['e', 'Y'].filter((k) => MTYPES[k])) {
+        for (const key of ['e', 'Y'].filter((k) => MONSTER_TYPES[k])) {
           const i = nearFloor(14),
-            m = makeMonster({ key, cx: i % MW, cz: (i / MW) | 0, g: -1 });
-          if (MTYPES[key].form === 'eel') Object.assign(m, { x: player.x + 30, z: player.z, surf: 0, surfT: 99, acc: 0.9 });
-          here.monsters.push(m);
+            m = makeMonster({ key, cx: i % MAP_WIDTH, cz: (i / MAP_WIDTH) | 0, g: -1 });
+          if (MONSTER_TYPES[key].form === 'eel') Object.assign(m, { x: player.x + 30, z: player.z, surf: 0, surfT: 99, acc: 0.9 });
+          currentLocation.monsters.push(m);
         }
       }
       // 場面（決まった形）：うなぎ（水面に出終わる・遠くで波紋を出さない・近くで波紋）・火の猟犬が火をつける・転がって攻撃をかわす・潜った物は攻撃しない
       {
-        const eelK = Object.keys(MTYPES).find((k) => MTYPES[k].form === 'eel'),
-          houndK = Object.keys(MTYPES).find((k) => MTYPES[k].hound === 'fire'),
+        const eelK = Object.keys(MONSTER_TYPES).find((k) => MONSTER_TYPES[k].form === 'eel'),
+          houndK = Object.keys(MONSTER_TYPES).find((k) => MONSTER_TYPES[k].hound === 'fire'),
           i = nearFloor(4);
         const mk = (key, o) => {
-          const m = makeMonster({ key, cx: i % MW, cz: (i / MW) | 0, g: -1 });
+          const m = makeMonster({ key, cx: i % MAP_WIDTH, cz: (i / MAP_WIDTH) | 0, g: -1 });
           Object.assign(m, o);
-          here.monsters.push(m);
+          currentLocation.monsters.push(m);
           return m;
         };
         if (eelK) {
-          call('updateMonster', mk(eelK, { surf: 0.99, surfT: 5 }), 0.1, clock.time);
-          call('updateMonster', mk(eelK, { x: player.x + 30, z: player.z, surf: 0, surfT: 99, acc: 0.9 }), 0.1, clock.time);
-          call('updateMonster', mk(eelK, { x: player.x + 3, z: player.z, surf: 0, surfT: 99, acc: 0.9 }), 0.1, clock.time);
+          call('updateMonster', mk(eelK, { surf: 0.99, surfT: 5 }), 0.1, clock.gameTimeSeconds);
+          call('updateMonster', mk(eelK, { x: player.x + 30, z: player.z, surf: 0, surfT: 99, acc: 0.9 }), 0.1, clock.gameTimeSeconds);
+          call('updateMonster', mk(eelK, { x: player.x + 3, z: player.z, surf: 0, surfT: 99, acc: 0.9 }), 0.1, clock.gameTimeSeconds);
           call('monsterStrike', mk(eelK, { noticed: true, surf: 0 }), 0.1, 0.5);
         }
         if (houndK) {
           const h = mk(houndK, { sleep: false, moving: 1, wait: 9, noticed: false, aware: 0 });
           for (let q = 0; q < 12; q++) {
-            const ci = h.cz * MW + h.cx;
+            const ci = h.cz * MAP_WIDTH + h.cx;
             blaze.fuel[ci] = 1;
             blaze.fire[ci] = 0;
             D.liquid[ci] = 0;
             h.moving = 1;
             h.wait = 9;
-            call('updateMonster', h, 1, clock.time);
+            call('updateMonster', h, 1, clock.gameTimeSeconds);
           }
         }
         const fs = foes().filter((o) => !o.ty.habitat && o.ty.form !== 'eel');
@@ -1374,11 +1395,11 @@ export async function fightCases(F, seeds, page) {
           player.roll = null;
         }
       }
-      here.fovStamp = 7;
-      for (let i = 0; i < NCELL; i++) if (chance(0.3)) here.fovVis[i] = 7;
+      currentLocation.fovStamp = 7;
+      for (let i = 0; i < CELL_COUNT; i++) if (chance(0.3)) currentLocation.visibleCellStamps[i] = 7;
       for (let st = 0; st < 12; st++) {
         const dt = pick([1 / 30, 0.1, 0.3]);
-        for (const m of here.monsters) if (m && !m.dead && chance(0.7)) call('updateMonster', m, dt, clock.time);
+        for (const m of currentLocation.monsters) if (m && !m.dead && chance(0.7)) call('updateMonster', m, dt, clock.gameTimeSeconds);
         if (chance(0.3)) Object.assign(player, { x: player.x + (r() - 0.5) * 3, z: player.z + (r() - 0.5) * 3 });
         if (chance(0.2)) ui.started = !ui.started;
         tick(dt);
@@ -1396,39 +1417,39 @@ export async function fightCases(F, seeds, page) {
     }
   } finally {
     restoreGlobals();
-    delete msgs.push;
+    delete logMessages.push;
     for (const [k, fields] of keptTypes)
       for (const [f, d] of fields) {
-        if (d) Object.defineProperty(MTYPES[k], f, d);
-        else delete MTYPES[k][f];
+        if (d) Object.defineProperty(MONSTER_TYPES[k], f, d);
+        else delete MONSTER_TYPES[k][f];
       }
-    restore(here, keep.here);
-    restore(adv, keep.adv);
+    restore(currentLocation, keep.currentLocation);
+    restore(adventure, keep.adventure);
     restore(player, keep.player);
     restore(ui, keep.ui);
     restore(vfx, keep.vfx);
     restore(blaze, keep.blaze);
     restore(fight, keep.fight);
     restore(stealth, keep.stealth);
-    restore(SND, keep.SND);
-    restore(buf, keep.buf);
+    restore(soundState, keep.soundState);
+    restore(renderCounts, keep.renderCounts);
     restore(gear, keep.gear);
-    restore(gfx, keep.gfx);
+    restore(graphics, keep.graphics);
     restore(edge, keep.edge);
-    restore(vmKick, keep.vmKick);
-    restore(vmKickLift, keep.vmKickLift);
+    restore(weaponKickTime, keep.vmKick);
+    restore(bowReleaseDraw, keep.vmKickLift);
     for (const h of ['L', 'R']) Object.assign(beamHold[h], keep.beamHold[h]);
     restore(keys, keep.keys);
     restore(saved, keep.saved);
-    clock.time = keep.time;
-    if (keep.lord) MTYPES['lord'] = keep.lord;
-    else delete MTYPES['lord'];
-    if (keep.X) MTYPES['X'] = keep.X;
-    else delete MTYPES['X'];
+    clock.gameTimeSeconds = keep.time;
+    if (keep.lord) MONSTER_TYPES['lord'] = keep.lord;
+    else delete MONSTER_TYPES['lord'];
+    if (keep.X) MONSTER_TYPES['X'] = keep.X;
+    else delete MONSTER_TYPES['X'];
     Math.random = keep.random;
     setSoundRand(keep.sound);
-    msgs.length = 0;
-    msgs.push(...keep.msgs);
+    logMessages.length = 0;
+    logMessages.push(...keep.msgs);
     for (const [f, k] of FN_FIELDS) delete F[f][k];
   }
   return out;

@@ -1,13 +1,21 @@
-// 音楽（BGM）：今いる場所の場面の曲を、FM 音源風の楽器でその場で奏でる（musicUpdate）。音量を変える musicLevel も。曲の表は src/lib/tunes.ts。
-// 状態の入れ物 MUS（音楽）・SND（音の部品 ctx を借りる）・here（今の場所と生き物）・player・stealth（見つかっているか）・ui・adv に頼る物。
-// 呼ぶのは、ゲームの一歩の音の段（src/lib/loop.ts の tick）。先読みして、次の小節をまとめて予約する（テスト用モードの仮想の時計でもそのまま進む）。
-// 乱数は音楽の乱数 musRand だけを引く（効果音の sndRand の並びをずらさない。単体テスト tunes.test.ts が確かめる）。
-// 楽器の音は、場面に入る時に、その場面で使う分だけ3半音おきに作る（OfflineAudioContext。作り終わるまで、その場面は鳴らさない）。
 import { lookup, must, nth } from './array.ts';
-import { musRand } from './random.ts';
+import { musicRandom } from './random.ts';
 import { clamp } from './rng.ts';
 import { SND_LV } from './sound.ts';
-import { MUS, type MusicInst, type MusicNote, type MusicPhrase, type MusicVoice, SND, adv, here, player, stealth, ui } from './state.ts';
+import {
+  currentLevel,
+  musicState,
+  type MusicInstrument,
+  type MusicNote,
+  type MusicPhrase,
+  type MusicVoice,
+  soundState,
+  adventure,
+  currentLocation,
+  player,
+  stealth,
+  ui,
+} from './state.ts';
 import { took } from './took.ts';
 import { type Tune, TUNES, TUNE_OF } from './tunes.ts';
 
@@ -16,11 +24,11 @@ const MUSIC_GAIN = 0.55;
 /** 先読みする秒 */
 const LOOK = 0.3;
 
-const rnd = (a: number, b: number): number => a + musRand() * (b - a);
-const pick = <T>(a: readonly T[]): T => nth(a, Math.floor(musRand() * a.length));
+const rnd = (a: number, b: number): number => a + musicRandom() * (b - a);
+const pick = <T>(a: readonly T[]): T => nth(a, Math.floor(musicRandom() * a.length));
 const mod = (a: number, n: number): number => ((a % n) + n) % n;
 const mtof = (m: number): number => 440 * 2 ** ((m - 69) / 12);
-const tune = (): Tune => nth(TUNES, MUS.scene);
+const tune = (): Tune => nth(TUNES, musicState.scene);
 /** 度数 d の音の高さ（MIDI の音番号） */
 function deg2m(d: number, t: Tune = tune()): number {
   const n = t.scale.length;
@@ -34,8 +42,8 @@ const lowIn = (m: number, lo: number): number => {
   while (m >= lo + 12) m -= 12;
   return m;
 };
-const ctxOf = (): AudioContext => must(SND.ctx, '音の部品 SND.ctx');
-const partsOf = () => must(MUS.parts, '音楽の部品 MUS.parts');
+const ctxOf = (): AudioContext => must(soundState.ctx, '音の部品');
+const partsOf = () => must(musicState.parts, '音楽の部品');
 /** 左右に振る部品（左右に振れない古いブラウザでは、そのまま通す） */
 function panner(ctx: BaseAudioContext, v: number): AudioNode {
   if (!ctx.createStereoPanner) return ctx.createGain();
@@ -195,7 +203,7 @@ const INST: Record<string, InstDef> = {
     },
   },
 };
-async function makeInst(ctx: AudioContext, name: string): Promise<MusicInst> {
+async function makeInst(ctx: AudioContext, name: string): Promise<MusicInstrument> {
   const I = lookup(INST, name),
     sr = ctx.sampleRate,
     keys: number[] = [];
@@ -222,25 +230,25 @@ async function makeInst(ctx: AudioContext, name: string): Promise<MusicInst> {
   return { buf, keys, sustain: I.sustain, gain: I.gain };
 }
 /** 楽器を作り始める（作り始めた物は、また作らない） */
-function need(name: string): Promise<MusicInst> {
-  const has = MUS.insts[name];
+function need(name: string): Promise<MusicInstrument> {
+  const has = musicState.pendingInstruments[name];
   if (has) return has;
-  const p = makeInst(ctxOf(), name).then((v) => (MUS.ready[name] = v));
-  MUS.insts[name] = p;
+  const p = makeInst(ctxOf(), name).then((v) => (musicState.ready[name] = v));
+  musicState.pendingInstruments[name] = p;
   return p;
 }
 /** 予約した音 src（大きさは g）を覚えておく。鳴り終われば忘れて、done を呼ぶ */
 function track(src: AudioScheduledSourceNode, g: GainNode, done: () => void): void {
   const e = { src, g };
-  MUS.live.add(e);
+  musicState.live.add(e);
   src.onended = () => {
-    MUS.live.delete(e);
+    musicState.live.delete(e);
     done();
   };
 }
 /** 予約した音を、だんだん小さくして止める（場面が変わった時・やめる時。前の場面の音が、新しい場面の中で鳴らないように） */
 function hushLive(t: number): void {
-  for (const { src, g } of MUS.live) {
+  for (const { src, g } of musicState.live) {
     g.gain.cancelScheduledValues(t);
     g.gain.setTargetAtTime(0, t, 0.08);
     try {
@@ -250,11 +258,11 @@ function hushLive(t: number): void {
     }
   }
 }
-const nearKey = (I: MusicInst, m: number): number => I.keys.reduce((a, b) => (Math.abs(b - m) < Math.abs(a - m) ? b : a));
+const nearKey = (I: MusicInstrument, m: number): number => I.keys.reduce((a, b) => (Math.abs(b - m) < Math.abs(a - m) ? b : a));
 
 /** 楽器 name の高さ m の音を、時刻 t に鳴らす（長く伸ばす楽器は dur 秒で放す） */
 function playNote(name: string, bus: AudioNode, m: number, t: number, dur: number, vel: number, pan: number): void {
-  const I = MUS.ready[name];
+  const I = musicState.ready[name];
   if (!I) return;
   const ctx = ctxOf(),
     k = nearKey(I, m),
@@ -281,7 +289,7 @@ function playNote(name: string, bus: AudioNode, m: number, t: number, dur: numbe
 }
 /** 逆回しの音（終わりが時刻 t に来るように、音が吸い込まれていく。深淵） */
 function playReverse(m: number, t: number, len: number, vel: number): void {
-  const I = MUS.ready['fmEP'];
+  const I = musicState.ready['fmEP'];
   if (!I) return;
   const ctx = ctxOf();
   if (!I.rev) {
@@ -330,7 +338,7 @@ async function makeIR(ctx: AudioContext, t: Tune): Promise<AudioBuffer> {
   for (let c = 0; c < 2; c++) {
     const nb = oc.createBuffer(1, L, sr),
       d = nb.getChannelData(0);
-    for (let i = 0; i < L; i++) d[i] = musRand() * 2 - 1;
+    for (let i = 0; i < L; i++) d[i] = musicRandom() * 2 - 1;
     bands.forEach((f, i) => {
       const T = lo * (hi / lo) ** (i / (bands.length - 1)),
         src = oc.createBufferSource(),
@@ -380,7 +388,7 @@ function makeFMWave(ctx: AudioContext, hollow: number): PeriodicWave {
 }
 
 // ---------------------------------------------------------------- 部品と場面
-/** 音楽の部品を作る（音の部品 SND.ctx ができてから1回）。旋律・伴奏・和音・目印の音・戦いの5つの通り道を、響きとこだまへ送る */
+/** 音楽の部品を作る（音の部品 soundState.ctx ができてから1回）。旋律・伴奏・和音・目印の音・戦いの5つの通り道を、響きとこだまへ送る */
 function musicInit(): void {
   const ctx = ctxOf(),
     out = ctx.createGain(),
@@ -438,23 +446,23 @@ function musicInit(): void {
   echoOut.connect(send);
   const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate),
     nd = noise.getChannelData(0);
-  for (let i = 0; i < nd.length; i++) nd[i] = musRand() * 2 - 1;
-  MUS.cmbIn = ctx.createGain();
-  MUS.cmbIn.gain.value = 0;
-  MUS.cmbIn.connect(bus.cmb);
-  MUS.parts = { out, mix, send, bus, echoIn, delay, noise };
+  for (let i = 0; i < nd.length; i++) nd[i] = musicRandom() * 2 - 1;
+  musicState.combatInput = ctx.createGain();
+  musicState.combatInput.gain.value = 0;
+  musicState.combatInput.connect(bus.cmb);
+  musicState.parts = { out, mix, send, bus, echoIn, delay, noise };
 }
 /** 鳴らしている声を放し、句を初めからにする */
 function resetPlay(t: number, rel: number): void {
   hushLive(t);
-  for (const v of MUS.voices) v.release(t, rel);
-  MUS.voices = [];
-  MUS.cd = null;
-  MUS.prev = [];
-  MUS.cycle = 0;
-  MUS.bar = 0;
-  MUS.phr = null;
-  MUS.nextBar = Infinity;
+  for (const v of musicState.voices) v.release(t, rel);
+  musicState.voices = [];
+  musicState.chordDegree = null;
+  musicState.prev = [];
+  musicState.cycle = 0;
+  musicState.bar = 0;
+  musicState.phrase = null;
+  musicState.nextBar = Infinity;
 }
 /** 場面 i に入る：響きと楽器を作り、作り終わったら、伴奏だけの2小節から始める */
 function enterScene(i: number): void {
@@ -462,15 +470,15 @@ function enterScene(i: number): void {
     ctx = ctxOf(),
     P = partsOf(),
     t = ctx.currentTime,
-    first = MUS.scene < 0;
-  MUS.scene = i;
+    first = musicState.scene < 0;
+  musicState.scene = i;
   const s = tune();
-  MUS.root = s.root;
-  MUS.wave = makeFMWave(ctx, s.hollow);
+  musicState.root = s.root;
+  musicState.wave = makeFMWave(ctx, s.hollow);
   P.echoIn.gain.setTargetAtTime(s.echo, t, 0.5);
   P.delay.delayTime.setTargetAtTime(Math.min(1.2, (60 / s.bpm) * 0.75), t, 0.3);
   resetPlay(t, 3);
-  if (first) P.out.gain.setTargetAtTime(nth(SND_LV, MUS.lv) * MUSIC_GAIN, t, 1.5);
+  if (first) P.out.gain.setTargetAtTime(nth(SND_LV, musicState.volumeLevel) * MUSIC_GAIN, t, 1.5);
   const names = [
     s.lead,
     'fmBass',
@@ -479,7 +487,7 @@ function enterScene(i: number): void {
   ];
   void Promise.all([makeIR(ctx, s), ...names.map(need)])
     .then(([ir]) => {
-      if (MUS.scene !== i || !MUS.parts) return;
+      if (musicState.scene !== i || !musicState.parts) return;
       const conv = ctx.createConvolver(),
         wet = ctx.createGain(),
         now = ctx.currentTime;
@@ -489,8 +497,8 @@ function enterScene(i: number): void {
       conv.connect(wet);
       wet.connect(P.mix);
       wet.gain.setTargetAtTime(s.wet, now, 1.2);
-      const ow = MUS.wet,
-        oconv = MUS.conv;
+      const ow = musicState.wet,
+        oconv = musicState.convolver;
       if (ow && oconv) {
         ow.gain.setTargetAtTime(0, now, 1.2);
         setTimeout(() => {
@@ -499,11 +507,11 @@ function enterScene(i: number): void {
           ow.disconnect();
         }, 8000);
       }
-      MUS.wet = wet;
-      MUS.conv = conv;
-      MUS.nextBar = now + 0.4;
-      MUS.nextSig = now + rnd(3, 6);
-      // 場面に入ってから鳴り出すまで（その間は曲が鳴らない。診断の記録 src/lib/diag.ts に残す）
+      musicState.wet = wet;
+      musicState.convolver = conv;
+      musicState.nextBar = now + 0.4;
+      musicState.nextSignalSeconds = now + rnd(3, 6);
+      // 場面に入ってから鳴り出すまで（その間は曲が鳴らない。診断の記録 に残す）
       took('music', t0, { scene: s.name });
     })
     .catch(() => {
@@ -515,8 +523,8 @@ function stopMusic(fade: number): void {
   const t = ctxOf().currentTime;
   partsOf().out.gain.setTargetAtTime(0, t, fade);
   resetPlay(t, fade * 2);
-  MUS.scene = -1;
-  MUS.root = null;
+  musicState.scene = -1;
+  musicState.root = null;
 }
 
 // ---------------------------------------------------------------- 和音の持続音
@@ -526,7 +534,7 @@ function voice(m: number, t: number, att: number, lvl: number, pan: number): Mus
     f = ctx.createBiquadFilter(),
     p = panner(ctx, pan),
     b = tune().bright,
-    wave = must(MUS.wave, '和音の波 MUS.wave');
+    wave = must(musicState.wave, '和音の波');
   // 既定の大きさ 1 のままだと、始まる前に放した時（cancelAndHoldAtTime が t の予約を消す）に、1 から下げていく大きな音になる
   g.gain.value = 0;
   g.gain.setValueAtTime(0, t);
@@ -570,19 +578,19 @@ function voice(m: number, t: number, att: number, lvl: number, pan: number): Mus
 function padChange(cd: number, t: number): void {
   const s = tune(),
     P = s.pad;
-  if (P.type === 'fifth' && MUS.voices.length) return;
-  for (const v of MUS.voices) v.release(t, P.att + 1);
-  MUS.voices = [];
+  if (P.type === 'fifth' && musicState.voices.length) return;
+  for (const v of musicState.voices) v.release(t, P.att + 1);
+  musicState.voices = [];
   const L = 0.075 * P.lvl * 0.65;
   if (P.type === 'fifth') {
     [s.root + 12, s.root + 19, s.root + 24].forEach((m, i) =>
-      MUS.voices.push(voice(m, t, P.att, L * nth([1, 0.8, 0.5], i), nth([-0.3, 0.3, 0], i))),
+      musicState.voices.push(voice(m, t, P.att, L * nth([1, 0.8, 0.5], i), nth([-0.3, 0.3, 0], i))),
     );
     return;
   }
   if (P.type === 'thin') {
     const r = lowIn(deg2m(cd), s.root + 12);
-    MUS.voices.push(voice(r, t, P.att, L, -0.4), voice(r + 7, t, P.att, L * 0.7, 0.4));
+    musicState.voices.push(voice(r, t, P.att, L, -0.4), voice(r + 7, t, P.att, L * 0.7, 0.4));
     return;
   }
   const offs = P.add9 ? [0, 2, 4, 8] : [0, 2, 4],
@@ -591,7 +599,7 @@ function padChange(cd: number, t: number): void {
     ladder = [s.root + 14, s.root + 19, s.root + 24, s.root + 28];
   const notes = offs
     .map((o, i) => {
-      const tgt = MUS.prev[i] ?? nth(ladder, i);
+      const tgt = musicState.prev[i] ?? nth(ladder, i);
       let m = deg2m(cd + o);
       while (m < tgt - 6) m += 12;
       while (m > tgt + 6) m -= 12;
@@ -601,12 +609,12 @@ function padChange(cd: number, t: number): void {
     })
     .filter((m, i, a) => a.indexOf(m) === i)
     .sort((a, b) => a - b);
-  MUS.prev = notes;
+  musicState.prev = notes;
   const lvl = L / Math.sqrt(notes.length / 3);
-  notes.forEach((m, i) => MUS.voices.push(voice(m, t + i * 0.12, P.att, lvl * rnd(0.8, 1), rnd(-0.5, 0.5))));
+  notes.forEach((m, i) => musicState.voices.push(voice(m, t + i * 0.12, P.att, lvl * rnd(0.8, 1), rnd(-0.5, 0.5))));
   const bm = lowIn(deg2m(cd), s.root);
-  MUS.voices.push(voice(bm, t, P.att, lvl * 1.1, 0));
-  if (P.deep) MUS.voices.push(voice(bm - 12, t, P.att * 1.5, lvl * 0.9, 0));
+  musicState.voices.push(voice(bm, t, P.att, lvl * 1.1, 0));
+  if (P.deep) musicState.voices.push(voice(bm - 12, t, P.att * 1.5, lvl * 0.9, 0));
 }
 
 // ---------------------------------------------------------------- 打つ音
@@ -736,7 +744,7 @@ function bell(
   });
 }
 
-// ---------------------------------------------------------------- 伴奏の型・低音と刻みの型・目印の音（場面ごと。名前は src/lib/tunes.ts の acc・groove・sig）
+// ---------------------------------------------------------------- 伴奏の型・低音と刻みの型・目印の音（場面ごと。名前は acc・groove・sig）
 type BarFn = (t: number, cd: number, bar: number, beat: number) => void;
 const ACC: Record<string, BarFn> = {
   // 8分の分散和音（石の迷宮）
@@ -747,7 +755,7 @@ const ACC: Record<string, BarFn> = {
       acc = partsOf().bus.acc,
       vel = [0.55, 0.3, 0.36, 0.34, 0.42, 0.3, 0.34, 0.28];
     [0, fi, 12, 12 + th, 12 + fi, 12 + th, 12, fi].forEach((x, i) => {
-      if (i && musRand() < 0.08) return;
+      if (i && musicRandom() < 0.08) return;
       playNote('fmEP', acc, r + x, t + (i * beat) / 2 + rnd(-0.008, 0.008), beat, nth(vel, i) * rnd(0.85, 1.05), i % 2 ? 0.3 : -0.3);
     });
   },
@@ -801,12 +809,12 @@ const ACC: Record<string, BarFn> = {
   },
   // 水面のように揺らぐ高い分散和音（神託所・墓所）
   ripple(t, cd, _bar, beat) {
-    if (musRand() < 0.3) return;
+    if (musicRandom() < 0.3) return;
     const base = tune().root + 36,
       tones = [0, 2, 4, 8].map((k) => lowIn(deg2m(cd + k), base)).sort((a, b) => a - b),
       seq = tones.concat(tones.map((m) => m + 12)).slice(0, 6),
       acc = partsOf().bus.acc;
-    if (musRand() < 0.4) seq.reverse();
+    if (musicRandom() < 0.4) seq.reverse();
     let tt = t + rnd(0, 2 * beat);
     seq.forEach((m, i) => {
       playNote('fmEP', acc, m, tt, beat, (0.3 - i * 0.025) * rnd(0.85, 1.1), rnd(-0.5, 0.5));
@@ -867,7 +875,7 @@ const SIG: Record<string, (t: number) => void> = {
       o = ctx.createOscillator(),
       g = ctx.createGain(),
       p = panner(ctx, rnd(-0.8, 0.8)),
-      f = rnd(900, 2200) * (MUS.scene === 1 ? 0.6 : 1);
+      f = rnd(900, 2200) * (musicState.scene === 1 ? 0.6 : 1);
     o.type = 'sine';
     o.frequency.setValueAtTime(f, t);
     o.frequency.exponentialRampToValueAtTime(f * 1.7, t + 0.06);
@@ -900,7 +908,7 @@ const SIG: Record<string, (t: number) => void> = {
   },
   // 吸い込まれる音
   reverse(t) {
-    playReverse(deg2m(pick([0, 2, 4])) + 24 + (musRand() < 0.5 ? 12 : 0), t + 2.6, 2.6, 0.5);
+    playReverse(deg2m(pick([0, 2, 4])) + 24 + (musicRandom() < 0.5 ? 12 : 0), t + 2.6, 2.6, 0.5);
   },
   // 水の輪（わずかに高さの違う2つの音のうなり）
   ring(t) {
@@ -938,15 +946,15 @@ function vary(notes: [number | null, number][]): [number | null, number][] {
   const out: [number | null, number][] = [];
   notes.forEach(([d, b], i) => {
     const next = notes[i + 1];
-    if (d !== null && next && next[0] !== null && b >= 2 && musRand() < 0.4) {
+    if (d !== null && next && next[0] !== null && b >= 2 && musicRandom() < 0.4) {
       out.push([d, b / 2], [d + (next[0] < d ? -1 : 1), b / 2]);
-    } else if (d !== null && b === 1 && next && musRand() < 0.15) {
-      out.push([d, 0.5], [d + (musRand() < 0.5 ? 1 : -1), 0.5]);
+    } else if (d !== null && b === 1 && next && musicRandom() < 0.15) {
+      out.push([d, 0.5], [d + (musicRandom() < 0.5 ? 1 : -1), 0.5]);
     } else out.push([d, b]);
   });
   return out;
 }
-/** 句をつくる（kind は src/lib/tunes.ts の plan の記号と、初めの2小節の I） */
+/** 句をつくる（kind は plan の記号と、初めの2小節の I） */
 function buildPhrase(kind: string): MusicPhrase {
   const s = tune();
   if (kind === 'I') return { kind, chords: [nth(s.a.chords, 0), nth(s.a.chords, 0)], notes: [], bars: 2 };
@@ -957,7 +965,7 @@ function buildPhrase(kind: string): MusicPhrase {
   if (kind === 'q') {
     // ほかの場面の主題の頭の4小節
     const o = pick(TUNES.filter((x) => x !== s && x.b)),
-      ph = musRand() < 0.5 || !o.b ? o.a : o.b,
+      ph = musicRandom() < 0.5 || !o.b ? o.a : o.b,
       lim = o.meter * 4;
     src = [];
     let b = 0;
@@ -991,16 +999,17 @@ function barStep(t: number): void {
   const s = tune(),
     beat = 60 / s.bpm,
     P = partsOf();
-  if (MUS.bar === 0) MUS.phr = buildPhrase(MUS.cycle === 0 ? 'I' : nth(s.plan, (MUS.cycle - 1) % s.plan.length));
-  const ph = must(MUS.phr, '句 MUS.phr'),
-    cd = nth(ph.chords, MUS.bar % ph.chords.length);
-  if (cd !== MUS.cd) {
+  if (musicState.bar === 0)
+    musicState.phrase = buildPhrase(musicState.cycle === 0 ? 'I' : nth(s.plan, (musicState.cycle - 1) % s.plan.length));
+  const ph = must(musicState.phrase, '句'),
+    cd = nth(ph.chords, musicState.bar % ph.chords.length);
+  if (cd !== musicState.chordDegree) {
     padChange(cd, t);
-    MUS.cd = cd;
+    musicState.chordDegree = cd;
   }
-  if (s.acc) lookup(ACC, s.acc)(t, cd, MUS.bar, beat);
-  if (s.groove) lookup(GROOVE, s.groove)(t, cd, MUS.bar, beat);
-  const b0 = MUS.bar * s.meter,
+  if (s.acc) lookup(ACC, s.acc)(t, cd, musicState.bar, beat);
+  if (s.groove) lookup(GROOVE, s.groove)(t, cd, musicState.bar, beat);
+  const b0 = musicState.bar * s.meter,
     harmony = ph.kind.endsWith('~');
   for (const n of ph.notes) {
     if (n.b < b0 || n.b >= b0 + s.meter) continue;
@@ -1010,12 +1019,12 @@ function barStep(t: number): void {
     // 変奏の時は、3度下の和声を薄く重ねる
     if (harmony && n.len >= 1) playNote(s.lead, P.bus.mel, deg2m(n.d - 2) + s.melBase, tt + 0.008, n.len * beat, n.vel * 0.32, 0.35);
   }
-  MUS.bar++;
-  if (MUS.bar >= ph.bars) {
-    MUS.bar = 0;
-    MUS.cycle++;
+  musicState.bar++;
+  if (musicState.bar >= ph.bars) {
+    musicState.bar = 0;
+    musicState.cycle++;
   }
-  MUS.nextBar = t + s.meter * beat;
+  musicState.nextBar = t + s.meter * beat;
 }
 
 // ---------------------------------------------------------------- 戦い
@@ -1023,16 +1032,16 @@ const KICK = [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0],
   BASSQ = [0, null, 0, 1, 0, null, 0, -1, 0, null, 0, 1, 0, null, 2, 1];
 /** 戦いの刻みを1つ予約する（気づかれた：鼓動、主との戦い：太鼓と低音の繰り返し） */
 function combatStep(t: number): void {
-  const out = must(MUS.cmbIn, '戦いの音の入口 MUS.cmbIn');
-  if (MUS.cmbOn === 1) {
+  const out = must(musicState.combatInput, '戦いの音の入口');
+  if (musicState.activeCombatLevel === 1) {
     thump(t, 95, 48, 0.35, 0.9, out);
     skin(t, 260, 0.08, 0.22, out);
     thump(t + 0.27, 85, 45, 0.3, 0.6, out);
-    MUS.stepT = t + 60 / 56;
+    musicState.nextCombatStepSeconds = t + 60 / 56;
     return;
   }
   const e = 60 / 82 / 2,
-    i = MUS.step % 32,
+    i = musicState.step % 32,
     j = i % 16;
   if (nth(KICK, j)) {
     thump(t, 110, 38, 0.7, 1, out);
@@ -1047,23 +1056,23 @@ function combatStep(t: number): void {
     if (d !== null) playNote('fmBass', out, deg2m(d) + 12, t, e * 1.6, 1, 0);
   }
   if (i === 0) bell(t, tune().root + 24, 0.7, 0, out, [1, 2.76, 5.4], [1, 0.4, 0.2], 5, 0.012);
-  MUS.step++;
-  MUS.stepT = t + e;
+  musicState.step++;
+  musicState.nextCombatStepSeconds = t + e;
 }
 /** 今の戦いの段（主か王の影が気づいて近い：2、見つかっている：1、王の影を倒した後は 0）。見つからなくなっても、5秒は続ける */
 function combatLevel(t: number): number {
   // 王の影を倒したら、戦いの曲をすぐに止める（光が戻る場面の静けさと鐘の音を聞かせる）
-  if (adv.won) return 0;
-  const boss = here.monsters.some(
+  if (adventure.won) return 0;
+  const boss = currentLocation.monsters.some(
       (m) =>
         !m.dead && m.noticed && (m.ty.boss || m.key === 'lord' || m.key === 'final') && Math.hypot(m.x - player.x, m.z - player.z) < 26,
     ),
     want = boss ? 2 : stealth.seen ? 1 : 0;
   if (want) {
-    MUS.cmbUntil = t + 5;
+    musicState.combatUntilSeconds = t + 5;
     return want;
   }
-  return t < MUS.cmbUntil ? MUS.combat : 0;
+  return t < musicState.combatUntilSeconds ? musicState.combat : 0;
 }
 
 // ---------------------------------------------------------------- 予約の遅れ（音切れを測る）
@@ -1072,9 +1081,9 @@ function combatLevel(t: number): number {
  * （タブを隠していた間は、ゲームも曲も止まっているため。画面の処理が1秒より止まった時も数えないが、それは診断の記録の遅いフレームに残る）
  */
 export function lateStart(t: number): void {
-  MUS.late.from = MUS.late.seen;
-  MUS.late.ok = t - MUS.late.seen <= 1;
-  MUS.late.seen = t;
+  musicState.late.from = musicState.late.seen;
+  musicState.late.ok = t - musicState.late.seen <= 1;
+  musicState.late.seen = t;
 }
 /**
  * 予定の時刻 at の予約を、今 t にする時に呼び、鳴らす時刻を返す。at が前の一歩より後で、今は過ぎていたら、遅れとして数える
@@ -1083,10 +1092,10 @@ export function lateStart(t: number): void {
  * 1つの止まりで、小節・目印の音・戦いの刻みが一緒に遅れるので、数えるのは一歩に1回まで（一番の遅れは、初めに数えた物）
  */
 export function onTime(at: number, t: number): number {
-  if (MUS.late.ok && at < t && at >= MUS.late.from) {
-    MUS.late.n++;
-    MUS.late.max = Math.max(MUS.late.max, Math.round((t - at) * 1000));
-    MUS.late.ok = false;
+  if (musicState.late.ok && at < t && at >= musicState.late.from) {
+    musicState.late.n++;
+    musicState.late.max = Math.max(musicState.late.max, Math.round((t - at) * 1000));
+    musicState.late.ok = false;
   }
   return Math.max(t, at);
 }
@@ -1094,46 +1103,47 @@ export function onTime(at: number, t: number): number {
 // ---------------------------------------------------------------- 外から呼ぶ物
 /** ゲームの一歩ごとに呼ぶ：場面を選び、次の小節・目印の音・戦いの刻みを先読みして予約する。迷宮の外・倒れた後・音楽がオフの時は、だんだん止める */
 export function musicUpdate(): void {
-  const ctx = SND.ctx;
+  const ctx = soundState.ctx;
   if (!ctx || ctx.state !== 'running') return;
-  if (!MUS.parts) {
+  if (!musicState.parts) {
     if (typeof OfflineAudioContext === 'undefined') return;
     musicInit();
   }
-  const playing = ui.started && !ui.gallery && !adv.dead && !!here.D && nth(SND_LV, MUS.lv) > 0;
+  const playing = ui.started && !ui.gallery && !adventure.dead && !!currentLocation.level && nth(SND_LV, musicState.volumeLevel) > 0;
   if (!playing) {
-    if (MUS.scene >= 0) stopMusic(adv.dead ? 2 : 0.6);
+    if (musicState.scene >= 0) stopMusic(adventure.dead ? 2 : 0.6);
     return;
   }
-  const want = TUNE_OF[must(here.D, '今の階 here.D').stratum.name] ?? 0,
+  const want = TUNE_OF[currentLevel().stratum.name] ?? 0,
     t = ctx.currentTime;
-  if (want !== MUS.scene) enterScene(want);
+  if (want !== musicState.scene) enterScene(want);
   lateStart(t);
-  if (MUS.nextBar < t + LOOK) barStep(onTime(MUS.nextBar, t));
+  if (musicState.nextBar < t + LOOK) barStep(onTime(musicState.nextBar, t));
   const s = tune();
-  if (s.sig && MUS.nextSig < t + LOOK && MUS.nextBar < Infinity) {
-    const at = onTime(MUS.nextSig, t);
+  if (s.sig && musicState.nextSignalSeconds < t + LOOK && musicState.nextBar < Infinity) {
+    const at = onTime(musicState.nextSignalSeconds, t);
     lookup(SIG, s.sig)(at);
-    MUS.nextSig = at + rnd(s.sigEvery[0], s.sigEvery[1]);
+    musicState.nextSignalSeconds = at + rnd(s.sigEvery[0], s.sigEvery[1]);
   }
-  MUS.combat = combatLevel(t);
-  const cin = must(MUS.cmbIn, '戦いの音の入口 MUS.cmbIn');
-  if (MUS.combat && MUS.nextBar < Infinity) {
-    if (MUS.cmbOn !== MUS.combat) {
-      if (!MUS.cmbOn) cin.gain.setTargetAtTime(1, t, 0.5);
-      MUS.cmbOn = MUS.combat;
-      MUS.stepT = t + 0.1;
-      MUS.step = 0;
+  musicState.combat = combatLevel(t);
+  const cin = must(musicState.combatInput, '戦いの音の入口');
+  if (musicState.combat && musicState.nextBar < Infinity) {
+    if (musicState.activeCombatLevel !== musicState.combat) {
+      if (!musicState.activeCombatLevel) cin.gain.setTargetAtTime(1, t, 0.5);
+      musicState.activeCombatLevel = musicState.combat;
+      musicState.nextCombatStepSeconds = t + 0.1;
+      musicState.step = 0;
     }
-    while (MUS.stepT < t + LOOK) combatStep(onTime(MUS.stepT, t));
-  } else if (MUS.cmbOn) {
-    MUS.cmbOn = 0;
+    while (musicState.nextCombatStepSeconds < t + LOOK) combatStep(onTime(musicState.nextCombatStepSeconds, t));
+  } else if (musicState.activeCombatLevel) {
+    musicState.activeCombatLevel = 0;
     cin.gain.setTargetAtTime(0, t, 1.3);
   }
 }
 /** 音楽の音量の段が変わった時に呼ぶ（鳴らしている間だけ、0.25秒かけて変える） */
 export function musicLevel(): void {
-  const P = MUS.parts,
-    ctx = SND.ctx;
-  if (P && ctx && MUS.scene >= 0) P.out.gain.setTargetAtTime(nth(SND_LV, MUS.lv) * MUSIC_GAIN, ctx.currentTime, 0.25);
+  const P = musicState.parts,
+    ctx = soundState.ctx;
+  if (P && ctx && musicState.scene >= 0)
+    P.out.gain.setTargetAtTime(nth(SND_LV, musicState.volumeLevel) * MUSIC_GAIN, ctx.currentTime, 0.25);
 }

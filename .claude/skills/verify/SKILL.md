@@ -1,22 +1,18 @@
 ---
 name: verify
-description: このゲーム（ASCII LUMINESCENCE）を組み立てて、遊ぶ人と同じ入力（キー・マウス・指・ゲームパッド）で実際に動かし、写真・連続写真・画面の文字で確かめる手順。変更が本当に動くか確かめる時、画面写真を撮る時、コミットの前に使う。
+description: ゲームの操作や見た目を変更した時に、実際の入力と画面の比較で検証する。
 ---
 
 # 実際に動かして確かめる
 
-`pnpm verify`（テスト）とは別の確かめ。テストが通っても、遊んで困る所は残るので、**変えた所を、遊ぶ人と同じ入力で通して、写真を元の大きさで見る**。
-文書とテストだけの変更では要らない。ここには、まっさらな状態から実行して動いた手順だけを書く（動かなくなったら、その場で直す）。
+自動テストでは分からない操作感や見え方を確かめる。変更した場面をプレイヤーと同じ入力で再現し、前後の画像を原寸で比べる。動きは始まり・当たり・余韻を連続写真で見る。文書とテストだけの変更では不要。
 
 ## 用意
-依存はセッションの始めの hook が入れる。入っていなければ：
-```bash
-pnpm install --frozen-lockfile
-```
-Chromium は Playwright の物が入っている（`playwright install` はしない）。
+
+[起動前の準備](../../../README.md#手元で遊ぶ) を済ませ、Playwright に対応する Chromium が使えることを確認する。以下の例はリポジトリ直下で実行する。
 
 ## Web 版
-`tools/drive.mjs` が、公開用の版（dist/）を組み立て、配信し、手順どおりに動かす。手順の書き方の全部は、そのファイルの頭。写真は tests/out/drive/。
+[操作スクリプト](../../../tools/drive.mjs)で公開用ビルドを操作する。撮影先は `tests/out/drive/`。
 
 歩く・見回す・攻撃する・装備の画面・メニュー（仮想の時計。同じ手順なら同じ絵になる）：
 ```bash
@@ -29,7 +25,7 @@ node tools/drive.mjs --real --size 960x600 --do 'wait:3; shot:title; click:#ente
 英語の端末としては `--lang en-US`。2回目からは `--keep` で組み立てを飛ばせる（src/ を変えたら付けない）。
 
 気をつける事：
-- CPU で描くので、1280x800 で1フレームに1秒ほどかかる。動きを見る時は、仮想の時計で `seq:` を使う（間の秒はゲームの秒なので、遅さの影響を受けない）。
+- CPU 描画の環境では特に遅い。動きを見る時は、仮想の時計で `seq:` を使う（間の秒はゲームの秒なので、遅さの影響を受けない）。
 - `--query` を付けると、テスト用モードで開発用モードもオンになる。解放や保存を確かめる時は `--real` で、`--query` を付けない。
 - 1つの手順が30秒待っても終わらない時は止まり、その時の画面を stopped.png に残す。
 
@@ -52,7 +48,7 @@ node tools/drive.mjs --url http://127.0.0.1:8787/ --init "localStorage.al_online
 データベースの無い、公開したままの姿は `--off`（どの道も 503 `{"error":"off"}`、ゲームのページは 200）。dist/ が無ければ先に `pnpm build`。
 
 ## 場面への行き方
-`--query` に書く（全部は src/lib/debug.ts の `dbgUrl`）。中に入った後は `eval:` で `dbg.…`（`dbg.help()` で一覧）と `__test.…`（src/lib/testapi.ts）が使える。
+`--query` に書く。中に入った後は `eval:` で `dbg.…`（`dbg.help()` で一覧）と `__test.…`が使える。
 | 場面 | 書き方 |
 |---|---|
 | 深さ・支道・異界 | `depth=4`・`branch=crypt:2`・`realm=ice` |
@@ -62,24 +58,24 @@ node tools/drive.mjs --url http://127.0.0.1:8787/ --init "localStorage.al_online
 | レベルアップの画面 | `eval:dbg.exp(500)`、`wait:1` |
 | 死んだ時の結果 | `eval:dbg.hurt(9999)`、`wait:3` |
 | 生き物1体だけ | `eval:__test.clearAll()` の後、`__test.summon(鍵, マス)` |
-| 生き物の形・場面・主の写真 | `pnpm shots`・`pnpm scene`・`pnpm lords`（docs/TESTING.md の「用事から引く道具」） |
+| 生き物の形・場面・主の写真 | `pnpm shots`・`pnpm scene`・`pnpm lords` |
 
 ## ゲームパッド
-まねのパッド（tools/pad.mjs）を、`pad:A`・`paddown:RT`・`stick:L 0,-1 1` のように押す。本物のパッドの手触りと振動は、ここでは確かめられない。
+仮想パッドを、`pad:A`・`paddown:RT`・`stick:L 0,-1 1` のように押す。本物のパッドの手触りと振動は、ここでは確かめられない。
 
 ## アプリ版（Electron）
-画面が無いので `xvfb-run` を付ける。起動・保存・力ずくで落とした後・全画面・終了まで、まとめて動かす（写真は tests/out/app-*.png）：
+画面がない Linux では `xvfb-run` を付ける。起動・保存・力ずくで落とした後・全画面・終了まで、まとめて動かす（写真は tests/out/app-*.png）：
 ```bash
-xvfb-run -a -s "-screen 0 1280x800x24" node tests/app.mjs
+pnpm app:test
 ```
-配る形（Linux）は、出してから `--packed` で動かす。Windows 用は、ここでは組み立てまで（起動は CI の Windows）：
+配る形（Linux）は、出してから `--packed` で動かす。Windows 用は Linux では組み立てまで：
 ```bash
-node tools/app.mjs --pack linux,win && xvfb-run -a -s "-screen 0 1280x800x24" node tests/app.mjs --packed
+pnpm app:pack && xvfb-run -a -s "-screen 0 1280x800x24" node tests/app.mjs --packed
 ```
 Playwright のキーは、本体の側（F11 など）には届かない。`webContents.sendInputEvent` で送る。保存の置き場は `AL_DATA` で変えられる。
 
 ## 速さ
-この環境は CPU で描くので、秒数そのものは本物の端末と違う。同じ場面で、変える前と後を比べる（ほかのテストを同時に走らせない）：
+CPU 描画の場合、秒数そのものは本物の端末と違う。同じ場面で、変える前と後を比べる（ほかのテストを同時に走らせない）：
 ```bash
 node tools/bench.mjs --out before
 ```

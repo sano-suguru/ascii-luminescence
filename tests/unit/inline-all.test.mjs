@@ -1,5 +1,3 @@
-// Artifact 版の組み立て（tools/vite-plugins.mjs の inlineAll）が、HTML 1つにする時に、壊れる形・大きすぎる形を止めるか。
-// 本物の組み立ては pnpm check が試す。ここでは、出力の束（bundle）の小さな偽物を渡して、止める所を1つずつ確かめる
 import { describe, expect, it } from 'vitest';
 import { ARTIFACT_MAX, inlineAll } from '../../tools/vite-plugins.mjs';
 

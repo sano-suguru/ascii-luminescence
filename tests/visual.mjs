@@ -13,7 +13,7 @@ import { GALLERY_SPECIMENS } from './gallery-specimens.mjs';
 import { withBrowser, newPage, openTest, frames, advance, nearAltar, arg, ROOT, OUT } from './lib.mjs';
 
 const SIZE = [640, 360]; // 場面ごとに size で変えられる
-const MAX_RATIO = 0.002; // 違う画素が 0.2% を超えたら失敗
+const MAX_RATIO = 0.002;
 const BASE = join(ROOT, 'tests/baseline'),
   DIFF = join(OUT, 'visual');
 const update = process.argv.includes('--update'),
@@ -24,10 +24,7 @@ const enter = async (pg) => {
   await advance(pg, 2);
 }; // 階に入った時の明るくなる演出を終わらせる
 const ev = (pg, f, a) => pg.evaluate(f, a);
-// 図鑑の生き物を、向きと姿を止めて写す（__test.galleryShow）。図鑑の枠（名前と説明の文）は隠して、生き物の形だけを見張る
-// （パネルの文字は tests/panels.mjs が見る）。寄って（zoom）、体の高さの真ん中を画面の真ん中に写す（center）。生き物の画素が多いほど、小さな違いに気づける。
-// 写す生き物と写し方は tests/gallery-specimens.mjs。出してから3秒進めて、灯りが落ち着いてから写す。
-// 大きさは 1280×720（体を作る文字の形まで読めるので、違いの画像を見て何が変わったか分かる。違いの割合は大きさでほぼ変わらない）
+// 造形の差を見つけやすくするため、枠を隠して体を大きく写す。照明が落ち着くまで3秒待つ。
 const bestiary = (name, yaw, pose, zoom) => async (pg) => {
   const why = await ev(
     pg,

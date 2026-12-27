@@ -1,21 +1,15 @@
-// 生き物を描く（drawMonster・drawMonster1・drawMonster0・drawTentacles）：
-// 形の点を、体の部位ごとの動き（歩く・揺れる・羽ばたく・回るなど）で動かし、向きと大きさを掛けて、世界の中に文字を置く（dyn）。
-// まわりの飾り（auras.ts）・頭の上の印（status.ts の drawMark）と状態異常の印（drawAilMarks）・姿を変える途中（drawMorph）・照準の先の輪・強い個体の輪・剣を操る者の剣・深みの主の触手・クラーケンの立ち上がる腕も、ここから描く。
-// 状態の入れ物 player・clock・ui（照準の先の生き物 aimMon）・gfx（カメラの位置。読むだけ。体だけを描くか drawBodyOnly）に頼る。
-// 呼ぶのは描画（src/lib/loop.ts の tick）と、テストの道具（__test.monsterView）。
-// 見た目の乱数 mr() を引く順番を変えると、同じシードでも違う見た目になるので、順番を変えないこと。
 import { lurchOf } from '../feel.ts';
 import { lookup, must, nth } from '../array.ts';
-import { G, SWAPSET } from '../glyphs.ts';
-import { MARK_H, markHeight } from '../hud.ts';
+import { glyphIndex, SWAPSET } from '../glyphs.ts';
+import { MARK_HEIGHTS, markHeight } from '../hud.ts';
 import { cellLight, litScale } from '../lightmap.ts';
-import { dyn, spawn } from '../particles.ts';
+import { addDynamicGlyph, spawn } from '../particles.ts';
 import { clamp } from '../rng.ts';
 import { wave } from '../math.ts';
-import { mr, withMobRand } from '../random.ts';
+import { visualRandom, withMobRand } from '../random.ts';
 import { keyLight } from '../shades.ts';
 import { inSight } from '../sight.ts';
-import { type Mob, clock, gfx, player, ui } from '../state.ts';
+import { type Mob, clock, graphics, player, ui } from '../state.ts';
 import { bodyUnseen } from '../monsters.ts';
 import { SHOT_CHARGE, handOf } from '../foeshots.ts';
 import { drawMark } from '../status.ts';
@@ -44,7 +38,7 @@ const LIT_SIDE = 0.2,
 const GLOWING = new Set(['core', 'shead', 'eye', 'flame', 'pulse', 'maw', 'orbit', 'wisp']);
 
 /**
- * 体の地（src/lib/bodies/backing.ts）の明るさ（色に掛ける割合）・まわりの明かりを受ける割合・目から遠ざける長さ（丸の直径の倍）と、
+ * 体の地の明るさ（色に掛ける割合）・まわりの明かりを受ける割合・目から遠ざける長さ（丸の直径の倍）と、
  * 目に近い丸を縮める距離（m。近い方で消える。体に入り込まれた時に、画面をふさがないように）
  */
 const BACK_K = 0.022,
@@ -114,7 +108,7 @@ function facing(form: Body): Float32Array {
   return a;
 }
 
-/** 描く生き物（src/lib/monsters.ts の makeMonster が、足もとの高さ・向き・揺れと歩きの位相・歩いている度合い・明るさ・形を必ず入れる） */
+/** 描く生き物（makeMonster が、足もとの高さ・向き・揺れと歩きの位相・歩いている度合い・明るさ・形を必ず入れる） */
 type Mon = Mob & { y: number; yaw: number; ph: number; walk: number; moving: number; glow: number; form: Body };
 
 // the deep lord's tentacles: columns of glyphs rising out of the water around the body, swaying
@@ -134,11 +128,11 @@ export function drawTentacles(m: Mon, t: number): void {
     for (let j = 0; j * 0.22 < h; j++) {
       const q = j * 0.22,
         sw = (Math.sin(t * 1.6 + k + q * 1.8) * 0.35 * q) / Math.max(h, 0.1);
-      dyn(
+      addDynamicGlyph(
         bx + Math.cos(a) * sw,
         0.05 + q,
         bz + Math.sin(a) * sw,
-        G(j % 2 ? 'S' : 's'),
+        glyphIndex(j % 2 ? 'S' : 's'),
         0.26 * (1 - (q / h) * 0.5),
         c[0] * 1.4,
         c[1] * 1.4,
@@ -161,7 +155,16 @@ export function krakenArms(m: Mon, t: number): void {
     cy = Math.cos(m.yaw),
     sy = Math.sin(m.yaw),
     at = (lx: number, ly: number, lz: number, g: string, s: number, col: readonly [number, number, number], b: number): void =>
-      dyn(m.x + (lx * cy + lz * sy) * sc, m.y + ly * sc, m.z + (-lx * sy + lz * cy) * sc, G(g), s * sc, col[0] * b, col[1] * b, col[2] * b);
+      addDynamicGlyph(
+        m.x + (lx * cy + lz * sy) * sc,
+        m.y + ly * sc,
+        m.z + (-lx * sy + lz * cy) * sc,
+        glyphIndex(g),
+        s * sc,
+        col[0] * b,
+        col[1] * b,
+        col[2] * b,
+      );
   [1.6, -1.6, 2.5, -2.5].forEach((a0, k) => {
     const h = (0.62 + 0.18 * Math.sin(k * 1.7 + 0.6)) * rise,
       ds = 0.055,
@@ -199,13 +202,13 @@ export function drawMonster(m: Mon, t: number): void {
   if (m.down !== undefined) return; // 骨の山（崩れた体は src/lib/debris.ts が描く）
   // すぐそばの敵の印は、大きく写って画面を白く飛ばすので、近いほど小さく暗くする
   const near = clamp(Math.hypot(m.x - player.x, m.z - player.z) / 4, 0.35, 1);
-  if ((m.wind ?? NaN) > 0) dyn(m.x, m.y + markY(m), m.z, G('!'), 0.5 * near, 3.2 * near, 0.6 * near, 0.4 * near);
+  if ((m.wind ?? NaN) > 0) addDynamicGlyph(m.x, m.y + markY(m), m.z, glyphIndex('!'), 0.5 * near, 3.2 * near, 0.6 * near, 0.4 * near);
   // 撃つ前の溜め：頭の上の !（金色）と、手元で育つ光の玉
   if ((m.charge ?? 0) > 0) {
     const f = 1 - (m.charge ?? 0) / SHOT_CHARGE,
       h = handOf(m);
-    dyn(m.x, m.y + markY(m), m.z, G('!'), 0.5 * near, 3.0 * near, 2.4 * near, 0.8 * near);
-    dyn(h[0], h[1], h[2], G('*'), 0.15 + 0.3 * f, 2.6, 2.2, 1.2);
+    addDynamicGlyph(m.x, m.y + markY(m), m.z, glyphIndex('!'), 0.5 * near, 3.0 * near, 2.4 * near, 0.8 * near);
+    addDynamicGlyph(h[0], h[1], h[2], glyphIndex('*'), 0.15 + 0.3 * f, 2.6, 2.2, 1.2);
   }
   drawMonster1(m, t, hitGlow(m));
 }
@@ -226,13 +229,13 @@ function hitGlow(m: Mon): number {
  */
 const BIG = [0.2, 0.6, 0.25] as const;
 function glowBoost(m: Mon, k: number): number {
-  const cam = gfx.camera.position,
+  const cam = graphics.camera.position,
     size = m.ty.scale / Math.max(0.5, Math.hypot(m.x - cam.x, m.z - cam.z)),
     f = clamp((size - BIG[0]) / (BIG[1] - BIG[0]), 0, 1);
   return 1 + (k - 1) * (1 - (1 - BIG[2]) * f);
 }
 /** 状態異常 */
-export type Ail = 'burn' | 'poison' | 'chill';
+export type Ailment = 'burn' | 'poison' | 'chill';
 /**
  * 状態異常の体の色：寄せる色 col（3つの平均の明るさにそろえてから混ぜるので、明るさは変えない）と、寄せる強さの山 k。
  * 燃える体は、下から上へ昇る波で強さを揺らし、少し暗くし（AIL_BURN_DIM。床の火の明かりと光のにじみで、金色に飛ばないように）、毒の体は、点ごとにずれてゆっくり脈打つように強さを揺らし、暗くする（AIL_POISON_DIM。まだらに見える）
@@ -249,7 +252,7 @@ export const AIL_POISON_DIM = 0.45;
 /** 残りの秒がこれより短くなると、体の色を元の色へ戻していく */
 export const AIL_FADE = 1;
 /** 体の色をその状態の色に寄せる強さの山（その状態でなければ 0。残りが AIL_FADE 秒を切ると 0 へ下がる） */
-export function ailK(m: Mob, kind: Ail): number {
+export function ailK(m: Mob, kind: Ailment): number {
   const v = m.st?.[kind] ?? 0;
   return v > 0 && !m.dead ? AIL_TINT[kind].k * clamp(v / AIL_FADE, 0, 1) : 0;
 }
@@ -283,7 +286,7 @@ export function drawAilMarks(m: Mob, t: number): number {
   if (!on.length) return 0;
   const dp = Math.hypot(m.x - player.x, m.z - player.z);
   if (dp > 44 || bodyUnseen(m, dp)) return 0;
-  const cam = gfx.camera.position,
+  const cam = graphics.camera.position,
     vx = m.x - cam.x,
     vz = m.z - cam.z,
     len = Math.hypot(vx, vz),
@@ -295,11 +298,20 @@ export function drawAilMarks(m: Mob, t: number): number {
   on.forEach(([k, g, col, sz], n) => {
     const off = (n - (on.length - 1) / 2) * AIL_MARK_GAP,
       b = (st[k] ?? 0) < AIL_BLINK ? 0.5 + 0.5 * Math.sin(t * 18) : 1;
-    dyn(m.x + rx * off, y, m.z + rz * off, G(g), AIL_MARK_SIZE * sz, col[0] * near * b, col[1] * near * b, col[2] * near * b);
+    addDynamicGlyph(
+      m.x + rx * off,
+      y,
+      m.z + rz * off,
+      glyphIndex(g),
+      AIL_MARK_SIZE * sz,
+      col[0] * near * b,
+      col[1] * near * b,
+      col[2] * near * b,
+    );
   });
   return on.length;
 }
-/** 頭の上の印の、足もとからの高さ（クラーケンは外套の上・深みの主は 2.2・王の影は MARK_H・主と忘れられた獣は 1.9 に体の大きさを掛けた物・ほかは markHeight） */
+/** 頭の上の印の、足もとからの高さ（クラーケンは外套の上・深みの主は 2.2・王の影は MARK_HEIGHTS・主と忘れられた獣は 1.9 に体の大きさを掛けた物・ほかは markHeight） */
 function markY(m: Mob): number {
   const sc = m.ty.scale;
   return m.ty.habitat === 'deep'
@@ -307,7 +319,7 @@ function markY(m: Mob): number {
       ? (krakenHead.top + 0.12) * sc
       : 2.2
     : m.key === 'final'
-      ? lookup(MARK_H, m.ty.form) * sc
+      ? lookup(MARK_HEIGHTS, m.ty.form) * sc
       : m.ty.boss || m.ty.beast
         ? 1.9 * sc
         : markHeight(m.ty);
@@ -329,13 +341,22 @@ export function drawMonster1(m: Mon, t: number, hitK = 1): void {
   if (!far) drawMonster0(m, t);
   m.glow = g0;
   if (far) return;
-  if (!gfx.drawBodyOnly) drawAilMarks(m, t);
+  if (!graphics.drawBodyOnly) drawAilMarks(m, t);
   if (aimed) {
     const sc = m.ty.scale,
       c = m.ty.col;
     for (let k = 0; k < 12; k++) {
       const a = (k / 12) * Math.PI * 2 + t * 0.8;
-      dyn(m.x + Math.cos(a) * 0.75 * sc, m.y + 0.5 * sc, m.z + Math.sin(a) * 0.75 * sc, G('.'), 0.12, c[0] * 2.4, c[1] * 2.4, c[2] * 2.4);
+      addDynamicGlyph(
+        m.x + Math.cos(a) * 0.75 * sc,
+        m.y + 0.5 * sc,
+        m.z + Math.sin(a) * 0.75 * sc,
+        glyphIndex('.'),
+        0.12,
+        c[0] * 2.4,
+        c[1] * 2.4,
+        c[2] * 2.4,
+      );
     }
   }
 }
@@ -348,7 +369,7 @@ const AWAY = -0.45;
  * 体だけを写し取る時（崩れる体など）と、カメラを別の所に置いた時は、いつも偽
  */
 function unseen(m: Mon, form: Body): boolean {
-  if (gfx.drawBodyOnly || gfx.testCam) return false;
+  if (graphics.drawBodyOnly || graphics.testCamera) return false;
   let r = reachOf.get(form);
   if (r === undefined) {
     r = 0;
@@ -356,7 +377,7 @@ function unseen(m: Mon, form: Body): boolean {
     for (const p of form) r = Math.max(r, Math.hypot(p.x, p.y, p.z), Math.hypot(p.cx ?? 0, p.cy ?? 0, p.cz ?? 0) + (p.r ?? 0));
     reachOf.set(form, r);
   }
-  const { position: c, rotation: o } = gfx.camera,
+  const { position: c, rotation: o } = graphics.camera,
     k = Math.cos(o.x),
     ahead = -(m.x - c.x) * Math.sin(o.y) * k + (m.y - c.y) * Math.sin(o.x) - (m.z - c.z) * Math.cos(o.y) * k;
   return ahead < -(r * 1.5 * m.ty.scale + 1) || !inSight(m.x, m.z, r * m.ty.scale + 0.5);
@@ -367,14 +388,14 @@ function unseen(m: Mon, form: Body): boolean {
  */
 export function drawMonster0(m: Mon, t: number): void {
   const [lurchX, lurchZ] = lurchOf(m);
-  const fj = (m.flinchUntil || 0) > clock.time ? ((m.flinchUntil ?? NaN) - clock.time) * 0.9 * (m.ty.scale || 1) : 0;
+  const fj = (m.flinchUntil || 0) > clock.gameTimeSeconds ? ((m.flinchUntil ?? NaN) - clock.gameTimeSeconds) * 0.9 * (m.ty.scale || 1) : 0;
   if ((m.ty.form === 'dragon' && !m.ty.boss) || m.ty.beast) {
     if (!m.formSleep) m.formSleep = withMobRand(m, () => (m.ty.beast ? beastSleep(m.form, m.ty) : dragonSleepForm(m.ty)));
-    if (m.wasSleep && !m.sleep && !m.morph) m.morph = { from: m.formSleep, t0: clock.time, dur: 1.0 };
+    if (m.wasSleep && !m.sleep && !m.morph) m.morph = { from: m.formSleep, t0: clock.gameTimeSeconds, dur: 1.0 };
     m.wasSleep = !!m.sleep;
     m.drawForm = m.sleep && !m.morph ? m.formSleep : null;
   }
-  if (!gfx.drawBodyOnly) {
+  if (!graphics.drawBodyOnly) {
     if (m.ty.form === 'lichking' && !m.dead) lichAura(m, t);
     if (m.ty.form === 'spiderqueen' && !m.dead) spiderAura(m, t);
     if (m.ty.form === 'nagaqueen' && !m.dead) nagaAura(m, t);
@@ -386,14 +407,14 @@ export function drawMonster0(m: Mon, t: number): void {
       const r = 0.75 * (m.ty.scale || 1);
       for (let k = 0; k < 14; k++) {
         const a = (k / 14) * Math.PI * 2 + t * 0.6;
-        dyn(m.x + Math.cos(a) * r, m.y + 0.04, m.z + Math.sin(a) * r, G('.'), 0.15, 1.4, 0.45, 0.25, 0, 0);
+        addDynamicGlyph(m.x + Math.cos(a) * r, m.y + 0.04, m.z + Math.sin(a) * r, glyphIndex('.'), 0.15, 1.4, 0.45, 0.25, 0, 0);
       }
     }
     if (m.ty.look === 'salamander' && !m.dead) salamanderAura(m, t);
     if (m.ty.form === 'bog' && !m.ty.boss && !m.dead) bogAura(m, t);
   }
   // 次の姿の体の地は、姿を変える間に少しずつ作っておく
-  if (m.morph && m.ty.solid) withBacking(m.form, m.ty.col, clock.time);
+  if (m.morph && m.ty.solid) withBacking(m.form, m.ty.col, clock.gameTimeSeconds);
   if (m.morph && drawMorph(m)) return;
   const dx = m.x - player.x,
     dz = m.z - player.z,
@@ -402,10 +423,10 @@ export function drawMonster0(m: Mon, t: number): void {
   if (m.hidden) {
     const y = 1.3 + Math.sin(t * 1.1 + m.ph) * 0.06,
       sh = Math.sin(t * 23 + m.ph) * 0.012;
-    dyn(m.x + sh, y, m.z, G('?'), 0.5, 2.2, 1.75, 0.85);
+    addDynamicGlyph(m.x + sh, y, m.z, glyphIndex('?'), 0.5, 2.2, 1.75, 0.85);
     for (let k = 0; k < 6; k++) {
       const a = t * 0.7 + (k / 6) * Math.PI * 2;
-      dyn(m.x + Math.cos(a) * 0.35, y - 0.25, m.z + Math.sin(a) * 0.35, G('.'), 0.12, 1.4, 1.1, 0.5);
+      addDynamicGlyph(m.x + Math.cos(a) * 0.35, y - 0.25, m.z + Math.sin(a) * 0.35, glyphIndex('.'), 0.12, 1.4, 1.1, 0.5);
     }
     return;
   }
@@ -422,7 +443,7 @@ export function drawMonster0(m: Mon, t: number): void {
   const swing = Math.sin(m.walk) * 0.55 * m.moving,
     bob = Math.abs(Math.sin(m.walk)) * 0.04 * m.moving;
   const lit = cellLight(m.x, m.z),
-    // 体に足すまわりの明かりは、強い所で頭打ちにする（src/lib/lightmap.ts の LIT_MAX）
+    // 体に足すまわりの明かりは、強い所で頭打ちにする
     litK = 0.12 * litScale(lit);
   const eelArc = ty.form === 'eel' ? Math.sin(Math.PI * (m.surf ?? NaN)) : 0;
   // 状態異常の体の色の強さ（燃える・毒は、点ごとに揺らす）
@@ -432,18 +453,18 @@ export function drawMonster0(m: Mon, t: number): void {
   // クラーケンは、水から出ている度合い rise に合わせて沈み、水面より下になる点は描かない（沈んでいる間は外套の上だけ）
   const sink = ty.form === 'kraken' ? KRAKEN_SINK * (1 - clamp(m.rise || 0, 0, 1)) : 0;
   // 目の位置を、体の向きに合わせた座標で（面の点の、裏と縁を見分ける）
-  const ex = pose ? gfx.camera.position.x - m.x : 0,
-    ey = pose ? gfx.camera.position.y - m.y : 0,
-    ez = pose ? gfx.camera.position.z - m.z : 0,
+  const ex = pose ? graphics.camera.position.x - m.x : 0,
+    ey = pose ? graphics.camera.position.y - m.y : 0,
+    ez = pose ? graphics.camera.position.z - m.z : 0,
     elx = ex * cy - ez * sy,
     elz = ex * sy + ez * cy,
     at = new Float64Array(3),
     shimCore = 0.85 + 0.15 * Math.sin(t * 2.3 + m.ph), // 芯の揺らぎ（どの点も同じ）
     shape = m.drawForm || m.form,
     // 体の地は、体の文字だけを写し取る時（崩れる体など）には入れない
-    form = ty.solid && !gfx.drawBodyOnly ? withBacking(shape, c, clock.time) : shape,
+    form = ty.solid && !graphics.drawBodyOnly ? withBacking(shape, c, clock.gameTimeSeconds) : shape,
     // 体を照らす一番強い灯りの向き（体の向きに合わせた座標で）
-    key = gfx.drawBodyOnly ? undefined : keyLight(m),
+    key = graphics.drawBodyOnly ? undefined : keyLight(m),
     kx = key ? key.x * cy - key.z * sy : 0,
     kz = key ? key.x * sy + key.z * cy : 0;
   // 点ごとに見た目の乱数を引く時（ひるみ・見えない敵）は、乱数の並びを変えないように省かない
@@ -537,7 +558,7 @@ export function drawMonster0(m: Mon, t: number): void {
       // 茸の笠：歩く時は胴と一緒に上下し（離れないように）、叫んでから 2.5 秒は震える
       case 'cap':
         ly += bob;
-        if (clock.time - (m.shriekT ?? -99) < 2.5) {
+        if (clock.gameTimeSeconds - (m.shriekT ?? -99) < 2.5) {
           lx += Math.sin(t * 40 + p.ph) * 0.012;
           lz += Math.cos(t * 37 + p.ph) * 0.012;
         }
@@ -715,13 +736,13 @@ export function drawMonster0(m: Mon, t: number): void {
       if (tChill > 0) bc = tintCol(bc, AIL_TINT.chill.col, tChill);
       if (tPoison > 0) bc = tintCol(bc, AIL_TINT.poison.col, tPoison / 2);
       if (tBurn > 0) bc = tintCol(bc, AIL_TINT.burn.col, tBurn * 0.7);
-      const { x: cx, y: ceye, z: cz } = gfx.camera.position,
+      const { x: cx, y: ceye, z: cz } = graphics.camera.position,
         away = Math.hypot(wx - cx, wy - ceye, wz - cz) || 1,
         size = clamp((away - BACK_GONE[0]) / (BACK_GONE[1] - BACK_GONE[0]), 0, 1),
         q = 1 + (BACK_AWAY * p.s * sc) / away,
         k = BACK_K * m.glow * side,
         a = litK * BACK_LIT;
-      dyn(
+      addDynamicGlyph(
         cx + (wx - cx) * q + lurchX * lk,
         ceye + (wy - ceye) * q,
         cz + (wz - cz) * q + lurchZ * lk,
@@ -740,19 +761,19 @@ export function drawMonster0(m: Mon, t: number): void {
       const rv = Math.max(0, (Math.sin(t * 1.1 + m.ph) - 0.88) / 0.12);
       if (rv > 0) {
         const kk = p.b * 0.55 * rv;
-        dyn(wx, wy, wz, p.g, p.s * sc, 0.6 * kk, 0.72 * kk, 1.0 * kk, 0, 0);
+        addDynamicGlyph(wx, wy, wz, p.g, p.s * sc, 0.6 * kk, 0.72 * kk, 1.0 * kk, 0, 0);
       }
-      if (dp < 16 && mr() < 0.5) {
+      if (dp < 16 && visualRandom() < 0.5) {
         const fk = dp < 4 ? 0.22 : 0.07;
         spawn(
-          wx + (mr() - 0.5) * 0.08,
+          wx + (visualRandom() - 0.5) * 0.08,
           wy,
-          wz + (mr() - 0.5) * 0.08,
+          wz + (visualRandom() - 0.5) * 0.08,
           0,
           0,
           0,
           0.08,
-          G(nth(SWAPSET, Math.floor(mr() * SWAPSET.length))),
+          glyphIndex(nth(SWAPSET, Math.floor(visualRandom() * SWAPSET.length))),
           p.s * sc * 1.2,
           0.6 * fk,
           0.7 * fk,
@@ -765,7 +786,7 @@ export function drawMonster0(m: Mon, t: number): void {
     const isCore = p.part === 'core' || p.part === 'shead';
     const shim = isCore ? shimCore : 0.62 + 0.38 * wave(t * 3.1 + p.ph * 7);
     let g = rim ? (p.eg ?? p.g) : p.g;
-    if (!isCore && wave(t * 0.8 + p.ph * 11.3) > 0.986) g = G(nth(SWAPSET, Math.floor(t * 3 + p.ph * 7) % SWAPSET.length));
+    if (!isCore && wave(t * 0.8 + p.ph * 11.3) > 0.986) g = glyphIndex(nth(SWAPSET, Math.floor(t * 3 + p.ph * 7) % SWAPSET.length));
     let k = (rim ? (p.eb ?? p.b) : p.b) * shim * m.glow * 0.62 * (isCore ? near : 1) * (sc < 0.9 ? 1.4 : 1);
     if (pose) k *= p.part === 'maw' ? Math.min(1, gapeAt(p, pose) * 2.5) : mawGlow(p, pose);
     k *= side;
@@ -791,11 +812,11 @@ export function drawMonster0(m: Mon, t: number): void {
       cc = tintCol(cc, AIL_TINT.burn.col, tBurn * (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 11 - p.y * 7 + p.ph * 5))));
       k *= 1 - (AIL_BURN_DIM * tBurn) / AIL_TINT.burn.k;
     }
-    if (p.part === 'flame') g = G(nth(['^', "'", '^', '*'], ((t * 12 + p.ph * 3) | 0) % 4));
-    const jx = fj ? (mr() - 0.5) * fj : 0,
-      jy = fj ? (mr() - 0.5) * fj : 0,
-      jz = fj ? (mr() - 0.5) * fj : 0;
-    dyn(
+    if (p.part === 'flame') g = glyphIndex(nth(['^', "'", '^', '*'], ((t * 12 + p.ph * 3) | 0) % 4));
+    const jx = fj ? (visualRandom() - 0.5) * fj : 0,
+      jy = fj ? (visualRandom() - 0.5) * fj : 0,
+      jz = fj ? (visualRandom() - 0.5) * fj : 0;
+    addDynamicGlyph(
       wx + jx + lurchX * lk,
       wy + jy,
       wz + jz + lurchZ * lk,
@@ -808,18 +829,34 @@ export function drawMonster0(m: Mon, t: number): void {
       0,
     );
   }
-  if (!gfx.drawBodyOnly) drawMark(m, t, dp);
+  if (!graphics.drawBodyOnly) drawMark(m, t, dp);
   // 霊剣：切っ先を上にした小さな剣（刃・鍔・柄・柄頭）。鍔は、剣が回る向きに張る
   if (ty.conj)
     for (const b of must(m.blades, '剣を操る者の剣 blades')) {
-      const bn = clamp(Math.hypot(b.x - gfx.camera.position.x, b.y - gfx.camera.position.y, b.z - gfx.camera.position.z) / 3, 0.25, 1),
+      const bn = clamp(
+          Math.hypot(b.x - graphics.camera.position.x, b.y - graphics.camera.position.y, b.z - graphics.camera.position.z) / 3,
+          0.25,
+          1,
+        ),
         tx = -Math.sin(b.a),
         tz = Math.cos(b.a);
-      dyn(b.x, b.y + 0.26, b.z, G('^'), 0.14, 0.7 * bn, 0.8 * bn, 1.0 * bn, 0, 0);
-      for (let k = 0; k < 4; k++) dyn(b.x, b.y + 0.18 - k * 0.07, b.z, G('|'), 0.15, 0.6 * bn, 0.7 * bn, 0.95 * bn, 0, 0);
+      addDynamicGlyph(b.x, b.y + 0.26, b.z, glyphIndex('^'), 0.14, 0.7 * bn, 0.8 * bn, 1.0 * bn, 0, 0);
+      for (let k = 0; k < 4; k++)
+        addDynamicGlyph(b.x, b.y + 0.18 - k * 0.07, b.z, glyphIndex('|'), 0.15, 0.6 * bn, 0.7 * bn, 0.95 * bn, 0, 0);
       for (const q of [-1, 0, 1])
-        dyn(b.x + tx * q * 0.07, b.y - 0.1, b.z + tz * q * 0.07, G(q ? '-' : '+'), 0.14, 0.75 * bn, 0.55 * bn, 0.95 * bn, 0, 0);
-      dyn(b.x, b.y - 0.17, b.z, G('|'), 0.12, 0.6 * bn, 0.45 * bn, 0.8 * bn, 0, 0);
-      dyn(b.x, b.y - 0.23, b.z, G('o'), 0.1, 0.75 * bn, 0.55 * bn, 0.95 * bn, 0, 0);
+        addDynamicGlyph(
+          b.x + tx * q * 0.07,
+          b.y - 0.1,
+          b.z + tz * q * 0.07,
+          glyphIndex(q ? '-' : '+'),
+          0.14,
+          0.75 * bn,
+          0.55 * bn,
+          0.95 * bn,
+          0,
+          0,
+        );
+      addDynamicGlyph(b.x, b.y - 0.17, b.z, glyphIndex('|'), 0.12, 0.6 * bn, 0.45 * bn, 0.8 * bn, 0, 0);
+      addDynamicGlyph(b.x, b.y - 0.23, b.z, glyphIndex('o'), 0.1, 0.75 * bn, 0.55 * bn, 0.95 * bn, 0, 0);
     }
 }

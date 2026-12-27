@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 氷の武器で敵を凍えさせる場面と、水を凍らせる場面を、時間を追って写す（テスト版を組み立てて、テスト用モードで）。
-// 凍る見た目（src/lib/combat.ts の applyElem の氷、src/lib/ground.ts の chillArea・updateFrozen、src/lib/fx.ts の drawFrozen、生き物の冷え st.chill の描き方）を直す時に使う。
+// 凍る見た目（applyElem の氷、chillArea・updateFrozen、drawFrozen、生き物の冷え st.chill の描き方）を直す時に使う。
 //   pnpm frost                      既定（蛇の穴の水場、シード202。トロルを、床の上と水の中で。それと薄い氷）
 //   pnpm frost ゴブリン             生き物を図鑑の名前（表の鍵でもよい）で選ぶ
 //   --cases floor,water,thin        写す場合（floor：水から離れた床に立つ物に当てる。water：水の中に立つ物に当て、まわりの水が凍って解けるまで。
@@ -23,7 +23,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { withBrowser, newPage, openTest, advance, frames, aimAt, strike, waterScene, sceneCam, arg, OUT, ROOT } from '../tests/lib.mjs';
 import { cropRect, writeSheet } from './sheet.mjs';
-import { MTYPES } from '../src/lib/creatures.ts';
+import { MONSTER_TYPES } from '../src/lib/creatures.ts';
 
 const W = 960,
   H = 540,
@@ -67,7 +67,7 @@ const hide = opt('--hide')?.split(',').filter(Boolean) ?? [];
 const rev = opt('--rev');
 const VALUED = new Set(['--out', '--scene', '--n', '--weapon', '--at', '--views', '--hide', '--rev', '--cases']);
 const want = argv.find((a, i) => !a.startsWith('--') && !VALUED.has(argv[i - 1] ?? '')) ?? 'トロル';
-const hit = Object.entries(MTYPES).filter(([k, t]) => !t.dummy && (k === want || t.name === want));
+const hit = Object.entries(MONSTER_TYPES).filter(([k, t]) => !t.dummy && (k === want || t.name === want));
 if (hit.length !== 1) usage(`表に無い名前：${want}`);
 const key = hit[0][0];
 mkdirSync(outDir, { recursive: true });

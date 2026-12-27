@@ -1,4 +1,3 @@
-// PV の台本の決まり（tools/pv/script.mjs）の単体テスト：入れてある台本に誤りが無い・誤りを見つける・消す物の既定・字幕の出し入れ
 import { describe, expect, it } from 'vitest';
 import SCENES from '../../tools/pv/scenes.mjs';
 import { ART, SHOTS } from '../../tools/pv/shots.mjs';

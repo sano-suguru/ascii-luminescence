@@ -1,15 +1,11 @@
-// 見た物の記録・図鑑・試しの間。
-// 見た物の記録 trackSeen、図鑑（一覧 galleryList・部屋 showroom・開く openBestiary・生き物を出す showBeast・カメラを動かす galleryWheel・galleryDrag・galleryZoom・
-// galleryHold・galleryReset・毎フレームの updateGallery・説明 galleryDesc・galleryLine・renderGallery）、試しの間（部屋 galleryRoom・的 spawnDummy・開く openRange）と、
-// 図鑑と試しの間の世界の中の文字 drawGallery。
-// 図鑑の枠は、背の低い画面（高さ 520px 以下。galSide）では左に縦に置き、絵を右にずらして（shiftView）生き物を枠の右の空いた所の真ん中に写す。それ以外は下に置く。
+// 背の低い画面では枠が左にある。生き物を画面全体の中央に置くと枠に隠れる。
 import { lookup, must, nth } from './array.ts';
 import { SHADOW_KING_SC } from './bodies/lastking.ts';
 import { beastSamples } from './bodies/lords.ts';
 import { css } from './color.ts';
-import { type MonsterType, MTYPES } from './creatures.ts';
+import { type MonsterType, MONSTER_TYPES } from './creatures.ts';
 import { makeRune, makeStrong, resetRunes } from './gear.ts';
-import { G } from './glyphs.ts';
+import { glyphIndex } from './glyphs.ts';
 import { renderHotbar } from './hotbar.ts';
 import { sndInit } from './audio.ts';
 import { say, sayTitle } from './lang.ts';
@@ -20,23 +16,24 @@ import { msg } from './log.ts';
 import { returnToTitle } from './menu.ts';
 import { makeMonster } from './monsters.ts';
 import { DUMMY_KINDS, GALLERY_SLEEP, LORD_GAL } from './names.ts';
-import { dyn, initDust, spawn } from './particles.ts';
-import { keyedRand, mr, withVisualRand } from './random.ts';
+import { addDynamicGlyph, initDust, spawn } from './particles.ts';
+import { keyedRand, visualRandom, withVisualRand } from './random.ts';
 import { clamp } from './rng.ts';
-import { RES, RUNE_DEF, RUNE_TYPES, SLOT_MAX, TRAITS } from './runes.ts';
+import { ELEMENT_MULTIPLIERS, RUNE_DEF, RUNE_TYPES, SLOT_MAX, TRAITS } from './runes.ts';
 import { loadBeasts, recordBeast, saveSet } from './save.ts';
 import { tryLock, updateResume } from './screens.ts';
 import {
-  adv,
+  currentLevel,
+  adventure,
   clock,
   fight,
   gear,
-  gfx,
+  graphics,
   type Gallery,
   type GalleryDummy,
   type GalleryEntry,
   type GalleryView,
-  here,
+  currentLocation,
   type Mob,
   player,
   saved,
@@ -46,37 +43,35 @@ import {
 import { renderStatus } from './status.ts';
 import { boxText, padTo, wrapPlain } from './text.ts';
 import { byInput } from './touch.ts';
-import { CELL, MW, NCELL, TF } from './world.ts';
-
-const level = () => must(here.D, '今の階 here.D');
+import { CELL, MAP_WIDTH, CELL_COUNT, TILE_FLOOR } from './world.ts';
 
 // ---------------------------------------------------------------- what has been met and found (kept across runs); a developer switch shows everything
 /** 見た物の記録の鍵（忘れられた獣は探索と名前ごと、主は支道ごと、王の影の二つ目の姿は final2） */
 export const seenKey = (m: Mob): string =>
   m.ty.beast
-    ? 'beast:' + adv.runSeed + ':' + m.ty.name
+    ? 'beast:' + adventure.runSeed + ':' + m.ty.name
     : m.key === 'lord'
-      ? 'lord:' + (here.branch ? here.branch.key : m.ty.sk)
+      ? 'lord:' + (currentLocation.branch ? currentLocation.branch.key : m.ty.sk)
       : m.key === 'final' && m.phase2
         ? 'final2'
         : m.key;
 /** 近くに見えている生き物を、見た物として記録する（0.5 秒ごと。忘れられた獣は、出会った記録にも書く） */
 export function trackSeen(dt: number): void {
   if (!ui.started || ui.gallery) return;
-  ui.seenT -= dt;
-  if (ui.seenT > 0) return;
-  ui.seenT = 0.5;
-  const n0 = saved.SEEN.size;
-  for (const m of here.monsters) {
+  ui.secondsUntilSeenCheck -= dt;
+  if (ui.secondsUntilSeenCheck > 0) return;
+  ui.secondsUntilSeenCheck = 0.5;
+  const n0 = saved.seenCreatures.size;
+  for (const m of currentLocation.monsters) {
     if (m.dead || m.hidden || !m.visible || m.ty.dummy) continue;
     if (Math.hypot(m.x - player.x, m.z - player.z) < 26) {
-      saved.SEEN.add(seenKey(m));
+      saved.seenCreatures.add(seenKey(m));
       if (m.ty.beast) recordBeast(m.ty);
     }
   }
-  if (saved.SEEN.size !== n0) saveSet('al_seen', saved.SEEN);
+  if (saved.seenCreatures.size !== n0) saveSet('al_seen', saved.seenCreatures);
 }
-/** 忘れられた獣の記録の1つ（src/lib/save.ts の recordBeast が書く欄） */
+/** 忘れられた獣の記録の1つ（recordBeast が書く欄） */
 interface BeastRec {
   seed: number;
   name: string;
@@ -90,19 +85,19 @@ interface BeastRec {
 /** 図鑑の一覧（表の生き物・忘れられた獣（開発用モードでは見本も）・支道の主・王の影の二つの姿） */
 export function galleryList(): GalleryEntry[] {
   const out: GalleryEntry[] = [];
-  for (const k of Object.keys(MTYPES)) {
+  for (const k of Object.keys(MONSTER_TYPES)) {
     if (k === 'lord' || k === 'final' || k === 'final2' || k === 'X' || k.startsWith('__') || k.startsWith('dummy')) continue;
-    out.push({ key: k, ty: lookup(MTYPES, k) });
+    out.push({ key: k, ty: lookup(MONSTER_TYPES, k) });
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- 保存した獣の記録は、中身を確かめずに使う
-  for (const rec of (loadBeasts() as BeastRec[]).concat(saved.DEVALL ? beastSamples() : []))
+  for (const rec of (loadBeasts() as BeastRec[]).concat(saved.unlockAll ? beastSamples() : []))
     out.push({
       key: 'beast:' + rec.seed + ':' + rec.name,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- 記録に無い欄（速さ・光の尾）は無いまま（図鑑では動かない）
       ty: { ...rec, ch: 'X', form: 'beast', beast: true, solid: true, light: 9, boss: false, verb: rec.lore } as unknown as MonsterType,
     });
   for (const [bk, L] of Object.entries(LORD_GAL)) {
-    const base = MTYPES[L.base];
+    const base = MONSTER_TYPES[L.base];
     if (!base) continue;
     out.push({
       key: 'lord:' + bk,
@@ -134,7 +129,7 @@ export function galleryList(): GalleryEntry[] {
   out.push({
     key: 'final',
     ty: {
-      ...lookup(MTYPES, 'L'),
+      ...lookup(MONSTER_TYPES, 'L'),
       ch: '&',
       look: null,
       form: 'shadowking',
@@ -152,7 +147,7 @@ export function galleryList(): GalleryEntry[] {
   out.push({
     key: 'final2',
     ty: {
-      ...lookup(MTYPES, 'L'),
+      ...lookup(MONSTER_TYPES, 'L'),
       ch: '&',
       look: null,
       form: 'shadowbeast',
@@ -172,57 +167,57 @@ export function galleryList(): GalleryEntry[] {
 // a quiet room from a fixed maze: everything else is cleared away
 /** 試しの間の部屋（決まったシードの深さ1の一番広い部屋。ほかの物は片付ける） */
 export function galleryRoom(seed: number): { cx: number; cz: number; x: number; z: number } {
-  here.depth = 1;
-  here.branch = null;
-  here.realm = null;
-  here.inter = null;
-  adv.runState.startChosen = true;
-  adv.runState.altar1 = true;
+  currentLocation.depth = 1;
+  currentLocation.branch = null;
+  currentLocation.realm = null;
+  currentLocation.inter = null;
+  adventure.runState.startChosen = true;
+  adventure.runState.altar1 = true;
   newLevel(seed);
   let best = null,
     bl = 0;
-  for (const r of level().rooms) {
+  for (const r of currentLevel().rooms) {
     if (r.cells.length > bl && !r.cave && !r.vault) {
       bl = r.cells.length;
       best = r;
     }
   }
   const cs = must(best, '試しの間の部屋').cells,
-    cx = Math.round(cs.reduce((s, i) => s + (i % MW), 0) / cs.length),
-    cz = Math.round(cs.reduce((s, i) => s + ((i / MW) | 0), 0) / cs.length);
-  level().items = [];
-  level().steles = [];
-  here.monsters = [];
+    cx = Math.round(cs.reduce((s, i) => s + (i % MAP_WIDTH), 0) / cs.length),
+    cz = Math.round(cs.reduce((s, i) => s + ((i / MAP_WIDTH) | 0), 0) / cs.length);
+  currentLevel().items = [];
+  currentLevel().steles = [];
+  currentLocation.monsters = [];
   fight.projs = [];
   fight.clouds = [];
   fight.boltFx = [];
   fight.zapQueue = [];
   // oxlint-disable-next-line typescript/consistent-type-assertions -- 今の階に tall の欄は無い（いつも偽で、何もしない）
-  const D = level() as unknown as { tall?: Uint8Array };
-  if (D.tall) for (const i of cs) D.tall[i] = 0;
+  const level = currentLevel() as unknown as { tall?: Uint8Array };
+  if (level.tall) for (const i of cs) level.tall[i] = 0;
   return { cx, cz, x: (cx + 0.5) * CELL, z: (cz + 0.5) * CELL };
 }
 // ---------------------------------------------------------------- the bestiary: one creature at a time, turning slowly in the light
 /** 図鑑の部屋（大広間の一番開けた所。カメラを向ける開けた向き dir と、その向きに床が続く距離 far も返す） */
 export function showroom(): { cx: number; cz: number; x: number; z: number; dir: number; far: number } {
   // a run seed whose depth 4 is the great hall
-  adv.week = adv.echo = undefined;
-  adv.runSeed = 7;
-  here.depth = 4;
-  here.branch = null;
-  here.realm = null;
-  here.inter = { key: 'bigroom', after: 4 };
-  adv.runState.startChosen = true;
-  adv.runState.altar1 = true;
-  here.showroomGen = true;
+  adventure.week = adventure.echo = undefined;
+  adventure.runSeed = 7;
+  currentLocation.depth = 4;
+  currentLocation.branch = null;
+  currentLocation.realm = null;
+  currentLocation.inter = { key: 'bigroom', after: 4 };
+  adventure.runState.startChosen = true;
+  adventure.runState.altar1 = true;
+  currentLocation.showroomGen = true;
   newLevel(424242);
-  here.showroomGen = false;
-  here.inter = null;
-  const W = MW,
-    open = (i: number) => i >= 0 && i < NCELL && level().tile[i] === TF && !level().liquid[i];
+  currentLocation.showroomGen = false;
+  currentLocation.inter = null;
+  const W = MAP_WIDTH,
+    open = (i: number) => i >= 0 && i < CELL_COUNT && currentLevel().tile[i] === TILE_FLOOR && !currentLevel().liquid[i];
   let best = -1,
     bc = -1;
-  for (let i = W * 2; i < NCELL - W * 2; i++) {
+  for (let i = W * 2; i < CELL_COUNT - W * 2; i++) {
     if (!open(i)) continue;
     const cx = i % W,
       cz = (i / W) | 0;
@@ -247,20 +242,20 @@ export function showroom(): { cx: number; cz: number; x: number; z: number; dir:
     x = (cx + 0.5) * CELL,
     z = (cz + 0.5) * CELL;
   // the room's events too (statues, eruptions, floods and the like start when the player comes near, and change the cells)
-  level().items = [];
-  level().steles = [];
-  here.monsters = [];
-  here.events = [];
+  currentLevel().items = [];
+  currentLevel().steles = [];
+  currentLocation.monsters = [];
+  currentLocation.events = [];
   fight.projs = [];
   fight.clouds = [];
   fight.boltFx = [];
   fight.zapQueue = [];
-  here.fixtures = here.fixtures.filter((f) => {
+  currentLocation.fixtures = currentLocation.fixtures.filter((f) => {
     const d = Math.hypot(f.x - x, f.z - z);
-    if (d < 8 && f.li !== undefined && level().lights[f.li]) nth(level().lights, f.li).int = 0;
+    if (d < 8 && f.li !== undefined && currentLevel().lights[f.li]) nth(currentLevel().lights, f.li).int = 0;
     return d >= 8;
   });
-  for (const L of level().lights) if (Math.hypot(L.x - x, L.z - z) < 8) L.int = 0;
+  for (const L of currentLevel().lights) if (Math.hypot(L.x - x, L.z - z) < 8) L.int = 0;
   // the open direction for the camera
   let dir = 0,
     far = 0;
@@ -282,13 +277,13 @@ export function showroom(): { cx: number; cz: number; x: number; z: number; dir:
 /** 図鑑を開く（タイトルから。見た生き物だけを並べる。開発用モードでは全部） */
 export function openBestiary(): void {
   const all = galleryList(),
-    list = saved.DEVALL ? all : all.filter((e) => saved.SEEN.has(e.key));
+    list = saved.unlockAll ? all : all.filter((e) => saved.seenCreatures.has(e.key));
   must(ui.introEl, 'タイトルの画面').classList.add('gone');
   // 部屋を作る前に入れる（階を作る処理が、図鑑の中だと分かるように。探索の届いた深さや墓に触れない）
   ui.gallery = { mode: 'beast', list, all: all.length, idx: 0, room: null, m: null, t: 0 };
   ui.gallery.room = showroom();
   // the room's fittings and lamps as they are now: each creature shown puts them back (showBeast)
-  ui.gallery.still = structuredClone({ fixtures: here.fixtures, lights: level().lights });
+  ui.gallery.still = structuredClone({ fixtures: currentLocation.fixtures, lights: currentLevel().lights });
   showBeast(0);
   renderGallery();
   must(document.getElementById('gal'), '#gal').classList.add('show');
@@ -298,7 +293,7 @@ export function openBestiary(): void {
  * 図鑑の updateGallery が毎回呼び、図鑑の外と下に置く枠の時は 0 で戻す
  */
 function shiftView(px: number): void {
-  const cam = gfx.camera,
+  const cam = graphics.camera,
     v = cam.view;
   if (!px) {
     if (v && v.enabled) cam.clearViewOffset();
@@ -312,7 +307,7 @@ function shiftView(px: number): void {
 /** 図鑑の i 番目の生き物を出す（一覧の端で回る） */
 export function showBeast(i: number): void {
   const g = must(ui.gallery, '図鑑');
-  here.monsters = [];
+  currentLocation.monsters = [];
   g.m = null;
   g.fix = null;
   g.view = null;
@@ -325,17 +320,13 @@ export function showBeast(i: number): void {
   }
   g.idx = (i + must(g.list, '図鑑の一覧').length) % must(g.list, '図鑑の一覧').length;
   const e = nth(must(g.list, '図鑑の一覧'), g.idx);
-  // while a creature is on show, the visual random (mr) reads a sequence of its own, from its key: here (its shape and first values, then the falling dust made anew),
-  // and in each step of the game (stepTick). So draws elsewhere (before it was shown, or outside the game's steps) do not change the picture.
-  // The player stands at the room's middle until the first step puts it at the camera: the dust is made round the player (and made again when it strays
-  // 16 away), and a few auras look at how far the player is, so neither hangs on where the last creature's camera was. For the same reason the eye's
-  // exposure and the fog settle at once, in the step after the camera is placed (settle: 1 waits for updateGallery to place it, 2 settles in updateAtmosphere).
-  // The fittings and lamps go back to how they were when the bestiary opened: they keep counters that run only while the player is within 46
-  // (the sparks' f.acc, f.next, the lamps' fade and boost). The lamps are refilled in place, the same number as then
+  // 前の展示を見た順序や時間で姿が変わらないよう、個体別の乱数列で造形と塵を作り直す。
+  // 塵とオーラはプレイヤーとの距離に依存する。いったん部屋の中央に戻し、カメラを置いてから露出と霧を合わせる。
+  // 備品や灯りのタイマーも図鑑を開いた時点に戻す。灯りの配列は描画側と共有している。
   {
     const s = structuredClone(must(g.still, '図鑑を開いた時の備品と灯り')),
-      Ls = level().lights;
-    here.fixtures = s.fixtures;
+      Ls = currentLevel().lights;
+    currentLocation.fixtures = s.fixtures;
     Ls.length = s.lights.length;
     s.lights.forEach((S, k) => {
       const L = Ls[k];
@@ -348,7 +339,7 @@ export function showBeast(i: number): void {
       Object.assign(L, S);
     });
   }
-  MTYPES['__gal'] = e.ty;
+  MONSTER_TYPES['__gal'] = e.ty;
   g.rnd = keyedRand('gallery ' + e.key);
   player.x = must(g.room, '図鑑の部屋').x;
   player.z = must(g.room, '図鑑の部屋').z;
@@ -373,7 +364,7 @@ export function showBeast(i: number): void {
   if (g.water && e.ty.form === 'kraken') m.y = -0.7;
   if (e.ty.form === 'deepkraken') m.y = 0;
   if (e.ty.habitat === 'bog') m.y = 0;
-  here.monsters.push(m);
+  currentLocation.monsters.push(m);
   g.m = m;
   g.t = 0;
   g.span = bodySpan(m);
@@ -416,7 +407,7 @@ export function galleryDrag(dx: number, dy: number): void {
     v.pitch = clamp((v.pitch ?? g.tiltNow ?? 0) + dy * 0.006, -0.3, 1.3);
   }
 }
-// fingers (src/lib/touchpad.ts): a pinch multiplies the distance's zoom by f, and while a finger is on the screen the creature does not turn by itself (as with g.drag for the mouse)
+// fingers: a pinch multiplies the distance's zoom by f, and while a finger is on the screen the creature does not turn by itself (as with g.drag for the mouse)
 /** 2本指でつまんで寄る・引く（距離の倍率に f を掛ける） */
 export function galleryZoom(f: number): void {
   const g = ui.gallery;
@@ -626,14 +617,14 @@ export function updateGallery(dt: number): void {
     g.stretchNow = Math.hypot(Rh, ch - ty2) / R;
     if (fix) m.yaw = player.yaw + fix.yaw;
     if (!!m.sleep !== !!g.shownSleep) galleryLine(); // a dragon fell asleep or woke: show the line that fits
-    gfx.camera.position.set(cx, ch, cz);
-    gfx.camera.rotation.set(player.pitch, player.yaw, 0);
+    graphics.camera.position.set(cx, ch, cz);
+    graphics.camera.rotation.set(player.pitch, player.yaw, 0);
     if (g.settle === 1) g.settle = 2; // the camera is placed: the eye settles in the next step
     if (R < want - 0.2) {
-      must(gfx.U, '分け合う値').uCamP.value.set(cx, ch, cz);
-      must(gfx.U, '分け合う値').uCutP.value.set(must(g.room, '図鑑の部屋').x, ty2, must(g.room, '図鑑の部屋').z);
-      must(gfx.U, '分け合う値').uCut.value = 1;
-    } else must(gfx.U, '分け合う値').uCut.value = 0;
+      must(graphics.uniforms, '分け合う値').uCamP.value.set(cx, ch, cz);
+      must(graphics.uniforms, '分け合う値').uCutP.value.set(must(g.room, '図鑑の部屋').x, ty2, must(g.room, '図鑑の部屋').z);
+      must(graphics.uniforms, '分け合う値').uCut.value = 1;
+    } else must(graphics.uniforms, '分け合う値').uCut.value = 0;
     vfx.zapFlash = {
       x: must(g.room, '図鑑の部屋').x + Math.cos(a) * Rh * 0.6,
       y: 2.2 + 1.2 * sc,
@@ -715,7 +706,7 @@ export function renderGallery(): void {
     const desc = galleryDesc(g).map((l, i) => `${f('|')} <span class="lab" data-gd="${i}">${l}</span>`);
     const num = `${String(list.length ? must(g.idx, '図鑑の番号') + 1 : 0).padStart(2, ' ')} / ${String(list.length).padStart(2, ' ')}`,
       found = lab(
-        say`（見つけた数 ${String([...saved.SEEN].filter((k) => k).length).padStart(2, ' ')} / ${must(g.all, '図鑑の全部の数')}）`,
+        say`（見つけた数 ${String([...saved.seenCreatures].filter((k) => k).length).padStart(2, ' ')} / ${must(g.all, '図鑑の全部の数')}）`,
       ),
       prev = '<button class="row" data-g="prev">[&lt;]</button>',
       next = '<button class="row" data-g="next">[&gt;]</button>',
@@ -772,10 +763,10 @@ export function renderGallery(): void {
   }
 }
 // ---------------------------------------------------------------- the testing chamber: every rune found so far, and dummies that get back up
-/** 試しの間の的の種類を、生き物の表 MTYPES と性質の効き目 RES に足す（ページの用意で1回。src/lib/boot.ts の boot が呼ぶ） */
+/** 試しの間の的の種類を、生き物の表 MONSTER_TYPES と性質の効き目 ELEMENT_MULTIPLIERS に足す（ページの用意で1回） */
 export function addDummyKinds(): void {
   for (const d of DUMMY_KINDS)
-    MTYPES[d.k] = {
+    MONSTER_TYPES[d.k] = {
       ch: '+',
       name: d.name,
       col: d.col,
@@ -788,9 +779,9 @@ export function addDummyKinds(): void {
       dummy: true,
       verb: '藁と石で組まれた的。何度倒れても、また起き上がる',
     };
-  RES['dummyF'] = { fire: 0.2, ice: 2 };
-  RES['dummyP'] = { poison: 0.2, fire: 2 };
-  RES['dummyT'] = { thunder: 2, fire: 0.5 };
+  ELEMENT_MULTIPLIERS['dummyF'] = { fire: 0.2, ice: 2 };
+  ELEMENT_MULTIPLIERS['dummyP'] = { poison: 0.2, fire: 2 };
+  ELEMENT_MULTIPLIERS['dummyT'] = { thunder: 2, fire: 0.5 };
 }
 /** 試しの間の的を起こす（新しく作り、土ぼこりを出す） */
 export function spawnDummy(d: GalleryDummy): void {
@@ -802,12 +793,12 @@ export function spawnDummy(d: GalleryDummy): void {
   m.wait = 1e9;
   m.noticed = false;
   m.dsum = 0;
-  here.monsters.push(m);
+  currentLocation.monsters.push(m);
   d.m = m;
   d.respawn = 1.5;
   for (let q = 0; q < 14; q++) {
-    const a = mr() * 6.28;
-    spawn(d.x, 0.4, d.z, Math.cos(a), 0.6 + mr(), Math.sin(a), 0.6, G('.'), 0.12, 1.2, 1.1, 0.9, 0);
+    const a = visualRandom() * 6.28;
+    spawn(d.x, 0.4, d.z, Math.cos(a), 0.6 + visualRandom(), Math.sin(a), 0.6, glyphIndex('.'), 0.12, 1.2, 1.1, 0.9, 0);
   }
 }
 /** 試しの間を開く（タイトルから。見つけた武器とルーン・特性 Lv3 と Lv5 の武器を袋に入れ、的を並べる） */
@@ -822,7 +813,7 @@ export function openRange(): void {
       lookup(RUNE_DEF, t).cat !== 'open' &&
       lookup(RUNE_DEF, t).cat !== 'sub' &&
       (lookup(RUNE_DEF, t).cat !== 'mod' || RUNE_TYPES.mod.includes(t)) &&
-      (saved.DEVALL || saved.RSEEN.has(t) || t === 'blade' || t === 'bolt' || lookup(RUNE_DEF, t).cat === 'mod'),
+      (saved.unlockAll || saved.seenRunes.has(t) || t === 'blade' || t === 'bolt' || lookup(RUNE_DEF, t).cat === 'mod'),
   );
   gear.bag = [];
   for (const t of types) gear.bag.push(makeRune(t));
@@ -839,7 +830,7 @@ export function openRange(): void {
         gear.bag.push(ru);
       }
   must(gear.hands, '手').B = must(gear.hands, '手').B || { b0: null, b1: null };
-  adv.runState.bodyOpen = 2;
+  adventure.runState.bodyOpen = 2;
   DUMMY_KINDS.forEach((dk, j) => {
     const d = { k: dk.k, x: room.x + (j - 1.5) * 2.4, z: room.z - 5 };
     must(must(ui.gallery, '試しの間').dummies, '試しの間の的').push(d);
@@ -849,12 +840,12 @@ export function openRange(): void {
   player.z = room.z + 3;
   player.yaw = 0;
   player.pitch = -0.05;
-  player.hp = adv.PLAYER_MAX;
-  adv.dead = false;
+  player.hp = adventure.maxHp;
+  adventure.dead = false;
   ui.started = true;
   document.body.classList.add('started');
-  adv.runStats = { kills: 0, t0: clock.time };
-  must(gfx.canvas, '描く画面').focus();
+  adventure.runStats = { kills: 0, startedAtSeconds: clock.gameTimeSeconds };
+  must(graphics.canvas, '描く画面').focus();
   tryLock();
   updateResume();
   renderHotbar();
@@ -882,11 +873,11 @@ export function drawGallery(t: number): void {
       n = Math.round(18 + 8 * sc);
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2 + t * 0.05;
-      dyn(
+      addDynamicGlyph(
         must(g.room, '図鑑の部屋').x + Math.cos(a) * r,
         0.06,
         must(g.room, '図鑑の部屋').z + Math.sin(a) * r,
-        G('.'),
+        glyphIndex('.'),
         0.1,
         0.35,
         0.33,
@@ -897,11 +888,11 @@ export function drawGallery(t: number): void {
       for (let k = 0; k < Math.round(30 * sc); k++) {
         const a = k * 2.399,
           rr = (0.4 + ((k * 0.37) % 1)) * 1.6 * sc;
-        dyn(
+        addDynamicGlyph(
           must(g.room, '図鑑の部屋').x + Math.cos(a) * rr,
           0.05 + 0.03 * Math.sin(t * 2 + k),
           must(g.room, '図鑑の部屋').z + Math.sin(a) * rr,
-          G('~'),
+          glyphIndex('~'),
           0.22,
           0.25,
           0.55,
@@ -915,7 +906,8 @@ export function drawGallery(t: number): void {
       if (!m || m.dead || !((m.dsum ?? NaN) > 0)) continue;
       const s = String(Math.round(m.dsum ?? NaN)),
         y = m.y + 2.2;
-      for (let k = 0; k < s.length; k++) dyn(m.x + (k - (s.length - 1) / 2) * 0.26, y, m.z, G(nth(s, k)), 0.32, 2.6, 2.3, 1.6);
+      for (let k = 0; k < s.length; k++)
+        addDynamicGlyph(m.x + (k - (s.length - 1) / 2) * 0.26, y, m.z, glyphIndex(nth(s, k)), 0.32, 2.6, 2.3, 1.6);
     }
   }
 }

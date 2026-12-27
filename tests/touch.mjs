@@ -1,28 +1,5 @@
 #!/usr/bin/env node
-// 指で遊ぶ時の土台（src/lib/touch.ts・src/lib/layout.ts）を、Playwright のスマホの真似（端末の名前で開く）で、テスト用モードで確かめる。
-//   1. タイトルの枠が、どの端末でも画面に収まる（縮める下限 FIT_MIN まで縮めても収まらない時だけ、タイトルの画面の中で送る）
-//   2. 指で「迷宮に入る」を押すと始まり、マウスを捕まえにいかない（マウスのドラッグの案内が出ない）
-//   3. 描く画面を指で押しても、左手の詠唱が始まらない（ブラウザが後から出すマウスの事件を止めている）。
-//      iPhone（WebKit）は pointerdown の preventDefault でマウスの事件を止めないので、iPhone と同じ順番で事件を送っても確かめる
-//      （指の pointerdown → pointerup → mousedown → mouseup → click。Chromium の真似の tap では、マウスの事件は出ない）。
-//      止める時に mousedown を取り消さないか（タイトルのシードの入力欄に入れなくなるおそれ）も見る
-//   4. タッチのボタン [装備] [メニュー] で、装備の画面とメニューを開け閉めできる。[全画面] は、全画面にできる時だけ出る
-//      装備の画面を開いている間は、まわりの表示を隠し、説明の5行は中を送っても見えたまま（閉じると、まわりの表示が戻る）
-//   5. マウスを動かすと、指の遊び方が終わり、タッチのボタンが消える
-//   6. 探索中のタッチのボタンと指の操作のボタンが、左上の状態の表示・右上のミニマップ・下の HUD・互いと重ならない
-//      （狭い横向きの端末と、claude.ai のアプリの中で測った本物の大きさ 750×312）
-//   8. 指の操作（src/lib/touchpad.ts。CDP の Input.dispatchTouchEvent で、2本の指を同時に動かす）：左半分のスティックで進む（離すと止まる）・右半分のドラッグで見回す・
-//      両方を同時に・[右手] を押して溜め、指をずらすと見回し、離すと溜めが終わる・指を取り逃した時（touchCancel）も溜めが終わる・[回避]・
-//      ページが隠れると（アプリの切り替え）メニューが開いて止まり、触れている指は離したことになる・メニューを開いている間は、スティックで動かない・レベルアップと祭壇の画面は、1回目のタップで選んで説明を出し、2回目で決める
-//  10. 図鑑を指で動かす：案内が指の時の文言か（マウスで開いた後に指で触った時も）・離れた知らせを取り逃した指が残っても回せるか・背の低い画面では、枠が左に収まり、生き物が枠の右の空いた所の真ん中に切れずに写るか（横向きの年老いた竜も）・とても背の低い画面でも枠が画面に収まり、送って一番下のボタンまで出せるか・縦にすると横にする案内が出て、戻すと左に置く枠に戻るか・1本指のドラッグで回り、触れている間はひとりでに回らない・2本指で広げると寄り、[向きを戻す] で戻る
-//  11. 縦向き：探索中だけ（図鑑は 10 で確かめる）、止めて横にする案内を出し、横に戻すと続く・縦のまま死んでも結果の画面から新しい探索へ進める（タイトルと、マウスで遊んでいる時は出さない）
-//  12. ホーム画面に置く案内：iPhone の Safari で、ホーム画面から開いていない時だけタイトルに出る（指で触れない端末では出ない）
-//  13. iPhone の横向きの切り欠きとホームの棒（safe-area-inset の真似）：端の表示とボタンが、その分を避けるか
-//  14. 開発用モードでない時のタイトルが、ホーム画面に置く案内と試練が出ても、スマホの横向き（iPhone 13 横・750×312）で送らずに収まる
-//  15. iPhone の Safari の文字の自動拡大（text autosizing）を止める CSS（text-size-adjust: 100%）が効いている。
-//      自動拡大そのものは Chromium の真似では起きないので、CSS が効いているかだけを見る（止めないと、パネルの中で文字の大きさがばらばらになり、横にはみ出す）
-//   7. 診断の記録（src/lib/diag.ts）：偽の window.claude（Artifact の中の真似）で、持ち主なら端末・できごと・速さ・かかった時間・遅いフレームを db に書き、持ち主でなければ書かない。
-//      書き込みの途中に頼まれた分（ページが隠れた時）も、途中の分が終わってから書く
+// WebKit では指の pointerdown を取り消してもマウス入力が続く。Chromium の tap だけでは再現できないので、その順でも送る。
 import { FIT_MIN } from '../src/lib/layout.ts';
 import { encode } from '../src/lib/save.ts';
 import { withBrowser, newPage, openTest, advance, frames, nearAltar } from './lib.mjs';
@@ -601,7 +578,7 @@ await withBrowser(async ({ browser, base }) => {
       errs.push(`狭い画面：操作の案内が、指の操作の説明でない（${t.slice(0, 120)}）`);
     await tap('#menu button[data-k="back"]');
     if (!(await text('#menu')).includes('探索を続ける')) errs.push('狭い画面：操作の案内の [戻る] で、メニューの一覧に戻らない');
-    // 設定の見回す速さ：押すたびに ふつう → 速い → 遅い → ふつう と回り、選んだ段は残って、開き直したページでも使う（src/lib/touchpad.ts の LOOK）
+    // 設定の見回す速さ：押すたびに ふつう → 速い → 遅い → ふつう と回り、選んだ段は残って、開き直したページでも使う
     {
       const lookOf = () => E(() => __test.touchTune().look);
       const label = async () => (await text('#menu button[data-set="look"]')).replace(/\s+/g, ' ');
@@ -681,7 +658,7 @@ await withBrowser(async ({ browser, base }) => {
     if (!(await E(() => getComputedStyle(document.getElementById('swapB')).display !== 'none' && !document.getElementById('swapB').hidden)))
       errs.push('狭い画面：ビルドを2つ保存しても、[持ち替え] が出ない');
     else {
-      // 持ち替えると、付け替えの詠唱が始まる（下の HUD に出る。十字の下の一言「ビルド1」は tests/panels.mjs が見る）
+      // 持ち替え時に始まる詠唱は HUD で判別する。
       await tap('#swapB');
       t = await text('#hotbar');
       if (!t.includes('付け替え')) errs.push(`狭い画面：[持ち替え] を押しても、持ち替えない（下の HUD「${t}」）`);
@@ -1127,7 +1104,7 @@ await withBrowser(async ({ browser, base }) => {
   }
 
   // ---------------------------------------------------------------- 7. 診断の記録
-  // 偽の window.claude は tests/page-fakes.mjs（書き込まれた物を window.__sets に貯め、window.__hold の間は書き込みを終わらせない）
+  // __hold の間は書き込みを完了させず、遅延中の操作を試す。
   const nextFrames = (p) => p.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
   for (const owner of [true, false]) {
     const p = await newPage(browser, errs, { device: 'iPhone 13 landscape' });

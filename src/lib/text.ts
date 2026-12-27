@@ -1,16 +1,5 @@
-// パネルの文字の幅と枠・幅に合わせて HTML を切る clipHtml。
-//
-// パネルのフォントは M PLUS 1 Code（半角は1マス、全角は2マス）。M PLUS 1 Code に無い文字（← → ○ □ △ と全角の ！：？［］）は
-// BIZ UDGothic で補っていて、そこでも全角（2マス）。全角スペース（U+3000）も、M PLUS 1 Code では半角の幅しか無いので、
-// 組み立ての時に M PLUS 1 Code から外して（tools/vite-plugins.mjs の noWideSpace）、BIZ UDGothic の2マスで描く。
-// 新しい記号は、M PLUS 1 Code にあるかを tests/glyphs.mjs（pnpm check）で確かめ、無ければ別の文字にするか BIZ_CHARS と visW に足す。
-// 1文字のローマ数字のように BIZ UDGothic にも無い文字は使わない（II と書く）。
-// tests/panels.mjs が、本物のフォントで測った幅と合うかを確かめている。
-
-/**
- * M PLUS 1 Code に無く（全角スペースは外してある）、BIZ UDGothic で補ってよい文字（どれも全角2マス）。ゲームの文言に使える文字は、M PLUS 1 Code にある文字とこれだけ。
- * 足す時は、BIZ UDGothic にあることと、visW の幅を合わせる（tests/glyphs.mjs と tests/panels.mjs が確かめる）
- */
+// 全角スペースは M PLUS 1 Code で半角幅になるため、ビルド時に外して BIZ UDGothic で補う。
+// 記号を足す時は BIZ UDGothic の収録文字と visW の幅（2マス）を確認する。
 export const BIZ_CHARS = '←→○□△！：？［］　';
 
 const WIDE: readonly (readonly [number, number])[] = [

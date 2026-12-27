@@ -1,4 +1,3 @@
-// 診断の記録の表（tools/diag-report.mjs）の単体テスト：メニューの押し方の数え方・音切れ・画質の移り変わり・自動で試した段の比べ方
 import { describe, expect, it } from 'vitest';
 import { compareRows, menuRows, qualitySteps, sndRows } from '../../tools/diag-report.mjs';
 

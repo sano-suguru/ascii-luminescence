@@ -1,10 +1,7 @@
-// 手と持ち物の処理（枠を開ける applyOpen も）。状態の入れ物 gear（両手・持ち物）に頼る物。
-// 探索の始めの手に戻す resetRunes は、fight・ui・adv・saved・here も戻す。
-// 表だけに頼る物（ルーンの名前・色・付けられるか）は src/lib/runes.ts。
 import { lookup, must, nth } from './array.ts';
 import { renderHotbar } from './hotbar.ts';
 import { renderInv } from './inventory.ts';
-import { BL } from './monsters.ts';
+import { blessingLevel } from './monsters.ts';
 import {
   ELEM_POW,
   SLOT_MAX,
@@ -12,22 +9,21 @@ import {
   RUNE_TYPES,
   type Rune,
   type SavedRune,
-  TRAIT_V,
+  TRAIT_VALUES,
   TWO_SLOTS,
   elemCount,
   handRunes,
-  modVal,
+  modifierValue,
   slotsAllow,
   syncHand,
-  trList,
+  runeTraits,
   canPut,
   modWorks,
 } from './runes.ts';
 import { saveSet } from './save.ts';
-import { type HandState, type Hands, adv, fight, gear, here, saved, ui } from './state.ts';
+import { type HandState, type Hands, adventure, fight, gear, currentLocation, saved, ui } from './state.ts';
 import { lockedOf, weaponPool } from './unlocks.ts';
 
-/** 左手・右手 */
 export type Side = 'L' | 'R';
 /** 実際に使う手（両手持ちの武器なら、左右の枠を合わせた手。two が付く） */
 export interface EffHand {
@@ -55,7 +51,6 @@ export function makeRune(type: string): Rune {
   lookup(RUNE_DEF, type); // 表に無い種類は、ここで止まる（前と同じ）
   return { uid: gear.runeUid++, type };
 }
-/** 強いルーンを作る（効き方のルーンだけが強くなる） */
 export function makeStrong(t: string): Rune {
   const ru = makeRune(t);
   if (lookup(RUNE_DEF, t).cat === 'mod') ru.strong = true;
@@ -82,7 +77,6 @@ export function randomRuneType(r: () => number, weights?: RuneWeights): string {
 export function newHand(w: string): HandState {
   return { atk: makeRune(w), slots: [null, null], slotN: 2, turn: 0, elem: null, trig: null };
 }
-/** 両手持ちの武器を持っているか（左右が同じ武器で、その武器が両手持ち） */
 export const isTwo = (): boolean =>
   !!(
     gear.hands &&
@@ -155,7 +149,6 @@ export function canPutAt(h: Side, i: number, ru: Rune): boolean {
   if (!H.slots[i] && others.length >= TWO_SLOTS) return false;
   return slotsAllow(others, ru, d.cat);
 }
-/** 持っているルーン全部（両手の武器と枠、体の枠、持ち物。同じ物は1つ） */
 export const allRunes = (): Rune[] => {
   const hs = hands();
   return [
@@ -182,7 +175,6 @@ export function snapHands(): HandsSnap {
     bag: gear.bag.slice(),
   };
 }
-/** 写し sn に戻す */
 export function restoreHands(sn: HandsSnap): void {
   const hs = hands();
   hs.L = { ...sn.L, slots: sn.L.slots.slice() };
@@ -192,8 +184,8 @@ export function restoreHands(sn: HandsSnap): void {
   syncHands();
 }
 /** 手 h の武器の特性 k の段（無ければ 0） */
-export const wTL = (h: Side, k: string): number => {
-  for (const t of trList(effHand(h).atk)) if (t.k === k) return t.lv;
+export const weaponTraitLevel = (h: Side, k: string): number => {
+  for (const t of runeTraits(effHand(h).atk)) if (t.k === k) return t.lv;
   return 0;
 };
 /** 墓に残したルーン g から、拾うルーンを作る（強い版ではなくなり、特性はそれぞれ1段下がる。0段になった特性は消える） */
@@ -249,17 +241,17 @@ export function freeSlotFor(ru: Rune, order?: Side[]): [Side, string] | null {
   return null;
 }
 /** 開いている体の枠に、種類 type の護符がいくつ着いているか */
-export function bodyN(type: string): number {
+export function equippedCharmCount(type: string): number {
   if (!gear.hands || !gear.hands.B) return 0;
   let n = 0;
-  for (let i = 0; i < (adv.runState.bodyOpen || 0); i++) {
+  for (let i = 0; i < (adventure.runState.bodyOpen || 0); i++) {
     const ru = bodyAt(gear.hands.B, i);
     if (ru && ru.type === type) n++;
   }
   return n;
 }
 /** 効き方の合計（効き方のルーンの種類 mk → 値。数 count・跳ね返り bounce・追う homing・連鎖 chain・範囲 area・長さ dur など） */
-export interface Aff {
+export interface WeaponModifiers {
   count?: number;
   bounce?: number;
   homing?: number;
@@ -281,7 +273,7 @@ export interface Spec {
   h: Side;
   atk: string | undefined;
   elem: string | null;
-  aff: Aff;
+  aff: WeaponModifiers;
   tr: SpecTraits;
   pow: number;
   powK?: number;
@@ -294,25 +286,25 @@ export function specOf(h: Side): Spec {
     hands().L.elem = hands().R.elem = H.elem;
     hands().L.trig = hands().R.trig = H.trig;
   }
-  const aff: Aff = {};
+  const aff: WeaponModifiers = {};
   for (const ru of handRunes(H)) {
     const d = lookup(RUNE_DEF, ru.type);
-    if (d.cat === 'mod' && modWorks(must(d.mk), H)) aff[must(d.mk)] = (aff[must(d.mk)] || 0) + modVal(ru);
+    if (d.cat === 'mod' && modWorks(must(d.mk), H)) aff[must(d.mk)] = (aff[must(d.mk)] || 0) + modifierValue(ru);
   }
   const el = H.elem ? H.elem.type : null;
   const tr: SpecTraits = {},
     el0 = H.elem ? H.elem.type : null;
-  for (const t of trList(H.atk)) tr[t.k] = t.lv;
-  if (el0 === 'thunder' && BL('branch')) aff.chain = (aff.chain || 0) + BL('branch');
-  if (tr.count) aff.count = (aff.count || 0) + nth(TRAIT_V.count, tr.count);
-  if (tr.bounce) aff.bounce = (aff.bounce || 0) + nth(TRAIT_V.bounce, tr.bounce);
-  if (tr.homing) aff.homing = (aff.homing || 0) + nth(TRAIT_V.homing, tr.homing);
+  for (const t of runeTraits(H.atk)) tr[t.k] = t.lv;
+  if (el0 === 'thunder' && blessingLevel('branch')) aff.chain = (aff.chain || 0) + blessingLevel('branch');
+  if (tr.count) aff.count = (aff.count || 0) + nth(TRAIT_VALUES.count, tr.count);
+  if (tr.bounce) aff.bounce = (aff.bounce || 0) + nth(TRAIT_VALUES.bounce, tr.bounce);
+  if (tr.homing) aff.homing = (aff.homing || 0) + nth(TRAIT_VALUES.homing, tr.homing);
   if (tr.accuracy) aff.homing = (aff.homing || 0) + tr.accuracy * 4;
   return { h, atk: atkType(h), elem: el, aff, tr, pow: el ? ELEM_POW[Math.min(4, elemCount(H, el))] || 1 : 1 };
 }
 /**
  * 探索の始めの手と持ち物に戻す（右手は杖・左手は剣、袋は空。ビルド・祭壇の記録・伝説の物・最深部の状態も）。
- * 探索を始める時だけ、ページを読み終えた後に呼ぶ（見たルーン saved.RSEEN は src/lib/boot.ts の boot が al_runes から読む。それより前は空の仮の物）
+ * 探索を始める時だけ、ページを読み終えた後に呼ぶ（見たルーン saved.seenRunes は boot が al_runes から読む。それより前は空の仮の物）
  */
 export function resetRunes(): void {
   fight.trigCd = { L: 0, R: 0 };
@@ -326,16 +318,16 @@ export function resetRunes(): void {
   ui.packSel = null;
   fight.beamSegs = [];
   fight.clouds = [];
-  adv.runState = { startChosen: false, altar1: false, taken: new Set(), lordsDone: new Set(), bodyOpen: 0 };
-  saved.LEGEND = null;
-  here.finalSt = null;
-  adv.won = false;
+  adventure.runState = { startChosen: false, altar1: false, taken: new Set(), lordsDone: new Set(), bodyOpen: 0 };
+  saved.legend = null;
+  currentLocation.finalEncounter = null;
+  adventure.won = false;
   renderHotbar();
   try {
-    if (!saved.RSEEN.has('blade') || !saved.RSEEN.has('bolt')) {
-      saved.RSEEN.add('blade');
-      saved.RSEEN.add('bolt');
-      saveSet('al_runes', saved.RSEEN);
+    if (!saved.seenRunes.has('blade') || !saved.seenRunes.has('bolt')) {
+      saved.seenRunes.add('blade');
+      saved.seenRunes.add('bolt');
+      saveSet('al_runes', saved.seenRunes);
     }
   } catch {}
 }
@@ -346,7 +338,7 @@ export function applyOpen(t: string): void {
     const H = hands()[t.slice(4) as Side];
     H.slotN = Math.min(SLOT_MAX, (H.slotN || 2) + 1);
     while (H.slots.length < H.slotN) H.slots.push(null);
-  } else if (t === 'body') adv.runState.bodyOpen = Math.min(2, (adv.runState.bodyOpen || 0) + 1);
+  } else if (t === 'body') adventure.runState.bodyOpen = Math.min(2, (adventure.runState.bodyOpen || 0) + 1);
   syncHands();
   renderHotbar();
   if (ui.invOpen) renderInv();

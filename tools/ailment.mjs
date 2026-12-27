@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 生き物の状態異常（燃える・毒・凍える・痺れる）の見え方を、性質ごとに時間を追って写し、並べて比べる（テスト版を組み立てて、テスト用モードで）。
-// 状態異常の描き方（src/lib/projs.ts の updateStatuses の粒子、src/lib/bodies/draw.ts の体の色と頭の上の印 drawAilMarks）を直す時に使う。
+// 状態異常の描き方（updateStatuses の粒子、src/lib/bodies/draw.ts の体の色と頭の上の印 drawAilMarks）を直す時に使う。
 //   pnpm ailment                    既定（シード202の深さ1。トロルに、火・毒・氷・雷の小剣（blade）を当てる）
 //   pnpm ailment ゴブリン           生き物を図鑑の名前（表の鍵でもよい）で選ぶ
 //   --elems fire,poison             写す性質（fire・poison・ice・thunder）
@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { withBrowser, newPage, openTest, advance, frames, aimAt, strike, waterScene, arg, OUT, ROOT } from '../tests/lib.mjs';
 import { cropRect, writeSheet } from './sheet.mjs';
-import { MTYPES } from '../src/lib/creatures.ts';
+import { MONSTER_TYPES } from '../src/lib/creatures.ts';
 
 const W = 960,
   H = 540,
@@ -60,7 +60,7 @@ const hud = argv.includes('--hud'),
 const rev = opt('--rev');
 const VALUED = new Set(['--out', '--scene', '--weapon', '--at', '--rev', '--elems', '--dist']);
 const want = argv.find((a, i) => !a.startsWith('--') && !VALUED.has(argv[i - 1] ?? '')) ?? 'トロル';
-const hit = Object.entries(MTYPES).filter(([k, t]) => !t.dummy && (k === want || t.name === want));
+const hit = Object.entries(MONSTER_TYPES).filter(([k, t]) => !t.dummy && (k === want || t.name === want));
 if (hit.length !== 1) usage(`表に無い名前：${want}`);
 const key = hit[0][0];
 mkdirSync(outDir, { recursive: true });

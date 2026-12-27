@@ -1,36 +1,31 @@
-// テストの道具：祭壇とルーンを置く関数を、たくさんの場合で呼び、返す値と、階の床の物・湧く所の変わり方を、1つの文字列にまとめる。
-// F は関数をまとめた物（src/lib/altars.ts・unlocks.ts の関数と、gear.ts の randomRuneType）。altars.test.mjs が、この文字列の指紋を確かめる。
-// 階は、迷宮の生成を使わずに、ここで小さな階（部屋・床・水・湧く所）を作る（迷宮の生成を変えても、この指紋は変わらない）。
-// 場合ごとに、手（武器・特性・枠・体の枠）・解放・開発用モード・深さ・体力・探索のシード・番人の群れを、シードの乱数で変える。
-// 書き換えた状態（here・gear・adv・player・saved）と Math.random は、終わったら元に戻す。
-// 祭壇の中身と鍛え方は、本当は出来事ごとの乱数（keyedRand）で選ぶが、ここでは Math.random を読む乱数を渡す。
+// 生成器の変更と祭壇の変更を切り分けるため、ここでは小さな階を手で作る。
 import { UNLOCKS } from '../../src/lib/progress.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 import { RUNE_TYPES, TRAITS } from '../../src/lib/runes.ts';
-import { adv, gear, here, player, saved } from '../../src/lib/state.ts';
-import { LQ_WATER, MH, MW, NCELL, TF, TW } from '../../src/lib/world.ts';
+import { adventure, gear, currentLocation, player, saved } from '../../src/lib/state.ts';
+import { LQ_WATER, MAP_HEIGHT, MAP_WIDTH, CELL_COUNT, TILE_FLOOR, TILE_WALL } from '../../src/lib/world.ts';
 
 const HOSTILE = ['r', 'k', 'j', 'e', 'm', 'g', 'c', 'v'];
 
 /** 小さな階：壁の中に四角い部屋を12個（0番は始まりの部屋）。床の一部は水、一部は固い物。湧く所は、部屋の中に群れで */
 function makeLevel(r) {
-  const tile = new Uint8Array(NCELL).fill(TW),
-    liquid = new Uint8Array(NCELL),
-    roomOf = new Int16Array(NCELL).fill(-1),
+  const tile = new Uint8Array(CELL_COUNT).fill(TILE_WALL),
+    liquid = new Uint8Array(CELL_COUNT),
+    roomOf = new Int16Array(CELL_COUNT).fill(-1),
     solid = new Map(),
     rooms = [],
     spawns = [];
   for (let k = 0; k < 12; k++) {
     const w = 3 + Math.floor(r() * 8),
       h = 3 + Math.floor(r() * 8),
-      x0 = 1 + Math.floor(r() * (MW - w - 2)),
-      z0 = 1 + Math.floor(r() * (MH - h - 2)),
+      x0 = 1 + Math.floor(r() * (MAP_WIDTH - w - 2)),
+      z0 = 1 + Math.floor(r() * (MAP_HEIGHT - h - 2)),
       cells = [];
     for (let z = z0; z < z0 + h; z++)
       for (let x = x0; x < x0 + w; x++) {
-        const i = z * MW + x;
+        const i = z * MAP_WIDTH + x;
         if (roomOf[i] >= 0) continue;
-        tile[i] = TF;
+        tile[i] = TILE_FLOOR;
         roomOf[i] = k;
         cells.push(i);
         if (r() < 0.08) liquid[i] = LQ_WATER;
@@ -40,7 +35,7 @@ function makeLevel(r) {
     const g = k + 1;
     for (let n = 0, m = Math.floor(r() * 4); n < m && cells.length; n++) {
       const c = cells[Math.floor(r() * cells.length)];
-      spawns.push({ key: HOSTILE[Math.floor(r() * HOSTILE.length)], cx: c % MW, cz: (c / MW) | 0, g, lead: n === 0 });
+      spawns.push({ key: HOSTILE[Math.floor(r() * HOSTILE.length)], cx: c % MAP_WIDTH, cz: (c / MAP_WIDTH) | 0, g, lead: n === 0 });
     }
   }
   if (r() < 0.3) spawns.push({ key: 'lord', cx: 5, cz: 5, g: 99 });
@@ -66,24 +61,24 @@ export function altarCases(F, seeds) {
   const out = [],
     saved0 = {
       random: Math.random,
-      here: { D: here.D, depth: here.depth, monsters: here.monsters },
+      currentLocation: { level: currentLocation.level, depth: currentLocation.depth, monsters: currentLocation.monsters },
       gear: { hands: gear.hands, runeUid: gear.runeUid },
-      adv: { runSeed: adv.runSeed, PLAYER_MAX: adv.PLAYER_MAX, runState: adv.runState },
+      adventure: { runSeed: adventure.runSeed, maxHp: adventure.maxHp, runState: adventure.runState },
       hp: player.hp,
-      saved: { DEVALL: saved.DEVALL, META: saved.META },
+      saved: { unlockAll: saved.unlockAll, progress: saved.progress },
     };
   try {
     for (let s = 1; s <= seeds; s++) {
       const r = mulberry32(s);
       const D = makeLevel(r);
-      here.D = D;
-      here.depth = 1 + Math.floor(r() * 13);
-      adv.runSeed = Math.floor(r() * 2 ** 31);
-      adv.PLAYER_MAX = 40 + Math.floor(r() * 40);
-      adv.runState = { ...saved0.adv.runState, bodyOpen: Math.floor(r() * 4) };
-      player.hp = r() * adv.PLAYER_MAX;
-      saved.DEVALL = r() < 0.3;
-      saved.META = { ...saved0.saved.META, unl: UNLOCKS.filter(() => r() < 0.5).map((u) => u.id) };
+      currentLocation.level = D;
+      currentLocation.depth = 1 + Math.floor(r() * 13);
+      adventure.runSeed = Math.floor(r() * 2 ** 31);
+      adventure.maxHp = 40 + Math.floor(r() * 40);
+      adventure.runState = { ...saved0.adventure.runState, bodyOpen: Math.floor(r() * 4) };
+      player.hp = r() * adventure.maxHp;
+      saved.unlockAll = r() < 0.3;
+      saved.progress = { ...saved0.saved.progress, unl: UNLOCKS.filter(() => r() < 0.5).map((u) => u.id) };
       let uid = 100;
       const hand = (atk) => ({
         atk,
@@ -101,12 +96,18 @@ export function altarCases(F, seeds) {
         B: { b0: r() < 0.5 ? rune(r, pickT(r, 'body'), uid++) : null, b1: r() < 0.5 ? rune(r, pickT(r, 'body'), uid++) : null },
       };
       gear.runeUid = 500;
-      here.monsters = Array.from({ length: Math.floor(r() * 5) }, () => ({ x: 0, z: 0, ty: {}, dead: r() < 0.3, g: Math.floor(r() * 6) }));
+      currentLocation.monsters = Array.from({ length: Math.floor(r() * 5) }, () => ({
+        x: 0,
+        z: 0,
+        ty: {},
+        dead: r() < 0.3,
+        g: Math.floor(r() * 6),
+      }));
       const res = [];
       Math.random = mulberry32(s * 13 + 5);
       const rr = mulberry32(s * 17 + 3);
       const floors = [];
-      for (let i = 0; i < NCELL; i++) if (D.tile[i] === TF && !D.liquid[i]) floors.push(i);
+      for (let i = 0; i < CELL_COUNT; i++) if (D.tile[i] === TILE_FLOOR && !D.liquid[i]) floors.push(i);
       const cell = () => floors[Math.floor(r() * floors.length)];
       try {
         res.push(
@@ -137,7 +138,7 @@ export function altarCases(F, seeds) {
         res.push(F.guardedNow({ guardG: Math.floor(r() * 6) }), F.guardedNow({}));
         // 泉（候補の部屋の外れ det はでたらめ。選ぶ関数がある時と無い時）
         const scored = D.rooms.map((ro, ri) => ({ ri, ro, det: Math.floor(r() * 10) })).filter(() => r() < 0.7);
-        const free = (c) => D.tile[c] === TF && !D.liquid[c];
+        const free = (c) => D.tile[c] === TILE_FLOOR && !D.liquid[c];
         for (let k = 0; k < 4; k++)
           F.placeSpring(
             rr,
@@ -152,9 +153,9 @@ export function altarCases(F, seeds) {
     }
   } finally {
     Math.random = saved0.random;
-    Object.assign(here, saved0.here);
+    Object.assign(currentLocation, saved0.currentLocation);
     Object.assign(gear, saved0.gear);
-    Object.assign(adv, saved0.adv);
+    Object.assign(adventure, saved0.adventure);
     player.hp = saved0.hp;
     Object.assign(saved, saved0.saved);
   }

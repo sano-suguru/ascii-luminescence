@@ -1,38 +1,36 @@
-// 世界の組み立て：階の霧の色、水面の絵、階の文字の組み立て。
-// 状態の入れ物 here（今の階）・gfx（three.js の物）に頼る。three.js は src/lib/three.ts の T。
 import { lookup, must, nth } from './array.ts';
 import { type FormType, buildForm } from './bodies/build.ts';
 import type { Color } from './color.ts';
 import type { Engraving, Theme } from './generate.ts';
-import { G, RUNESET, WG } from './glyphs.ts';
+import { glyphIndex, RUNESET, WALL_GLYPHS } from './glyphs.ts';
 import { litAt, topLights } from './light.ts';
 import { levelSeed } from './levels.ts';
 import { Props, castMap, openTo } from './shadecast.ts';
 import { flowW, sstep } from './math.ts';
 import { setNoiseSeed, vnoise } from './noise.ts';
-import { R, RI, keyedRand, pick, rand, randAt, withRandAt, withVisualRand } from './random.ts';
+import { randomRange, randomInt, keyedRand, pick, rand, randAt, withRandAt, withVisualRand } from './random.ts';
 import { noBounds } from './render.ts';
 import { clamp } from './rng.ts';
 import { FINE_SIZE, PACK } from './shaders.ts';
-import { gfx, here, hudInfo, SLP } from './state.ts';
-import { T, fogCol } from './three.ts';
+import { currentLevel, graphics, currentLocation, hudInfo, staticLightPositions } from './state.ts';
+import { THREE, fogCol } from './three.ts';
 import { ARTS, VAULTS } from './vaults.ts';
 import {
-  BASE_H,
+  CEILING_HEIGHT,
   CELL,
   CHUNK,
-  CH_D,
-  CXN,
-  CZN,
-  D4,
+  CHASM_DEPTH,
+  CHUNK_COLUMNS,
+  CHUNK_ROWS,
+  CARDINAL_DIRECTIONS,
   FOGS,
   LQ_BOG,
   LQ_DEEP,
   LQ_LAVA,
   LQ_WATER,
-  MH,
-  MW,
-  NCELL,
+  MAP_HEIGHT,
+  MAP_WIDTH,
+  CELL_COUNT,
   SF_BRIM,
   SF_DEAD,
   SF_FOLIAGE,
@@ -44,85 +42,78 @@ import {
   SF_MUD,
   SF_OBSIDIAN,
   SF_RUBBLE,
-  TC,
-  TF,
-  TP,
-  TW,
-  TX,
+  TILE_CHASM,
+  TILE_FLOOR,
+  TILE_PILLAR,
+  TILE_WALL,
+  TILE_CRYSTAL,
   VAULT_WALL_H,
   VEIN_COL,
 } from './world.ts';
 
-/** 今の階 */
-const level = () => must(here.D, '今の階 here.D');
-
 /** 階の霧の色と濃さ（層の霧の色、無ければ溶岩の海・深淵の色か、深さごとの色。階の暗さを掛ける） */
 export function setFog(): void {
-  const k = level().prof.fogDark,
+  const k = currentLevel().prof.fogDark,
     f = (
-      level().stratum.fog
-        ? must(level().stratum.fog)
-        : level().stratum.k === 'magma'
+      currentLevel().stratum.fog
+        ? must(currentLevel().stratum.fog)
+        : currentLevel().stratum.k === 'magma'
           ? [0.016, 0.004, 0.003]
-          : level().stratum.k === 'abyss'
+          : currentLevel().stratum.k === 'abyss'
             ? [0.007, 0.003, 0.014]
-            : nth(FOGS, (here.depth - 1) % FOGS.length)
+            : nth(FOGS, (currentLocation.depth - 1) % FOGS.length)
     ).map((v) => v * k);
   fogCol.set(nth(f, 0), nth(f, 1), nth(f, 2));
-  must(gfx.renderer).setClearColor(new T.Color(nth(f, 0), nth(f, 1), nth(f, 2)), 1);
-  gfx.fogBase = 0.05 + Math.min(here.depth - 1, 6) * 0.002;
-  must(gfx.U).uFogDen.value = gfx.fogBase;
+  must(graphics.renderer).setClearColor(new THREE.Color(nth(f, 0), nth(f, 1), nth(f, 2)), 1);
+  graphics.fogBase = 0.05 + Math.min(currentLocation.depth - 1, 6) * 0.002;
+  must(graphics.uniforms).uFogDen.value = graphics.fogBase;
 }
 /** 水面の絵を書き直す（水のマスごとに、深さ・流れ・湖か・藻と、上から届く2つの灯りの番号と重み） */
 export function updateWater(): void {
-  const W2 = must(must(gfx.waterTex).image.data),
-    L2 = must(must(gfx.waterLTex).image.data);
-  for (let i = 0; i < NCELL; i++) writeWater(i, W2, L2);
+  const W2 = must(must(graphics.waterTexture).image.data),
+    L2 = must(must(graphics.waterLightTexture).image.data);
+  for (let i = 0; i < CELL_COUNT; i++) writeWater(i, W2, L2);
   // 階の灯りの位置（水面に映る灯りの筋）。灯りの番号は、水面の絵のマスごとの近い灯りの番号と同じ
-  SLP.fill(0);
-  level().lights.forEach((L, i) => {
-    if (i * 4 + 3 >= SLP.length) return;
-    SLP[i * 4] = L.x;
-    SLP[i * 4 + 1] = L.y;
-    SLP[i * 4 + 2] = L.z;
-    SLP[i * 4 + 3] = L.rad;
+  staticLightPositions.fill(0);
+  currentLevel().lights.forEach((L, i) => {
+    if (i * 4 + 3 >= staticLightPositions.length) return;
+    staticLightPositions[i * 4] = L.x;
+    staticLightPositions[i * 4 + 1] = L.y;
+    staticLightPositions[i * 4 + 2] = L.z;
+    staticLightPositions[i * 4 + 3] = L.rad;
   });
-  must(gfx.waterTex).needsUpdate = true;
-  must(gfx.waterLTex).needsUpdate = true;
+  must(graphics.waterTexture).needsUpdate = true;
+  must(graphics.waterLightTexture).needsUpdate = true;
 }
 /** 水面の絵のマス i だけを書き直す（水が凍った・解けた・薄い氷が割れた時。水面の絵がまだ無い時（単体テスト）は何もしない） */
 export function updateWaterCell(i: number): void {
-  if (!gfx.waterTex || !gfx.waterLTex) return;
-  writeWater(i, must(gfx.waterTex.image.data), must(gfx.waterLTex.image.data));
-  gfx.waterTex.needsUpdate = true;
-  gfx.waterLTex.needsUpdate = true;
+  if (!graphics.waterTexture || !graphics.waterLightTexture) return;
+  writeWater(i, must(graphics.waterTexture.image.data), must(graphics.waterLightTexture.image.data));
+  graphics.waterTexture.needsUpdate = true;
+  graphics.waterLightTexture.needsUpdate = true;
 }
 const oI = new Float32Array(3),
   oW = new Float32Array(3);
 /** 水面の絵の欄に、マス i を書く（水でなければ 0） */
 function writeWater(i: number, W2: { [n: number]: number }, L2: { [n: number]: number }): void {
-  const lq = level().liquid[i],
+  const lq = currentLevel().liquid[i],
     o = i * 4;
   W2[o] = W2[o + 1] = W2[o + 2] = W2[o + 3] = 0;
   L2[o] = L2[o + 1] = L2[o + 2] = L2[o + 3] = 0;
   if (lq !== LQ_WATER && lq !== LQ_DEEP) return;
-  const r = nth(level().roomOf, i) >= 0 ? nth(level().rooms, nth(level().roomOf, i)) : null,
-    lake = (r && r.theme && r.theme.k === 'lake') || level().stratum.k === 'cavern';
+  const r = nth(currentLevel().roomOf, i) >= 0 ? nth(currentLevel().rooms, nth(currentLevel().roomOf, i)) : null,
+    lake = (r && r.theme && r.theme.k === 'lake') || currentLevel().stratum.k === 'cavern';
   W2[o] = lq === LQ_DEEP ? 1 : 0.5;
-  W2[o + 1] = level().flow[i] ? flowW(nth(level().flow, i)) : 0;
+  W2[o + 1] = currentLevel().flow[i] ? flowW(nth(currentLevel().flow, i)) : 0;
   W2[o + 2] = lake ? 1 : 0;
-  W2[o + 3] = level().algae && level().algae[i] ? 1 : 0;
-  topLights(level().lights, ((i % MW) + 0.5) * CELL, 0.1, (((i / MW) | 0) + 0.5) * CELL, 0, 1, 0, i, oI, oW, 0);
+  W2[o + 3] = currentLevel().algae && currentLevel().algae[i] ? 1 : 0;
+  topLights(currentLevel().lights, ((i % MAP_WIDTH) + 0.5) * CELL, 0.1, (((i / MAP_WIDTH) | 0) + 0.5) * CELL, 0, 1, 0, i, oI, oW, 0);
   L2[o] = nth(oI, 0) >= 0 ? nth(oI, 0) + 1 : 0;
   L2[o + 1] = nth(oW, 0);
   L2[o + 2] = nth(oI, 1) >= 0 ? nth(oI, 1) + 1 : 0;
   L2[o + 3] = nth(oW, 1);
 }
-/**
- * 像の形（石の人。buildForm）。像の種類 kind（'room'・'vault'・'colossus'）と階のシードとマス cell から作った、像ごとの見た目の乱数の並びで作る。
- * 像の点の位置は見た目の乱数によらない（よるのは文字と揺れの位相だけで、像はどちらも使わない。像の文字は迷宮の乱数で選ぶ）が、buildForm は見た目の乱数を引く。
- * こうすると、世界を組み立てる間に見た目の乱数 mr() を引かないので、その後の粒子などが、形の作り方や階の像の数でずれない（tests/determinism.mjs が __test.worldDraws で数える）
- */
+// 像の数や造形で後の粒子が変わらないよう、buildForm が消費する乱数を像ごとに分ける。
 const statueForm = (kind: string, cell: number) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- 石像の形を選ぶだけの種類（大きさと色の欄は、人型の形を作る時に読まない。元の渡し方のまま）
   withVisualRand(keyedRand('statue ' + kind, levelSeed(), cell), () => buildForm({ ch: '&', form: 'humanoid' } as FormType));
@@ -142,7 +133,7 @@ function toQuad(dst: Packed, a: number, size: number): void {
     dst[o + 3 * size + i] = v;
   }
 }
-/** 0 から max の値 v を、16ビットの整数に縮める（シェーダーの側で max を掛けて戻す。src/lib/shaders.ts の PACK） */
+/** 0 から max の値 v を、16ビットの整数に縮める（シェーダーの側で max を掛けて戻す） */
 const u16 = (v: number, max: number): number => Math.max(0, Math.min(65535, Math.round((v / max) * 65535)));
 /**
  * cnt 個の文字の四角を三角形にする、頂点の番号。16ビットの 65535 は、WebGL2 では線を切る印として読まれ、頂点の番号にならないので、
@@ -162,7 +153,7 @@ export function quadIndex(cnt: number): Uint16Array | Uint32Array {
 }
 /** 1つの階に置ける文字の数の上限 */
 const GLYPH_CAP = 360000;
-/** 遠くで省く文字の段：いつも描く・奥の層（壁の奥に重ねた文字）・細かい文字（床に足した文字）。この順に並べ、遠い区切りでは後ろを描かない（src/lib/render.ts の cullChunks） */
+/** 遠くで省く文字の段：いつも描く・奥の層（壁の奥に重ねた文字）・細かい文字（床に足した文字）。この順に並べ、遠い区切りでは後ろを描かない */
 const KEEP = 0,
   BACK = 1,
   FINE = 2,
@@ -229,7 +220,7 @@ function growWork(w: GlyphWork, n: number): GlyphWork {
  */
 const baseWork = makeWork(1 << 17);
 let glyphWork = baseWork;
-/** 次の組み立てだけ、作業用の配列を、入る文字の数 cap の物にする（単体テストで、伸ばす処理を通すため。level-cases.mjs） */
+/** 配列の拡張を少ない文字数で試せるようにする。次の組み立てだけ有効。 */
 export function resetGlyphWork(cap: number): void {
   glyphWork = makeWork(cap);
 }
@@ -240,7 +231,7 @@ const SENT = new Float32Array(0);
  * three.js は、送った後は配列を読まない（型と数は送る前に覚える）。描く画面が落ちて戻った時は、送り直す元が無いので、rebuildWorld で組み立て直す）
  */
 function sentAttr(a: Packed | Uint32Array, size: number, normalized = false) {
-  const b = new T.BufferAttribute(a, size, normalized);
+  const b = new THREE.BufferAttribute(a, size, normalized);
   b.onUpload(() => {
     b.array = SENT;
   });
@@ -250,19 +241,19 @@ function sentAttr(a: Packed | Uint32Array, size: number, normalized = false) {
 const cellOf = (x: number, z: number): number => {
   const cx = Math.floor(x / CELL),
     cz = Math.floor(z / CELL);
-  return cx < 0 || cz < 0 || cx >= MW || cz >= MH ? -1 : cz * MW + cx;
+  return cx < 0 || cz < 0 || cx >= MAP_WIDTH || cz >= MAP_HEIGHT ? -1 : cz * MAP_WIDTH + cx;
 };
 /** 備品の文字の種類（像・家具・柱）。灯りをさえぎる */
 const isProp = (kind: number): boolean => kind === 6 || kind === 8;
-/** さえぎられた分が多い所で、残った光も抑える強さ（影の形が、ほかの灯りにまぎれないように。生き物の影は src/lib/shaders.ts） */
+/** 他の灯りに影が埋もれないよう、遮られていない光も少し抑える。 */
 const DEEPEN = 0.5;
 /**
- * 置いた文字を照らす灯りを、文字ごとに3つまで選ぶ。壁の角・柱・備品にさえぎられた灯りは、その分だけ弱くする（src/lib/shadecast.ts）。
+ * 置いた文字を照らす灯りを、文字ごとに3つまで選ぶ。壁の角・柱・備品にさえぎられた灯りは、その分だけ弱くする。
  * 候補は、文字のマスと、その隣の床のマスから見える灯り（マスの真ん中から見えない灯りも、端には届くため）
  */
 function lightGlyphs(w: GlyphWork, n: number): void {
   const { PO, EM, LI, LW, NN, RF } = w,
-    { lights, tile, darkMul } = level(),
+    { lights, tile, darkMul } = currentLevel(),
     props = new Props();
   for (let k = 0; k < n; k++) if (isProp(nth(EM, k * 4 + 2))) props.add(nth(PO, k * 3), nth(PO, k * 3 + 1), nth(PO, k * 3 + 2));
   const maps = lights.map((L) => castMap(L, tile, props));
@@ -271,7 +262,9 @@ function lightGlyphs(w: GlyphWork, n: number): void {
   const litOf = (ref: number): readonly number[] => {
     let lit = lits.get(ref);
     if (!lit) {
-      const near = [ref, ref - 1, ref + 1, ref - MW, ref + MW].filter((i, j) => !j || (i >= 0 && i < NCELL && tile[i] !== TW));
+      const near = [ref, ref - 1, ref + 1, ref - MAP_WIDTH, ref + MAP_WIDTH].filter(
+        (i, j) => !j || (i >= 0 && i < CELL_COUNT && tile[i] !== TILE_WALL),
+      );
       lit = near.length > 1 ? [...new Set(near.flatMap((i) => litAt(lights, i)))].sort((a, b) => a - b) : litAt(lights, ref);
       lits.set(ref, lit);
     }
@@ -319,28 +312,28 @@ function lightGlyphs(w: GlyphWork, n: number): void {
 }
 /** 最後の buildWorld を始めた時の、迷宮の乱数の所 */
 let builtFrom: number | null = null;
-/** 今の階を、組み立てた時と同じ乱数で、もう一度組み立てる（迷宮の乱数は進めない。描く画面が落ちて戻った時に使う。src/lib/lost.ts） */
+/** 今の階を、組み立てた時と同じ乱数で、もう一度組み立てる（迷宮の乱数は進めない。描く画面が落ちて戻った時に使う） */
 export function rebuildWorld(): void {
   if (builtFrom === null) buildWorld();
   else withRandAt(builtFrom, buildWorld);
 }
 /**
  * 階の文字を組み立てる（壁の面・洞窟の岩肌と天井・床と液体・橋・茂み・結晶・大きな茸・部屋の仕掛け・宝物庫・柱）。文字は区切りごとに1つの
- * three.js の Mesh にまとめて場面に入れ（gfx.chunks）、壁の向こうを隠す板も作る（gfx.occMesh）。前の階の物は捨てる
+ * three.js の Mesh にまとめて場面に入れ（graphics.chunks）、壁の向こうを隠す板も作る（graphics.occlusionMesh）。前の階の物は捨てる
  */
 export function buildWorld(): void {
   builtFrom = randAt();
-  for (const c of gfx.chunks) {
-    must(gfx.scene).remove(c.mesh);
+  for (const c of graphics.chunks) {
+    must(graphics.scene).remove(c.mesh);
     c.mesh.geometry.dispose();
   }
-  gfx.chunks = [];
-  if (gfx.occMesh) {
-    must(gfx.scene).remove(gfx.occMesh);
-    gfx.occMesh.geometry.dispose();
+  graphics.chunks = [];
+  if (graphics.occlusionMesh) {
+    must(graphics.scene).remove(graphics.occlusionMesh);
+    graphics.occlusionMesh.geometry.dispose();
   }
-  const { tile, liquid, surface, roomOf, rooms, ceil } = level();
-  setNoiseSeed(level().noiseSeed);
+  const { tile, liquid, surface, roomOf, rooms, ceil } = currentLevel();
+  setNoiseSeed(currentLevel().noiseSeed);
   let { cap, PO, RO, SZ, GL, CO, EM, LI, LW, NN, CK, RF, RK } = glyphWork;
   let n = 0;
   const occ: number[] = [];
@@ -390,11 +383,13 @@ export function buildWorld(): void {
     NN[n * 3 + 2] = nz;
     {
       const ci = cellOf(x, z),
-        dm = ci >= 0 ? nth(level().darkMul, ci) : 1;
+        dm = ci >= 0 ? nth(currentLevel().darkMul, ci) : 1;
       // oxlint-disable-next-line typescript/consistent-type-assertions -- この要素はすぐ上で書いたので、いつもある
       if (dm < 1) (EM[n * 4] as number) *= 0.3 + 0.7 * dm;
     }
-    CK[n] = clamp(Math.floor(x / (CELL * CHUNK)), 0, CXN - 1) + clamp(Math.floor(z / (CELL * CHUNK)), 0, CZN - 1) * CXN;
+    CK[n] =
+      clamp(Math.floor(x / (CELL * CHUNK)), 0, CHUNK_COLUMNS - 1) +
+      clamp(Math.floor(z / (CELL * CHUNK)), 0, CHUNK_ROWS - 1) * CHUNK_COLUMNS;
     RF[n] = ref >= 0 ? ref : cellOf(x, z);
     RK[n] = rank;
     n++;
@@ -427,19 +422,19 @@ export function buildWorld(): void {
     }
     if (base.length < 9) return;
     for (const k of base) RK[k] = SWELL;
-    const cx = i % MW,
-      cz = (i / MW) | 0;
+    const cx = i % MAP_WIDTH,
+      cz = (i / MAP_WIDTH) | 0;
     rank = FINE;
     withRandAt(Math.imul(i + 1, 0x9e3779b1) ^ levelSeed(), () => {
       for (const [u, v] of FINER) {
         const k = nth(base, Math.floor(rand() * 9)),
           s = 0.8 + rand() * 0.35;
         push(
-          (cx + u) * CELL + R(-0.07, 0.07),
+          (cx + u) * CELL + randomRange(-0.07, 0.07),
           nth(PO, k * 3 + 1),
-          (cz + v) * CELL + R(-0.07, 0.07),
+          (cz + v) * CELL + randomRange(-0.07, 0.07),
           -Math.PI / 2,
-          R(0, 6.28),
+          randomRange(0, 6.28),
           nth(SZ, k) * FINE_SIZE,
           nth(GL, k),
           nth(CO, k * 3) * s,
@@ -478,15 +473,15 @@ export function buildWorld(): void {
     occl: boolean,
     th: Theme | null,
   ) => {
-    const ruinW = level().stratum.k === 'ruins',
-      fortW = level().stratum.k === 'fortress',
+    const ruinW = currentLevel().stratum.k === 'ruins',
+      fortW = currentLevel().stratum.k === 'fortress',
       rmF = nth(roomOf, ref) >= 0 ? nth(rooms, nth(roomOf, ref)) : null;
     const tX = Math.cos(yaw),
       tZ = -Math.sin(yaw);
     const segs: [number, number, number, number, number][] = [];
     if (y0 < 0) segs.push([y0, Math.min(y1, 0), 0.62, 3, 0.66]);
-    if (y1 > 0 && y0 < BASE_H) segs.push([Math.max(y0, 0), Math.min(y1, BASE_H), 0.4, 5, 0.44]);
-    if (y1 > BASE_H) segs.push([Math.max(y0, BASE_H), y1, 0.66, 3, 0.7]);
+    if (y1 > 0 && y0 < CEILING_HEIGHT) segs.push([Math.max(y0, 0), Math.min(y1, CEILING_HEIGHT), 0.4, 5, 0.44]);
+    if (y1 > CEILING_HEIGHT) segs.push([Math.max(y0, CEILING_HEIGHT), y1, 0.66, 3, 0.7]);
     for (const [a, b, target, cols, size] of segs) {
       const len = b - a;
       if (len < 0.1) continue;
@@ -494,7 +489,7 @@ export function buildWorld(): void {
         sp = len / rows;
       for (let row = 0; row < rows; row++) {
         const yc = a + (row + 0.5) * sp;
-        const lyr = (ruinW || fortW) && (a >= BASE_H - 0.01 || !rmF) ? 1 : layers;
+        const lyr = (ruinW || fortW) && (a >= CEILING_HEIGHT - 0.01 || !rmF) ? 1 : layers;
         for (let L = 0; L < lyr; L++) {
           rank = L ? BACK : KEEP;
           const off = L % 2 ? (CELL / cols) * 0.5 : 0,
@@ -517,9 +512,9 @@ export function buildWorld(): void {
                   ? nth(RG, Math.floor(rand() * RG.length))
                   : fortW
                     ? nth(FGL, Math.floor(rand() * FGL.length))
-                    : nth(WG, Math.floor(rand() * WG.length));
+                    : nth(WALL_GLYPHS, Math.floor(rand() * WALL_GLYPHS.length));
             if (yc < 0) {
-              const kd = clamp(1 + yc / CH_D, 0.15, 1);
+              const kd = clamp(1 + yc / CHASM_DEPTH, 0.15, 1);
               r *= kd;
               g *= kd;
               bb *= kd;
@@ -550,7 +545,7 @@ export function buildWorld(): void {
               kind = 0;
               ch = Math.abs(u) < 0.2 ? '|' : '#';
             }
-            push(pcx + tX * u + nX * dp, yc, pcz + tZ * u + nZ * dp, 0, yaw, sz, G(ch), r, g, bb, emis, kind, ref, nX, 0, nZ);
+            push(pcx + tX * u + nX * dp, yc, pcz + tZ * u + nZ * dp, 0, yaw, sz, glyphIndex(ch), r, g, bb, emis, kind, ref, nX, 0, nZ);
           }
         }
         rank = KEEP;
@@ -559,8 +554,8 @@ export function buildWorld(): void {
     if (ruinW && y1 > 2 && rand() < (rmF && rmF.rkind === 'garden' ? 0.55 : 0.16)) {
       const tX = Math.cos(yaw),
         tZ = -Math.sin(yaw),
-        u = R(-0.8, 0.8),
-        len = R(1.2, Math.min(4.2, y1 - 0.6)),
+        u = randomRange(-0.8, 0.8),
+        len = randomRange(1.2, Math.min(4.2, y1 - 0.6)),
         glow = rmF && rmF.rkind === 'garden' && rand() < 0.5;
       for (let y = y1 - 0.2; y > y1 - len; y -= 0.3)
         push(
@@ -570,7 +565,7 @@ export function buildWorld(): void {
           0,
           yaw,
           0.34,
-          G(pick([';', '{', '}', '(', ')', '~'])),
+          glyphIndex(pick([';', '{', '}', '(', ')', '~'])),
           glow ? 0.35 : 0.3,
           glow ? 1.0 : 0.8,
           glow ? 0.85 : 0.4,
@@ -798,7 +793,7 @@ export function buildWorld(): void {
                     ref = c;
                     break;
                   }
-                  if (tile[c] !== TW) break;
+                  if (tile[c] !== TILE_WALL) break;
                 }
                 if (ref < 0) continue;
                 style(px, y, pz, gx, gy, gz, ref, size, layers);
@@ -829,7 +824,7 @@ export function buildWorld(): void {
           sz = size * (1 - 0.14 * L),
           dim = 1 - 0.33 * L;
         let v = (0.8 + rand() * 0.4) * dim;
-        const rk = must(level().rock),
+        const rk = must(currentLevel().rock),
           bnd = 0.5 + 0.5 * Math.sin(y * 1.35 + vnoise(px * 0.15, y * 0.3, pz * 0.15) * 5);
         let c: readonly number[] = [
             (rk.a[0] * (1 - bnd) + rk.b[0] * bnd) * 0.55 + tint[0] * 0.45,
@@ -838,16 +833,16 @@ export function buildWorld(): void {
           ],
           emis = (0.025 + rand() * 0.03) * dim,
           kind = 8,
-          g = G('#');
+          g = glyphIndex('#');
         const wcI = cellOf(px - nx * 0.6, pz - nz * 0.6),
-          ve = wcI >= 0 ? nth(level().vein, wcI) : 0;
+          ve = wcI >= 0 ? nth(currentLevel().vein, wcI) : 0;
         if (L === 0) {
           const rr = rand();
           if (ve && rr < 0.32 && ny > -0.4) {
             kind = 7;
             c = lookup(VEIN_COL, ve);
-            emis = R(0.35, 0.6);
-            g = G(ve === 1 ? '$' : '*');
+            emis = randomRange(0.35, 0.6);
+            g = glyphIndex(ve === 1 ? '$' : '*');
           } else if (ny < -0.5 && rr < (r.shell ? 0.17 : 0.07)) {
             kind = 2;
             c = r.shell
@@ -858,32 +853,32 @@ export function buildWorld(): void {
                   [0.7, 1.0, 0.8],
                 ])
               : [0.6, 0.55, 1.0];
-            emis = R(0.4, 0.8);
-            g = G(pick(['*', '+', '*']));
+            emis = randomRange(0.4, 0.8);
+            g = glyphIndex(pick(['*', '+', '*']));
           } else if (th.k === 'fungal' && y < 1.6 && rr < 0.09) {
             kind = 7;
             c = th.col;
-            emis = R(0.3, 0.6);
-            g = G(pick(['"', ',', 'v']));
+            emis = randomRange(0.3, 0.6);
+            g = glyphIndex(pick(['"', ',', 'v']));
           } else if ((th.k === 'magma' || th.k === 'basalt' || th.k === 'ashfield') && y < 2.8 && rr < 0.09) {
             kind = 7;
             c = [1.0, 0.38, 0.08];
-            emis = R(0.5, 1.1);
-            g = G(pick(['~', '=', '-']));
+            emis = randomRange(0.5, 1.1);
+            g = glyphIndex(pick(['~', '=', '-']));
           } else if (th.k === 'chasm' && deep && y < -2.5 && rr < 0.07) {
             kind = 7;
             c = [1.0, 0.42, 0.12];
-            emis = R(0.5, 1.0);
-            g = G(pick(['~', '=', '-']));
+            emis = randomRange(0.5, 1.0);
+            g = glyphIndex(pick(['~', '=', '-']));
           } else if (rr < 0.012) {
             kind = 4;
             c = th.col;
-            emis = R(0.4, 0.9);
-            g = G(pick(RUNESET));
+            emis = randomRange(0.4, 0.9);
+            g = glyphIndex(pick(RUNESET));
           }
         }
         if (deep) {
-          const k = clamp(1 + y / CH_D, 0.15, 1);
+          const k = clamp(1 + y / CHASM_DEPTH, 0.15, 1);
           v *= k;
         }
         push(
@@ -909,31 +904,31 @@ export function buildWorld(): void {
     };
     // cavern walls and vault
     if (!r.noShell) {
-      const C = sdf((c) => tile[c] !== TW),
+      const C = sdf((c) => tile[c] !== TILE_WALL),
         top =
-          level().finalVault &&
-          (level().rooms[nth(level().roomOf, level().stairs)] === r ||
-            r.cells.includes(level().stairs) ||
-            (r.cells0 && r.cells0.includes(level().stairs)))
+          currentLevel().finalVault &&
+          (currentLevel().rooms[nth(currentLevel().roomOf, currentLevel().stairs)] === r ||
+            r.cells.includes(currentLevel().stairs) ||
+            (r.cells0 && r.cells0.includes(currentLevel().stairs)))
             ? Math.max(th.base ?? NaN, 13)
             : th.base,
         dmx = Math.max(1.5, C.mx);
       const gD = (y: number): number => (y < Y0 ? 0 : dmx * Math.pow((y - Y0) / ((top ?? NaN) - Y0), 1.6));
-      for (const i of r.shell ? must(r.cells0).filter((i) => tile[i] !== TW) : r.cells.concat(r.chasm)) {
-        const sdc = samp(C.sd, ((i % MW) + 0.5) * CELL, (((i / MW) | 0) + 0.5) * CELL);
+      for (const i of r.shell ? must(r.cells0).filter((i) => tile[i] !== TILE_WALL) : r.cells.concat(r.chasm)) {
+        const sdc = samp(C.sd, ((i % MAP_WIDTH) + 0.5) * CELL, (((i / MAP_WIDTH) | 0) + 0.5) * CELL);
         ceil[i] = Y0 + ((top ?? NaN) - Y0) * Math.pow(clamp(sdc / dmx, 0, 1), 1 / 1.6);
       }
       const ys: [number, number, number, number][] = [];
       if (r.shell) {
-        for (let y = 0.25; y < BASE_H; y += 0.5) ys.push([y, 0.5, 0.52, 2]);
+        for (let y = 0.25; y < CEILING_HEIGHT; y += 0.5) ys.push([y, 0.5, 0.52, 2]);
         for (let y = 3.7; y < (top ?? NaN) + 0.4; y += 0.8) ys.push([y, 0.8, 0.82, 2]);
       } else {
-        for (let y = 0.21; y < BASE_H; y += 0.42) ys.push([y, 0.42, 0.47, 3]);
+        for (let y = 0.21; y < CEILING_HEIGHT; y += 0.42) ys.push([y, 0.42, 0.47, 3]);
         for (let y = 3.6; y < (top ?? NaN) + 0.4; y += 0.62) ys.push([y, 0.62, 0.68, 2]);
       }
       const acc = r.shell
-        ? (c: number) => nth(roomOf, c) >= 0 && nth(rooms, nth(roomOf, c)).cave && tile[c] !== TW
-        : (c: number) => roomOf[c] === ri && tile[c] !== TW;
+        ? (c: number) => nth(roomOf, c) >= 0 && nth(rooms, nth(roomOf, c)).cave && tile[c] !== TILE_WALL
+        : (c: number) => roomOf[c] === ri && tile[c] !== TILE_WALL;
       slice(
         C.sd,
         (sv, x, y, z) => sv + rockN(x, y, z) - gD(y),
@@ -944,20 +939,20 @@ export function buildWorld(): void {
       );
     }
     // chasm throat narrowing into the dark
-    if (r.chasm.length && level().stratum.k !== 'abyss') {
-      const Cc = sdf((c) => tile[c] === TC || level().bridge[c] === 1),
+    if (r.chasm.length && currentLevel().stratum.k !== 'abyss') {
+      const Cc = sdf((c) => tile[c] === TILE_CHASM || currentLevel().bridge[c] === 1),
         dmc = Math.max(1, Cc.mx);
       const ysc: [number, number, number, number][] = [];
-      for (let y = -0.3; y > -CH_D + 0.3; y -= 0.55) ysc.push([y, 0.52, 0.58, 2]);
+      for (let y = -0.3; y > -CHASM_DEPTH + 0.3; y -= 0.55) ysc.push([y, 0.52, 0.58, 2]);
       slice(
         Cc.sd,
         (sv, x, y, z) => {
           const nn = 0.65 * vnoise(x * 0.5, y * 0.5, z * 0.5) + 0.35 * vnoise(x * 1.25, y * 1.25 + 11, z * 1.25);
           const t = clamp(-y / 2, 0, 1);
-          return sv - ((1 - t) * nn * 0.4 + t * (nn - 0.5) * 1.3) - dmc * 0.55 * Math.pow(-y / CH_D, 1.3);
+          return sv - ((1 - t) * nn * 0.4 + t * (nn - 0.5) * 1.3) - dmc * 0.55 * Math.pow(-y / CHASM_DEPTH, 1.3);
         },
         ysc,
-        (c) => (tile[c] === TC || level().bridge[c] === 1) && roomOf[c] === ri,
+        (c) => (tile[c] === TILE_CHASM || currentLevel().bridge[c] === 1) && roomOf[c] === ri,
         (px, y, pz, nx, ny, nz, ref, size, layers) => rockGlyph(px, y, pz, nx, ny, nz, ref, size, layers, true),
       );
     }
@@ -970,16 +965,16 @@ export function buildWorld(): void {
     [0, 1, Math.PI],
     [0, -1, 0],
   ];
-  for (let cz = 0; cz < MH; cz++)
-    for (let cx = 0; cx < MW; cx++) {
-      const i = cz * MW + cx,
+  for (let cz = 0; cz < MAP_HEIGHT; cz++)
+    for (let cx = 0; cx < MAP_WIDTH; cx++) {
+      const i = cz * MAP_WIDTH + cx,
         ti = tile[i];
-      if (ti !== TF && ti !== TC) continue;
+      if (ti !== TILE_FLOOR && ti !== TILE_CHASM) continue;
       const ri = nth(roomOf, i),
         room = ri >= 0 ? nth(rooms, ri) : null,
         th = room
           ? room.theme
-          : ti === TC
+          : ti === TILE_CHASM
             ? // oxlint-disable-next-line typescript/consistent-type-assertions -- 部屋が見つからない時の空の物（欄を読むための型だけ）
               (rooms.find((r) => r.theme) || ({} as { theme?: Theme | null })).theme || null
             : null,
@@ -998,29 +993,29 @@ export function buildWorld(): void {
           const f = nth(FACES, fi);
           const ax = cx + f[0],
             az = cz + f[1],
-            j = az * MW + ax;
-          const nt = ax < 0 || az < 0 || ax >= MW || az >= MH ? TW : tile[j];
+            j = az * MAP_WIDTH + ax;
+          const nt = ax < 0 || az < 0 || ax >= MAP_WIDTH || az >= MAP_HEIGHT ? TILE_WALL : tile[j];
           const yaw = f[2],
             nX = -f[0],
             nZ = -f[1],
             pcx = (cx + 0.5 + f[0] * 0.5) * CELL,
             pcz = (cz + 0.5 + f[1] * 0.5) * CELL;
-          if (nt === TW) {
-            const vj = ax < 0 || az < 0 || ax >= MW || az >= MH ? 0 : nth(level().vaultCell, j);
+          if (nt === TILE_WALL) {
+            const vj = ax < 0 || az < 0 || ax >= MAP_WIDTH || az >= MAP_HEIGHT ? 0 : nth(currentLevel().vaultCell, j);
             faceStyle = vj ? nth(VAULTS, vj - 1) : null;
             const top = vj && c0 >= 5 ? VAULT_WALL_H : c0,
               vt: readonly number[] = vj
                 ? [nth(must(faceStyle).wcol, 0) * 0.85, nth(must(faceStyle).wcol, 1) * 0.85, nth(must(faceStyle).wcol, 2) * 0.85]
                 : tint;
-            let eg: Engraving | null | undefined = level().engr.get(i * 4 + fi);
-            faceVein = level().vein[j] || 0;
-            faceWindow = Boolean(vj && nth(VAULTS, vj - 1).roof && !level().vaultCell[i] && j % 3);
+            let eg: Engraving | null | undefined = currentLevel().engr.get(i * 4 + fi);
+            faceVein = currentLevel().vein[j] || 0;
+            faceWindow = Boolean(vj && nth(VAULTS, vj - 1).roof && !currentLevel().vaultCell[i] && j % 3);
             const tX = Math.cos(yaw),
               tZ = -Math.sin(yaw);
             if (eg && eg.skip) {
               const sa = lookup(ARTS, eg.art),
                 sh = sa.length * 0.42,
-                pOff = ((-(((eg.mi % MW) - cx) * tX + (((eg.mi / MW) | 0) - cz) * tZ) * CELL) / 2) * -1;
+                pOff = ((-(((eg.mi % MAP_WIDTH) - cx) * tX + (((eg.mi / MAP_WIDTH) | 0) - cz) * tZ) * CELL) / 2) * -1;
               faceSkip = (u, yc) => Math.abs(u - pOff) < 2.0 && yc > 1.95 - sh / 2 - 0.35 && yc < 1.95 + sh / 2 + 0.35;
               eg = null;
             }
@@ -1032,9 +1027,11 @@ export function buildWorld(): void {
             const aH = art ? art.length * sy : 0,
               aY = wide ? 1.95 : 1.7,
               y0 = aY + aH / 2,
-              cOff = wide ? (((((must(eg).pi ?? NaN) % MW) - cx) * tX + ((((must(eg).pi ?? NaN) / MW) | 0) - cz) * tZ) * CELL) / 2 : 0;
+              cOff = wide
+                ? (((((must(eg).pi ?? NaN) % MAP_WIDTH) - cx) * tX + ((((must(eg).pi ?? NaN) / MAP_WIDTH) | 0) - cz) * tZ) * CELL) / 2
+                : 0;
             if (art) faceSkip = (u, yc) => Math.abs(u - cOff) < (wide ? 2.0 : 1.1) && yc > aY - aH / 2 - 0.35 && yc < aY + aH / 2 + 0.35;
-            face(pcx, pcz, yaw, nX, nZ, ti === TC ? -CH_D : 0, top, i, vt, 2, true, th);
+            face(pcx, pcz, yaw, nX, nZ, ti === TILE_CHASM ? -CHASM_DEPTH : 0, top, i, vt, 2, true, th);
             faceStyle = null;
             faceSkip = null;
             faceVein = 0;
@@ -1045,7 +1042,24 @@ export function buildWorld(): void {
                   if (ch === ' ') continue;
                   const u = cOff + (c2 - 3) * sx,
                     y = y0 - (r2 + 0.5) * sy;
-                  push(pcx + tX * u + nX * 0.05, y, pcz + tZ * u + nZ * 0.05, 0, yaw, gs, G(ch), 1.0, 0.86, 0.6, 0.3, 7, i, nX, 0, nZ);
+                  push(
+                    pcx + tX * u + nX * 0.05,
+                    y,
+                    pcz + tZ * u + nZ * 0.05,
+                    0,
+                    yaw,
+                    gs,
+                    glyphIndex(ch),
+                    1.0,
+                    0.86,
+                    0.6,
+                    0.3,
+                    7,
+                    i,
+                    nX,
+                    0,
+                    nZ,
+                  );
                 }
               const fz = gs * 0.85;
               for (let c2 = -1; c2 <= 7; c2++)
@@ -1058,7 +1072,7 @@ export function buildWorld(): void {
                     0,
                     yaw,
                     fz,
-                    G(c2 === -1 || c2 === 7 ? '+' : '-'),
+                    glyphIndex(c2 === -1 || c2 === 7 ? '+' : '-'),
                     0.66,
                     0.55,
                     0.44,
@@ -1080,7 +1094,7 @@ export function buildWorld(): void {
                     0,
                     yaw,
                     fz,
-                    G('|'),
+                    glyphIndex('|'),
                     0.66,
                     0.55,
                     0.44,
@@ -1095,8 +1109,8 @@ export function buildWorld(): void {
             }
             continue;
           }
-          if (ti === TC && nt !== TC) {
-            face(pcx, pcz, yaw, nX, nZ, -CH_D, 0, i, tint, 1, false, th);
+          if (ti === TILE_CHASM && nt !== TILE_CHASM) {
+            face(pcx, pcz, yaw, nX, nZ, -CHASM_DEPTH, 0, i, tint, 1, false, th);
             continue;
           }
           const nr = nth(roomOf, j);
@@ -1110,17 +1124,17 @@ export function buildWorld(): void {
             if (rand() > 0.55) continue;
             const star = rand() < 0.08;
             push(
-              (cx + (a + 0.5) / per) * CELL + R(-0.25, 0.25),
+              (cx + (a + 0.5) / per) * CELL + randomRange(-0.25, 0.25),
               c0 - 0.03,
-              (cz + (bb + 0.5) / per) * CELL + R(-0.25, 0.25),
+              (cz + (bb + 0.5) / per) * CELL + randomRange(-0.25, 0.25),
               Math.PI / 2,
-              R(0, 6.28),
+              randomRange(0, 6.28),
               star ? 0.42 : 0.5,
-              G(star ? pick(['*', '+', '*', 'x']) : pick(['.', '.', '`', "'", '-', ':'])),
+              glyphIndex(star ? pick(['*', '+', '*', 'x']) : pick(['.', '.', '`', "'", '-', ':'])),
               0.55,
               0.5,
               0.95,
-              star ? R(0.45, 0.85) : R(0.02, 0.07),
+              star ? randomRange(0.45, 0.85) : randomRange(0.02, 0.07),
               2,
               i,
               0,
@@ -1133,13 +1147,13 @@ export function buildWorld(): void {
         for (let a = 0; a < 2; a++)
           for (let bb = 0; bb < 2; bb++)
             push(
-              (cx + (a + 0.5) / 2) * CELL + R(-0.3, 0.3),
+              (cx + (a + 0.5) / 2) * CELL + randomRange(-0.3, 0.3),
               -0.7,
-              (cz + (bb + 0.5) / 2) * CELL + R(-0.3, 0.3),
+              (cz + (bb + 0.5) / 2) * CELL + randomRange(-0.3, 0.3),
               -Math.PI / 2,
-              R(0, 6.28),
+              randomRange(0, 6.28),
               0.5,
-              G(pick(['.', ':', '~'])),
+              glyphIndex(pick(['.', ':', '~'])),
               0.08,
               0.18,
               0.45,
@@ -1151,11 +1165,19 @@ export function buildWorld(): void {
               0,
             );
       };
-      if (level().stratum.k === 'abyss' && ti === TF && !level().bridge[i]) {
+      if (currentLevel().stratum.k === 'abyss' && ti === TILE_FLOOR && !currentLevel().bridge[i]) {
         for (const f of FACES) {
           const ax = cx + f[0],
             az = cz + f[1];
-          if (ax < 0 || az < 0 || ax >= MW || az >= MH || tile[az * MW + ax] !== TC || level().bridge[az * MW + ax]) continue;
+          if (
+            ax < 0 ||
+            az < 0 ||
+            ax >= MAP_WIDTH ||
+            az >= MAP_HEIGHT ||
+            tile[az * MAP_WIDTH + ax] !== TILE_CHASM ||
+            currentLevel().bridge[az * MAP_WIDTH + ax]
+          )
+            continue;
           const dep = 1.6 + vnoise(ax * 0.7, 5.5, az * 0.7) * 4.2,
             pcx = (cx + 0.5 + f[0] * 0.5) * CELL,
             pcz = (cz + 0.5 + f[1] * 0.5) * CELL;
@@ -1164,23 +1186,23 @@ export function buildWorld(): void {
           faceStyle = null;
         }
       }
-      if (ti === TC || level().bridge[i] === 1) {
+      if (ti === TILE_CHASM || currentLevel().bridge[i] === 1) {
         for (let a = 0; a < 2; a++)
           for (let bb = 0; bb < 2; bb++) {
             if (rand() < 0.35) continue;
             const c = must(th).col;
             push(
-              (cx + (a + 0.5) / 2) * CELL + R(-0.3, 0.3),
-              -CH_D + 0.05,
-              (cz + (bb + 0.5) / 2) * CELL + R(-0.3, 0.3),
+              (cx + (a + 0.5) / 2) * CELL + randomRange(-0.3, 0.3),
+              -CHASM_DEPTH + 0.05,
+              (cz + (bb + 0.5) / 2) * CELL + randomRange(-0.3, 0.3),
               -Math.PI / 2,
-              R(0, 6.28),
+              randomRange(0, 6.28),
               0.7,
-              G(pick(['.', '*', ':', '~', "'"])),
+              glyphIndex(pick(['.', '*', ':', '~', "'"])),
               c[0],
               c[1] * 0.7,
               c[2] * 0.7,
-              R(0.12, 0.3),
+              randomRange(0.12, 0.3),
               2,
               i,
               0,
@@ -1190,15 +1212,15 @@ export function buildWorld(): void {
           }
       }
       const floorFrom = n;
-      if (ti === TC) {
+      if (ti === TILE_CHASM) {
         // 裂け目のマスには、床の物を置かない
-      } else if (level().bridge[i]) {
-        const dir = level().bridgeDir[i],
+      } else if (currentLevel().bridge[i]) {
+        const dir = currentLevel().bridgeDir[i],
           ax: [number, number] = dir === 0 ? [1, 0] : [0, 1],
           pr: [number, number] = dir === 0 ? [0, 1] : [1, 0],
           x0 = (cx + 0.5) * CELL,
           z0 = (cz + 0.5) * CELL,
-          rope = level().bridge[i] === 1;
+          rope = currentLevel().bridge[i] === 1;
         const deckY = rope ? 0.02 : 0.22,
           wood: Color = [0.62, 0.42, 0.25],
           stoneC: Color = [0.6, 0.6, 0.76],
@@ -1206,9 +1228,9 @@ export function buildWorld(): void {
         const nbW = (dx: number, dz: number): boolean => {
           const x = cx + dx,
             z = cz + dz;
-          if (x < 0 || z < 0 || x >= MW || z >= MH) return false;
-          const j = z * MW + x;
-          return tile[j] === TF && (nth(level().bridge, j) > 0 || (liquid[j] !== LQ_DEEP && liquid[j] !== LQ_LAVA));
+          if (x < 0 || z < 0 || x >= MAP_WIDTH || z >= MAP_HEIGHT) return false;
+          const j = z * MAP_WIDTH + x;
+          return tile[j] === TILE_FLOOR && (nth(currentLevel().bridge, j) > 0 || (liquid[j] !== LQ_DEEP && liquid[j] !== LQ_LAVA));
         };
         const sideOpen = (sd: number) => nbW(pr[0] * sd, pr[1] * sd),
           endOpen = (e: number) => nbW(ax[0] * e, ax[1] * e),
@@ -1225,7 +1247,7 @@ export function buildWorld(): void {
               -Math.PI / 2,
               dir === 0 ? Math.PI / 2 : 0,
               0.46,
-              G(rope ? '=' : pick(['#', '=', '#'])),
+              glyphIndex(rope ? '=' : pick(['#', '=', '#'])),
               dc2[0],
               dc2[1],
               dc2[2],
@@ -1252,7 +1274,7 @@ export function buildWorld(): void {
                   -Math.PI / 2,
                   dir === 0 ? 0 : Math.PI / 2,
                   0.46,
-                  G(rope ? '=' : '#'),
+                  glyphIndex(rope ? '=' : '#'),
                   dc2[0],
                   dc2[1],
                   dc2[2],
@@ -1281,7 +1303,7 @@ export function buildWorld(): void {
                 0,
                 yawE,
                 0.24,
-                G('~'),
+                glyphIndex('~'),
                 0.7,
                 0.55,
                 0.35,
@@ -1302,7 +1324,7 @@ export function buildWorld(): void {
               const u = (k / 2) * CELL - CELL / 2,
                 px = x0 + ax[0] * u + pr[0] * sd * 0.8,
                 pz = z0 + ax[1] * u + pr[1] * sd * 0.8;
-              for (let y = 0.15; y < 0.95; y += 0.25) pushX(px, y, pz, 0.24, G('|'), wood, 0.04, 1, i);
+              for (let y = 0.15; y < 0.95; y += 0.25) pushX(px, y, pz, 0.24, glyphIndex('|'), wood, 0.04, 1, i);
             }
             for (let k = 0; k < 8; k++) {
               const f = (k + 0.5) / 8,
@@ -1316,7 +1338,7 @@ export function buildWorld(): void {
                 0,
                 yawP,
                 0.24,
-                G('~'),
+                glyphIndex('~'),
                 0.7,
                 0.55,
                 0.35,
@@ -1333,7 +1355,7 @@ export function buildWorld(): void {
               const u = ((k + 0.5) / 5) * CELL - CELL / 2,
                 px = x0 + ax[0] * u + pr[0] * sd * 0.85,
                 pz = z0 + ax[1] * u + pr[1] * sd * 0.85;
-              push(px, 0.12, pz, 0, yawP, 0.3, G('='), stoneC[0], stoneC[1], stoneC[2], 0.04, 8, i, pr[0] * sd, 0, pr[1] * sd);
+              push(px, 0.12, pz, 0, yawP, 0.3, glyphIndex('='), stoneC[0], stoneC[1], stoneC[2], 0.04, 8, i, pr[0] * sd, 0, pr[1] * sd);
             }
           }
         }
@@ -1345,13 +1367,13 @@ export function buildWorld(): void {
           for (let bb = 0; bb < 3; bb++) {
             const v = 0.7 + rand() * 0.6;
             push(
-              (cx + (a + 0.5) / 3) * CELL + R(-0.12, 0.12),
+              (cx + (a + 0.5) / 3) * CELL + randomRange(-0.12, 0.12),
               0.04,
-              (cz + (bb + 0.5) / 3) * CELL + R(-0.12, 0.12),
+              (cz + (bb + 0.5) / 3) * CELL + randomRange(-0.12, 0.12),
               -Math.PI / 2,
-              R(0, 6.28),
+              randomRange(0, 6.28),
               0.52,
-              G(pick(['~', '~', ',', '.', '"'])),
+              glyphIndex(pick(['~', '~', ',', '.', '"'])),
               0.32 * v,
               0.36 * v,
               0.14 * v,
@@ -1364,16 +1386,16 @@ export function buildWorld(): void {
             );
           }
         if (rand() < 0.3)
-          for (let k = 0; k < RI(2, 3); k++) {
-            const sz = R(0.4, 0.65);
+          for (let k = 0; k < randomInt(2, 3); k++) {
+            const sz = randomRange(0.4, 0.65);
             push(
-              (cx + R(0.1, 0.9)) * CELL,
+              (cx + randomRange(0.1, 0.9)) * CELL,
               sz * 0.5,
-              (cz + R(0.1, 0.9)) * CELL,
+              (cz + randomRange(0.1, 0.9)) * CELL,
               0,
-              R(0, 6.28),
+              randomRange(0, 6.28),
               sz,
-              G(pick(['|', '/', '\\', 'Y'])),
+              glyphIndex(pick(['|', '/', '\\', 'Y'])),
               0.45,
               0.38,
               0.22,
@@ -1390,13 +1412,13 @@ export function buildWorld(): void {
           for (let bb = 0; bb < 5; bb++) {
             const crust = rand() < 0.1;
             push(
-              (cx + (a + 0.5) / 5) * CELL + R(-0.06, 0.06),
+              (cx + (a + 0.5) / 5) * CELL + randomRange(-0.06, 0.06),
               0.1,
-              (cz + (bb + 0.5) / 5) * CELL + R(-0.06, 0.06),
+              (cz + (bb + 0.5) / 5) * CELL + randomRange(-0.06, 0.06),
               -Math.PI / 2,
-              R(0, 6.28),
+              randomRange(0, 6.28),
               crust ? 0.44 : 0.56,
-              G(crust ? pick(['#', '%', 'o']) : '~'),
+              glyphIndex(crust ? pick(['#', '%', 'o']) : '~'),
               1.0,
               0.32,
               0.06,
@@ -1414,17 +1436,17 @@ export function buildWorld(): void {
           for (let bb = 0; bb < 3; bb++) {
             const crack = rand() < 0.28;
             push(
-              (cx + (a + 0.5) / 3) * CELL + R(-0.15, 0.15),
+              (cx + (a + 0.5) / 3) * CELL + randomRange(-0.15, 0.15),
               0.03,
-              (cz + (bb + 0.5) / 3) * CELL + R(-0.15, 0.15),
+              (cz + (bb + 0.5) / 3) * CELL + randomRange(-0.15, 0.15),
               -Math.PI / 2,
-              R(0, 6.28),
+              randomRange(0, 6.28),
               0.5,
-              G(crack ? pick(['~', '-', '=']) : pick(['#', '%', '=', ':'])),
+              glyphIndex(crack ? pick(['~', '-', '=']) : pick(['#', '%', '=', ':'])),
               crack ? 1.0 : 0.3,
               crack ? 0.34 : 0.22,
               crack ? 0.08 : 0.26,
-              crack ? R(0.35, 0.8) : 0.03,
+              crack ? randomRange(0.35, 0.8) : 0.03,
               crack ? 7 : 9,
               i,
               0,
@@ -1435,18 +1457,18 @@ export function buildWorld(): void {
       } else if (liquid[i] === LQ_WATER) {
         // the surface itself is drawn by the water plane
       } else if (surface[i] === SF_ICE) {
-        const tn = level().thin[i];
+        const tn = currentLevel().thin[i];
         for (let a = 0; a < 3; a++)
           for (let bb = 0; bb < 3; bb++) {
             const v = (tn ? 0.6 : 0.8) + rand() * 0.4;
             push(
-              (cx + (a + 0.5) / 3) * CELL + R(-0.08, 0.08),
+              (cx + (a + 0.5) / 3) * CELL + randomRange(-0.08, 0.08),
               0.04,
-              (cz + (bb + 0.5) / 3) * CELL + R(-0.08, 0.08),
+              (cz + (bb + 0.5) / 3) * CELL + randomRange(-0.08, 0.08),
               -Math.PI / 2,
               (Math.floor(rand() * 2) * Math.PI) / 2,
               0.56,
-              G(tn ? pick(['/', '\\', '-', '=']) : pick(['=', '#', '-', '='])),
+              glyphIndex(tn ? pick(['/', '\\', '-', '=']) : pick(['=', '#', '-', '='])),
               0.62 * v,
               0.85 * v,
               1.0 * v,
@@ -1464,13 +1486,13 @@ export function buildWorld(): void {
           for (let bb = 0; bb < 3; bb++) {
             const v = 0.7 + rand() * 0.5;
             push(
-              (cx + (a + 0.5) / 3) * CELL + R(-0.18, 0.18),
+              (cx + (a + 0.5) / 3) * CELL + randomRange(-0.18, 0.18),
               0.02 + rand() * 0.05,
-              (cz + (bb + 0.5) / 3) * CELL + R(-0.18, 0.18),
-              -Math.PI / 2 + R(-0.25, 0.25),
-              R(0, 6.28),
+              (cz + (bb + 0.5) / 3) * CELL + randomRange(-0.18, 0.18),
+              -Math.PI / 2 + randomRange(-0.25, 0.25),
+              randomRange(0, 6.28),
               0.52,
-              G('.'),
+              glyphIndex('.'),
               tint[0] * 0.6 * v,
               tint[1] * 0.6 * v,
               tint[2] * 0.6 * v,
@@ -1482,16 +1504,16 @@ export function buildWorld(): void {
               0,
             );
           }
-        if (level().dfield[i] === 1 && rand() < 0.35) {
-          const x0 = (cx + R(0.2, 0.8)) * CELL,
-            z0 = (cz + R(0.2, 0.8)) * CELL;
-          for (let k = 0; k < RI(3, 6); k++)
+        if (currentLevel().dfield[i] === 1 && rand() < 0.35) {
+          const x0 = (cx + randomRange(0.2, 0.8)) * CELL,
+            z0 = (cz + randomRange(0.2, 0.8)) * CELL;
+          for (let k = 0; k < randomInt(3, 6); k++)
             pushX(
-              x0 + R(-0.3, 0.3),
+              x0 + randomRange(-0.3, 0.3),
               0.12 + k * 0.12,
-              z0 + R(-0.3, 0.3),
+              z0 + randomRange(-0.3, 0.3),
               0.34 - k * 0.03,
-              G(pick(['o', '0', 'O', '.'])),
+              glyphIndex(pick(['o', '0', 'O', '.'])),
               [tint[0] * 0.7, tint[1] * 0.7, tint[2] * 0.7],
               0.03,
               8,
@@ -1503,13 +1525,13 @@ export function buildWorld(): void {
           for (let bb = 0; bb < 3; bb++) {
             const v = 0.7 + rand() * 0.5;
             push(
-              (cx + (a + 0.5) / 3) * CELL + R(-0.15, 0.15),
+              (cx + (a + 0.5) / 3) * CELL + randomRange(-0.15, 0.15),
               0.03,
-              (cz + (bb + 0.5) / 3) * CELL + R(-0.15, 0.15),
+              (cz + (bb + 0.5) / 3) * CELL + randomRange(-0.15, 0.15),
               -Math.PI / 2,
-              R(0, 6.28),
+              randomRange(0, 6.28),
               0.5,
-              G(pick([':', '.', ',', '%'])),
+              glyphIndex(pick([':', '.', ',', '%'])),
               tint[0] * 0.55 * v,
               tint[1] * 0.5 * v,
               tint[2] * 0.5 * v,
@@ -1521,27 +1543,27 @@ export function buildWorld(): void {
               0,
             );
           }
-        for (let k = 0; k < RI(2, 4); k++) {
-          const x0 = (cx + R(0.2, 0.8)) * CELL,
-            z0 = (cz + R(0.2, 0.8)) * CELL;
-          for (let h2 = 0; h2 < RI(1, 3); h2++)
+        for (let k = 0; k < randomInt(2, 4); k++) {
+          const x0 = (cx + randomRange(0.2, 0.8)) * CELL,
+            z0 = (cz + randomRange(0.2, 0.8)) * CELL;
+          for (let h2 = 0; h2 < randomInt(1, 3); h2++)
             pushX(
-              x0 + R(-0.15, 0.15),
+              x0 + randomRange(-0.15, 0.15),
               0.14 + h2 * 0.2,
-              z0 + R(-0.15, 0.15),
+              z0 + randomRange(-0.15, 0.15),
               0.36 - h2 * 0.06,
-              G(pick(['#', '%', 'o', '='])),
+              glyphIndex(pick(['#', '%', 'o', '='])),
               [tint[0] * 0.75, tint[1] * 0.7, tint[2] * 0.72],
               0.03,
               8,
               i,
             );
         }
-      } else if (level().decoCell.get(i) && must(level().decoCell.get(i)).k === 'carpet') {
+      } else if (currentLevel().decoCell.get(i) && must(currentLevel().decoCell.get(i)).k === 'carpet') {
         // 敷物のマスには、床の物を置かない
-      } else if (level().vaultCell[i] && !cave) {
+      } else if (currentLevel().vaultCell[i] && !cave) {
         // mosaic floor: a fixed pattern marks vault ground as built, not natural
-        const vs = nth(VAULTS, nth(level().vaultCell, i) - 1);
+        const vs = nth(VAULTS, nth(currentLevel().vaultCell, i) - 1);
         for (let a = 0; a < 3; a++)
           for (let bb = 0; bb < 3; bb++) {
             const gx = cx * 3 + a,
@@ -1554,7 +1576,7 @@ export function buildWorld(): void {
               -Math.PI / 2,
               0,
               0.5,
-              G(ch),
+              glyphIndex(ch),
               nth(vs.wcol, 0) * 0.5,
               nth(vs.wcol, 1) * 0.5,
               nth(vs.wcol, 2) * 0.5,
@@ -1572,13 +1594,13 @@ export function buildWorld(): void {
             rand(); // 前はここで文字を選んでいた（文字は、受けた光の強さでシェーダーが選ぶ）。後に続く物の並びをずらさないように、引くだけ引く
             const v = 0.7 + rand() * 0.5;
             push(
-              (cx + (a + 0.5) / 3) * CELL + R(-0.12, 0.12),
+              (cx + (a + 0.5) / 3) * CELL + randomRange(-0.12, 0.12),
               0.02,
-              (cz + (bb + 0.5) / 3) * CELL + R(-0.12, 0.12),
+              (cz + (bb + 0.5) / 3) * CELL + randomRange(-0.12, 0.12),
               -Math.PI / 2,
               (Math.floor(rand() * 4) * Math.PI) / 2,
               0.5,
-              G('.'),
+              glyphIndex('.'),
               0.44 * v,
               0.44 * v,
               0.66 * v,
@@ -1591,18 +1613,19 @@ export function buildWorld(): void {
             );
           }
       }
-      if (ti !== TC && !level().bridge[i] && (!liquid[i] || surface[i] === SF_ICE || surface[i] === SF_OBSIDIAN)) fineFloor(i, floorFrom);
+      if (ti !== TILE_CHASM && !currentLevel().bridge[i] && (!liquid[i] || surface[i] === SF_ICE || surface[i] === SF_OBSIDIAN))
+        fineFloor(i, floorFrom);
       if (surface[i] === SF_DEAD) {
-        for (let j = 0; j < RI(3, 5); j++) {
-          const sz = R(0.3, 0.6);
+        for (let j = 0; j < randomInt(3, 5); j++) {
+          const sz = randomRange(0.3, 0.6);
           push(
-            (cx + R(0.1, 0.9)) * CELL,
+            (cx + randomRange(0.1, 0.9)) * CELL,
             sz * 0.5,
-            (cz + R(0.1, 0.9)) * CELL,
+            (cz + randomRange(0.1, 0.9)) * CELL,
             0,
-            R(0, Math.PI * 2),
+            randomRange(0, Math.PI * 2),
             sz,
-            G(pick(['|', '/', '\\', ',', '"', 'Y'])),
+            glyphIndex(pick(['|', '/', '\\', ',', '"', 'Y'])),
             0.55,
             0.44,
             0.26,
@@ -1627,16 +1650,16 @@ export function buildWorld(): void {
         for (let k = 0; k < 4; k++) {
           const x0 = (cx + 0.15 + rand() * 0.7) * CELL,
             z0 = (cz + 0.15 + rand() * 0.7) * CELL,
-            hgt = fung ? R(1.5, 2.4) : R(1.3, 2.0);
+            hgt = fung ? randomRange(1.5, 2.4) : randomRange(1.3, 2.0);
           for (let y = 0.2; y < hgt; y += 0.42) {
             const top = y + 0.42 >= hgt;
             const ch = fung ? (top ? pick(['^', 'n', '*']) : '|') : top ? pick(['"', 'Y', '*']) : pick(['|', '(', ')', '/', '\\']);
             const c = fung ? (top ? must(gc) : [0.55, 0.6, 0.62]) : top ? [0.55, 0.95, 0.45] : [0.35, 0.7, 0.3];
-            pushX(x0, y, z0, top ? 0.32 : 0.28, G(ch), c, fung ? (top ? 0.45 : 0.05) : 0.03, 13, i);
+            pushX(x0, y, z0, top ? 0.32 : 0.28, glyphIndex(ch), c, fung ? (top ? 0.45 : 0.05) : 0.03, 13, i);
           }
         }
       }
-      if (level().glyph[i]) {
+      if (currentLevel().glyph[i]) {
         for (let a = 0; a < 3; a++)
           for (let bb = 0; bb < 3; bb++) {
             const ch = (a + bb) % 2 ? 'o' : a === 1 && bb === 1 ? '*' : '+';
@@ -1647,7 +1670,7 @@ export function buildWorld(): void {
               -Math.PI / 2,
               0,
               0.5,
-              G(ch),
+              glyphIndex(ch),
               1.0,
               0.9,
               0.6,
@@ -1665,13 +1688,13 @@ export function buildWorld(): void {
           for (let bb = 0; bb < 3; bb++) {
             const v = 0.8 + rand() * 0.4;
             push(
-              (cx + (a + 0.5) / 3) * CELL + R(-0.1, 0.1),
+              (cx + (a + 0.5) / 3) * CELL + randomRange(-0.1, 0.1),
               0.04,
-              (cz + (bb + 0.5) / 3) * CELL + R(-0.1, 0.1),
+              (cz + (bb + 0.5) / 3) * CELL + randomRange(-0.1, 0.1),
               -Math.PI / 2,
-              R(0, 6.28),
+              randomRange(0, 6.28),
               0.5,
-              G(pick(['*', '%', ':', '*'])),
+              glyphIndex(pick(['*', '%', ':', '*'])),
               1.0 * v,
               0.82 * v,
               0.3 * v,
@@ -1689,13 +1712,13 @@ export function buildWorld(): void {
           for (let bb = 0; bb < 3; bb++) {
             const v = 0.7 + rand() * 0.4;
             push(
-              (cx + (a + 0.5) / 3) * CELL + R(-0.1, 0.1),
+              (cx + (a + 0.5) / 3) * CELL + randomRange(-0.1, 0.1),
               0.03,
-              (cz + (bb + 0.5) / 3) * CELL + R(-0.1, 0.1),
+              (cz + (bb + 0.5) / 3) * CELL + randomRange(-0.1, 0.1),
               -Math.PI / 2,
               0,
               0.55,
-              G(pick(['~', '=', '.', '~'])),
+              glyphIndex(pick(['~', '=', '.', '~'])),
               0.5 * v,
               0.36 * v,
               0.2 * v,
@@ -1712,7 +1735,7 @@ export function buildWorld(): void {
         for (let k = 0; k < 7; k++) {
           const x0 = (cx + 0.1 + rand() * 0.8) * CELL,
             z0 = (cz + 0.1 + rand() * 0.8) * CELL;
-          pushX(x0, 0.18, z0, 0.3, G(pick(['"', '/', '\\', ','])), [0.95, 0.8, 0.4], 0.04, 5, i);
+          pushX(x0, 0.18, z0, 0.3, glyphIndex(pick(['"', '/', '\\', ','])), [0.95, 0.8, 0.4], 0.04, 5, i);
         }
       }
       if (surface[i] === SF_GRASS || surface[i] === SF_LUMEN) {
@@ -1722,21 +1745,21 @@ export function buildWorld(): void {
               ? th.col
               : [0.4, 0.95, 0.85]
             : [0.35, 0.85, 0.5],
-          k = RI(3, 6);
+          k = randomInt(3, 6);
         for (let j = 0; j < k; j++) {
-          const sz = R(0.28, 0.55);
+          const sz = randomRange(0.28, 0.55);
           push(
-            (cx + R(0.1, 0.9)) * CELL,
+            (cx + randomRange(0.1, 0.9)) * CELL,
             sz * 0.5,
-            (cz + R(0.1, 0.9)) * CELL,
+            (cz + randomRange(0.1, 0.9)) * CELL,
             0,
-            R(0, Math.PI * 2),
+            randomRange(0, Math.PI * 2),
             sz,
-            G(pick(['"', '"', ',', "'", ';', 'v', 'Y'])),
+            glyphIndex(pick(['"', '"', ',', "'", ';', 'v', 'Y'])),
             c[0],
             c[1],
             c[2],
-            glow ? R(0.2, 0.5) : R(0.03, 0.08),
+            glow ? randomRange(0.2, 0.5) : randomRange(0.03, 0.08),
             5,
             i,
             null,
@@ -1746,35 +1769,35 @@ export function buildWorld(): void {
         }
       }
       if (cave && must(th).k !== 'cathedral' && c0 > 4.5 && rand() < 0.08) {
-        const x0 = (cx + R(0.25, 0.75)) * CELL,
-          z0 = (cz + R(0.25, 0.75)) * CELL,
-          len = R(1.0, Math.min(4.2, c0 - 2.4)),
+        const x0 = (cx + randomRange(0.25, 0.75)) * CELL,
+          z0 = (cz + randomRange(0.25, 0.75)) * CELL,
+          len = randomRange(1.0, Math.min(4.2, c0 - 2.4)),
           rock: Color = [tint[0] * 0.9, tint[1] * 0.9, tint[2] * 0.9];
         for (let y = c0 + 0.2; y > c0 - len; y -= 0.3) {
           const f = (c0 - y) / len;
-          pushX(x0, y, z0, 0.44 * (1 - f * 0.5), G('|'), rock, 0.03, 8, i);
+          pushX(x0, y, z0, 0.44 * (1 - f * 0.5), glyphIndex('|'), rock, 0.03, 8, i);
         }
-        pushX(x0, c0 - len - 0.1, z0, 0.24, G("'"), must(th).col, 0.7, 7, i);
+        pushX(x0, c0 - len - 0.1, z0, 0.24, glyphIndex("'"), must(th).col, 0.7, 7, i);
       }
-      if (cave && ti === TF && !liquid[i] && rand() < 0.03) {
-        const x0 = (cx + R(0.25, 0.75)) * CELL,
-          z0 = (cz + R(0.25, 0.75)) * CELL,
-          len = R(0.6, 2.2),
+      if (cave && ti === TILE_FLOOR && !liquid[i] && rand() < 0.03) {
+        const x0 = (cx + randomRange(0.25, 0.75)) * CELL,
+          z0 = (cz + randomRange(0.25, 0.75)) * CELL,
+          len = randomRange(0.6, 2.2),
           rock: Color = [tint[0] * 0.85, tint[1] * 0.85, tint[2] * 0.85];
         for (let y = 0.15; y < len; y += 0.28) {
           const f = y / len;
-          pushX(x0, y, z0, 0.44 * (1 - f * 0.55), G('^'), rock, 0.03, 8, i);
+          pushX(x0, y, z0, 0.44 * (1 - f * 0.55), glyphIndex('^'), rock, 0.03, 8, i);
         }
       }
     }
   // crystal formations: leaning prisms of glyphs that glow and refract
-  for (let i = 0; i < NCELL; i++) {
-    if (tile[i] !== TX) continue;
-    const cx = i % MW,
-      cz = (i / MW) | 0,
+  for (let i = 0; i < CELL_COUNT; i++) {
+    if (tile[i] !== TILE_CRYSTAL) continue;
+    const cx = i % MAP_WIDTH,
+      cz = (i / MAP_WIDTH) | 0,
       ri = nth(roomOf, i),
       th = ri >= 0 ? nth(rooms, ri).theme : null;
-    const col = level().xtalCol.get(i) || [0.6, 0.85, 1.0],
+    const col = currentLevel().xtalCol.get(i) || [0.6, 0.85, 1.0],
       top = Math.max(1.3, Math.min(nth(ceil, i) - 0.8, th && th.k === 'crystal' ? 6 : 3.2));
     for (let a = 0; a < 2; a++)
       for (let bb = 0; bb < 2; bb++)
@@ -1783,9 +1806,9 @@ export function buildWorld(): void {
           0.03,
           (cz + (bb + 0.5) / 2) * CELL,
           -Math.PI / 2,
-          R(0, 6.28),
+          randomRange(0, 6.28),
           0.5,
-          G(pick(['.', ':', '*'])),
+          glyphIndex(pick(['.', ':', '*'])),
           nth(col, 0) * 0.5,
           nth(col, 1) * 0.5,
           nth(col, 2) * 0.5,
@@ -1796,12 +1819,12 @@ export function buildWorld(): void {
           1,
           0,
         );
-    for (let sN = RI(3, 5), sh = 0; sh < sN; sh++) {
-      const bx = (cx + R(0.15, 0.85)) * CELL,
-        bz = (cz + R(0.15, 0.85)) * CELL,
-        H = R(1.0, top),
-        lx = R(-0.4, 0.4),
-        lz = R(-0.4, 0.4);
+    for (let sN = randomInt(3, 5), sh = 0; sh < sN; sh++) {
+      const bx = (cx + randomRange(0.15, 0.85)) * CELL,
+        bz = (cz + randomRange(0.15, 0.85)) * CELL,
+        H = randomRange(1.0, top),
+        lx = randomRange(-0.4, 0.4),
+        lz = randomRange(-0.4, 0.4);
       for (let y = 0.12; y < H; y += 0.26) {
         const f = y / H,
           tip = y + 0.26 >= H;
@@ -1810,25 +1833,27 @@ export function buildWorld(): void {
           y,
           bz + lz * f,
           tip ? 0.3 : 0.38 * (1 - f * 0.4),
-          G(tip ? '^' : pick(['|', '|', '!', ':', 'I'])),
+          glyphIndex(tip ? '^' : pick(['|', '|', '!', ':', 'I'])),
           col,
-          tip ? R(0.9, 1.4) : R(0.25, 0.55),
+          tip ? randomRange(0.9, 1.4) : randomRange(0.25, 0.55),
           11,
           i,
         );
       }
-      pushX(bx - 0.14, 0.15, bz, 0.3, G('/'), col, 0.3, 11, i);
-      pushX(bx + 0.14, 0.15, bz, 0.3, G('\\'), col, 0.3, 11, i);
+      pushX(bx - 0.14, 0.15, bz, 0.3, glyphIndex('/'), col, 0.3, 11, i);
+      pushX(bx + 0.14, 0.15, bz, 0.3, glyphIndex('\\'), col, 0.3, 11, i);
     }
   }
   // giant mushrooms in the fungal forest
   rooms.forEach((r) => {
     for (const i of r.mush || []) {
       const gi = !!r.giant,
-        S = gi ? R(1.8, 2.6) : 1;
-      const x0 = ((i % MW) + 0.5) * CELL,
-        z0 = (((i / MW) | 0) + 0.5) * CELL,
-        H = gi ? R(4.5, Math.max(5, Math.min(11, nth(ceil, i) - 1.5))) : R(2.2, Math.max(2.4, Math.min(5, nth(ceil, i) - 1.2))),
+        S = gi ? randomRange(1.8, 2.6) : 1;
+      const x0 = ((i % MAP_WIDTH) + 0.5) * CELL,
+        z0 = (((i / MAP_WIDTH) | 0) + 0.5) * CELL,
+        H = gi
+          ? randomRange(4.5, Math.max(5, Math.min(11, nth(ceil, i) - 1.5)))
+          : randomRange(2.2, Math.max(2.4, Math.min(5, nth(ceil, i) - 1.2))),
         c = gi
           ? pick<readonly number[]>([must(r.theme).col, [0.45, 0.8, 1.0], [0.9, 0.6, 1.0]])
           : pick<readonly number[]>([must(r.theme).col, [0.3, 0.9, 1.0], [0.7, 1.0, 0.35]]);
@@ -1842,7 +1867,7 @@ export function buildWorld(): void {
         : [[0, 0]];
       for (const [sx, sz] of stems)
         for (let y = 0.2; y < H; y += 0.3)
-          pushX(x0 + sx, y, z0 + sz, gi ? 0.42 : 0.36, G(pick(['|', 'I', '|', '!'])), [0.62, 0.78, 0.72], 0.05, 0, i);
+          pushX(x0 + sx, y, z0 + sz, gi ? 0.42 : 0.36, glyphIndex(pick(['|', 'I', '|', '!'])), [0.62, 0.78, 0.72], 0.05, 0, i);
       const ring = (rad: number, y: number, n: number, set: string[], em: [number, number]) => {
         for (let k = 0; k < n; k++) {
           const a = (k / n) * Math.PI * 2 + y,
@@ -1855,11 +1880,11 @@ export function buildWorld(): void {
             0,
             Math.atan2(nx, nz),
             0.42 * (gi ? 1.3 : 1),
-            G(pick(set)),
+            glyphIndex(pick(set)),
             nth(c, 0),
             nth(c, 1),
             nth(c, 2),
-            R(em[0], em[1]),
+            randomRange(em[0], em[1]),
             7,
             i,
             nx,
@@ -1879,13 +1904,13 @@ export function buildWorld(): void {
           H - 0.12,
           z0 + Math.sin(a) * rr,
           Math.PI / 2,
-          R(0, 6.28),
+          randomRange(0, 6.28),
           0.32 * (gi ? 1.2 : 1),
-          G(pick(['.', "'", '|', ':'])),
+          glyphIndex(pick(['.', "'", '|', ':'])),
           nth(c, 0),
           nth(c, 1),
           nth(c, 2),
-          R(0.3, 0.6),
+          randomRange(0.3, 0.6),
           7,
           i,
           0,
@@ -1899,23 +1924,33 @@ export function buildWorld(): void {
   rooms.forEach((r) => {
     const md = r.mdata;
     if (!md) return;
-    const cxy = (i: number): [number, number] => [((i % MW) + 0.5) * CELL, (((i / MW) | 0) + 0.5) * CELL];
+    const cxy = (i: number): [number, number] => [((i % MAP_WIDTH) + 0.5) * CELL, (((i / MAP_WIDTH) | 0) + 0.5) * CELL];
     const stone: Color = [0.62, 0.6, 0.78];
     if (md.type === 'camp') {
       const [fx, fz] = cxy(must(md.fire));
       for (let k = 0; k < 9; k++) {
         const a = (k / 9) * Math.PI * 2;
-        pushX(fx + Math.cos(a) * 0.45, 0.12, fz + Math.sin(a) * 0.45, 0.26, G(pick(['o', '0', 'o'])), stone, 0.03, 8, must(md.fire));
+        pushX(
+          fx + Math.cos(a) * 0.45,
+          0.12,
+          fz + Math.sin(a) * 0.45,
+          0.26,
+          glyphIndex(pick(['o', '0', 'o'])),
+          stone,
+          0.03,
+          8,
+          must(md.fire),
+        );
       }
       for (let k = 0; k < 6; k++)
         push(
-          fx + R(-0.3, 0.3),
+          fx + randomRange(-0.3, 0.3),
           0.03,
-          fz + R(-0.3, 0.3),
+          fz + randomRange(-0.3, 0.3),
           -Math.PI / 2,
-          R(0, 6.28),
+          randomRange(0, 6.28),
           0.3,
-          G(pick(['.', ',', '`'])),
+          glyphIndex(pick(['.', ',', '`'])),
           0.5,
           0.32,
           0.2,
@@ -1942,7 +1977,7 @@ export function buildWorld(): void {
               -Math.PI / 2,
               yaw,
               0.36,
-              G(u === 0 ? '0' : pick(['=', '~', '='])),
+              glyphIndex(u === 0 ? '0' : pick(['=', '~', '='])),
               0.55,
               0.28,
               0.24,
@@ -1959,13 +1994,13 @@ export function buildWorld(): void {
         const [bx, bz] = cxy(b);
         for (let k = 0; k < 5; k++)
           push(
-            bx + R(-0.6, 0.6),
+            bx + randomRange(-0.6, 0.6),
             0.04,
-            bz + R(-0.6, 0.6),
+            bz + randomRange(-0.6, 0.6),
             -Math.PI / 2,
-            R(0, 6.28),
+            randomRange(0, 6.28),
             0.34,
-            G(pick(['%', ',', "'", '%', '-'])),
+            glyphIndex(pick(['%', ',', "'", '%', '-'])),
             0.85,
             0.82,
             0.7,
@@ -1976,7 +2011,7 @@ export function buildWorld(): void {
             1,
             0,
           );
-        pushX(bx + R(-0.3, 0.3), 0.16, bz + R(-0.3, 0.3), 0.3, G('0'), [0.85, 0.82, 0.7], 0.06, 1, b);
+        pushX(bx + randomRange(-0.3, 0.3), 0.16, bz + randomRange(-0.3, 0.3), 0.3, glyphIndex('0'), [0.85, 0.82, 0.7], 0.06, 1, b);
       }
     } else if (md.type === 'altar') {
       const [ax, az] = cxy(must(md.altar));
@@ -1989,7 +2024,7 @@ export function buildWorld(): void {
           -Math.PI / 2,
           -a,
           0.36,
-          G(pick(RUNESET)),
+          glyphIndex(pick(RUNESET)),
           1.0,
           0.8,
           0.4,
@@ -2026,7 +2061,7 @@ export function buildWorld(): void {
               0,
               yaw,
               0.32,
-              G(row === 2 ? '=' : '#'),
+              glyphIndex(row === 2 ? '=' : '#'),
               stone[0],
               stone[1],
               stone[2],
@@ -2048,7 +2083,7 @@ export function buildWorld(): void {
             -Math.PI / 2,
             0,
             0.3,
-            G('='),
+            glyphIndex('='),
             stone[0],
             stone[1],
             stone[2],
@@ -2092,19 +2127,19 @@ export function buildWorld(): void {
               em = 0.7;
               kind = 7;
             }
-            push(bx + tX * u, y, bz + tZ * u, 0, yaw, 0.34, G(ch), nth(c, 0), nth(c, 1), nth(c, 2), em, kind, sh.i, nx, 0, nz);
+            push(bx + tX * u, y, bz + tZ * u, 0, yaw, 0.34, glyphIndex(ch), nth(c, 0), nth(c, 1), nth(c, 2), em, kind, sh.i, nx, 0, nz);
           }
       }
       for (const i of must(md.pages)) {
         const [px, pz] = cxy(i);
         push(
-          px + R(-0.7, 0.7),
+          px + randomRange(-0.7, 0.7),
           0.03,
-          pz + R(-0.7, 0.7),
+          pz + randomRange(-0.7, 0.7),
           -Math.PI / 2,
-          R(0, 6.28),
+          randomRange(0, 6.28),
           0.3,
-          G(pick(['?', '=', '~'])),
+          glyphIndex(pick(['?', '=', '~'])),
           0.8,
           0.75,
           0.95,
@@ -2141,7 +2176,7 @@ export function buildWorld(): void {
               0,
               yaw,
               0.34,
-              G(ch),
+              glyphIndex(ch),
               0.7,
               0.74,
               0.95,
@@ -2156,13 +2191,13 @@ export function buildWorld(): void {
         );
         for (let k = 0; k < 6; k++)
           push(
-            tx + nx * R(0.3, 0.8) + tX * R(-0.3, 0.3),
+            tx + nx * randomRange(0.3, 0.8) + tX * randomRange(-0.3, 0.3),
             0.04,
-            tz + nz * R(0.3, 0.8) + tZ * R(-0.3, 0.3),
+            tz + nz * randomRange(0.3, 0.8) + tZ * randomRange(-0.3, 0.3),
             -Math.PI / 2,
-            R(0, 6.28),
+            randomRange(0, 6.28),
             0.3,
-            G(pick(['~', '.', ',', 'o'])),
+            glyphIndex(pick(['~', '.', ',', 'o'])),
             0.45,
             0.48,
             0.62,
@@ -2190,7 +2225,7 @@ export function buildWorld(): void {
             0,
             Math.atan2(nx, nz),
             0.3,
-            G('='),
+            glyphIndex('='),
             stone[0],
             stone[1],
             stone[2],
@@ -2208,7 +2243,7 @@ export function buildWorld(): void {
             0,
             Math.atan2(nx, nz),
             0.3,
-            G('#'),
+            glyphIndex('#'),
             stone[0],
             stone[1],
             stone[2],
@@ -2222,24 +2257,34 @@ export function buildWorld(): void {
         }
         for (const pnt of form) {
           if (pnt.part === 'core') continue;
-          pushX(sx + pnt.x * sc, 0.45 + pnt.y * sc, sz + pnt.z * sc, pnt.s * sc * 1.25, G(pick(['&', '#', '%', '&'])), stone, 0.07, 8, si);
+          pushX(
+            sx + pnt.x * sc,
+            0.45 + pnt.y * sc,
+            sz + pnt.z * sc,
+            pnt.s * sc * 1.25,
+            glyphIndex(pick(['&', '#', '%', '&'])),
+            stone,
+            0.07,
+            8,
+            si,
+          );
         }
-        pushX(sx, 0.45 + 1.52 * sc, sz, 0.5, G('&'), [0.7, 0.68, 0.9], 0.05, 8, si);
+        pushX(sx, 0.45 + 1.52 * sc, sz, 0.5, glyphIndex('&'), [0.7, 0.68, 0.9], 0.05, 8, si);
       }
     }
   });
   // roofs over houses in tall halls (the town): a ceiling inside, a roof outside
-  for (let i = 0; i < NCELL; i++) {
-    if (!level().vaultCell[i] || tile[i] === TW || (ceil[i] ?? NaN) < 5) continue;
-    const vs = nth(VAULTS, nth(level().vaultCell, i) - 1);
+  for (let i = 0; i < CELL_COUNT; i++) {
+    if (!currentLevel().vaultCell[i] || tile[i] === TILE_WALL || (ceil[i] ?? NaN) < 5) continue;
+    const vs = nth(VAULTS, nth(currentLevel().vaultCell, i) - 1);
     if (!vs.roof) continue;
-    const cx = i % MW,
-      cz = (i / MW) | 0;
+    const cx = i % MAP_WIDTH,
+      cz = (i / MAP_WIDTH) | 0;
     for (let a = 0; a < 2; a++)
       for (let bb = 0; bb < 2; bb++) {
         const x = (cx + (a + 0.5) / 2) * CELL,
           z = (cz + (bb + 0.5) / 2) * CELL;
-        push(x, VAULT_WALL_H - 0.02, z, Math.PI / 2, 0, 0.6, G(pick(['.', ':', '='])), 0.5, 0.45, 0.42, 0.03, 8, i, 0, -1, 0);
+        push(x, VAULT_WALL_H - 0.02, z, Math.PI / 2, 0, 0.6, glyphIndex(pick(['.', ':', '='])), 0.5, 0.45, 0.42, 0.03, 8, i, 0, -1, 0);
         push(
           x,
           VAULT_WALL_H + 0.04,
@@ -2247,7 +2292,7 @@ export function buildWorld(): void {
           -Math.PI / 2,
           (a + bb) % 2 ? 0 : Math.PI / 2,
           0.62,
-          G(pick(['=', '#', '='])),
+          glyphIndex(pick(['=', '#', '='])),
           nth(vs.wcol, 0) * 0.6,
           nth(vs.wcol, 1) * 0.55,
           nth(vs.wcol, 2) * 0.5,
@@ -2261,24 +2306,24 @@ export function buildWorld(): void {
       }
   }
   // 大広間の天井に、同じ間を空けて並ぶ灯（光るだけで、まわりは照らさない。乱数は引かない）
-  if (level().stratum.k === 'bigroom')
-    for (let i = 0; i < NCELL; i++) {
-      const cx = i % MW,
-        cz = (i / MW) | 0,
+  if (currentLevel().stratum.k === 'bigroom')
+    for (let i = 0; i < CELL_COUNT; i++) {
+      const cx = i % MAP_WIDTH,
+        cz = (i / MAP_WIDTH) | 0,
         h = ceil[i] ?? 0;
-      if (tile[i] === TW || h < 9 || cx % 3 || cz % 3) continue;
+      if (tile[i] === TILE_WALL || h < 9 || cx % 3 || cz % 3) continue;
       const x = (cx + 0.5) * CELL,
         z = (cz + 0.5) * CELL,
         y = h - 2.2,
         c: Color = (cx + cz) % 2 ? [1.0, 0.74, 0.4] : [0.72, 0.7, 1.0];
-      for (let k = 0; k < 4; k++) pushX(x, y + 0.5 + k * 0.45, z, 0.22, G('|'), [0.5, 0.45, 0.42], 0.06, 8, i);
-      pushX(x, y, z, 0.7, G('*'), c, 3.2, 0, i);
+      for (let k = 0; k < 4; k++) pushX(x, y + 0.5 + k * 0.45, z, 0.22, glyphIndex('|'), [0.5, 0.45, 0.42], 0.06, 8, i);
+      pushX(x, y, z, 0.7, glyphIndex('*'), c, 3.2, 0, i);
     }
   // fortress furniture: stone tables and anvils
   rooms.forEach((r) => {
     for (const i of r.tables || []) {
-      const x0 = ((i % MW) + 0.5) * CELL,
-        z0 = (((i / MW) | 0) + 0.5) * CELL,
+      const x0 = ((i % MAP_WIDTH) + 0.5) * CELL,
+        z0 = (((i / MAP_WIDTH) | 0) + 0.5) * CELL,
         st: Color = [0.72, 0.6, 0.48];
       for (const [lx, lz] of [
         [-0.6, -0.6],
@@ -2286,7 +2331,7 @@ export function buildWorld(): void {
         [-0.6, 0.6],
         [0.6, 0.6],
       ] as const)
-        for (let y = 0.15; y < 0.8; y += 0.25) pushX(x0 + lx, y, z0 + lz, 0.24, G('|'), st, 0.03, 8, i);
+        for (let y = 0.15; y < 0.8; y += 0.25) pushX(x0 + lx, y, z0 + lz, 0.24, glyphIndex('|'), st, 0.03, 8, i);
       for (let a = 0; a < 3; a++)
         for (let bb = 0; bb < 3; bb++)
           push(
@@ -2296,7 +2341,7 @@ export function buildWorld(): void {
             -Math.PI / 2,
             0,
             0.52,
-            G(a === 1 && bb === 1 ? 'o' : '='),
+            glyphIndex(a === 1 && bb === 1 ? 'o' : '='),
             st[0],
             st[1],
             st[2],
@@ -2309,22 +2354,22 @@ export function buildWorld(): void {
           );
     }
     for (const i of r.anvils || []) {
-      const x0 = ((i % MW) + 0.5) * CELL,
-        z0 = (((i / MW) | 0) + 0.5) * CELL,
+      const x0 = ((i % MAP_WIDTH) + 0.5) * CELL,
+        z0 = (((i / MAP_WIDTH) | 0) + 0.5) * CELL,
         ir: Color = [0.55, 0.55, 0.62];
-      pushX(x0, 0.2, z0, 0.4, G('#'), ir, 0.03, 8, i);
-      pushX(x0, 0.48, z0, 0.34, G('I'), ir, 0.03, 8, i);
-      pushX(x0, 0.74, z0, 0.5, G('T'), ir, 0.05, 8, i);
+      pushX(x0, 0.2, z0, 0.4, glyphIndex('#'), ir, 0.03, 8, i);
+      pushX(x0, 0.48, z0, 0.34, glyphIndex('I'), ir, 0.03, 8, i);
+      pushX(x0, 0.74, z0, 0.5, glyphIndex('T'), ir, 0.05, 8, i);
     }
   });
   // caps on low vault walls standing in tall halls, and vault carpets
-  for (let i = 0; i < NCELL; i++) {
-    if (tile[i] !== TW || !level().vaultCell[i]) continue;
+  for (let i = 0; i < CELL_COUNT; i++) {
+    if (tile[i] !== TILE_WALL || !currentLevel().vaultCell[i]) continue;
     let ref = -1,
       hi = 0;
-    for (const d of D4) {
-      const j = i + nth(d, 0) + nth(d, 1) * MW;
-      if (j >= 0 && j < NCELL && tile[j] !== TW) {
+    for (const d of CARDINAL_DIRECTIONS) {
+      const j = i + nth(d, 0) + nth(d, 1) * MAP_WIDTH;
+      if (j >= 0 && j < CELL_COUNT && tile[j] !== TILE_WALL) {
         if (nth(ceil, j) > hi) {
           hi = nth(ceil, j);
           ref = j;
@@ -2332,9 +2377,9 @@ export function buildWorld(): void {
       }
     }
     if (ref < 0 || hi < 5) continue;
-    const vs = nth(VAULTS, nth(level().vaultCell, i) - 1),
-      cx = i % MW,
-      cz = (i / MW) | 0;
+    const vs = nth(VAULTS, nth(currentLevel().vaultCell, i) - 1),
+      cx = i % MAP_WIDTH,
+      cz = (i / MAP_WIDTH) | 0;
     for (let a = 0; a < 3; a++)
       for (let bb = 0; bb < 3; bb++)
         push(
@@ -2344,7 +2389,7 @@ export function buildWorld(): void {
           -Math.PI / 2,
           0,
           0.6,
-          G(nth(vs.wall, (a + bb) % vs.wall.length)),
+          glyphIndex(nth(vs.wall, (a + bb) % vs.wall.length)),
           nth(vs.wcol, 0) * 0.7,
           nth(vs.wcol, 1) * 0.7,
           nth(vs.wcol, 2) * 0.7,
@@ -2359,18 +2404,35 @@ export function buildWorld(): void {
   rooms.forEach((r) => {
     const set = new Set(r.vcarpet || []);
     for (const i of r.vcarpet || []) {
-      const x0 = ((i % MW) + 0.5) * CELL,
-        z0 = (((i / MW) | 0) + 0.5) * CELL;
+      const x0 = ((i % MAP_WIDTH) + 0.5) * CELL,
+        z0 = (((i / MAP_WIDTH) | 0) + 0.5) * CELL;
       for (let a = 0; a < 4; a++)
         for (let bb = 0; bb < 4; bb++) {
           const lx = ((a + 0.5) / 4) * CELL - CELL / 2,
             lz = ((bb + 0.5) / 4) * CELL - CELL / 2;
           const ex = (a === 0 && !set.has(i - 1)) || (a === 3 && !set.has(i + 1)),
-            ez = (bb === 0 && !set.has(i - MW)) || (bb === 3 && !set.has(i + MW)),
+            ez = (bb === 0 && !set.has(i - MAP_WIDTH)) || (bb === 3 && !set.has(i + MAP_WIDTH)),
             border = ex || ez;
           const ch = border ? '=' : (a + bb) % 2 ? '+' : '*',
             c: Color = border ? [1.0, 0.78, 0.35] : (a + bb) % 2 ? [0.85, 0.22, 0.3] : [0.55, 0.3, 0.85];
-          push(x0 + lx, 0.03, z0 + lz, -Math.PI / 2, border && ez ? 0 : Math.PI / 2, 0.48, G(ch), c[0], c[1], c[2], 0.06, 1, i, 0, 1, 0);
+          push(
+            x0 + lx,
+            0.03,
+            z0 + lz,
+            -Math.PI / 2,
+            border && ez ? 0 : Math.PI / 2,
+            0.48,
+            glyphIndex(ch),
+            c[0],
+            c[1],
+            c[2],
+            0.06,
+            1,
+            i,
+            0,
+            1,
+            0,
+          );
         }
     }
   });
@@ -2378,14 +2440,31 @@ export function buildWorld(): void {
   rooms.forEach((r) => {
     const stone: Color = [0.62, 0.6, 0.78];
     for (const si of r.vstat || []) {
-      const sx = ((si % MW) + 0.5) * CELL,
-        sz = (((si / MW) | 0) + 0.5) * CELL,
+      const sx = ((si % MAP_WIDTH) + 0.5) * CELL,
+        sz = (((si / MAP_WIDTH) | 0) + 0.5) * CELL,
         sc = 1.35;
       for (let k = 0; k < 14; k++) {
         const a = (k / 14) * Math.PI * 2,
           nx = Math.cos(a),
           nz = Math.sin(a);
-        push(sx + nx * 0.5, 0.12, sz + nz * 0.5, 0, Math.atan2(nx, nz), 0.3, G('='), stone[0], stone[1], stone[2], 0.04, 8, si, nx, 0, nz);
+        push(
+          sx + nx * 0.5,
+          0.12,
+          sz + nz * 0.5,
+          0,
+          Math.atan2(nx, nz),
+          0.3,
+          glyphIndex('='),
+          stone[0],
+          stone[1],
+          stone[2],
+          0.04,
+          8,
+          si,
+          nx,
+          0,
+          nz,
+        );
         push(
           sx + nx * 0.45,
           0.36,
@@ -2393,7 +2472,7 @@ export function buildWorld(): void {
           0,
           Math.atan2(nx, nz),
           0.3,
-          G('#'),
+          glyphIndex('#'),
           stone[0],
           stone[1],
           stone[2],
@@ -2407,13 +2486,23 @@ export function buildWorld(): void {
       }
       for (const pnt of statueForm('vault', si)) {
         if (pnt.part === 'core') continue;
-        pushX(sx + pnt.x * sc, 0.45 + pnt.y * sc, sz + pnt.z * sc, pnt.s * sc * 1.25, G(pick(['&', '#', '%', '&'])), stone, 0.07, 8, si);
+        pushX(
+          sx + pnt.x * sc,
+          0.45 + pnt.y * sc,
+          sz + pnt.z * sc,
+          pnt.s * sc * 1.25,
+          glyphIndex(pick(['&', '#', '%', '&'])),
+          stone,
+          0.07,
+          8,
+          si,
+        );
       }
-      pushX(sx, 0.45 + 1.52 * sc, sz, 0.5, G('&'), [0.7, 0.68, 0.9], 0.06, 8, si);
+      pushX(sx, 0.45 + 1.52 * sc, sz, 0.5, glyphIndex('&'), [0.7, 0.68, 0.9], 0.06, 8, si);
     }
     for (const ai of r.valtar || []) {
-      const ax = ((ai % MW) + 0.5) * CELL,
-        az = (((ai / MW) | 0) + 0.5) * CELL;
+      const ax = ((ai % MAP_WIDTH) + 0.5) * CELL,
+        az = (((ai / MAP_WIDTH) | 0) + 0.5) * CELL;
       for (let y = 0.15; y < 0.95; y += 0.28)
         for (let k = 0; k < 8; k++) {
           const a = (k / 8) * Math.PI * 2,
@@ -2426,7 +2515,7 @@ export function buildWorld(): void {
             0,
             Math.atan2(nx, nz),
             0.32,
-            G(y > 0.7 ? '=' : '#'),
+            glyphIndex(y > 0.7 ? '=' : '#'),
             stone[0],
             stone[1],
             stone[2],
@@ -2447,7 +2536,7 @@ export function buildWorld(): void {
             -Math.PI / 2,
             0,
             0.3,
-            G('='),
+            glyphIndex('='),
             stone[0],
             stone[1],
             stone[2],
@@ -2465,17 +2554,17 @@ export function buildWorld(): void {
     if (!r.lair) return;
     for (const i of r.cells.filter(() => rand() < 0.12)) {
       if (liquid[i]) continue;
-      const x0 = ((i % MW) + 0.5) * CELL,
-        z0 = (((i / MW) | 0) + 0.5) * CELL;
+      const x0 = ((i % MAP_WIDTH) + 0.5) * CELL,
+        z0 = (((i / MAP_WIDTH) | 0) + 0.5) * CELL;
       for (let k = 0; k < 4; k++)
         push(
-          x0 + R(-0.7, 0.7),
+          x0 + randomRange(-0.7, 0.7),
           0.04,
-          z0 + R(-0.7, 0.7),
+          z0 + randomRange(-0.7, 0.7),
           -Math.PI / 2,
-          R(0, 6.28),
+          randomRange(0, 6.28),
           0.36,
-          G(pick(['%', ',', "'", '-', '%'])),
+          glyphIndex(pick(['%', ',', "'", '-', '%'])),
           0.85,
           0.8,
           0.68,
@@ -2486,15 +2575,16 @@ export function buildWorld(): void {
           1,
           0,
         );
-      if (rand() < 0.4) pushX(x0 + R(-0.4, 0.4), 0.18, z0 + R(-0.4, 0.4), 0.34, G('0'), [0.85, 0.8, 0.68], 0.05, 1, i);
+      if (rand() < 0.4)
+        pushX(x0 + randomRange(-0.4, 0.4), 0.18, z0 + randomRange(-0.4, 0.4), 0.34, glyphIndex('0'), [0.85, 0.8, 0.68], 0.05, 1, i);
     }
   });
   // colossi in ruined plazas
   rooms.forEach((r) => {
     if (r.colossus === undefined) return;
     const c = r.colossus,
-      sx = ((c % MW) + 0.5) * CELL,
-      sz = (((c / MW) | 0) + 0.5) * CELL,
+      sx = ((c % MAP_WIDTH) + 0.5) * CELL,
+      sz = (((c / MAP_WIDTH) | 0) + 0.5) * CELL,
       sc = Math.min(3.4, (nth(ceil, c) - 1.4) / 2.1),
       stone: Color = [0.66, 0.64, 0.8],
       col = must(r.theme).col;
@@ -2507,20 +2597,47 @@ export function buildWorld(): void {
         const a = (k / 22) * Math.PI * 2,
           nx = Math.cos(a),
           nz = Math.sin(a);
-        push(sx + nx * rad, y, sz + nz * rad, 0, Math.atan2(nx, nz), 0.36, G(ch), stone[0], stone[1], stone[2], 0.05, 8, c, nx, 0, nz);
+        push(
+          sx + nx * rad,
+          y,
+          sz + nz * rad,
+          0,
+          Math.atan2(nx, nz),
+          0.36,
+          glyphIndex(ch),
+          stone[0],
+          stone[1],
+          stone[2],
+          0.05,
+          8,
+          c,
+          nx,
+          0,
+          nz,
+        );
       }
     for (const pnt of statueForm('colossus', c)) {
       if (pnt.part === 'core') continue;
-      pushX(sx + pnt.x * sc, 0.9 + pnt.y * sc, sz + pnt.z * sc, pnt.s * sc * 1.25, G(pick(['&', '#', '%', '&', '='])), stone, 0.05, 8, c);
+      pushX(
+        sx + pnt.x * sc,
+        0.9 + pnt.y * sc,
+        sz + pnt.z * sc,
+        pnt.s * sc * 1.25,
+        glyphIndex(pick(['&', '#', '%', '&', '='])),
+        stone,
+        0.05,
+        8,
+        c,
+      );
     }
     for (const ex of [-0.07, 0.07])
-      push(sx + ex * sc, 0.9 + 1.56 * sc, sz + 0.17 * sc, 0, 0, 0.22 * sc, G('*'), col[0], col[1], col[2], 1.1, 7, c, 0, 0, 1);
+      push(sx + ex * sc, 0.9 + 1.56 * sc, sz + 0.17 * sc, 0, 0, 0.22 * sc, glyphIndex('*'), col[0], col[1], col[2], 1.1, 7, c, 0, 0, 1);
   });
   // remnant carpets, dismal rooms, idyll ferns, bloodwort stalks, steam vents
   rooms.forEach((r) => {
     const md = r.mdata;
     if (!md) return;
-    const cxy = (i: number): [number, number] => [((i % MW) + 0.5) * CELL, (((i / MW) | 0) + 0.5) * CELL];
+    const cxy = (i: number): [number, number] => [((i % MAP_WIDTH) + 0.5) * CELL, (((i / MAP_WIDTH) | 0) + 0.5) * CELL];
     if (md.type === 'remnant') {
       const set = new Set(md.carpet);
       for (const i of must(md.carpet)) {
@@ -2530,7 +2647,7 @@ export function buildWorld(): void {
             const lx = ((a + 0.5) / 4) * CELL - CELL / 2,
               lz = ((bb + 0.5) / 4) * CELL - CELL / 2;
             const edgeX = (a === 0 && !set.has(i - 1)) || (a === 3 && !set.has(i + 1)),
-              edgeZ = (bb === 0 && !set.has(i - MW)) || (bb === 3 && !set.has(i + MW));
+              edgeZ = (bb === 0 && !set.has(i - MAP_WIDTH)) || (bb === 3 && !set.has(i + MAP_WIDTH));
             const border = edgeX || edgeZ,
               ch = border ? '=' : (a + bb) % 2 ? '+' : '*',
               c: Color = border ? [1.0, 0.78, 0.35] : (a + bb) % 2 ? [0.85, 0.22, 0.3] : [0.55, 0.3, 0.85];
@@ -2541,7 +2658,7 @@ export function buildWorld(): void {
               -Math.PI / 2,
               border && edgeZ ? 0 : Math.PI / 2,
               0.48,
-              G(ch),
+              glyphIndex(ch),
               c[0],
               c[1],
               c[2],
@@ -2560,7 +2677,7 @@ export function buildWorld(): void {
         const [sx, sz] = cxy(si);
         for (const pnt of form) {
           if (pnt.part === 'core') continue;
-          pushX(sx + pnt.x * 1.3, 0.3 + pnt.y * 1.3, sz + pnt.z * 1.3, pnt.s * 1.6, G(pick(['&', '#', '%'])), stone, 0.06, 8, si);
+          pushX(sx + pnt.x * 1.3, 0.3 + pnt.y * 1.3, sz + pnt.z * 1.3, pnt.s * 1.6, glyphIndex(pick(['&', '#', '%'])), stone, 0.06, 8, si);
         }
       }
     } else if (md.type === 'dismal') {
@@ -2568,13 +2685,13 @@ export function buildWorld(): void {
         const [x0, z0] = cxy(i);
         for (let k = 0; k < 7; k++)
           push(
-            x0 + R(-0.6, 0.6),
+            x0 + randomRange(-0.6, 0.6),
             0.035,
-            z0 + R(-0.6, 0.6),
+            z0 + randomRange(-0.6, 0.6),
             -Math.PI / 2,
-            R(0, 6.28),
-            R(0.35, 0.6),
-            G(pick(['~', ',', '.', '~'])),
+            randomRange(0, 6.28),
+            randomRange(0.35, 0.6),
+            glyphIndex(pick(['~', ',', '.', '~'])),
             0.55,
             0.05,
             0.07,
@@ -2590,13 +2707,13 @@ export function buildWorld(): void {
         const [x0, z0] = cxy(i);
         for (let k = 0; k < 5; k++)
           push(
-            x0 + R(-0.6, 0.6),
+            x0 + randomRange(-0.6, 0.6),
             0.04,
-            z0 + R(-0.6, 0.6),
+            z0 + randomRange(-0.6, 0.6),
             -Math.PI / 2,
-            R(0, 6.28),
+            randomRange(0, 6.28),
             0.34,
-            G(pick(['%', ',', "'", '-'])),
+            glyphIndex(pick(['%', ',', "'", '-'])),
             0.85,
             0.82,
             0.7,
@@ -2607,17 +2724,27 @@ export function buildWorld(): void {
             1,
             0,
           );
-        pushX(x0 + R(-0.3, 0.3), 0.16, z0 + R(-0.3, 0.3), 0.3, G('0'), [0.85, 0.82, 0.7], 0.06, 1, i);
+        pushX(x0 + randomRange(-0.3, 0.3), 0.16, z0 + randomRange(-0.3, 0.3), 0.3, glyphIndex('0'), [0.85, 0.82, 0.7], 0.06, 1, i);
       }
       for (const i of must(md.char)) {
         const [x0, z0] = cxy(i);
         for (let k = 0; k < 3; k++)
-          pushX(x0 + R(-0.5, 0.5), 0.14 + k * 0.1, z0 + R(-0.5, 0.5), 0.3, G(pick(['o', '0', '.'])), [0.3, 0.28, 0.3], 0.02, 8, i);
+          pushX(
+            x0 + randomRange(-0.5, 0.5),
+            0.14 + k * 0.1,
+            z0 + randomRange(-0.5, 0.5),
+            0.3,
+            glyphIndex(pick(['o', '0', '.'])),
+            [0.3, 0.28, 0.3],
+            0.02,
+            8,
+            i,
+          );
       }
     } else if (md.type === 'bloodwort') {
       const [x0, z0] = cxy(must(md.plant));
       for (let y = 0.15; y < 1.4; y += 0.25)
-        pushX(x0 + Math.sin(y * 3) * 0.06, y, z0, 0.3, G('|'), [0.35, 0.6, 0.3], 0.05, 1, must(md.plant));
+        pushX(x0 + Math.sin(y * 3) * 0.06, y, z0, 0.3, glyphIndex('|'), [0.35, 0.6, 0.3], 0.05, 1, must(md.plant));
       for (let k = 0; k < 6; k++) {
         const a = (k / 6) * Math.PI * 2,
           h = 0.4 + k * 0.14;
@@ -2626,7 +2753,7 @@ export function buildWorld(): void {
           h,
           z0 + Math.sin(a) * 0.25,
           0.28,
-          G(pick(['"', 'v', '~'])),
+          glyphIndex(pick(['"', 'v', '~'])),
           [0.3, 0.65, 0.3],
           0.06,
           5,
@@ -2641,21 +2768,21 @@ export function buildWorld(): void {
     if (!md || md.type !== 'collapse') return;
     const pit = new Set(md.pit);
     for (const i of must(md.pit)) {
-      const cx = i % MW,
-        cz = (i / MW) | 0;
+      const cx = i % MAP_WIDTH,
+        cz = (i / MAP_WIDTH) | 0;
       for (let k = 0; k < 4; k++)
         push(
-          (cx + R(0.15, 0.85)) * CELL,
+          (cx + randomRange(0.15, 0.85)) * CELL,
           0.03,
-          (cz + R(0.15, 0.85)) * CELL,
+          (cz + randomRange(0.15, 0.85)) * CELL,
           -Math.PI / 2,
-          R(0, 6.28),
+          randomRange(0, 6.28),
           0.42,
-          G(pick(['/', '\\', 'x', '-'])),
+          glyphIndex(pick(['/', '\\', 'x', '-'])),
           1.0,
           0.55,
           0.25,
-          R(0.12, 0.3),
+          randomRange(0.12, 0.3),
           1,
           i,
           0,
@@ -2668,7 +2795,7 @@ export function buildWorld(): void {
         [0, 1, Math.PI],
         [0, -1, 0],
       ] as const) {
-        const j = (cz + f[1]) * MW + cx + f[0];
+        const j = (cz + f[1]) * MAP_WIDTH + cx + f[0];
         if (pit.has(j)) continue;
         const yaw = f[2],
           nX = -f[0],
@@ -2688,7 +2815,7 @@ export function buildWorld(): void {
               0,
               yaw,
               0.44,
-              G(pick(['#', '%', '&', '8', ':'])),
+              glyphIndex(pick(['#', '%', '&', '8', ':'])),
               0.55 * k2,
               0.5 * k2,
               0.62 * k2,
@@ -2708,9 +2835,9 @@ export function buildWorld(): void {
             -6.2,
             (cz + (bb + 0.5) / 2) * CELL,
             -Math.PI / 2,
-            R(0, 6.28),
+            randomRange(0, 6.28),
             0.7,
-            G(pick(['*', '.', '~'])),
+            glyphIndex(pick(['*', '.', '~'])),
             1.0,
             0.55,
             0.25,
@@ -2724,13 +2851,13 @@ export function buildWorld(): void {
     }
   });
   // pillars (ordinary rooms)
-  for (let i = 0; i < NCELL; i++) {
-    if (tile[i] !== TP) continue;
-    const x0 = ((i % MW) + 0.5) * CELL,
-      z0 = (((i / MW) | 0) + 0.5) * CELL,
+  for (let i = 0; i < CELL_COUNT; i++) {
+    if (tile[i] !== TILE_PILLAR) continue;
+    const x0 = ((i % MAP_WIDTH) + 0.5) * CELL,
+      z0 = (((i / MAP_WIDTH) | 0) + 0.5) * CELL,
       SEG = 12,
       rr = 0.38,
-      ph = level().vaultCell[i] && nth(ceil, i) >= 5 ? 4.4 : nth(ceil, i);
+      ph = currentLevel().vaultCell[i] && nth(ceil, i) >= 5 ? 4.4 : nth(ceil, i);
     for (let k = 0; k < SEG; k++) {
       const a0 = (k / SEG) * Math.PI * 2,
         a1 = ((k + 1) / SEG) * Math.PI * 2;
@@ -2741,8 +2868,8 @@ export function buildWorld(): void {
       occ.push(ax, 0, az, bx, 0, bz, bx, ph, bz, ax, 0, az, bx, ph, bz, ax, ph, az);
     }
     const ys2: [number, number][] = [];
-    for (let y = 0.22; y < Math.min(ph, BASE_H); y += 0.31) ys2.push([y, 11]);
-    for (let y = BASE_H + 0.1; y < ph - 0.2; y += 0.5) ys2.push([y, 8]);
+    for (let y = 0.22; y < Math.min(ph, CEILING_HEIGHT); y += 0.31) ys2.push([y, 11]);
+    for (let y = CEILING_HEIGHT + 0.1; y < ph - 0.2; y += 0.5) ys2.push([y, 8]);
     for (let row = 0; row < ys2.length; row++) {
       const [y, nk] = nth(ys2, row);
       for (let k = 0; k < nk; k++) {
@@ -2757,7 +2884,7 @@ export function buildWorld(): void {
           0,
           Math.atan2(nx, nz),
           0.36,
-          G(pick(['|', '|', 'I', '!', 'l', '1', ':', '|'])),
+          glyphIndex(pick(['|', '|', 'I', '!', 'l', '1', ':', '|'])),
           0.66 * v,
           0.64 * v,
           0.92 * v,
@@ -2775,12 +2902,12 @@ export function buildWorld(): void {
         const a = (k / 14) * Math.PI * 2,
           nx = Math.cos(a),
           nz = Math.sin(a);
-        push(x0 + nx * 0.62, yy, z0 + nz * 0.62, 0, Math.atan2(nx, nz), 0.34, G('='), 0.7, 0.66, 0.95, 0.06, 6, i, nx, 0, nz);
+        push(x0 + nx * 0.62, yy, z0 + nz * 0.62, 0, Math.atan2(nx, nz), 0.34, glyphIndex('='), 0.7, 0.66, 0.95, 0.06, 6, i, nx, 0, nz);
       }
   }
   lightGlyphs(glyphWork, n);
   // ---- split into spatial chunks so whole regions can be culled each frame. Inside a chunk the glyphs are ordered by rank, so far chunks draw a shorter range
-  const NK = CXN * CZN * RANKS,
+  const NK = CHUNK_COLUMNS * CHUNK_ROWS * RANKS,
     keyOf = (k: number): number => nth(CK, k) * RANKS + (nth(RK, k) % RANKS),
     start = new Int32Array(NK + 1);
   // oxlint-disable-next-line typescript/consistent-type-assertions -- 区切りの番号と段から作る番号は 0 から NK-1 なので、要素はいつもある
@@ -2791,8 +2918,8 @@ export function buildWorld(): void {
     fill = start.slice(0, NK);
   // oxlint-disable-next-line typescript/consistent-type-assertions -- 上と同じ
   for (let k = 0; k < n; k++) order[(fill[keyOf(k)] as number)++] = k;
-  const inRefs = new Int16Array(NCELL).fill(-1);
-  for (let c = 0; c < CXN * CZN; c++) {
+  const inRefs = new Int16Array(CELL_COUNT).fill(-1);
+  for (let c = 0; c < CHUNK_COLUMNS * CHUNK_ROWS; c++) {
     const from = nth(start, c * RANKS),
       cnt = nth(start, (c + 1) * RANKS) - from;
     if (!cnt) continue;
@@ -2806,7 +2933,7 @@ export function buildWorld(): void {
       id = new Uint8Array(nv * 4),
       kd = new Uint8Array(nv * 4),
       refs: number[] = [],
-      box = new T.Box3();
+      box = new THREE.Box3();
     let big = 0;
     for (let a = 0; a < cnt; a++) {
       const k = nth(order, from + a),
@@ -2857,7 +2984,7 @@ export function buildWorld(): void {
     }
     // 文字の大きさの分と、揺れる・浮き沈みする分
     box.expandByScalar(big * 0.75 + 0.15);
-    const geo = new T.BufferGeometry();
+    const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', sentAttr(pos, 3));
     geo.setAttribute('iRot', sentAttr(rot, 4, true));
     geo.setAttribute('iLight', sentAttr(lw, 4, true));
@@ -2866,20 +2993,20 @@ export function buildWorld(): void {
     geo.setAttribute('iId', sentAttr(id, 4));
     geo.setAttribute('iKind', sentAttr(kd, 4));
     geo.setIndex(sentAttr(quadIndex(cnt), 1));
-    const mesh = new T.Mesh(geo, gfx.staticMat);
+    const mesh = new THREE.Mesh(geo, graphics.staticMaterial);
     mesh.frustumCulled = false;
-    must(gfx.scene).add(mesh);
-    geo.boundingSphere = box.getBoundingSphere(new T.Sphere()); // three.js は、これで近い区切りから描く
+    must(graphics.scene).add(mesh);
+    geo.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); // three.js は、これで近い区切りから描く
     const upTo = (r: number): number => nth(start, c * RANKS + r + 1) - from;
-    gfx.chunks.push({ mesh, box, ends: [upTo(KEEP), upTo(BACK), upTo(FINE)], refs: Int16Array.from(refs), seen: true });
+    graphics.chunks.push({ mesh, box, ends: [upTo(KEEP), upTo(BACK), upTo(FINE)], refs: Int16Array.from(refs), seen: true });
   }
-  const og = new T.BufferGeometry();
-  og.setAttribute('position', new T.Float32BufferAttribute(occ, 3));
+  const og = new THREE.BufferGeometry();
+  og.setAttribute('position', new THREE.Float32BufferAttribute(occ, 3));
   noBounds(og);
-  gfx.occMesh = new T.Mesh(og, gfx.occMat);
-  gfx.occMesh.renderOrder = -10;
-  gfx.occMesh.frustumCulled = false;
-  must(gfx.scene).add(gfx.occMesh);
+  graphics.occlusionMesh = new THREE.Mesh(og, graphics.occlusionMaterial);
+  graphics.occlusionMesh.renderOrder = -10;
+  graphics.occlusionMesh.frustumCulled = false;
+  must(graphics.scene).add(graphics.occlusionMesh);
   hudInfo.glyphCount = n;
   glyphWork = baseWork;
 }

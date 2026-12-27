@@ -1,14 +1,20 @@
-// テストの道具：音を鳴らす関数を、たくさんの場合で呼び、偽の Web Audio の記録と状態の変わり方を、1つの文字列にまとめる。
-// F は関数をまとめた物（src/lib/audio.ts の import * など）。audio.test.mjs が、この文字列の指紋を確かめる。
-// 場合は、音の大きさ・向き・位置・音が出せる状態か・左右の部品の有無・まわりの様子を、シードの乱数で変える。
-// まわりの様子は、迷宮の生成を使わずに、ここで小さな地図（水・溶岩・沼・崖・水晶の塊と、洞窟の部屋）を作る（迷宮の生成を変えても、この指紋は変わらない）。
-// 音の乱数（sndRand）は場合ごとにシードで決める。音は見た目の乱数（Math.random）を引かないはずなので、Math.random を呼ぶと、記録に ['Math.random'] が残る。
-// 書き換えた状態（SND・player・here・blaze・MUS の主音と次の小節）と、setTimeout・Math.random・音の乱数・window は、終わったら元に戻す。
+// 効果音を増やした時も見た目の乱数が進んでいないかを区別するため、音の乱数を別に固定する。
 import { nth } from '../../src/lib/array.ts';
 import { setSoundRand } from '../../src/lib/random.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
-import { MUS, SND, blaze, here, player } from '../../src/lib/state.ts';
-import { CELL, LQ_BOG, LQ_DEEP, LQ_LAVA, LQ_WATER, MH, MW, NCELL, TC, TX } from '../../src/lib/world.ts';
+import { musicState, soundState, blaze, currentLocation, player } from '../../src/lib/state.ts';
+import {
+  CELL,
+  LQ_BOG,
+  LQ_DEEP,
+  LQ_LAVA,
+  LQ_WATER,
+  MAP_HEIGHT,
+  MAP_WIDTH,
+  CELL_COUNT,
+  TILE_CHASM,
+  TILE_CRYSTAL,
+} from '../../src/lib/world.ts';
 import { fakeAudio, fakeAudioClass, logText } from './fake-audio.mjs';
 
 const FIX = ['torch', 'brazier', 'lava', 'abyss', 'fall', 'embers', 'crystal'];
@@ -16,17 +22,17 @@ const LIQ = [LQ_WATER, LQ_DEEP, LQ_LAVA, LQ_BOG];
 
 /** 小さな地図：液体・崖・水晶の塊と、部屋（半分くらいが洞窟）。マスの欄は、まわりの音が読む物だけ */
 function makeMap(r) {
-  const tile = new Uint8Array(NCELL),
-    liquid = new Uint8Array(NCELL),
-    roomOf = new Int16Array(NCELL).fill(-1),
+  const tile = new Uint8Array(CELL_COUNT),
+    liquid = new Uint8Array(CELL_COUNT),
+    roomOf = new Int16Array(CELL_COUNT).fill(-1),
     rooms = [];
   const blob = (big, put) => {
-    const cx = Math.floor(r() * MW),
-      cz = Math.floor(r() * MH),
+    const cx = Math.floor(r() * MAP_WIDTH),
+      cz = Math.floor(r() * MAP_HEIGHT),
       rad = 1 + r() * big;
-    for (let z = Math.max(0, Math.floor(cz - rad)); z <= Math.min(MH - 1, cz + rad); z++)
-      for (let x = Math.max(0, Math.floor(cx - rad)); x <= Math.min(MW - 1, cx + rad); x++)
-        if (Math.hypot(x - cx, z - cz) <= rad) put(z * MW + x);
+    for (let z = Math.max(0, Math.floor(cz - rad)); z <= Math.min(MAP_HEIGHT - 1, cz + rad); z++)
+      for (let x = Math.max(0, Math.floor(cx - rad)); x <= Math.min(MAP_WIDTH - 1, cx + rad); x++)
+        if (Math.hypot(x - cx, z - cz) <= rad) put(z * MAP_WIDTH + x);
   };
   for (let k = 0; k < 24; k++) {
     const ri = rooms.length;
@@ -38,7 +44,7 @@ function makeMap(r) {
     blob(5, (i) => (liquid[i] = lq));
   }
   for (let k = 0; k < 10; k++) {
-    const t = r() < 0.5 ? TC : TX;
+    const t = r() < 0.5 ? TILE_CHASM : TILE_CRYSTAL;
     blob(5, (i) => (tile[i] = t));
   }
   return { tile, liquid, roomOf, rooms };
@@ -54,12 +60,17 @@ export function audioCases(F, seeds) {
       random: Math.random,
       sound: setSoundRand(Math.random),
       window: globalThis.window,
-      SND: { ...SND },
+      soundState: { ...soundState },
       player: { ...player },
-      here: { D: here.D, depth: here.depth, fixtures: here.fixtures, monsters: here.monsters },
+      currentLocation: {
+        level: currentLocation.level,
+        depth: currentLocation.depth,
+        fixtures: currentLocation.fixtures,
+        monsters: currentLocation.monsters,
+      },
       fire: blaze.fire,
-      root: MUS.root,
-      nextBar: MUS.nextBar,
+      root: musicState.root,
+      nextBar: musicState.nextBar,
     };
   globalThis.setTimeout = (fn, ms) => {
     log.push(['setTimeout', ms]);
@@ -90,28 +101,28 @@ export function audioCases(F, seeds) {
         ret: typeof ret === 'object' && ret ? ret.id : ret,
         err,
         log,
-        env: SND.env,
-        envT: SND.envT,
-        noise: sum(SND.noise),
-        L: Object.keys(SND.L),
-        ctx: !!SND.ctx,
+        env: soundState.env,
+        envT: soundState.secondsUntilAmbientUpdate,
+        noise: sum(soundState.noise),
+        L: Object.keys(soundState.ambientLoops),
+        ctx: !!soundState.ctx,
       }),
     );
   };
   // 音の部品を作る偽の window（鳴らせるのは約85%。左右の部品が無いのは約15%）
   const audioWindow = (r) => ({ AudioContext: fakeAudioClass(log, r() < 0.85 ? 'running' : 'suspended', r() >= 0.15) });
   const base = (r, withCtx = true) => {
-    player.x = 4 + r() * (MW * CELL - 8);
-    player.z = 4 + r() * (MH * CELL - 8);
+    player.x = 4 + r() * (MAP_WIDTH * CELL - 8);
+    player.z = 4 + r() * (MAP_HEIGHT * CELL - 8);
     player.yaw = (r() - 0.5) * 7;
-    SND.lv = Math.floor(r() * 4);
-    SND.on = r() < 0.85;
-    SND.envT = r() * 0.5 - 0.2;
-    SND.env = { water: 0, lava: 0, chasm: 0, bog: 0, xtal: 0, burn: 0, fire: 0, fx: 0, fz: 0, cave: false };
-    SND.ctx = SND.master = SND.inp = SND.wet = SND.noise = null;
-    SND.L = {};
+    soundState.volumeLevel = Math.floor(r() * 4);
+    soundState.on = r() < 0.85;
+    soundState.secondsUntilAmbientUpdate = r() * 0.5 - 0.2;
+    soundState.env = { water: 0, lava: 0, chasm: 0, bog: 0, xtal: 0, burn: 0, fire: 0, fx: 0, fz: 0, cave: false };
+    soundState.ctx = soundState.master = soundState.input = soundState.wet = soundState.noise = null;
+    soundState.ambientLoops = {};
     // 偽の Web Audio の時計は止まっているので、続けて鳴らさない音（当たり・画面の音）の時刻を、場合ごとに戻す
-    SND.hitT = SND.tickT = -1;
+    soundState.lastHitSeconds = soundState.lastUiTickSeconds = -1;
     if (withCtx) {
       globalThis.window = audioWindow(r);
       F.sndInit();
@@ -179,7 +190,7 @@ export function audioCases(F, seeds) {
           base(r, false);
           const k = r();
           globalThis.window = k < 0.1 ? {} : k < 0.2 ? { webkitAudioContext: fakeAudioClass(log) } : { AudioContext: fakeAudioClass(log) };
-          if (r() < 0.2) SND.ctx = fakeAudio(log, 'suspended');
+          if (r() < 0.2) soundState.ctx = fakeAudio(log, 'suspended');
         },
         () => F.sndInit(),
       );
@@ -199,32 +210,32 @@ export function audioCases(F, seeds) {
         s * 977,
         (r) => {
           base(r);
-          if (r() < 0.05) SND.ctx = null;
+          if (r() < 0.05) soundState.ctx = null;
           const D = makeMap(r);
-          here.D = D;
-          here.depth = 1 + Math.floor(r() * 13);
+          currentLocation.level = D;
+          currentLocation.depth = 1 + Math.floor(r() * 13);
           const cells = [];
-          for (let i = 0; i < NCELL; i++) if (D.liquid[i] || D.tile[i] === TC || D.tile[i] === TX) cells.push(i);
+          for (let i = 0; i < CELL_COUNT; i++) if (D.liquid[i] || D.tile[i] === TILE_CHASM || D.tile[i] === TILE_CRYSTAL) cells.push(i);
           if (cells.length && r() < 0.8) {
             const c = cells[Math.floor(r() * cells.length)];
-            player.x = ((c % MW) + 0.5) * CELL + (r() - 0.5) * 8;
-            player.z = (Math.floor(c / MW) + 0.5) * CELL + (r() - 0.5) * 8;
+            player.x = ((c % MAP_WIDTH) + 0.5) * CELL + (r() - 0.5) * 8;
+            player.z = (Math.floor(c / MAP_WIDTH) + 0.5) * CELL + (r() - 0.5) * 8;
           }
-          blaze.fire = new Float32Array(NCELL);
-          for (let k = 0; k < 40; k++) blaze.fire[Math.floor(r() * NCELL)] = r() < 0.5 ? r() * 2 : 0;
-          here.fixtures = Array.from({ length: Math.floor(r() * 12) }, () => ({
+          blaze.fire = new Float32Array(CELL_COUNT);
+          for (let k = 0; k < 40; k++) blaze.fire[Math.floor(r() * CELL_COUNT)] = r() < 0.5 ? r() * 2 : 0;
+          currentLocation.fixtures = Array.from({ length: Math.floor(r() * 12) }, () => ({
             type: FIX[Math.floor(r() * FIX.length)],
             x: player.x + (r() - 0.5) * 30,
             z: player.z + (r() - 0.5) * 30,
           }));
-          here.monsters = Array.from({ length: Math.floor(r() * 6) }, () => ({
+          currentLocation.monsters = Array.from({ length: Math.floor(r() * 6) }, () => ({
             x: player.x + (r() - 0.5) * 24,
             z: player.z + (r() - 0.5) * 24,
             ty: { flier: r() < 0.5 },
           }));
           // 半分は音楽の場面に入っている時（低い持続音が曲の主音に合う）。そのうち3/4は曲が鳴っていて（地鳴りと風が下がる）、残りは楽器を作っている途中
-          MUS.root = r() < 0.5 ? 40 + Math.floor(r() * 40) : null;
-          MUS.nextBar = MUS.root !== null && r() < 0.75 ? r() * 9 : Infinity;
+          musicState.root = r() < 0.5 ? 40 + Math.floor(r() * 40) : null;
+          musicState.nextBar = musicState.root !== null && r() < 0.75 ? r() * 9 : Infinity;
         },
         () => {
           for (let k = 0; k < 6; k++) F.sndUpdate(0.02 + ((k * 0.11) % 0.4));
@@ -237,12 +248,12 @@ export function audioCases(F, seeds) {
     setSoundRand(saved.sound);
     if (hadWindow) globalThis.window = saved.window;
     else delete globalThis.window;
-    Object.assign(SND, saved.SND);
+    Object.assign(soundState, saved.soundState);
     Object.assign(player, saved.player);
-    Object.assign(here, saved.here);
+    Object.assign(currentLocation, saved.currentLocation);
     blaze.fire = saved.fire;
-    MUS.root = saved.root;
-    MUS.nextBar = saved.nextBar;
+    musicState.root = saved.root;
+    musicState.nextBar = saved.nextBar;
   }
   return out.join('\n');
 }

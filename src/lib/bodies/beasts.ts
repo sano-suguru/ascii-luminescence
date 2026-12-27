@@ -1,14 +1,13 @@
-// 四つ足・大きな生き物（オーガ・竜も）・死者（骸骨兵も）の形。q2・q3 の道具で、面の向きに合わせて文字と明るさを決める。
 import { nth } from '../array.ts';
 import type { Color } from '../color.ts';
-import { G } from '../glyphs.ts';
+import { glyphIndex } from '../glyphs.ts';
 import { clamp } from '../rng.ts';
-import { mpick, mr } from '../random.ts';
+import { pickVisual, visualRandom } from '../random.ts';
 import {
   type Body,
   type BodyType,
   type Extra,
-  type Kit3,
+  type SolidBodyBuilder,
   type Ramp,
   type Vec3,
   FUR,
@@ -16,8 +15,8 @@ import {
   SCALE,
   SKINR,
   STONE,
-  q2,
-  q3,
+  createBodyBuilder,
+  createSolidBodyBuilder,
   strokeCh,
 } from './kit.ts';
 
@@ -97,7 +96,7 @@ export const RAT = {
 // rat: a low, hunched rodent. A pointed snout, round ears standing up, beady red eyes, an arched back highest over the hips,
 // short legs mostly under the body with pink paws, and a long, bare, tapering tail that curves down to trail on the floor
 export function ratForm(ty: BodyType): Body {
-  const { S, pts, put, lit, stroke } = q2({ scale: ty.scale * 2.6 }),
+  const { S, pts, put, lit, stroke } = createBodyBuilder({ scale: ty.scale * 2.6 }),
     B = ratBody,
     C = RAT,
     FURR: Ramp = ['.', '"', '%', '%', '#'],
@@ -227,7 +226,7 @@ export function ratForm(ty: BodyType): Body {
  *  輪の点は前後に少しずつずらす（揃うと縦の縞に見える）。paint は、点の奥行き z・輪の上下 sn（1 が背の真上）・ずらした割合 f から、文字の並び・色・体のどこかを返す */
 function loftSkin(
   S: number,
-  put: Kit3['put'],
+  put: SolidBodyBuilder['put'],
   B: { z1: number; z0: number } & ReturnType<typeof loft>,
   paint: (z: number, sn: number, f: number) => readonly [Ramp, Color, string],
 ): void {
@@ -323,7 +322,7 @@ export const JACKAL = {
 // jackal: a lean, leggy wild dog. A narrow pointed muzzle, very large upright ears, a deep chest and a tucked waist,
 // a tawny coat with a dark grizzled saddle along the back, a cream throat and belly, and a bushy tail hanging low with a black tip
 export function jackalForm(ty: BodyType): Body {
-  const { S, pts, put, lit, tube } = q3({ scale: ty.scale * 1.5 }),
+  const { S, pts, put, lit, tube } = createSolidBodyBuilder({ scale: ty.scale * 1.5 }),
     C = JACKAL,
     B = jackalBody,
     // 段の初め（0番目）は使われない（光の当たらない面でも 1番目）。光の当たらない脇と腹がすかすかにならないように、1番目は詰まった文字にする
@@ -527,7 +526,7 @@ export const WOLF = {
 // chest under a ruff of black fur tipped with silver, a waist tucked high, an arched back with raised hackles, long
 // legs on long clawed feet, and long silver feathering hanging from the belly, the backs of the legs and a long low tail
 export function wolfForm(ty: BodyType): Body {
-  const { S, pts, put, lit, stroke, ell, tube } = q3({ scale: ty.scale * 1.5 }),
+  const { S, pts, put, lit, stroke, ell, tube } = createSolidBodyBuilder({ scale: ty.scale * 1.5 }),
     C = WOLF,
     B = wolfBody,
     PELT: Ramp = [':', '%', '"', '%', '#'],
@@ -722,7 +721,7 @@ export function wolfForm(ty: BodyType): Body {
 }
 
 export function grazerForm(): Body {
-  const { S, pts, lit, stroke, ell, tube } = q3({ scale: 1.35 }),
+  const { S, pts, lit, stroke, ell, tube } = createSolidBodyBuilder({ scale: 1.35 }),
     BROWN: Color = [0.55, 0.41, 0.27],
     MOSS: Color = [0.4, 0.68, 0.32];
   // 丸い胴：上は苔、下は毛
@@ -732,7 +731,15 @@ export function grazerForm(): Body {
     const y = 1 - ((i + 0.5) / 34) * 0.6,
       rr = Math.sqrt(1 - y * y),
       a = i * 2.39996;
-    lit(Math.cos(a) * rr * 0.4, 0.46 + y * 0.35, Math.sin(a) * rr * 0.51, mpick([',', '"', '%', '"']), 1, 0.9 + 0.3 * mr(), MOSS);
+    lit(
+      Math.cos(a) * rr * 0.4,
+      0.46 + y * 0.35,
+      Math.sin(a) * rr * 0.51,
+      pickVisual([',', '"', '%', '"']),
+      1,
+      0.9 + 0.3 * visualRandom(),
+      MOSS,
+    );
   }
   // 背のきのこ
   for (const [x, z, cap] of [
@@ -800,7 +807,7 @@ export const salaBody = {
   tailZ: -0.36,
 };
 /** サラマンダー・ネズミ・ジャッカルの尾の、左右の振れ（形の中の横 x のずれ）。d は尾の付け根からの距離（付け根で 0、先ほど大きい）。歩くと大きく振る（位相 ph と歩く度合い moving が無い時は 0）。
- *  尾（part 'tailw'）とサラマンダーの尾の先の炎を描く時（draw.ts）と、炎から出る火の粉（auras.ts）が使う */
+ *  尾（part 'tailw'）とサラマンダーの尾の先の炎を描く時と、炎から出る火の粉が使う */
 export const tailSwish = (m: { ph?: number; moving?: number }, t: number, d: number): number =>
   Math.sin(t * 4 - d * 5 + (m.ph ?? 0)) * (0.04 + 0.05 * (m.moving || 0)) * d;
 /** サラマンダーの脚の付け根（肩と腰）。脚の点は、これを軸に回る */
@@ -823,7 +830,7 @@ export const SALA = {
 // salamander: a low lava newt. A broad flat head, a thick body slung low between sprawling legs (elbows out, feet planted),
 // a tail flattened sideways that tapers to a small flame. Charred back with two rows of glowing spots, an orange belly
 export function salamanderForm(ty: BodyType): Body {
-  const { S, pts, put, lit } = q2({ scale: ty.scale * 2 }),
+  const { S, pts, put, lit } = createBodyBuilder({ scale: ty.scale * 2 }),
     B = salaBody,
     C = SALA,
     BELLY_R: Ramp = ['-', '-', '=', '=', '%'];
@@ -1029,14 +1036,14 @@ export interface HoundCoat {
   eyeB: number;
 }
 /** 猟犬の体を作る道具（細かい点で作る。道具の点の大きさと間隔 S は、大きさ scale に反比例する。四つ足は小さいので、そのままだと胴が数個の文字になる） */
-export const houndKit = (ty: BodyType): Kit3 => q3({ scale: ty.scale * 1.6 });
+export const houndKit = (ty: BodyType): SolidBodyBuilder => createSolidBodyBuilder({ scale: ty.scale * 1.6 });
 /** 猟犬の目の向き（頭の真ん中から、左右は sd を掛ける） */
 export const HOUND_EYE_DIR = [0.75, 0.5, 0.45] as const;
 
 // hound: a lean hunting dog. A deep chest and tucked waist, a neck rising to a long head with pointed ears,
 // legs bent at the hock behind. The three hounds share this body and differ in coat and ornaments
 /** 3匹の猟犬が同じに持つ体（脚・胴・首・頭・尾）。飾りは、同じ道具 kit で、この後に足す */
-export function houndBody(kit: Kit3, C: HoundCoat): void {
+export function houndBody(kit: SolidBodyBuilder, C: HoundCoat): void {
   const { S, lit, stroke, ell, tube, put } = kit,
     T = houndTorso,
     NK = houndNeck,
@@ -1126,7 +1133,7 @@ export function houndBody(kit: Kit3, C: HoundCoat): void {
       y = 0.8 - 0.4 * f + 0.14 * f * f * f,
       z = -0.42 - 0.32 * f,
       r = 0.045 * (1 - 0.5 * f);
-    for (const o of [-1, 1]) lit(o * r, y, z, mpick(['%', '"']), 0.9, 1.1, f > 0.8 ? C.under : C.fur, 'tail', { piv: k * 0.35 });
+    for (const o of [-1, 1]) lit(o * r, y, z, pickVisual(['%', '"']), 0.9, 1.1, f > 0.8 ? C.under : C.fur, 'tail', { piv: k * 0.35 });
   }
 }
 
@@ -1360,7 +1367,7 @@ export function lightHoundForm(ty: BodyType): Body {
         sa = (p.y - r.cy) / Math.max(r.ry, 0.01);
       if (Math.abs(sa) > 0.85 || LIGHT_RINGS.some((v) => Math.abs(u - v) < 0.035))
         keep.push(Object.assign(p, { col: C.pale, b: Math.min(1.6, p.b * 1.2) }));
-      else if (n++ % 2 === 0) keep.push(Object.assign(p, { g: G(':'), b: p.b * 0.7 }));
+      else if (n++ % 2 === 0) keep.push(Object.assign(p, { g: glyphIndex(':'), b: p.b * 0.7 }));
     }
     pts.length = 0;
     pts.push(...keep);
@@ -1379,7 +1386,7 @@ export function lightHoundForm(ty: BodyType): Body {
 }
 
 export function trollForm2(ty: BodyType): Body {
-  const { S, pts, put, lit, stroke, ell, tube } = q3(ty),
+  const { S, pts, put, lit, stroke, ell, tube } = createSolidBodyBuilder(ty),
     SK: Color = [0.4, 0.48, 0.36],
     BELLY: Color = [0.62, 0.6, 0.46],
     FACE: Color = [0.36, 0.37, 0.27],
@@ -1420,7 +1427,7 @@ export function trollForm2(ty: BodyType): Body {
         moss = (sn < -0.3 && f > 0.35) || (f > 0.8 && sn < 0.6),
         belly = !moss && sn > 0.45 && f < 0.75;
       // 肌は面の向き（前に屈む分、上を向く）で明るさと文字を決める。苔は、光の当たらない背中でも見えるように明るさを決めて置く
-      if (moss) lit(Math.cos(a) * rx, y, sn * rz + lean, mpick(['%', '"', '&']), 1.2, 1.4, MOSS);
+      if (moss) lit(Math.cos(a) * rx, y, sn * rz + lean, pickVisual(['%', '"', '&']), 1.2, 1.4, MOSS);
       else put(Math.cos(a) * rx, y, sn * rz + lean, Math.cos(a) / rx, 0.25 + f * 0.5, sn / rz, SKINR, belly ? BELLY : SK);
     }
   }
@@ -1459,10 +1466,10 @@ export function trollForm2(ty: BodyType): Body {
   armEll([0.46, 0.17, 1.32], 0.16, 0.15, 0.17, STONE, () => WOOD, 'armR');
   for (let q = 0; q < 8; q++)
     lit(
-      0.46 + (mr() - 0.5) * 0.38,
-      0.17 + (mr() - 0.5) * 0.3,
-      1.32 + (mr() - 0.5) * 0.38,
-      mpick(['#', '%']),
+      0.46 + (visualRandom() - 0.5) * 0.38,
+      0.17 + (visualRandom() - 0.5) * 0.3,
+      1.32 + (visualRandom() - 0.5) * 0.38,
+      pickVisual(['#', '%']),
       1.1,
       1.2,
       ST,
@@ -1473,7 +1480,7 @@ export function trollForm2(ty: BodyType): Body {
 }
 
 export function golemForm2(ty: BodyType): Body {
-  const { S, pts, put, lit, ell, tube } = q3(ty),
+  const { S, pts, put, lit, ell, tube } = createSolidBodyBuilder(ty),
     ST: Color = [0.58, 0.52, 0.44],
     BLUE: Color = [0.42, 0.48, 0.6],
     MOSS: Color = [0.45, 0.82, 0.34],
@@ -1603,7 +1610,7 @@ export function golemForm2(ty: BodyType): Body {
         sd * 0.58 + Math.cos(a) * r,
         1.58 + 0.02 * Math.sin(a * 3),
         0.04 + Math.sin(a) * r,
-        mpick(['%', '"', '&']),
+        pickVisual(['%', '"', '&']),
         1.1,
         1.35,
         MOSS,
@@ -1617,13 +1624,14 @@ export function golemForm2(ty: BodyType): Body {
   // 背中の苔
   // 背中の苔：胸の段の上の方の、背中の面の少し外に置く
   for (let i = 0; i < 24; i++) {
-    const f = 0.3 + mr() * 0.7,
+    const f = 0.3 + visualRandom() * 0.7,
       rx = CHEST.rxAt(f),
-      x = (mr() - 0.5) * 1.6 * rx,
+      x = (visualRandom() - 0.5) * 1.6 * rx,
       back = CHEST.rzAt(f, true) * Math.pow(1 - Math.pow(Math.abs(x / rx), 4), 0.25);
-    lit(x, CHEST.y0 + (CHEST.y1 - CHEST.y0) * f, CHEST.zAt(f) - back - 0.03, mpick(['%', '"', '&', ',']), 1.1, 1.3, MOSS);
+    lit(x, CHEST.y0 + (CHEST.y1 - CHEST.y0) * f, CHEST.zAt(f) - back - 0.03, pickVisual(['%', '"', '&', ',']), 1.1, 1.3, MOSS);
   }
-  for (let i = 0; i < 8; i++) lit((mr() - 0.5) * 0.26, 1.73, 0.22 + (mr() - 0.5) * 0.22, mpick(['"', '%']), 1, 1.3, MOSS, 'head');
+  for (let i = 0; i < 8; i++)
+    lit((visualRandom() - 0.5) * 0.26, 1.73, 0.22 + (visualRandom() - 0.5) * 0.22, pickVisual(['"', '%']), 1, 1.3, MOSS, 'head');
   // 胸の真ん中の光る石と、そこから走るひび
   lit(0, 1.22, 0.37, '*', 1.1, 1.8, GLOW);
   for (const [dx, dy] of [
@@ -1642,7 +1650,7 @@ export function golemForm2(ty: BodyType): Body {
 }
 
 export function bogForm2(ty: BodyType): Body {
-  const { pts, lit, tube } = q3(ty),
+  const { pts, lit, tube } = createSolidBodyBuilder(ty),
     MUDC: Color = [0.4, 0.3, 0.19],
     WET: Color = [0.75, 0.7, 0.55],
     WEED: Color = [0.42, 0.7, 0.32],
@@ -1660,8 +1668,8 @@ export function bogForm2(ty: BodyType): Body {
     const x = Math.cos(a) * rr * (0.72 + n),
       z = Math.sin(a) * rr * (0.62 + n) - 0.05,
       yy = 0.05 + (y + 0.25) * 0.95;
-    if (mr() < 0.12) lit(x, yy, z, '~', 1, 2.0, WET, 'bog');
-    else lit(x, yy, z, mpick(['%', '~', '#', ',']), 1, 0.55 + 0.6 * Math.max(0, y), MUDC, 'bog');
+    if (visualRandom() < 0.12) lit(x, yy, z, '~', 1, 2.0, WET, 'bog');
+    else lit(x, yy, z, pickVisual(['%', '~', '#', ',']), 1, 0.55 + 0.6 * Math.max(0, y), MUDC, 'bog');
   }
   // two thick arms of mud reaching forward, lumpy
   for (const sd of [-1, 1]) {
@@ -1671,7 +1679,7 @@ export function bogForm2(ty: BodyType): Body {
       p2: Vec3 = [sd * 0.5, 0.18, 0.9];
     tube(p0, p1, 0.16, 0.14, MUD, MUDC, 'bogarm', ex, 0.3);
     tube(p1, p2, 0.14, 0.12, MUD, MUDC, 'bogarm', ex, 0.3);
-    for (let c = 0; c < 3; c++) lit(p2[0] + (c - 1) * 0.07, p2[1] - 0.06, p2[2] + 0.1, mpick(['v', '|']), 1, 1.0, MUDC, 'bogarm', ex);
+    for (let c = 0; c < 3; c++) lit(p2[0] + (c - 1) * 0.07, p2[1] - 0.06, p2[2] + 0.1, pickVisual(['v', '|']), 1, 1.0, MUDC, 'bogarm', ex);
     for (let q = 0; q < 4; q++) {
       const f = 0.2 + q * 0.2;
       lit(
@@ -1696,7 +1704,7 @@ export function bogForm2(ty: BodyType): Body {
       nx = Math.cos(a) * rr,
       nz = Math.sin(a) * rr;
     if (nz > 0.55 && y < 0.15 && y > -0.6 && Math.abs(nx) < 0.45) continue;
-    lit(H[0] + nx * 0.3, H[1] + y * 0.26, H[2] + nz * 0.26, mpick(['%', '~', '#']), 1, 0.7 + 0.4 * Math.max(0, y), MUDC, 'bog');
+    lit(H[0] + nx * 0.3, H[1] + y * 0.26, H[2] + nz * 0.26, pickVisual(['%', '~', '#']), 1, 0.7 + 0.4 * Math.max(0, y), MUDC, 'bog');
   }
   for (let k = 0; k < 10; k++) {
     const a = (k / 10) * Math.PI * 2;
@@ -1704,7 +1712,7 @@ export function bogForm2(ty: BodyType): Body {
       H[0] + Math.cos(a) * 0.13,
       H[1] - 0.08 + Math.sin(a) * 0.11,
       H[2] + 0.24,
-      mpick(['(', ')', '~']),
+      pickVisual(['(', ')', '~']),
       0.95,
       0.5,
       [0.2, 0.15, 0.1],
@@ -1732,7 +1740,7 @@ export function bogForm2(ty: BodyType): Body {
     [-0.55, 0.35, -0.1],
     [0.2, 0.25, 0.62],
   ] as const)
-    lit(x, y, z, mpick(['(', ')', '=']), 1, 1.4, BONE, 'bog');
+    lit(x, y, z, pickVisual(['(', ')', '=']), 1, 1.4, BONE, 'bog');
   for (let k = 0; k < 5; k++) lit(-0.15, 0.95 + k * 0.1, 0.2 - k * 0.06, k === 0 ? '+' : '|', 1, k === 0 ? 1.6 : 1.3, RUST, 'bog');
   // rotting weeds and roots hanging from the shoulders
   for (let k = 0; k < 10; k++) {
@@ -1755,7 +1763,7 @@ export function bogForm2(ty: BodyType): Body {
 }
 
 export function nagaForm(ty: BodyType): Body {
-  const { S, pts, lit, stroke, ell, tube } = q3(ty),
+  const { S, pts, lit, stroke, ell, tube } = createSolidBodyBuilder(ty),
     SC = ty.col,
     SKIN: Color = [0.78, 0.82, 0.7],
     WOOD: Color = [0.55, 0.4, 0.25],
@@ -1781,7 +1789,7 @@ export function nagaForm(ty: BodyType): Body {
       n = Math.max(5, Math.round((2 * Math.PI * rx) / (S * 0.85)));
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2;
-      lit(Math.cos(a) * rx, y, 0.05 + Math.sin(a) * rx * 0.75, mpick(['o', '%', ':']), 1, 1.0, SKIN);
+      lit(Math.cos(a) * rx, y, 0.05 + Math.sin(a) * rx * 0.75, pickVisual(['o', '%', ':']), 1, 1.0, SKIN);
     }
   }
   ell([0, 1.0, 0.06], 0.09, 0.1, 0.09, SKINR, () => SKIN, 'head');
@@ -1830,14 +1838,14 @@ export const krakenHead = {
 };
 /** 水面の高さ（形の中の高さ。深い水の生き物は 0.7 沈むので、クラーケンの大きさ 2.6 なら 0.7 / 2.6） */
 export const KRAKEN_WATER = 0.27;
-/** 沈んでいる時（水から出ている度合い rise が 0）に、形を下げる高さ。外套の上だけが水面に出る（draw.ts の drawMonster0） */
+/** 沈んでいる時（水から出ている度合い rise が 0）に、形を下げる高さ。外套の上だけが水面に出る */
 export const KRAKEN_SINK = 0.7;
 
 // kraken: an octopus's head rising out of deep water. The lower head holds the gold eyes, a waist, then the tall mantle leaning back,
 // indigo with glowing spots (seen from behind too). Six arms lie on the water and curl at the tips, their edges lined with pink suckers.
-// The arms standing up out of the water are drawn each frame (draw.ts の krakenArms), as they rise with the creature
+// The arms standing up out of the water are drawn each frame, as they rise with the creature
 export function krakenForm2(ty: BodyType): Body {
-  const { S, pts, put, lit } = q3(ty),
+  const { S, pts, put, lit } = createSolidBodyBuilder(ty),
     K = KRAKEN,
     H = krakenHead,
     W = KRAKEN_WATER,
@@ -1941,7 +1949,7 @@ export function krakenForm2(ty: BodyType): Body {
 }
 
 export function caveSpiderForm(ty: BodyType): Body {
-  const { pts, lit, ell, tube } = q3(ty),
+  const { pts, lit, ell, tube } = createSolidBodyBuilder(ty),
     BR: Color = [0.45, 0.34, 0.26],
     OCH: Color = [0.85, 0.68, 0.35],
     EYE: Color = [1, 0.3, 0.25];
@@ -1988,7 +1996,7 @@ export const BAT: { body: Ellipsoid; head: Ellipsoid; wingY: number; wingTilt: n
 // (r = out from the body, z = along it; the 'wing' motion flaps them). Short legs with hooked claws trail behind, joined by a tail membrane.
 export function batForm(ty: BodyType): Body {
   // 小さな体なので、文字を細かくする（kit の大きさ S は scale から決まるので、種類の scale の 1.5 倍を渡し、文字を 1/1.5 にする）
-  const { S, pts, put, lit } = q3({ scale: 1.5 * ty.scale }),
+  const { S, pts, put, lit } = createSolidBodyBuilder({ scale: 1.5 * ty.scale }),
     FURC: Color = [0.4, 0.2, 0.22],
     CHEST: Color = [0.62, 0.34, 0.32],
     SKIN: Color = [0.62, 0.32, 0.36],
@@ -2162,7 +2170,7 @@ export function batForm(ty: BodyType): Body {
           if (sum >= 0.92 || 1 - sum < bow(f) / L + (trailing ? 0.06 : 0)) continue;
           const r = A[0] + (B[0] - A[0]) * u + (C[0] - A[0]) * v,
             z = A[1] + (B[1] - A[1]) * u + (C[1] - A[1]) * v;
-          W(r, z, mpick(['%', '#', '%', '&']), 0.45 + 0.1 * mr(), mc, 1, -0.05 * 4 * u * v);
+          W(r, z, pickVisual(['%', '#', '%', '&']), 0.45 + 0.1 * visualRandom(), mc, 1, -0.05 * 4 * u * v);
         }
       if (!trailing) continue;
       const n = Math.max(2, Math.round(Math.hypot(C[0] - B[0], C[1] - B[1]) / (S * 0.7)));
@@ -2183,7 +2191,7 @@ export function batForm(ty: BodyType): Body {
 // the sleeping dragon: curled low, the tail wrapped round the front, the neck bent in an S with the head resting on its coil,
 // wings folded along the back, legs tucked under; the whole body breathing slowly
 export function dragonSleepForm(ty: BodyType): Body {
-  const { pts, lit, stroke, ell, tube } = q3(ty),
+  const { pts, lit, stroke, ell, tube } = createSolidBodyBuilder(ty),
     SC = ty.col,
     BELLY: Color = [0.95, 0.78, 0.5],
     MEM: Color = [0.55, 0.18, 0.18],
@@ -2275,7 +2283,8 @@ export function dragonSleepForm(ty: BodyType): Body {
     stroke([0.03 + sd * 0.05, 0.72, 0.55], [0.03 + sd * 0.1, 0.8, 0.38], HORN, 1.6, 0.95, 'breathe');
     lit(0.03 + sd * 0.12, 0.82, 0.33, '<', 0.95, 1.8, HORN, 'breathe');
   }
-  for (let k = 0; k < 3; k++) lit(0.03 + (mr() - 0.5) * 0.03, 0.58, 0.82 + k * 0.02, mpick(["'", '.']), 0.8, 2.4, EMB, 'breathe');
+  for (let k = 0; k < 3; k++)
+    lit(0.03 + (visualRandom() - 0.5) * 0.03, 0.58, 0.82 + k * 0.02, pickVisual(["'", '.']), 0.8, 2.4, EMB, 'breathe');
   // folded wings along the back
   for (const sd of [-1, 1]) {
     const r0: Vec3 = [sd * 0.16, 0.7, 0.12],
@@ -2284,13 +2293,13 @@ export function dragonSleepForm(ty: BodyType): Body {
     stroke(r0, r1, HORN, 1.5, 1, 'breathe');
     stroke(r1, r2, HORN, 1.4, 0.95, 'breathe');
     for (let q = 0; q < 28; q++) {
-      const u = mr(),
-        v = mr() * (1 - u);
+      const u = visualRandom(),
+        v = visualRandom() * (1 - u);
       lit(
         r0[0] + (r1[0] - r0[0]) * u + (r2[0] - r0[0]) * v - sd * 0.06 * v,
         r0[1] + (r1[1] - r0[1]) * u + (r2[1] - r0[1]) * v - 0.12 * v,
         r0[2] + (r1[2] - r0[2]) * u + (r2[2] - r0[2]) * v,
-        mpick(['%', ':', '#']),
+        pickVisual(['%', ':', '#']),
         1,
         0.9,
         MEM,
@@ -2313,7 +2322,7 @@ export function dragonSleepForm(ty: BodyType): Body {
 }
 
 export function wraithForm2(ty: BodyType): Body {
-  const { S, pts, lit, stroke } = q3(ty);
+  const { S, pts, lit, stroke } = createSolidBodyBuilder(ty);
   pts.noExtra = true;
   const RAG: Color = [0.34, 0.33, 0.38],
     EYE: Color = [0.55, 1.0, 0.6],
@@ -2326,12 +2335,12 @@ export function wraithForm2(ty: BodyType): Body {
       n = Math.max(6, Math.round((2 * Math.PI * r) / (S * 0.9)));
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2;
-      if (mr() < 0.12) continue;
+      if (visualRandom() < 0.12) continue;
       lit(
         Math.cos(a) * r,
         y,
         Math.sin(a) * r * 0.85 + lean,
-        mpick(['%', '#', ':', '|']),
+        pickVisual(['%', '#', ':', '|']),
         1,
         0.6 + 0.3 * Math.max(0, Math.cos(a - 0.8)),
         RAG,
@@ -2346,7 +2355,7 @@ export function wraithForm2(ty: BodyType): Body {
       nz = Math.sin(a) * rr;
     if (nz > 0.5 && y < 0.5) continue;
     if (y < -0.4) continue;
-    lit(Math.cos(a) * rr * 0.2, 1.5 + y * 0.2, 0.18 + nz * 0.2, mpick(['%', '#']), 1, 0.75, RAG, 'head');
+    lit(Math.cos(a) * rr * 0.2, 1.5 + y * 0.2, 0.18 + nz * 0.2, pickVisual(['%', '#']), 1, 0.75, RAG, 'head');
   }
   for (const sd of [-1, 1]) lit(sd * 0.05, 1.48, 0.34, '*', 0.85, 3.6, EYE, 'head');
   // long sleeves reaching forward, long claws
@@ -2367,7 +2376,7 @@ export function wraithForm2(ty: BodyType): Body {
 
 // the phantom's hidden shape (only glimpsed)
 export function phantomForm(ty: BodyType): Body {
-  const { S, pts, lit, stroke } = q3(ty);
+  const { S, pts, lit, stroke } = createSolidBodyBuilder(ty);
   pts.noExtra = true;
   // the hidden shape, glimpsed only: a wailing ghost - hollow eyes, an open mouth, long hair streaming back, a veil over head and shoulders,
   // faint collarbones and ribs with a soft light within, one arm reaching with long fingers, the other hanging in a torn sleeve, a ragged hem fraying into wisps
@@ -2421,12 +2430,12 @@ export function phantomForm(ty: BodyType): Body {
       n = Math.max(4, Math.round((2 * Math.PI * r) / (S * 0.9)));
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2;
-      if (f < 0.35 && mr() < 0.55 * (1 - f / 0.35)) continue;
+      if (f < 0.35 && visualRandom() < 0.55 * (1 - f / 0.35)) continue;
       lit(
         Math.cos(a) * r,
         y,
         Math.sin(a) * r * 0.75,
-        Math.abs(Math.cos(a)) > 0.8 ? '|' : mpick([':', '.', "'"]),
+        Math.abs(Math.cos(a)) > 0.8 ? '|' : pickVisual([':', '.', "'"]),
         1,
         0.7 + 0.4 * f,
         C,
@@ -2495,11 +2504,11 @@ export function ogreForm(ty: BodyType & { ch: string }): Body {
           x,
           y,
           z,
-          g: G(nth(r, Math.min(r.length - 1, Math.floor(i * r.length)))),
+          g: glyphIndex(nth(r, Math.min(r.length - 1, Math.floor(i * r.length)))),
           s: S,
           b: 0.5 + 0.9 * i,
           part: part || 'body',
-          ph: mr() * 6.28,
+          ph: visualRandom() * 6.28,
           piv: 0,
           pz: 0,
           col,
@@ -2509,7 +2518,9 @@ export function ogreForm(ty: BodyType & { ch: string }): Body {
     );
   };
   const lit = (x: number, y: number, z: number, ch: string, s: number, b: number, col: Color, part?: string, extra?: Extra) => {
-    pts.push(Object.assign({ x, y, z, g: G(ch), s, b, part: part || 'body', ph: mr() * 6.28, piv: 0, pz: 0, col }, extra || {}));
+    pts.push(
+      Object.assign({ x, y, z, g: glyphIndex(ch), s, b, part: part || 'body', ph: visualRandom() * 6.28, piv: 0, pz: 0, col }, extra || {}),
+    );
   };
   const tube = (a: Vec3, b: Vec3, r0: number, r1: number, mat: Mat, col: Color, part?: string, extra?: Extra, bulge?: number) => {
     const dx = b[0] - a[0],
@@ -2683,7 +2694,7 @@ export function ogreForm(ty: BodyType & { ch: string }): Body {
 
 // the dragon (a large creature, and the forgotten beast of kind 竜)
 export function dragonForm(ty: BodyType): Body {
-  const { S, pts, lit, stroke, ell, tube, put } = q3(ty),
+  const { S, pts, lit, stroke, ell, tube, put } = createSolidBodyBuilder(ty),
     SC = ty.col,
     BELLY: Color = [0.95, 0.78, 0.5],
     MEM: Color = [0.55, 0.18, 0.18],
@@ -2769,7 +2780,7 @@ export function dragonForm(ty: BodyType): Body {
     lit(sd * 0.14, 1.54, 0.36, '<', 0.95, 1.9, HORN, 'head');
   }
   lit(0, 1.2, 1.06, 'v', 0.85, 1.4, HORN, 'head');
-  for (let k = 0; k < 4; k++) lit((mr() - 0.5) * 0.04, 1.17, 1.04 + k * 0.015, mpick(['*', "'"]), 0.85, 3.0, EMB, 'head');
+  for (let k = 0; k < 4; k++) lit((visualRandom() - 0.5) * 0.04, 1.17, 1.04 + k * 0.015, pickVisual(['*', "'"]), 0.85, 3.0, EMB, 'head');
   const tail: readonly Vec3[] = [
     [0, 0.64, -0.58],
     [0.08, 0.52, -0.92],
@@ -2836,7 +2847,7 @@ export function dragonForm(ty: BodyType): Body {
           const cx = (B[0] + C[0]) / 2,
             cz = (B[1] + C[1]) / 2;
           if (u + v > 0.82 && Math.hypot(r - cx, z - cz) < bow * 0.9) continue;
-          W(r, z, mpick(['%', ':', '#', '.']), 0.85 + 0.25 * mr(), MEM);
+          W(r, z, pickVisual(['%', ':', '#', '.']), 0.85 + 0.25 * visualRandom(), MEM);
         }
     }
     for (let i = 0; i < tips.length - 1; i++) {
@@ -2872,7 +2883,7 @@ export function dragonForm(ty: BodyType): Body {
 // ---- 死者の体
 /** リッチ（浮かぶ骸骨の術師）：裾が霧にほどける衣、開いた胸の肋骨、冷たい目と色あせた冠、骨の杖、回る本 */
 export function lichForm(ty: BodyType): Body {
-  const { S, pts, lit, stroke, ell } = q3(ty);
+  const { S, pts, lit, stroke, ell } = createSolidBodyBuilder(ty);
   pts.noExtra = true;
   const BONE: Color = [0.9, 0.88, 0.8],
     ROBE: Color = [0.45, 0.35, 0.6],
@@ -2887,12 +2898,12 @@ export function lichForm(ty: BodyType): Body {
       n = Math.max(6, Math.round((2 * Math.PI * r) / (S * 0.9)));
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2;
-      if (f < 0.25 && mr() < 0.35 * (1 - f / 0.25)) continue;
+      if (f < 0.25 && visualRandom() < 0.35 * (1 - f / 0.25)) continue;
       lit(
         Math.cos(a) * r,
         y,
         Math.sin(a) * r * 0.85,
-        mpick(['%', ':', '|', '#']),
+        pickVisual(['%', ':', '|', '#']),
         1,
         0.75 + 0.35 * Math.max(0, Math.cos(a - 0.8)),
         ROBE,
@@ -2901,9 +2912,9 @@ export function lichForm(ty: BodyType): Body {
     }
   }
   for (let k = 0; k < 16; k++) {
-    const a = mr() * 6.28,
-      r = 0.25 + mr() * 0.15;
-    lit(Math.cos(a) * r, 0.08 + mr() * 0.2, Math.sin(a) * r, mpick(['~', '.']), 0.9, 0.8, MIST, 'robe');
+    const a = visualRandom() * 6.28,
+      r = 0.25 + visualRandom() * 0.15;
+    lit(Math.cos(a) * r, 0.08 + visualRandom() * 0.2, Math.sin(a) * r, pickVisual(['~', '.']), 0.9, 0.8, MIST, 'robe');
   }
   // 開いた胸から見える肋骨
   for (let r = 0; r < 4; r++) for (const sd of [-1, 1]) lit(sd * 0.08, 1.12 - r * 0.08, 0.2, sd < 0 ? '(' : ')', 0.9, 1.4, BONE);
@@ -2959,7 +2970,7 @@ export function conjRobeAt(f: number, a: number): { x: number; y: number; z: num
 
 export function conjurerForm(ty: BodyType): Body {
   // 小さな体なので、点を細かくする（文字の大きさを決める scale を、1.25 より小さくしない）
-  const { S, pts, put, lit, stroke, ell, tube } = q3({ scale: Math.max(ty.scale, 1.25) }),
+  const { S, pts, put, lit, stroke, ell, tube } = createSolidBodyBuilder({ scale: Math.max(ty.scale, 1.25) }),
     ROBE: Color = [0.52, 0.27, 0.88],
     ROBE_IN: Color = [0.24, 0.16, 0.36],
     TRIM: Color = [0.88, 0.72, 0.42],
@@ -3231,7 +3242,7 @@ export const SNAP_COL = {
 // and beast legs bent back at the hock. A wooden club; the sentry carries a spear instead, and a necklace of teeth
 export function snapjawForm(ty: BodyType, sentry: boolean): Body {
   // 人ほどの体なので、点を細かくする（文字の大きさを決める scale を、種類の 1.6 倍にする）
-  const { S, pts, put, lit, stroke, ell, tube } = q3({ scale: ty.scale * 1.6 }),
+  const { S, pts, put, lit, stroke, ell, tube } = createSolidBodyBuilder({ scale: ty.scale * 1.6 }),
     FURC = ty.col,
     C = SNAP_COL,
     T = SNAP_TORSO,
@@ -3434,7 +3445,7 @@ export const GOB_COL = {
 // thin arms and bent legs with big feet. A rusty knife in the right hand, the left hand open with claws
 export function goblinForm(ty: BodyType): Body {
   // 小さな体なので、点を細かくする（文字の大きさを決める scale を、種類の 1.8 倍にする）
-  const { S, pts, put, lit, stroke, ell, tube } = q3({ scale: ty.scale * 1.8 }),
+  const { S, pts, put, lit, stroke, ell, tube } = createSolidBodyBuilder({ scale: ty.scale * 1.8 }),
     C = GOB_COL,
     T = GOB_TORSO,
     H = GOB_HEAD,
@@ -3716,7 +3727,7 @@ export const KOB_COL = {
 // A small spear held in the right hand, pointing forward and up, with a rag tied under the head
 export function koboldForm(ty: BodyType): Body {
   // 小さな体なので、点を細かくする（文字の大きさを決める scale を、種類の 2 倍にする）
-  const { S, pts, put, lit, stroke, ell, tube } = q3({ scale: ty.scale * 2 }),
+  const { S, pts, put, lit, stroke, ell, tube } = createSolidBodyBuilder({ scale: ty.scale * 2 }),
     C = KOB_COL,
     T = KOB_TORSO,
     H = KOB_HEAD,
@@ -3849,11 +3860,20 @@ export function koboldForm(ty: BodyType): Body {
       [0.11, 0.05, -0.78],
       [0.14, 0.04, -0.96],
     ],
-    TR = [0.09, 0.075, 0.06, 0.045, 0.03, 0.012];
+    defineTrait = [0.09, 0.075, 0.06, 0.045, 0.03, 0.012];
   for (let i = 0; i < TAIL.length - 1; i++) {
     const part = i === 0 ? 'body' : 'tail',
       ex = i === 0 ? {} : { piv: (i - 1) * 0.3 };
-    tube(nth(TAIL, i), nth(TAIL, i + 1), nth(TR, i), nth(TR, i + 1), SKIN, (_x, oy) => (oy < -0.4 ? C.belly : C.skin), part, ex);
+    tube(
+      nth(TAIL, i),
+      nth(TAIL, i + 1),
+      nth(defineTrait, i),
+      nth(defineTrait, i + 1),
+      SKIN,
+      (_x, oy) => (oy < -0.4 ? C.belly : C.skin),
+      part,
+      ex,
+    );
     // 尾の上の棘（尾の表面のすぐ外）
     const a = nth(TAIL, i),
       b = nth(TAIL, i + 1),
@@ -3867,7 +3887,7 @@ export function koboldForm(ty: BodyType): Body {
       uy = (dx * dx + dz * dz) / L,
       uz = (-dz * dy) / L,
       ul = Math.hypot(ux, uy, uz) || 1,
-      r = (nth(TR, i) + nth(TR, i + 1)) / 2 + 0.02;
+      r = (nth(defineTrait, i) + nth(defineTrait, i + 1)) / 2 + 0.02;
     if (i < TAIL.length - 2) lit(m[0] + (ux / ul) * r, m[1] + (uy / ul) * r, m[2] + (uz / ul) * r, '^', 0.85, 1.0, C.dark, part, ex);
   }
   // 腕：細い。肩から振る
@@ -3973,7 +3993,7 @@ export const SKEL_SHOULDER = { piv: 1.36, pz: 0.08 },
 // an open jaw full of teeth; a ribcage around a curved spine; a spiked iron pauldron on the left shoulder; a tattered red loincloth on a belt;
 // a round wooden shield with an iron rim and a broken edge held in front on the left arm, and a notched rusty sword raised in the right hand
 export function skeletonForm(ty: BodyType): Body {
-  const { S, pts, lit, stroke, ell, tube } = q3({ scale: ty.scale * 1.6 }),
+  const { S, pts, lit, stroke, ell, tube } = createSolidBodyBuilder({ scale: ty.scale * 1.6 }),
     C = SKEL_COL,
     METAL: Ramp = ['.', ':', '=', '#', '#'],
     BONE_R: Ramp = ['.', ':', 'o', 'O', '@'],
@@ -4295,7 +4315,7 @@ export const ARMOR_HELM = { y0: 1.6, y1: 1.86, z: 0.03, rx: 0.13, rz: 0.14, slit
 // with spikes, clawed gauntlets, a torn dark red cloak down the back, a kite shield on the left arm and a long sword in the right
 export function armorForm(ty: BodyType): Body {
   // 細かく作る（文字の大きさを決める scale を、種類の 1.6 倍にする）
-  const { S, pts, put, lit, stroke, ell, tube } = q3({ scale: ty.scale * 1.6 }),
+  const { S, pts, put, lit, stroke, ell, tube } = createSolidBodyBuilder({ scale: ty.scale * 1.6 }),
     C = ARMOR_COL,
     T = ARMOR_TORSO,
     HM = ARMOR_HELM,
@@ -4713,7 +4733,7 @@ export const WERE_COL = {
 // to the knee, and wolf feet
 export function werewolfForm(ty: BodyType): Body {
   // 細かく作る（文字の大きさを決める scale を、種類の 1.8 倍にする）
-  const { S, pts, put, lit, stroke, ell, tube } = q3({ scale: ty.scale * 1.8 }),
+  const { S, pts, put, lit, stroke, ell, tube } = createSolidBodyBuilder({ scale: ty.scale * 1.8 }),
     C = WERE_COL,
     T = WERE_TORSO,
     H = WERE_HEAD,
@@ -4970,7 +4990,7 @@ export const APE_COL = {
 // and hangs from the arms. A pale face with a broad muzzle, yellow eyes deep under a dark brow, and a mouth with two fangs
 export function shojoForm(ty: BodyType): Body {
   // 小さな体なので、点を細かくする（文字の大きさを決める scale を、種類の 1.8 倍にする）
-  const { S, pts, put, lit, ell, tube } = q3({ scale: ty.scale * 1.8 }),
+  const { S, pts, put, lit, ell, tube } = createSolidBodyBuilder({ scale: ty.scale * 1.8 }),
     C = APE_COL,
     T = APE_TORSO,
     H = APE_HEAD,
@@ -5210,9 +5230,9 @@ const ANGEL_COL = {
 
 // angel: a tall robed figure hovering above the floor. A long pale robe flaring toward the hem with a gold belt, a calm pale face
 // framed by gold hair, a gold ring of light floating above the head, two large white wings behind the shoulders that beat slowly
-// (part 'wing': src/lib/bodies/draw.ts turns them), the right hand held forward where the arrow of light gathers, the left hanging at the side
+// (part 'wing': turned during drawing), the right hand held forward where the arrow of light gathers, the left hanging at the side
 export function angelForm(ty: BodyType): Body {
-  const { S, pts, lit, ell, tube } = q3({ scale: ty.scale * 1.4 }),
+  const { S, pts, lit, ell, tube } = createSolidBodyBuilder({ scale: ty.scale * 1.4 }),
     C = ANGEL_COL,
     ROBE: Ramp = ['.', ':', '|', '"', '#'];
   const SHOULDER = { piv: 1.38, pz: 0 };
@@ -5264,7 +5284,7 @@ export function angelForm(ty: BodyType): Body {
     const a = (k / 12) * Math.PI * 2;
     lit(Math.cos(a) * 0.15, HC[1] + 0.24, HC[2] + Math.sin(a) * 0.15, 'o', 0.6, 1.8, C.gold, 'head');
   }
-  // 腕：右は前へ差し出し（手元に光が集まる。src/lib/foeshots.ts の handOf と同じ所）、左は横に下ろす。袖は衣と同じ
+  // 腕：右は前へ差し出し（手元に光が集まる。handOf と同じ所）、左は横に下ろす。袖は衣と同じ
   const RH: Vec3 = [0.12, 1.2, 0.42],
     LH: Vec3 = [-0.26, 0.92, 0.08];
   for (const sd of [-1, 1]) {

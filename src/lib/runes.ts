@@ -1,4 +1,3 @@
-// ルーンと武器の特性・反応・手の枠。
 import { lookup, nth } from './array.ts';
 import { say } from './lang.ts';
 import { clamp } from './rng.ts';
@@ -6,13 +5,13 @@ import { css, cssOf } from './color.ts';
 import { ALTAR_W } from './hud.ts';
 import { visW, wrapPlain } from './text.ts';
 
-/** 特性の段（0 から 5）。特性の説明 trDesc は、範囲の外の段では空を返す */
+/** 特性の段（0 から 5）。特性の説明 traitDescription は、範囲の外の段では空を返す */
 export type TraitLv = 0 | 1 | 2 | 3 | 4 | 5;
 /** 段の一覧（0 から 5） */
 export const TRAIT_LVS: readonly TraitLv[] = [0, 1, 2, 3, 4, 5];
 type Six = readonly [number, number, number, number, number, number];
 /** 特性の段（0 から 5）ごとの値 */
-export const TRAIT_V = {
+export const TRAIT_VALUES = {
   count: [0, 1, 1, 2, 2, 3],
   pierce: [0, 1, 1, 2, 3, 3],
   bounce: [0, 1, 2, 2, 3, 3],
@@ -38,82 +37,97 @@ export const TRAIT_V = {
 } satisfies Record<string, Six>;
 /** 特性「速さ」の、増えた速さのうち傷に足す割合 */
 export const SPEED_HIT = 0.7;
-export type TraitKey = keyof typeof TRAIT_V;
+export type TraitKey = keyof typeof TRAIT_VALUES;
 /** 1 を基準にした割合を、増える % にする（1.2 → 20） */
 export const pct = (v: number): number => Math.round((v - 1) * 100);
 /** 特性の説明（段 lv、増える物の名前 what） */
-export const TD: Record<TraitKey, (lv: TraitLv, what?: string) => string> = {
-  count: (lv, what) => say`${what}が ${TRAIT_V.count[lv]} つ増える`,
-  pierce: (lv) => say`敵を ${TRAIT_V.pierce[lv]} 体貫く`,
-  bounce: (lv) => say`壁で ${TRAIT_V.bounce[lv]} 回跳ねる`,
-  homing: (lv) => say`飛びながら敵の方へ曲がる（${TRAIT_V.homing[lv]}度）`,
-  range: (lv) => say`${pct(TRAIT_V.range[lv])}% 遠くまで飛ぶ`,
-  speed: (lv) => say`${pct(TRAIT_V.speed[lv])}% 速く飛び、${Math.round((TRAIT_V.speed[lv] - 1) * SPEED_HIT * 100)}% 強く刺さる`,
-  width: (lv) => say`当たる幅が ${Math.round(TRAIT_V.width[lv] * 100)}cm 広がる`,
-  knock: (lv) => say`${TRAIT_V.knock[lv]}倍強く押し返し、壁に当てると傷つける`,
-  stagger: (lv) => say`当たった敵の攻撃の構えを、${Math.round(TRAIT_V.stagger[lv] * 100)}% で崩す`,
-  charge: (lv) => say`詠唱が ${Math.round((1 - TRAIT_V.charge[lv]) * 100)}% 速い`,
-  length: (lv) => say`帯が ${pct(TRAIT_V.length[lv])}% 長く届く`,
-  focus: (lv) => say`照らし続けるほど強まる（最大 +${Math.round(TRAIT_V.focus[lv] * 100)}%）`,
-  size: (lv) => say`${pct(TRAIT_V.size[lv])}% 大きい`,
-  pull: (lv) => say`周りの敵を引き寄せる（${TRAIT_V.pull[lv]}m）`,
-  fall: (lv) => say`降るまでが ${Math.round((1 - TRAIT_V.fall[lv]) * 100)}% 短い`,
-  stride: (lv) => say`駆ける距離が ${TRAIT_V.stride[lv]}m 伸びる`,
-  link: (lv) => say`次に駆けるまでの間が ${Math.round((1 - TRAIT_V.link[lv]) * 100)}% 短い`,
-  after: (lv) => say`駆けた跡に、刃の残像が ${TRAIT_V.after[lv]} つ残って当たる`,
-  area: (lv) => say`雨の範囲が ${pct(TRAIT_V.area[lv])}% 広い`,
-  span: (lv) => say`雨が ${pct(TRAIT_V.span[lv])}% 長く降る`,
+export const TRAIT_DESCRIPTIONS: Record<TraitKey, (lv: TraitLv, what?: string) => string> = {
+  count: (lv, what) => say`${what}が ${TRAIT_VALUES.count[lv]} つ増える`,
+  pierce: (lv) => say`敵を ${TRAIT_VALUES.pierce[lv]} 体貫く`,
+  bounce: (lv) => say`壁で ${TRAIT_VALUES.bounce[lv]} 回跳ねる`,
+  homing: (lv) => say`飛びながら敵の方へ曲がる（${TRAIT_VALUES.homing[lv]}度）`,
+  range: (lv) => say`${pct(TRAIT_VALUES.range[lv])}% 遠くまで飛ぶ`,
+  speed: (lv) => say`${pct(TRAIT_VALUES.speed[lv])}% 速く飛び、${Math.round((TRAIT_VALUES.speed[lv] - 1) * SPEED_HIT * 100)}% 強く刺さる`,
+  width: (lv) => say`当たる幅が ${Math.round(TRAIT_VALUES.width[lv] * 100)}cm 広がる`,
+  knock: (lv) => say`${TRAIT_VALUES.knock[lv]}倍強く押し返し、壁に当てると傷つける`,
+  stagger: (lv) => say`当たった敵の攻撃の構えを、${Math.round(TRAIT_VALUES.stagger[lv] * 100)}% で崩す`,
+  charge: (lv) => say`詠唱が ${Math.round((1 - TRAIT_VALUES.charge[lv]) * 100)}% 速い`,
+  length: (lv) => say`帯が ${pct(TRAIT_VALUES.length[lv])}% 長く届く`,
+  focus: (lv) => say`照らし続けるほど強まる（最大 +${Math.round(TRAIT_VALUES.focus[lv] * 100)}%）`,
+  size: (lv) => say`${pct(TRAIT_VALUES.size[lv])}% 大きい`,
+  pull: (lv) => say`周りの敵を引き寄せる（${TRAIT_VALUES.pull[lv]}m）`,
+  fall: (lv) => say`降るまでが ${Math.round((1 - TRAIT_VALUES.fall[lv]) * 100)}% 短い`,
+  stride: (lv) => say`駆ける距離が ${TRAIT_VALUES.stride[lv]}m 伸びる`,
+  link: (lv) => say`次に駆けるまでの間が ${Math.round((1 - TRAIT_VALUES.link[lv]) * 100)}% 短い`,
+  after: (lv) => say`駆けた跡に、刃の残像が ${TRAIT_VALUES.after[lv]} つ残って当たる`,
+  area: (lv) => say`雨の範囲が ${pct(TRAIT_VALUES.area[lv])}% 広い`,
+  span: (lv) => say`雨が ${pct(TRAIT_VALUES.span[lv])}% 長く降る`,
   accuracy: (lv) => say`ばらつきが ${16 * lv}% 小さく、少し敵へ曲がる`,
-  parry: (lv) => say`振った刃で光の矢を撃ち手へ斬り返す（傷 ${TRAIT_V.parry[lv]}倍）`,
+  parry: (lv) => say`振った刃で光の矢を撃ち手へ斬り返す（傷 ${TRAIT_VALUES.parry[lv]}倍）`,
 };
 /** 武器の特性（名前と、段ごとの説明） */
 export interface Trait {
   name: string;
   d: (lv: TraitLv) => string;
 }
-export const TR = (k: TraitKey, name: string, what?: string): Trait => ({ name, d: (lv) => TD[k](lv, what) });
+export const defineTrait = (k: TraitKey, name: string, what?: string): Trait => ({ name, d: (lv) => TRAIT_DESCRIPTIONS[k](lv, what) });
 /** 武器ごとに付きうる特性 */
 export const TRAITS: Record<string, Partial<Record<TraitKey, Trait>>> = {
   blade: {
-    count: TR('count', '数', '風の刃'),
-    range: TR('range', '飛距離'),
-    width: TR('width', '刃の幅'),
-    knock: TR('knock', '押し返し'),
-    parry: TR('parry', '返し刃'),
+    count: defineTrait('count', '数', '風の刃'),
+    range: defineTrait('range', '飛距離'),
+    width: defineTrait('width', '刃の幅'),
+    knock: defineTrait('knock', '押し返し'),
+    parry: defineTrait('parry', '返し刃'),
   },
   dash: {
-    stride: TR('stride', '駆ける距離'),
-    link: TR('link', '駆ける間'),
-    after: TR('after', '残像'),
-    range: TR('range', '突きの飛距離'),
+    stride: defineTrait('stride', '駆ける距離'),
+    link: defineTrait('link', '駆ける間'),
+    after: defineTrait('after', '残像'),
+    range: defineTrait('range', '突きの飛距離'),
   },
   gsword: {
-    width: TR('width', '刃の幅'),
-    charge: TR('charge', '溜めの速さ'),
-    knock: TR('knock', '押し返し'),
-    stagger: TR('stagger', 'よろめき'),
+    width: defineTrait('width', '刃の幅'),
+    charge: defineTrait('charge', '溜めの速さ'),
+    knock: defineTrait('knock', '押し返し'),
+    stagger: defineTrait('stagger', 'よろめき'),
   },
   bolt: {
-    count: TR('count', '数', '矢'),
-    pierce: TR('pierce', '貫き'),
-    homing: TR('homing', 'ホーミング'),
-    speed: TR('speed', '矢の速さ'),
+    count: defineTrait('count', '数', '矢'),
+    pierce: defineTrait('pierce', '貫き'),
+    homing: defineTrait('homing', 'ホーミング'),
+    speed: defineTrait('speed', '矢の速さ'),
   },
-  rain: { area: TR('area', '雨の広さ'), charge: TR('charge', '引きの速さ'), span: TR('span', '降る長さ'), count: TR('count', '数', '矢') },
+  rain: {
+    area: defineTrait('area', '雨の広さ'),
+    charge: defineTrait('charge', '引きの速さ'),
+    span: defineTrait('span', '降る長さ'),
+    count: defineTrait('count', '数', '矢'),
+  },
   rapid: {
-    count: TR('count', '数', '矢'),
-    accuracy: TR('accuracy', '精密'),
-    charge: TR('charge', '装填の速さ'),
-    knock: TR('knock', '押し返し'),
+    count: defineTrait('count', '数', '矢'),
+    accuracy: defineTrait('accuracy', '精密'),
+    charge: defineTrait('charge', '装填の速さ'),
+    knock: defineTrait('knock', '押し返し'),
   },
-  orb: { count: TR('count', '数', '弾'), bounce: TR('bounce', '跳ね返り'), speed: TR('speed', '弾の速さ'), knock: TR('knock', '押し返し') },
-  beam: { length: TR('length', '帯の長さ'), bounce: TR('bounce', '跳ね返り'), focus: TR('focus', '収束') },
-  star: { count: TR('count', '数', '光の柱'), size: TR('size', '柱の大きさ'), fall: TR('fall', '降る速さ'), pull: TR('pull', '引き寄せ') },
+  orb: {
+    count: defineTrait('count', '数', '弾'),
+    bounce: defineTrait('bounce', '跳ね返り'),
+    speed: defineTrait('speed', '弾の速さ'),
+    knock: defineTrait('knock', '押し返し'),
+  },
+  beam: { length: defineTrait('length', '帯の長さ'), bounce: defineTrait('bounce', '跳ね返り'), focus: defineTrait('focus', '収束') },
+  star: {
+    count: defineTrait('count', '数', '光の柱'),
+    size: defineTrait('size', '柱の大きさ'),
+    fall: defineTrait('fall', '降る速さ'),
+    pull: defineTrait('pull', '引き寄せ'),
+  },
   mstaff: {
-    charge: TR('charge', '満ちる速さ'),
-    size: TR('size', '月の大きさ'),
-    pull: TR('pull', '潮'),
-    count: TR('count', '数', '光の弾'),
+    charge: defineTrait('charge', '満ちる速さ'),
+    size: defineTrait('size', '月の大きさ'),
+    pull: defineTrait('pull', '潮'),
+    count: defineTrait('count', '数', '光の弾'),
   },
 };
 
@@ -124,7 +138,7 @@ export interface RuneTrait {
 }
 /** ルーン（武器も、性質・発動・効き方・護符も） */
 export interface Rune {
-  /** 探索の中で通しの番号（src/lib/gear.ts の makeRune が付ける） */
+  /** 探索の中で通しの番号（makeRune が付ける） */
   uid: number;
   type: string;
   strong?: boolean;
@@ -132,17 +146,18 @@ export interface Rune {
   named?: unknown;
 }
 /** 特性の名前（武器 w に無い特性なら、種類の名前のまま） */
-export const trName = (w: string, t: { k: string; lv?: number }): string => {
+export const traitName = (w: string, t: { k: string; lv?: number }): string => {
   const tw: Partial<Record<string, Trait>> | undefined = TRAITS[w],
     tr = tw && tw[t.k];
   return tr ? say(tr.name) : t.k;
 };
 /** 術（sp）の特性 k の段（無ければ 0） */
-export const TL = (sp: { tr?: Partial<Record<string, number>> } | null | undefined, k: string): number => (sp && sp.tr && sp.tr[k]) || 0;
+export const traitLevel = (sp: { tr?: Partial<Record<string, number>> } | null | undefined, k: string): number =>
+  (sp && sp.tr && sp.tr[k]) || 0;
 /** 術（sp）の特性 k の値 */
-export const tv = (sp: Parameters<typeof TL>[0], k: TraitKey): number | undefined => TRAIT_V[k][TL(sp, k)];
+export const traitValue = (sp: Parameters<typeof traitLevel>[0], k: TraitKey): number | undefined => TRAIT_VALUES[k][traitLevel(sp, k)];
 /** ルーンの特性の一覧（無ければ空） */
-export const trList = (ru: Rune | null | undefined): RuneTrait[] => (ru && ru.traits) || [];
+export const runeTraits = (ru: Rune | null | undefined): RuneTrait[] => (ru && ru.traits) || [];
 /** 特性の段の色（並：白、1：青、3：緑、5：金） */
 export const TIER_COL: [number, number, number][] = [
   [0.9, 0.9, 0.95],
@@ -152,7 +167,7 @@ export const TIER_COL: [number, number, number][] = [
 ];
 /** 武器の名前の色（特性が無ければ ''、段5か名のある武器なら金） */
 export const weaponCol = (ru: Rune | null | undefined): string => {
-  const tr = trList(ru);
+  const tr = runeTraits(ru);
   if (!tr.length) return '';
   return tr.some((t) => t.lv >= 5) || ru?.named ? css(nth(TIER_COL, 3)) : '#9fdcf0';
 };
@@ -201,7 +216,7 @@ export interface SavedRune {
   traits?: RuneTrait[];
 }
 /** ルーンを保存する形（種類・強い印・特性） */
-export const serRune = (ru: Rune): { type: string; strong: boolean; traits: RuneTrait[] } => ({
+export const serializeRune = (ru: Rune): { type: string; strong: boolean; traits: RuneTrait[] } => ({
   type: ru.type,
   strong: !!ru.strong,
   traits: (ru.traits || []).map((t) => ({ k: t.k, lv: t.lv })),
@@ -573,8 +588,8 @@ export const RUNE_DEF: Record<string, RuneDef> = {
     desc: '9秒ごとに光の輪がまとわり、次に受ける傷を半分にして、近くの敵を押し返す',
   },
 };
-/** 生き物ごとの、性質の効き目の倍率（種類 → 性質 → 倍率。試しの間の的は src/lib/boot.ts の boot が足す） */
-export const RES: Record<string, Record<string, number>> = {
+/** 生き物ごとの、性質の効き目の倍率（種類 → 性質 → 倍率。試しの間の的は boot が足す） */
+export const ELEMENT_MULTIPLIERS: Record<string, Record<string, number>> = {
   L: { poison: 0.2, fire: 2 },
   x: { poison: 0.2 },
   M: { poison: 0.2, thunder: 2 },
@@ -599,12 +614,8 @@ export const RES: Record<string, Record<string, number>> = {
 };
 
 // ---------------------------------------------------------------- ルーンの名前・色・付け方。表だけに頼る物
-/** 武器に付きうる、その武器の特性（初めの2つ） */
+// 表の先頭が武器を代表する特性になる。並べ替えも武器の性能に影響する。
 export const WEAPON_SIG = (t: string): string[] => Object.keys(TRAITS[t] || {}).slice(0, 2);
-/**
- * 見つけた武器の特性を決める（深さ d・宝物庫や強い物は bonus で段が上がる）。武器でないルーン、特性の無い武器はそのまま返す。
- * 特性は武器ごとに決まった代表の2つで、乱数は使わない（docs/DESIGN.md の「武器の特性」）
- */
 export function rollTraits<T extends Rune | null | undefined>(ru: T, d: number, bonus?: number): T {
   if (!ru || lookup(RUNE_DEF, ru.type).cat !== 'atk' || !TRAITS[ru.type]) return ru;
   const tier = Math.min(4, clamp(Math.floor(((d || 1) - 1) / 3), 0, 3) + (bonus || 0));
@@ -612,16 +623,16 @@ export function rollTraits<T extends Rune | null | undefined>(ru: T, d: number, 
   return ru;
 }
 /** ルーンの色（強い物は金、色の決まったルーンはその色、ほかは並の色） */
-export const runeCol = (ru: Rune): readonly number[] | undefined => {
+export const runeColor = (ru: Rune): readonly number[] | undefined => {
   if (ru.strong) return TIER_COL[3]; // 表を引く前に見る
   return lookup(RUNE_DEF, ru.type).col || TIER_COL[0];
 };
 /** 効き方のルーンの値（強い物は2倍。効き方でないルーンは、値 val が無いので NaN） */
-export const modVal = (ru: Rune): number => (lookup(RUNE_DEF, ru.type).val ?? NaN) * (ru.strong ? 2 : 1);
+export const modifierValue = (ru: Rune): number => (lookup(RUNE_DEF, ru.type).val ?? NaN) * (ru.strong ? 2 : 1);
 /** ルーンの名前（効き方のルーンは「連鎖 +1」のように値も） */
 export const runeName = (ru: Rune): string => {
   const d = lookup(RUNE_DEF, ru.type);
-  return d.cat === 'mod' ? say`${d.nm} +${modVal(ru)}${d.unit}` : say(d.name);
+  return d.cat === 'mod' ? say`${d.nm} +${modifierValue(ru)}${d.unit}` : say(d.name);
 };
 /** 手に入れた時の呼び方（武器と護符は名前、ほかは名前のあとに「のルーン」） */
 export const thingLabel = (ru: Rune): string => {
@@ -631,7 +642,7 @@ export const thingLabel = (ru: Rune): string => {
 /** ルーンの短い名前 */
 export const runeShort = (ru: Rune): string => {
   const d = lookup(RUNE_DEF, ru.type);
-  return d.cat === 'mod' ? say`${d.sh} +${modVal(ru)}${d.unit === '%' ? '%' : ''}` : say(d.short || d.name);
+  return d.cat === 'mod' ? say`${d.sh} +${modifierValue(ru)}${d.unit === '%' ? '%' : ''}` : say(d.short || d.name);
 };
 /** 手の名前（性質の前置きと武器の名前。武器が無ければ素手） */
 export function handName(H: { atk: Rune | null; elem?: Rune | null | undefined }): string {
@@ -639,7 +650,8 @@ export function handName(H: { atk: Rune | null; elem?: Rune | null | undefined }
   return H.elem ? say`${lookup(RUNE_DEF, H.elem.type).pre}${w}` : say(w);
 }
 /** 性質の色（性質が無ければ白っぽい紫） */
-export const elemCol = (el: string | null | undefined): readonly number[] | undefined => (el ? lookup(RUNE_DEF, el).col : [0.85, 0.8, 1.0]);
+export const elementColor = (el: string | null | undefined): readonly number[] | undefined =>
+  el ? lookup(RUNE_DEF, el).col : [0.85, 0.8, 1.0];
 /** 効き方 mk のルーンが効く武器の名前（無ければ性質のルーン） */
 export const modTargets = (mk: string): string => {
   const w = RUNE_TYPES.atk.filter((t) => lookup(RUNE_DEF, t).aff.includes(mk)).map((t) => say(lookup(RUNE_DEF, t).name));
@@ -678,7 +690,7 @@ export function syncHand(H: Hand & { turn?: number; elem?: Rune | null | undefin
   H.trig = rs.find((r) => lookup(RUNE_DEF, r.type).cat === 'trig') || null;
 }
 /** 武器 w の特性 t の説明（その段の。無い特性と、段が 0 から 5 でない時は空） */
-export const trDesc = (w: string, t: { k: string | undefined; lv: number | undefined }): string => {
+export const traitDescription = (w: string, t: { k: string | undefined; lv: number | undefined }): string => {
   const tw: Partial<Record<string, Trait>> | undefined = TRAITS[w],
     T = tw && t.k !== undefined ? tw[t.k] : undefined,
     lv = TRAIT_LVS.find((x) => x === t.lv);
@@ -695,7 +707,7 @@ export interface Gist {
 /** ルーン・護符・武器 ru の、名前と効き目 */
 export function gistOf(ru: Rune): Gist {
   const d = lookup(RUNE_DEF, ru.type);
-  return { name: runeName(ru), col: d.cat === 'atk' ? '#e6e0ff' : cssOf(runeCol(ru)), desc: say(String(d.desc)) };
+  return { name: runeName(ru), col: d.cat === 'atk' ? '#e6e0ff' : cssOf(runeColor(ru)), desc: say(String(d.desc)) };
 }
 /** 選択肢の名前と効き目を並べた行（1つにつき2行まで。HTML の文字列）。乗せて回らなくても、見比べて選べるように */
 export function gistLines(list: readonly Gist[]): string[] {
@@ -716,16 +728,16 @@ export function gistLines(list: readonly Gist[]): string[] {
 export function detailLines(ru: Rune): string[] {
   const d = lookup(RUNE_DEF, ru.type),
     desc = wrapPlain(say(String(d.desc)), ALTAR_W - 8),
-    g = `<b class="rn" style="color:${cssOf(runeCol(ru))}">${String(d.ch)}</b>`;
+    g = `<b class="rn" style="color:${cssOf(runeColor(ru))}">${String(d.ch)}</b>`;
   if (d.cat === 'atk') {
-    const tr = trList(ru);
+    const tr = runeTraits(ru);
     return [
       say`${d.name}　<span class="lab">（${d.two ? '両手・' : ''}${d.wk || '武器'}・${(d.chant ?? 0) > 0 ? say`詠唱 ${String(d.chant)}秒` : '詠唱なし'}）</span>`,
       say`    <span class="lab">攻撃　${String(d.desc)}</span>`,
       ...[0, 1, 2].map((i) => {
         const t = tr[i];
         return t
-          ? say`    <span style="color:${cssOf(TIER_COL[1])}">特性　${trName(ru.type, t)} Lv${t.lv}</span><span class="lab">：${trDesc(ru.type, t)}</span>`
+          ? say`    <span style="color:${cssOf(TIER_COL[1])}">特性　${traitName(ru.type, t)} Lv${t.lv}</span><span class="lab">：${traitDescription(ru.type, t)}</span>`
           : i === 0
             ? say('    <span class="dim">特性なし</span>')
             : '';

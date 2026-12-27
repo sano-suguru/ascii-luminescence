@@ -1,24 +1,17 @@
-// 飛ぶ物と、毎フレーム続く戦いの跡を進める：矢と玉（まっすぐ飛ぶ矢・弧を描いて弾ける玉。
-// 跳ね返る・追う・貫く・壁を抜ける）、状態異常（燃える・毒・冷える・動けない・痺れる）と吹き飛び、毒の霧、遅れて起きること、魔法の場、雨、
-// 毒の霧に火がつく、生き物の時間の速さ。状態の入れ物 fight・here・player・clock・vfx・blaze に頼る。呼ぶのはメインループ（src/lib/loop.ts の tick）。
-// 見た目の乱数 mr() を引く順番を変えると、同じシードでも違う結果になるので、順番を変えないこと。
 import { lampSlow } from './charms.ts';
 import { lookup, must, nth } from './array.ts';
 import { doorBlock, hittable, losClear, reflectDir } from './aim.ts';
 import { sBoom } from './audio.ts';
 import { applyElem, applyHit, burstFire, damageMonster, hurtPlayer, landElem, later, learnReact, orbBurst, wallSlam } from './combat.ts';
-import { G } from './glyphs.ts';
+import { glyphIndex } from './glyphs.ts';
 import { mCenter } from './math.ts';
-import { foe, BL, seekable } from './monsters.ts';
+import { foe, blessingLevel, seekable } from './monsters.ts';
 import { spawn } from './particles.ts';
-import { keyedRand, look, mpick, mr, roll, withVisualRand } from './random.ts';
+import { keyedRand, look, pickVisual, visualRandom, roll, withVisualRand } from './random.ts';
 import { clamp } from './rng.ts';
-import { RES, RUNE_DEF, TL, TRAIT_V, elemCol } from './runes.ts';
-import { type Mob, type Proj, TEST, adv, blaze, clock, fight, here, player, vfx } from './state.ts';
-import { CELL, LQ_LAVA, MH, MW, NCELL, TC, TW, TX } from './world.ts';
-
-/** 今の階 */
-const level = () => must(here.D, '今の階 here.D');
+import { ELEMENT_MULTIPLIERS, RUNE_DEF, traitLevel, TRAIT_VALUES, elementColor } from './runes.ts';
+import { currentLevel, type Mob, type Projectile, TEST, adventure, blaze, clock, fight, currentLocation, player, vfx } from './state.ts';
+import { CELL, LQ_LAVA, MAP_HEIGHT, MAP_WIDTH, CELL_COUNT, TILE_CHASM, TILE_WALL, TILE_CRYSTAL } from './world.ts';
 
 /** 雨を降らせる（敵を追う雨は近くの敵へ寄る。一粒ずつ落とし、少し遅れて当て、ときどき性質を地面に落とす）と、床の目印を進める */
 export function updateRains(dt: number): void {
@@ -27,7 +20,7 @@ export function updateRains(dt: number): void {
     if (rn.follow) {
       let best: Mob | null = null,
         bd = 4;
-      for (const m of here.monsters) {
+      for (const m of currentLocation.monsters) {
         if (!seekable(m)) continue;
         const dd = Math.hypot(m.x - rn.x, m.z - rn.z);
         if (dd < bd) {
@@ -44,11 +37,11 @@ export function updateRains(dt: number): void {
     while (rn.tick <= 0 && rn.left > 0) {
       rn.tick += rn.iv;
       rn.left--;
-      const a = mr() * 6.28,
-        rr = Math.sqrt(mr()) * rn.r,
+      const a = visualRandom() * 6.28,
+        rr = Math.sqrt(visualRandom()) * rn.r,
         px = rn.x + Math.cos(a) * rr,
         pz = rn.z + Math.sin(a) * rr,
-        c = elemCol(rn.sp.elem),
+        c = elementColor(rn.sp.elem),
         sp = rn.sp,
         eK = rn.elemK;
       // 矢の先から尾まで4字。先ほど明るい
@@ -62,7 +55,7 @@ export function updateRains(dt: number): void {
           -24,
           0,
           0.19,
-          G(q < 3 ? '|' : "'"),
+          glyphIndex(q < 3 ? '|' : "'"),
           0.22,
           nth(must(c), 0) * b,
           nth(must(c), 1) * b,
@@ -77,11 +70,11 @@ export function updateRains(dt: number): void {
               px,
               0.05,
               pz,
-              (mr() - 0.5) * 1.2,
-              0.4 + mr() * 0.5,
-              (mr() - 0.5) * 1.2,
+              (visualRandom() - 0.5) * 1.2,
+              0.4 + visualRandom() * 0.5,
+              (visualRandom() - 0.5) * 1.2,
               0.3,
-              G('.'),
+              glyphIndex('.'),
               0.1,
               nth(must(c), 0) * 2.2,
               nth(must(c), 1) * 2.2,
@@ -89,16 +82,16 @@ export function updateRains(dt: number): void {
               0,
             );
         });
-        for (const m of here.monsters) {
+        for (const m of currentLocation.monsters) {
           if (!hittable(m)) continue;
           if (Math.hypot(m.x - px, m.z - pz) < 0.7 + 0.3 * m.ty.scale) {
-            m.playerT = clock.time;
+            m.playerT = clock.gameTimeSeconds;
             applyHit(m, roll(nth(must(lookup(RUNE_DEF, 'rain').dmg), 0), nth(must(lookup(RUNE_DEF, 'rain').dmg), 1)), sp, true);
           }
         }
-        if (sp.elem && mr() < eK) {
-          const ci = Math.floor(pz / CELL) * MW + Math.floor(px / CELL);
-          if (ci >= 0 && ci < NCELL) landElem(sp, px, 0.1, pz, ci);
+        if (sp.elem && visualRandom() < eK) {
+          const ci = Math.floor(pz / CELL) * MAP_WIDTH + Math.floor(px / CELL);
+          if (ci >= 0 && ci < CELL_COUNT) landElem(sp, px, 0.1, pz, ci);
         }
       });
     }
@@ -125,7 +118,7 @@ function lavaDepth(m: Mob): number {
     for (let dx = -reach; dx <= reach; dx++) {
       const x = cx + dx,
         z = cz + dz;
-      if (x < 0 || z < 0 || x >= MW || z >= MH || level().liquid[z * MW + x] !== LQ_LAVA) continue;
+      if (x < 0 || z < 0 || x >= MAP_WIDTH || z >= MAP_HEIGHT || currentLevel().liquid[z * MAP_WIDTH + x] !== LQ_LAVA) continue;
       const x0 = x * CELL,
         z0 = z * CELL,
         inside = m.x >= x0 && m.x <= x0 + CELL && m.z >= z0 && m.z <= z0 + CELL,
@@ -145,11 +138,11 @@ function lavaDepth(m: Mob): number {
  * 別の並び（keyedRand）で引く（燃える・毒の傷の乱数 roll と同じ並びから引くと、粒の数を変えただけで、ほかの生き物の傷がずれるため）
  */
 function ailFx(m: Mob, what: string, dt: number, rate: number, one: () => void): void {
-  withVisualRand(keyedRand('ail ' + what, adv.runSeed, m.seq, clock.frame), () => {
-    for (let n = Math.floor(dt * rate + mr()); n > 0; n--) one();
+  withVisualRand(keyedRand('ail ' + what, adventure.runSeed, m.seq, clock.tickCount), () => {
+    for (let n = Math.floor(dt * rate + visualRandom()); n > 0; n--) one();
   });
 }
-/** 状態異常の粒を出す所の真ん中：体の地（src/lib/bodies/backing.ts）を敷く生き物では、粒が体の中に隠れないように、見る人の側へ寄せる */
+/** 状態異常の粒を出す所の真ん中：体の地を敷く生き物では、粒が体の中に隠れないように、見る人の側へ寄せる */
 function ailAt(m: Mob): { x: number; z: number } {
   if (!m.ty.solid) return m;
   const dx = player.x - m.x,
@@ -160,7 +153,7 @@ function ailAt(m: Mob): { x: number; z: number } {
 }
 export function updateStatuses(dt: number): void {
   if (dt > 0)
-    for (const m of here.monsters) {
+    for (const m of currentLocation.monsters) {
       if (m.plx !== undefined) {
         const k = Math.min(1, dt * 8);
         m.vlx = (m.vlx || 0) + ((m.x - m.plx) / dt - (m.vlx || 0)) * k;
@@ -169,7 +162,7 @@ export function updateStatuses(dt: number): void {
       m.plx = m.x;
       m.plz = m.z;
     }
-  for (const m of here.monsters) {
+  for (const m of currentLocation.monsters) {
     const st = m.st;
     if (!st || m.dead) continue;
     const vis = m.visible && Math.hypot(m.x - player.x, m.z - player.z) < 26,
@@ -188,8 +181,13 @@ export function updateStatuses(dt: number): void {
       }
       // 壁・通れない物に入ったか、溶岩を歩けない生き物（飛ぶ物と溶岩に住む物のほか）の体（半径 0.35×大きさ）が、このフレームに動いて溶岩にかかった・
       // 深く入ったら、動いた分を戻して止まる（初めから体がかかっている大きな生き物も、溶岩から離れる向きには動ける）
-      const ci = Math.floor(m.z / CELL) * MW + Math.floor(m.x / CELL);
-      if (level().tile[ci] === TW || level().tile[ci] === TX || level().solid.has(ci) || lavaDepth(m) > deep0 + 1e-9) {
+      const ci = Math.floor(m.z / CELL) * MAP_WIDTH + Math.floor(m.x / CELL);
+      if (
+        currentLevel().tile[ci] === TILE_WALL ||
+        currentLevel().tile[ci] === TILE_CRYSTAL ||
+        currentLevel().solid.has(ci) ||
+        lavaDepth(m) > deep0 + 1e-9
+      ) {
         m.x -= mx;
         m.z -= mz;
         const v = Math.hypot(m.kx, m.kz);
@@ -207,7 +205,7 @@ export function updateStatuses(dt: number): void {
       m.cz = Math.floor(m.z / CELL);
     }
     const at = ailAt(m);
-    if ((st.burn ?? NaN) > 0 && (st.burn ?? NaN) - dt <= 0 && st.scorched && !m.dead && BL('scorch')) {
+    if ((st.burn ?? NaN) > 0 && (st.burn ?? NaN) - dt <= 0 && st.scorched && !m.dead && blessingLevel('scorch')) {
       m.hp = Math.min((m.maxHp || m.hp) ?? NaN, (m.hp ?? NaN) + (m.maxHp || 10) * 0.3);
       st.scorched = false;
     }
@@ -216,7 +214,7 @@ export function updateStatuses(dt: number): void {
       st.bt = (st.bt || 0) - dt;
       if (st.bt <= 0) {
         st.bt = 0.5;
-        const r = (RES[m.key] || {})['fire'];
+        const r = (ELEMENT_MULTIPLIERS[m.key] || {})['fire'];
         const n = Math.round(roll(1, 2) * (r === undefined ? 1 : r));
         if (n > 0) damageMonster(m, n, 'fire');
       }
@@ -224,14 +222,14 @@ export function updateStatuses(dt: number): void {
       if (vis)
         ailFx(m, 'burn', dt, 30, () =>
           spawn(
-            at.x + (mr() - 0.5) * 0.7 * m.ty.scale,
-            cy + (mr() - 0.5) * 0.8 * m.ty.scale,
-            at.z + (mr() - 0.5) * 0.7 * m.ty.scale,
+            at.x + (visualRandom() - 0.5) * 0.7 * m.ty.scale,
+            cy + (visualRandom() - 0.5) * 0.8 * m.ty.scale,
+            at.z + (visualRandom() - 0.5) * 0.7 * m.ty.scale,
             0,
-            0.9 + mr(),
+            0.9 + visualRandom(),
             0,
             0.5,
-            G(mpick(['^', "'", '*'])),
+            glyphIndex(pickVisual(['^', "'", '*'])),
             0.2,
             2.6,
             1.2,
@@ -245,23 +243,23 @@ export function updateStatuses(dt: number): void {
       st.pt = (st.pt || 0) - dt;
       if (st.pt <= 0) {
         st.pt = 0.6;
-        const r = (RES[m.key] || {})['poison'];
+        const r = (ELEMENT_MULTIPLIERS[m.key] || {})['poison'];
         const n = Math.round(1 * (r === undefined ? 1 : r));
         if (n > 0) damageMonster(m, n, 'poison');
       }
       // 体から上る泡 o と、垂れる滴（半分ずつ）
       if (vis)
         ailFx(m, 'poison', dt, 18, () => {
-          const up = mr() < 0.5;
+          const up = visualRandom() < 0.5;
           spawn(
-            at.x + (mr() - 0.5) * 0.6 * m.ty.scale,
-            cy + (up ? (mr() - 0.5) * 0.6 * m.ty.scale : 0),
-            at.z + (mr() - 0.5) * 0.6 * m.ty.scale,
+            at.x + (visualRandom() - 0.5) * 0.6 * m.ty.scale,
+            cy + (up ? (visualRandom() - 0.5) * 0.6 * m.ty.scale : 0),
+            at.z + (visualRandom() - 0.5) * 0.6 * m.ty.scale,
             0,
             up ? 0.45 : -0.6,
             0,
             up ? 1.0 : 0.8,
-            G(up ? 'o' : mpick(['.', ','])),
+            glyphIndex(up ? 'o' : pickVisual(['.', ','])),
             up ? 0.17 : 0.15,
             up ? 0.9 : 0.6,
             up ? 1.9 : 1.8,
@@ -276,14 +274,14 @@ export function updateStatuses(dt: number): void {
       if (vis)
         ailFx(m, 'chill', dt, 14, () =>
           spawn(
-            at.x + (mr() - 0.5) * 0.7 * m.ty.scale,
-            cy + (mr() - 0.5) * 0.8 * m.ty.scale,
-            at.z + (mr() - 0.5) * 0.7 * m.ty.scale,
+            at.x + (visualRandom() - 0.5) * 0.7 * m.ty.scale,
+            cy + (visualRandom() - 0.5) * 0.8 * m.ty.scale,
+            at.z + (visualRandom() - 0.5) * 0.7 * m.ty.scale,
             0,
             0.05,
             0,
             0.7,
-            G('*'),
+            glyphIndex('*'),
             0.17,
             1.4,
             2.0,
@@ -296,7 +294,21 @@ export function updateStatuses(dt: number): void {
       st.pin = (st.pin ?? NaN) - dt;
       if (vis)
         ailFx(m, 'pin', dt, 5, () =>
-          spawn(at.x + (mr() - 0.5) * 0.4, cy + 0.3, at.z + (mr() - 0.5) * 0.4, 0, 0, 0, 0.3, G('#'), 0.12, 1.4, 1.3, 1.0, 0),
+          spawn(
+            at.x + (visualRandom() - 0.5) * 0.4,
+            cy + 0.3,
+            at.z + (visualRandom() - 0.5) * 0.4,
+            0,
+            0,
+            0,
+            0.3,
+            glyphIndex('#'),
+            0.12,
+            1.4,
+            1.3,
+            1.0,
+            0,
+          ),
         );
     }
     if ((st.shock ?? NaN) > 0) {
@@ -304,14 +316,14 @@ export function updateStatuses(dt: number): void {
       if (vis)
         ailFx(m, 'shock', dt, 12, () =>
           spawn(
-            at.x + (mr() - 0.5) * 0.5,
-            cy + (mr() - 0.5) * 0.6,
-            at.z + (mr() - 0.5) * 0.5,
+            at.x + (visualRandom() - 0.5) * 0.5,
+            cy + (visualRandom() - 0.5) * 0.6,
+            at.z + (visualRandom() - 0.5) * 0.5,
             0,
             0,
             0,
             0.12,
-            G(mpick(['/', '\\'])),
+            glyphIndex(pickVisual(['/', '\\'])),
             0.14,
             3,
             2.8,
@@ -327,7 +339,7 @@ export function updateStatuses(dt: number): void {
     c.tick -= dt;
     if (c.tick <= 0) {
       c.tick = 0.5;
-      for (const o of here.monsters) {
+      for (const o of currentLocation.monsters) {
         if (foe(o) && Math.hypot(o.x - c.x, o.z - c.z) < c.r && losClear(c.x, 0.6, c.z, ...mCenter(o))) {
           const s2 = o.st || (o.st = {});
           s2.poison = Math.max(s2.poison || 0, 2.5);
@@ -335,18 +347,18 @@ export function updateStatuses(dt: number): void {
       }
     }
     look(() => {
-      if (mr() < dt * 16) {
-        const a = mr() * 6.28,
-          rr = Math.sqrt(mr()) * c.r;
+      if (visualRandom() < dt * 16) {
+        const a = visualRandom() * 6.28,
+          rr = Math.sqrt(visualRandom()) * c.r;
         spawn(
           c.x + Math.cos(a) * rr,
-          0.15 + mr() * 0.5,
+          0.15 + visualRandom() * 0.5,
           c.z + Math.sin(a) * rr,
           0,
           0.15,
           0,
           1.2,
-          G(mpick(['%', '~', '.'])),
+          glyphIndex(pickVisual(['%', '~', '.'])),
           0.2,
           0.5,
           1.4,
@@ -363,7 +375,7 @@ export function updateStatuses(dt: number): void {
 export const monTimeK = (m: Mob): number => {
   let k = m.st ? ((m.st.shock ?? NaN) > 0 || (m.st.pin ?? NaN) > 0 ? 0 : (m.st.chill ?? NaN) > 0 ? 0.5 : 1) : 1;
   if (k > 0) k *= lampSlow(m);
-  if (m.ty.critter === 'mimic' && !m.hidden) k *= Math.sin(clock.time * 4.5 + m.ph) > -0.3 ? 1.3 : 0.06;
+  if (m.ty.critter === 'mimic' && !m.hidden) k *= Math.sin(clock.gameTimeSeconds * 4.5 + m.ph) > -0.3 ? 1.3 : 0.06;
   return k;
 };
 
@@ -385,9 +397,9 @@ export function updateProjs(dt: number): void {
       p.vz *= nv / v;
     }
     if (p.moon) {
-      const R = (p.tide ? nth(TRAIT_V.pull, p.tide) : 2.6) + p.moon * 0.3;
+      const R = (p.tide ? nth(TRAIT_VALUES.pull, p.tide) : 2.6) + p.moon * 0.3;
       if (p.tide)
-        for (const m of here.monsters) {
+        for (const m of currentLocation.monsters) {
           if (!hittable(m) || m.ty.boss || m.key === 'lord' || m.key === 'final' || m.ty.habitat) continue;
           const ax = p.x - m.x,
             az = p.z - m.z,
@@ -399,21 +411,21 @@ export function updateProjs(dt: number): void {
           m.st = m.st || {};
           (p.pulled = p.pulled || new Set()).add(m);
         }
-      const c2 = elemCol(p.sp.elem),
+      const c2 = elementColor(p.sp.elem),
         moon = p.moon;
       look(() => {
         for (let q = 0; q < Math.round(moon * 2); q++) {
-          const a = mr() * 6.28,
+          const a = visualRandom() * 6.28,
             r = 0.25 * moon;
           spawn(
             p.x + Math.cos(a) * r,
-            p.y + (mr() - 0.5) * r,
+            p.y + (visualRandom() - 0.5) * r,
             p.z + Math.sin(a) * r,
             0,
             0,
             0,
             0.25,
-            G(mpick(['o', 'O', '*', '(', ')'])),
+            glyphIndex(pickVisual(['o', 'O', '*', '(', ')'])),
             0.14 + 0.04 * moon,
             nth(must(c2), 0) * 2.6,
             nth(must(c2), 1) * 2.6,
@@ -427,7 +439,7 @@ export function updateProjs(dt: number): void {
       let best: [number, number, number] | null = null,
         bs = 0.5;
       const v = Math.hypot(p.vx, p.vy, p.vz) || 1;
-      for (const m of here.monsters) {
+      for (const m of currentLocation.monsters) {
         if (!seekable(m)) continue;
         const cy = m.y + 0.6 * m.ty.scale,
           ax = m.x - p.x,
@@ -453,30 +465,30 @@ export function updateProjs(dt: number): void {
       nz = p.z + p.vz * dt,
       cx = Math.floor(nx / CELL),
       cz = Math.floor(nz / CELL);
-    const c = elemCol(p.sp.elem),
+    const c = elementColor(p.sp.elem),
       bolt = p.kind === 'bolt';
-    if (mr() < (p.wave ? 0.35 : 0.85))
+    if (visualRandom() < (p.wave ? 0.35 : 0.85))
       spawn(
         p.x,
         p.y,
         p.z,
-        (mr() - 0.5) * 0.3,
-        (mr() - 0.5) * 0.3,
-        (mr() - 0.5) * 0.3,
-        0.35 + mr() * 0.25,
-        G(mpick(p.wind ? ['~', ')', '('] : bolt ? ['*', '.', "'"] : ['o', '.', '*'])),
+        (visualRandom() - 0.5) * 0.3,
+        (visualRandom() - 0.5) * 0.3,
+        (visualRandom() - 0.5) * 0.3,
+        0.35 + visualRandom() * 0.25,
+        glyphIndex(pickVisual(p.wind ? ['~', ')', '('] : bolt ? ['*', '.', "'"] : ['o', '.', '*'])),
         p.big ? 0.24 : bolt ? 0.11 : 0.13,
         nth(must(c), 0) * 2.2,
         nth(must(c), 1) * 2.2,
         nth(must(c), 2) * 2.2,
         0,
       );
-    if (cx < 0 || cz < 0 || cx >= MW || cz >= MH || p.t > (p.maxT || 4)) {
+    if (cx < 0 || cz < 0 || cx >= MAP_WIDTH || cz >= MAP_HEIGHT || p.t > (p.maxT || 4)) {
       p.dead = true;
       continue;
     }
     let hm: Mob | null = null;
-    for (const m of here.monsters) {
+    for (const m of currentLocation.monsters) {
       if (!hittable(m) || p.hit.has(m)) continue;
       if (m.ty.habitat === 'deep' && (m.rise || 0) < 0.3) continue;
       const cy = m.y + (m.ty.flier ? 0 : 0.6 * m.ty.scale);
@@ -491,7 +503,7 @@ export function updateProjs(dt: number): void {
         const dmg = p.dmg || lookup(RUNE_DEF, 'bolt').dmg;
         applyHit(hm, Math.max(1, Math.round(roll(nth(must(dmg), 0), nth(must(dmg), 1)) * (p.dmgK || 1))), p.sp);
         if (p.pierce === undefined && !p.wind) {
-          const pl = TL(p.sp, 'pierce');
+          const pl = traitLevel(p.sp, 'pierce');
           p.pierce = nth([0, 1, 1, 2, 3, 3], pl);
           p.keep = pl >= 2;
           if (pl >= 5) p.wallPass = 1;
@@ -511,12 +523,13 @@ export function updateProjs(dt: number): void {
       }
       continue;
     }
-    const i = cz * MW + cx,
-      wall = level().tile[i] === TW || level().tile[i] === TX || doorBlock(i),
-      floor = ny < 0.03 && level().tile[i] !== TC,
-      ceil = ny > (level().ceil[i] ?? NaN);
+    const i = cz * MAP_WIDTH + cx,
+      wall = currentLevel().tile[i] === TILE_WALL || currentLevel().tile[i] === TILE_CRYSTAL || doorBlock(i),
+      floor = ny < 0.03 && currentLevel().tile[i] !== TILE_CHASM,
+      ceil = ny > (currentLevel().ceil[i] ?? NaN);
     if (wall || floor || ceil) {
-      if (wall && !floor && !ceil && p.wallPass === undefined && p.kind === 'bolt' && !p.wind && TL(p.sp, 'pierce') >= 5) p.wallPass = 1;
+      if (wall && !floor && !ceil && p.wallPass === undefined && p.kind === 'bolt' && !p.wind && traitLevel(p.sp, 'pierce') >= 5)
+        p.wallPass = 1;
       if (wall && !floor && !ceil && (p.wallPass ?? NaN) > 0 && p.kind === 'bolt') {
         // @ts-expect-error -- 上の比べ方で数と分かっている（型では言えない）
         p.wallPass--;
@@ -545,16 +558,16 @@ export function updateProjs(dt: number): void {
         if (floor && p.kind === 'orb') p.vy = Math.abs(p.vy) + 1;
         look(() => {
           for (let q = 0; q < 5; q++) {
-            const a = mr() * 6.28;
+            const a = visualRandom() * 6.28;
             spawn(
               p.x,
               p.y,
               p.z,
               Math.cos(a) * 1.2,
-              mr(),
+              visualRandom(),
               Math.sin(a) * 1.2,
               0.35,
-              G('.'),
+              glyphIndex('.'),
               0.1,
               nth(must(c), 0) * 2.4,
               nth(must(c), 1) * 2.4,
@@ -574,16 +587,16 @@ export function updateProjs(dt: number): void {
       else {
         look(() => {
           for (let q = 0; q < 8; q++) {
-            const a = mr() * 6.28;
+            const a = visualRandom() * 6.28;
             spawn(
               p.x,
               Math.max(0.05, p.y),
               p.z,
               Math.cos(a) * 1.4,
-              0.3 + mr(),
+              0.3 + visualRandom(),
               Math.sin(a) * 1.4,
               0.4,
-              G(mpick(['*', '.'])),
+              glyphIndex(pickVisual(['*', '.'])),
               0.12,
               nth(must(c), 0) * 2.4,
               nth(must(c), 1) * 2.4,
@@ -592,7 +605,7 @@ export function updateProjs(dt: number): void {
             );
           }
         });
-        landElem(p.sp, p.x, p.y, p.z, doorBlock(i) ? i : Math.floor(p.z / CELL) * MW + Math.floor(p.x / CELL));
+        landElem(p.sp, p.x, p.y, p.z, doorBlock(i) ? i : Math.floor(p.z / CELL) * MAP_WIDTH + Math.floor(p.x / CELL));
       }
       continue;
     }
@@ -603,7 +616,7 @@ export function updateProjs(dt: number): void {
   fight.projs = fight.projs.filter((p) => !p.dead);
 }
 /** 光の月が弾ける（大きさで強く広く。引き寄せの Lv5 は引き寄せた生き物を動けなくする） */
-export function moonBurst(p: Proj, x: number, y: number, z: number): void {
+export function moonBurst(p: Projectile, x: number, y: number, z: number): void {
   const f = must(p.moon),
     sp = p.sp;
   orbBurst(x, y, z, sp, { dmg: f * 1.1, rad: 0.8 + 0.45 * f });
@@ -612,9 +625,9 @@ export function moonBurst(p: Proj, x: number, y: number, z: number): void {
     for (const m of p.pulled) {
       if (m.dead || m.ty.boss) continue;
       const st = m.st || (m.st = {});
-      if (clock.time >= (st.pinCd || 0)) {
+      if (clock.gameTimeSeconds >= (st.pinCd || 0)) {
         st.pin = Math.max(st.pin || 0, 0.5);
-        st.pinCd = clock.time + 1.6;
+        st.pinCd = clock.gameTimeSeconds + 1.6;
       }
     }
 }
@@ -625,7 +638,7 @@ export function moonBurst(p: Proj, x: number, y: number, z: number): void {
 export function updateZones(dt: number): void {
   updateRains(dt);
   for (const L of fight.laters)
-    if (clock.time >= L.t) {
+    if (clock.gameTimeSeconds >= L.t) {
       L.done = true;
       try {
         L.fn();
@@ -644,10 +657,10 @@ export function updateZones(dt: number): void {
     if (zn.grow) zn.r = Math.min(zn.r0 * 1.7, zn.r + dt * 0.18);
     if (zn.tick <= 0 && zn.el) {
       zn.tick = 0.5;
-      for (const m of here.monsters) {
+      for (const m of currentLocation.monsters) {
         if (!hittable(m) || m.ty.critter) continue;
         if (Math.hypot(m.x - zn.x, m.z - zn.z) < zn.r + 0.3 * m.ty.scale) {
-          m.playerT = clock.time;
+          m.playerT = clock.gameTimeSeconds;
           applyElem(m, zn.el, zn.sp, 1);
         }
       }
@@ -665,8 +678,8 @@ export function cloudsMeetFire(): void {
     let lit = false;
     for (let dz = -rr; dz <= rr && !lit; dz++)
       for (let dx = -rr; dx <= rr; dx++) {
-        if (cx + dx < 0 || cx + dx >= MW || cz + dz < 0 || cz + dz >= MH) continue;
-        const i = (cz + dz) * MW + cx + dx;
+        if (cx + dx < 0 || cx + dx >= MAP_WIDTH || cz + dz < 0 || cz + dz >= MAP_HEIGHT) continue;
+        const i = (cz + dz) * MAP_WIDTH + cx + dx;
         if ((blaze.fire[i] ?? NaN) > 0.1) {
           lit = true;
           break;
@@ -677,17 +690,17 @@ export function cloudsMeetFire(): void {
     const R = c.r + 0.6;
     look(() => {
       for (let q = 0; q < 46; q++) {
-        const a = mr() * 6.28,
-          e = mr();
+        const a = visualRandom() * 6.28,
+          e = visualRandom();
         spawn(
           c.x + Math.cos(a) * e * R,
-          0.4 + mr() * 1.2,
+          0.4 + visualRandom() * 1.2,
           c.z + Math.sin(a) * e * R,
           Math.cos(a) * 2.4,
-          0.8 + mr() * 2,
+          0.8 + visualRandom() * 2,
           Math.sin(a) * 2.4,
-          0.9 + mr() * 0.5,
-          G(mpick(['*', '#', '%', "'"])),
+          0.9 + visualRandom() * 0.5,
+          glyphIndex(pickVisual(['*', '#', '%', "'"])),
           0.22,
           3.2,
           1.8,
@@ -696,13 +709,13 @@ export function cloudsMeetFire(): void {
         );
       }
     });
-    for (const o of here.monsters) {
+    for (const o of currentLocation.monsters) {
       if (!foe(o) || Math.hypot(o.x - c.x, o.z - c.z) > R) continue;
       if (!losClear(c.x, 0.6, c.z, ...mCenter(o))) continue;
       damageMonster(o, roll(5, 9), 'fire');
     }
     if (Math.hypot(player.x - c.x, player.z - c.z) < R * 0.8) hurtPlayer(roll(1, 3), '爆炎', c);
-    burstFire(cz * MW + cx, c.r / CELL + 0.5, 1.0);
+    burstFire(cz * MAP_WIDTH + cx, c.r / CELL + 0.5, 1.0);
     sBoom(0.4);
     vfx.shake = Math.max(vfx.shake, 0.25);
     vfx.flash = Math.max(vfx.flash, 0.3);

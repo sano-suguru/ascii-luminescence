@@ -1,39 +1,39 @@
-// テストの道具：音を鳴らす所が、見た目の乱数（mr・mpick・roll・Math.random）を引いていないかを、構文の木で調べる。
-// 音は音の乱数（sndRand。src/lib/random.ts）を使う。見た目の乱数を引くと、音を足したり鳴らす頻度を変えたりしただけで、
+// テストの道具：音を鳴らす所が、見た目の乱数（visualRandom・pickVisual・roll・Math.random）を引いていないかを、構文の木で調べる。
+// 音は音の乱数（soundRandom）を使う。見た目の乱数を引くと、音を足したり鳴らす頻度を変えたりしただけで、
 // テスト用モードの見た目の乱数の並びがずれ、粒子の位置などが変わって、画面写真の基準が変わる。
-// 見た目の乱数は、呼ぶ形（mr()）と、関数の値として渡す形（shuffle(a, mr)）の両方を数える。ファイルの中で同じ名前を自分で宣言していれば
-// （audio.ts の中の「鳴らすか」の roll など）、そのファイルではその名前を数えない。
+// 見た目の乱数は、呼ぶ形（visualRandom()）と、関数の値として渡す形（shuffle(a, visualRandom)）の両方を数える。ファイルの中で同じ名前を自分で宣言していれば
+// （音を鳴らすか決める roll など）、その名前は除外する。
 // 調べる形（どれかに当たれば、その場所を返す）：
-//   1. 音を鳴らす関数の引数の中で引く（sDrip(x, z, 0.2 + mr()) など）
-//   2. if の条件で引き、中身は音を鳴らすだけ（if(mr()<0.3)sBubble(…) など。else があれば、else も音を鳴らすだけの時。
+//   1. 音を鳴らす関数の引数の中で引く（sDrip(x, z, 0.2 + visualRandom()) など）
+//   2. if の条件で引き、中身は音を鳴らすだけ（if(visualRandom()<0.3)sBubble(…) など。else があれば、else も音を鳴らすだけの時。
 //      中や else で音のほかのこともする所と、中の if の条件でゲームの処理を呼ぶ所は、ゲームの判定なので調べない）
 //   3. 音だけの処理の中で引く（if(…sndReady()){…} の中と、if(!sndReady())return で始まる関数の中）
-//   4. 次に鳴らす時刻を、引いた値で決める（if(clock.time>t0){ t0=clock.time+6+mr()*5; sPing(1); }）。次に鳴らす時刻と見るのは、
-//      入れる文が、時刻（clock.time・performance.now()・currentTime）と入れる先を比べる if の中（then か else）か、その if(…)return の後ろにあり、
+//   4. 次に鳴らす時刻を、引いた値で決める（if(clock.gameTimeSeconds>t0){ t0=clock.gameTimeSeconds+6+visualRandom()*5; sPing(1); }）。次に鳴らす時刻と見るのは、
+//      入れる文が、時刻（clock.gameTimeSeconds・performance.now()・currentTime）と入れる先を比べる if の中（then か else）か、その if(…)return の後ろにあり、
 //      その範囲と、時刻で決まるほかの所（if のもう片方と、if(…)return の return までの中身）が、音のことだけをする時（音を鳴らす呼び出し・入れる先への代入・音の引数と入れる先への代入にだけ使う変数の宣言・条件も中身も音だけの if。
-//      if の条件に sndReady() があれば、中身は問わない）。比べた結果や入れる先を変数に入れてから比べる形（const due = clock.time > m.t; if(due){…}）も数える。
+//      if の条件に sndReady() があれば、中身は問わない）。比べた結果や入れる先を変数に入れてから比べる形（const due = clock.gameTimeSeconds > m.t; if(due){…}）も数える。
 //      入れる文がある関数の中身が音のことだけをする時は、その関数を呼ぶ所（全部のファイル）が、時刻と入れる先を比べる if で決められている形も数える
-//      （if(clock.time>mon.dripT) dripNow(mon) と、dripNow の中の m.dripT=clock.time+mr()*3。入れる先の頭の名前が引数なら、呼ぶ所で渡した式に置き換えて比べる。
+//      （if(clock.gameTimeSeconds>mon.dripT) dripNow(mon) と、dripNow の中の m.dripT=clock.gameTimeSeconds+visualRandom()*3。入れる先の頭の名前が引数なら、呼ぶ所で渡した式に置き換えて比べる。
 //      入れる先が欄の時だけ。名前は関数ごとに別の物なので）。
 //      入れる先は、名前なら同じ宣言の物、欄（m.hissT など）なら同じ書き方の物と比べる。音のほかのことも決める時刻（攻撃の待ち時間など）は、
 //      見た目やゲームの時刻なので見ない。値は、時刻と同じ式の中の物だけ（オブジェクトと配列は、値が入っている欄・要素の中に時刻がある時だけ）
-//   5. 引いた値を変数に入れてから、1〜4の所で使う（const v = mr(); … sDrip(x, z, v)）。変数から変数へ移す形（const a = mr(); const b = a * 2;）と、
-//      その場で変える形（p *= 0.5）も追う。分割代入（const [a, b] = [mr(), 0.3]）は、名前ごとに入る値の式だけを見る（分からない形は右の式全体）。
+//   5. 引いた値を変数に入れてから、1〜4の所で使う（const v = visualRandom(); … sDrip(x, z, v)）。変数から変数へ移す形（const a = visualRandom(); const b = a * 2;）と、
+//      その場で変える形（p *= 0.5）も追う。分割代入（const [a, b] = [visualRandom(), 0.3]）は、名前ごとに入る値の式だけを見る（分からない形は右の式全体）。
 //      止めるのは、変数を読む所が全部、1〜4の所か、ほかの「そういう変数」に入れる所の時だけ。音のほかのことにも使う変数（罠を見つけたかの判定、
-//      粒子の位置など）は止めない。場所は、引いた所（const v = mr() の行）を返す。
-// 音を鳴らす関数は、src/lib/audio.ts の s で始まる export と、本体が if(!sndReady())return で始まる関数（function の宣言と、名前を付けた関数の式・矢印関数）。
+//      粒子の位置など）は止めない。場所は、引いた所（const v = visualRandom() の行）を返す。
+// 音を鳴らす関数は、s で始まる export と、本体が if(!sndReady())return で始まる関数（function の宣言と、名前を付けた関数の式・矢印関数）。
 // 変数は、関数の中で宣言した物だけを追う（名前がどの宣言を指すかは eslint-scope で見分ける。中の関数から読む所も数える）。追いきれない形（見ない）：
 //   - モジュールの一番外の変数：ほかのファイルからも読まれうるので、読む所を全部は見られず、音だけに使うかを決められない
-//   - 関数の引数と返り値を経る形（play(mr()) で、play が引数を音だけに使う、など）、関数の値を経る形（const g = () => k * v; … sDrip(0, 0, g())。
+//   - 関数の引数と返り値を経る形（play(visualRandom()) で、play が引数を音だけに使う、など）、関数の値を経る形（const g = () => k * v; … sDrip(0, 0, g())。
 //     中の関数の本体は値に数えない。const g = () => { spawn(v); } を音の引数の中で呼んでも、v を音に使うとは言えないため）と、
-//     オブジェクトの欄を経る形（m.t = mr(); … sDrip(0, 0, m.t)）
+//     オブジェクトの欄を経る形（m.t = visualRandom(); … sDrip(0, 0, m.t)）
 //   今の src/ で、引数を音だけに使う関数（音を鳴らす関数のほか）は grabItem（位置を渡す）くらいで、一番外の変数とオブジェクトの欄にも、
-//   見た目の乱数を入れて音に使う物は無いので、そこまでは追わない。src/lib/audio.ts と詠唱の声は、別に丸ごと調べる（audio.test.mjs）。
+//   見た目の乱数を入れて音に使う物は無いので、そこまでは追わない。詠唱を含む音の実装は別途検査する。
 import { parseAst } from 'vite';
 import * as eslintScope from 'eslint-scope';
 
-const VISUAL = ['mr', 'mpick', 'roll', 'Math.random'];
-const TIME = /\bclock\.time\b|\bperformance\.now\(|\bcurrentTime\b/;
+const VISUAL = ['visualRandom', 'pickVisual', 'roll', 'Math.random'];
+const TIME = /\bclock\.gameTimeSeconds\b|\bperformance\.now\(|\bcurrentTime\b/;
 // 木の部分ごとの子（何度も歩くので、一度作ったら覚えておく。range は eslint-scope のために足す位置で、子ではない）
 const kidCache = new WeakMap();
 const kids = (n) => {
@@ -74,7 +74,7 @@ const isGuard = (st) =>
   st.test.argument.type === 'CallExpression' &&
   nameOf(st.test.argument) === 'sndReady';
 
-// n の中で、names の物を呼ぶ所（mr()）と、関数の値として使う所（shuffle(a, mr)）。宣言の名前・欄の名前・import の名前は数えない
+// n の中で、names の物を呼ぶ所（visualRandom()）と、関数の値として使う所（shuffle(a, visualRandom)）。宣言の名前・欄の名前・import の名前は数えない
 const refCache = new WeakMap();
 function valueRefs(n, names) {
   let byNames = refCache.get(n);
@@ -133,7 +133,7 @@ const inside = (x, n) => x.start >= n.start && x.end <= n.end;
 
 /**
  * files：[{ name, text }]（.ts は TypeScript として、ほかは JS として読む）。
- * audioNames：src/lib/audio.ts の音を鳴らす関数の名前。返り値：['name:行 どの形'] の一覧（見つかった音を鳴らす関数の名前も返す）
+ * audioNames は発音関数名。違反箇所と検出した関数名を返す。
  */
 export function soundRandomCheck(files, audioNames) {
   const parsed = files.map(({ name, text }) => ({ name, text, ast: parseAst(text, { lang: name.endsWith('.ts') ? 'ts' : 'js' }) }));
@@ -183,7 +183,7 @@ export function soundRandomCheck(files, audioNames) {
     });
     return found;
   };
-  // 時刻と入れる先を比べる条件か。比べた結果や入れる先を変数に入れてから使う形（const due = clock.time > m.t、const due = m.t; … clock.time > due）も数える
+  // 時刻と入れる先を比べる条件か。比べた結果や入れる先を変数に入れてから使う形（const due = clock.gameTimeSeconds > m.t、const due = m.t; … clock.gameTimeSeconds > due）も数える
   const gateTest = (p, test, t) => {
     const timed = TIME.test(textOf(p, test));
     if (timed && mentions(p, test, t)) return true;
@@ -285,7 +285,7 @@ export function soundRandomCheck(files, audioNames) {
     const sm = p.sm;
     // モジュールの一番外の変数は追わない（ほかのファイルからも読まれうるので、読む所を全部は見られない）
     const vars = sm.scopes.flatMap((sc) => sc.variables).filter((v) => v.scope.variableScope.type === 'function');
-    // 変数に入る値の式。分割代入（const [a, b] = [mr(), 0.3]）は、名前ごとに、入る値の式だけ（分からない形は、右の式全体）
+    // 変数に入る値の式。分割代入（const [a, b] = [visualRandom(), 0.3]）は、名前ごとに、入る値の式だけ（分からない形は、右の式全体）
     const patOf = new Map(); // 右の式 → 左の形
     walk(p.ast, (n) => {
       if (n.type === 'VariableDeclarator' && n.init) patOf.set(n.init, n.id);
@@ -368,7 +368,7 @@ export function soundRandomCheck(files, audioNames) {
         })
       ) {
         // 時刻と同じ式の中の値だけを見る。オブジェクトと配列は、値が入っている欄・要素の中に時刻がある時だけ
-        // （o.next = { t: clock.time + mr() } の mr() は見る。b.morph = { from, t0: clock.time } の from は時刻ではない）
+        // （o.next = { t: clock.gameTimeSeconds + visualRandom() } の visualRandom() は見る。b.morph = { from, t0: clock.gameTimeSeconds } の from は時刻ではない）
         const right = n.expression.right;
         const slotOf = (r) => {
           let slot = right;

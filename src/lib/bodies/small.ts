@@ -1,14 +1,27 @@
-// 小さな生き物の形と、古い形（古いトロルも）。
 import { nth } from '../array.ts';
 import type { Color } from '../color.ts';
-import { mpick, mr } from '../random.ts';
+import { pickVisual, visualRandom } from '../random.ts';
 import { clamp } from '../rng.ts';
-import { type Body, type BodyType, type Extra, type Ramp, type Vec3, SCALE, BRASS, GOLD, SKINR, adder, cpt, q2, q3 } from './kit.ts';
+import {
+  type Body,
+  type BodyType,
+  type Extra,
+  type Ramp,
+  type Vec3,
+  SCALE,
+  BRASS,
+  GOLD,
+  SKINR,
+  adder,
+  addColoredGlyph,
+  createBodyBuilder,
+  createSolidBodyBuilder,
+} from './kit.ts';
 
 // ピンクゼリー：裾の広がった、しずく形のぶよぶよした体。表面は暗めにして、中に飲み込んだ物（骨・泡・核）が透けて見えるようにする。
 // 輪の高さは、行の数 ROWS を決めて等しく割る（てっぺんまで届くように）。
 export function jellyForm(ty: BodyType): Body {
-  const { S, pts, put, lit } = q2(ty),
+  const { S, pts, put, lit } = createBodyBuilder(ty),
     C = ty.col,
     DEEP: Color = [C[0] * 0.75, C[1] * 0.45, C[2] * 0.7],
     GEL: Ramp = ['.', '.', ':', 'o', 'o'],
@@ -57,7 +70,7 @@ export function jellyForm(ty: BodyType): Body {
     nb = Math.round((2 * Math.PI * RB) / (S * 1.25));
   for (let k = 0; k < nb; k++) {
     const a = (k / nb) * Math.PI * 2;
-    lit(Math.cos(a) * RB, 0.01, Math.sin(a) * RB, mpick(['~', '-', '~', '.']), 0.85, 0.75, DEEP, 'jel');
+    lit(Math.cos(a) * RB, 0.01, Math.sin(a) * RB, pickVisual(['~', '-', '~', '.']), 0.85, 0.75, DEEP, 'jel');
   }
   // 中の物（体の内側。表面の暗い文字の間から透ける）
   // 核：濃い色の塊
@@ -71,10 +84,10 @@ export function jellyForm(ty: BodyType): Body {
   lit(0.16, 0.2, -0.12, '@', 1.1, 1.1, BONE_C, 'jel');
   // 泡：明るい小さな粒
   for (let k = 0; k < 7; k++) {
-    const y = 0.12 + mr() * 0.45,
-      rr = rad(y) * (0.25 + mr() * 0.45),
-      a = mr() * Math.PI * 2;
-    lit(Math.cos(a) * rr, y, Math.sin(a) * rr, mpick(['o', '.', 'o']), 0.6, 1.3, [1, 0.8, 0.9], 'jel');
+    const y = 0.12 + visualRandom() * 0.45,
+      rr = rad(y) * (0.25 + visualRandom() * 0.45),
+      a = visualRandom() * Math.PI * 2;
+    lit(Math.cos(a) * rr, y, Math.sin(a) * rr, pickVisual(['o', '.', 'o']), 0.6, 1.3, [1, 0.8, 0.9], 'jel');
   }
   return pts;
 }
@@ -84,9 +97,9 @@ export function jellyForm(ty: BodyType): Body {
 // 色は、張った上の明るい黄緑から、腹の濁った黄土色へ移し、縦の6つのふくらみを1つおきに暗くする（一色だと、丸みも向きも読めないため）。
 // 皮の明るさは put より柔らかく当てる（put のままだと、下半分が細かい点ばかりになり、袋に見えない）。
 // 体の点・目・口・粒の位置は、どれも同じ式 surf から出す（表面からの距離を合わせるため）。
-// 動き（src/lib/bodies/draw.ts の 'bloat'）は、全体がゆっくり膨らみ縮み、触手は fh（先ほど 1）に合わせて、1本ずつ（ti が触手の番号）揃って揺れる。
+// 動き（'bloat'）は、全体がゆっくり膨らみ縮み、触手は fh（先ほど 1）に合わせて、1本ずつ（ti が触手の番号）揃って揺れる。
 export function bloatForm(ty: BodyType): Body {
-  const { S, pts, lit } = q2(ty),
+  const { S, pts, lit } = createBodyBuilder(ty),
     C = ty.col,
     TOP: Color = [Math.min(1, C[0] * 1.3), C[1], Math.min(1, C[2] * 1.5)],
     MID: Color = [C[0] * 0.9, C[1] * 0.9, C[2] * 0.7],
@@ -244,9 +257,9 @@ export function bloatForm(ty: BodyType): Body {
 // ウィル・オ・ウィスプ：宙に浮く人魂。丸く光る頭と、その後ろから上へなびいて細くなる炎の尾。
 // 正面からは、玉の上に炎が立つしずく形に、横からは、尾を引く玉に見える。
 // 色は、頭の水色、中の白い芯、尾の青から先の紫へ移す（一色だと形が読めないため）。点の間を空ける（詰めると、粒の山に見える）。
-// 動き（src/lib/bodies/draw.ts の 'wisp'）は、点ごとの fh（尾の先ほど 1）に合わせて揺れ、進む時は後ろへなびく。
+// 動き（'wisp'）は、点ごとの fh（尾の先ほど 1）に合わせて揺れ、進む時は後ろへなびく。
 export function wispForm(ty: BodyType): Body {
-  const { S, pts, lit } = q2({ scale: ty.scale * 1.5 }),
+  const { S, pts, lit } = createBodyBuilder({ scale: ty.scale * 1.5 }),
     C = ty.col,
     BLUE: Color = [C[0] * 0.45, C[1] * 0.5, C[2]],
     HEAD: Color = [C[0] * 0.55, C[1] * 0.95, C[2]],
@@ -280,9 +293,9 @@ export function wispForm(ty: BodyType): Body {
     lit(Math.cos(a) * S * 0.68, Math.sin(a) * S * 0.68, HZ + 0.04 * (k % 2 ? 1 : -1), '*', 0.85, 1.4, CORE, 'wisp', wisp(0.15));
   }
   // 尾：頭の後ろから上へなびく炎。輪の数を決めて等しく割り（先まで届くように）、青から紫へ、細く暗くなる
-  const TR = 10;
-  for (let i = 0; i <= TR; i++) {
-    const f = i / TR,
+  const defineTrait = 10;
+  for (let i = 0; i <= defineTrait; i++) {
+    const f = i / defineTrait,
       [cx, cy, cz] = spine(f),
       w = width(f),
       n = Math.max(1, Math.round((2 * Math.PI * w) / (S * 1.2))),
@@ -306,7 +319,7 @@ export function wispForm(ty: BodyType): Body {
 }
 
 export function eelForm(ty: BodyType): Body {
-  const { S, pts, put, lit, ell } = q3({ scale: 1.5 }),
+  const { S, pts, put, lit, ell } = createSolidBodyBuilder({ scale: 1.5 }),
     C = ty.col,
     DARK: Color = [C[0] * 0.8, C[1] * 0.8, C[2] * 0.9],
     BELLY: Color = [0.45, 1.0, 0.85],
@@ -374,7 +387,17 @@ export function snakeForm(ty: BodyType): Body {
     const l = Math.hypot(nx, ny, nz) || 1,
       d = (nx * LD[0] + ny * LD[1] + nz * LD[2]) / l,
       i = clamp(0.2 + 0.8 * Math.max(0, d), 0, 1);
-    cpt(pts, x, y, z, nth(ramp, Math.min(ramp.length - 1, Math.floor(i * ramp.length))), S, (0.35 + 0.7 * i) * bk, col, 'slither');
+    addColoredGlyph(
+      pts,
+      x,
+      y,
+      z,
+      nth(ramp, Math.min(ramp.length - 1, Math.floor(i * ramp.length))),
+      S,
+      (0.35 + 0.7 * i) * bk,
+      col,
+      'slither',
+    );
   };
   // 背骨を長さで等しく割る（細かい表から、長さ ST ごとの t を拾う）
   const FINE = 400,
@@ -429,7 +452,7 @@ export function snakeForm(ty: BodyType): Body {
         tri = 1 - Math.abs(2 * d - 1),
         q = Math.abs(Math.atan2(ca, sa));
       // 首の黄色い輪（頭と胴の境）。どの向きからも見えるように明るさを決めて置く
-      if (fromHead < 0.1) cpt(pts, x, y, z, k % 2 ? '#' : '%', S, 0.75, COLLAR, 'slither');
+      if (fromHead < 0.1) addColoredGlyph(pts, x, y, z, k % 2 ? '#' : '%', S, 0.75, COLLAR, 'slither');
       else if (sa < -0.35) put(x, y, z, ox, oy, oz, BELLY_R, BELLY);
       else if (rr > 0.03 && q < 1.3 * tri) put(x, y, z, ox, oy, oz, BACK_R, DARK, 0.85);
       else put(x, y, z, ox, oy, oz, BACK_R, C);
@@ -471,7 +494,7 @@ export function snakeForm(ty: BodyType): Body {
       sa = 0.6,
       nl = Math.hypot(ca / w, sa / hh),
       out = 0.012;
-    cpt(
+    addColoredGlyph(
       pts,
       sd * (ca * w + (out * ca) / w / nl),
       SNAKE.cy(h) + sa * hh + (out * sa) / hh / nl,
@@ -489,12 +512,12 @@ export function snakeForm(ty: BodyType): Body {
     [0.07, '-'],
     [0.11, '<'],
   ] as const)
-    cpt(pts, 0, SNAKE.cy(1) - 0.012, SNAKE.z(1) + z, ch, S * 0.8, 1.6, [0.95, 0.3, 0.3], 'tongue');
+    addColoredGlyph(pts, 0, SNAKE.cy(1) - 0.012, SNAKE.z(1) + z, ch, S * 0.8, 1.6, [0.95, 0.3, 0.3], 'tongue');
   return pts;
 }
 /** ノーム：小柄で丸い町の人。先の折れた赤い三角帽、胸までの白いひげと丸い鼻、青い上着に革帯、茶の長靴、右手に角灯 */
 export function gnomeForm(): Body {
-  const { S, pts, lit, stroke, ell, tube } = q3({ scale: 1.4 }),
+  const { S, pts, lit, stroke, ell, tube } = createSolidBodyBuilder({ scale: 1.4 }),
     SKIN: Color = [0.85, 0.65, 0.48],
     COAT: Color = [0.26, 0.36, 0.66],
     HAT: Color = [0.8, 0.24, 0.22],
@@ -549,7 +572,7 @@ export function gnomeForm(): Body {
 }
 
 export function fishForm(ty: BodyType): Body {
-  const { S, pts, lit, ell } = q3({ scale: 1.5 }),
+  const { S, pts, lit, ell } = createSolidBodyBuilder({ scale: 1.5 }),
     C = ty.col,
     DEEP: Color = [C[0] * 0.55, C[1] * 0.6, C[2] * 0.75],
     GLOW: Color = [1.0, 0.95, 0.6];
@@ -603,7 +626,7 @@ export const shroomCap = {
   },
 };
 export function shroomForm(ty: BodyType): Body {
-  const { S, pts, put, lit, ell, tube } = q3({ scale: ty.scale * 1.4 }),
+  const { S, pts, put, lit, ell, tube } = createSolidBodyBuilder({ scale: ty.scale * 1.4 }),
     C = ty.col,
     CAP: Color = [C[0] * 0.85, C[1] * 0.75, C[2] * 0.9],
     GILL: Color = [C[0] * 0.55, C[1] * 0.4, C[2] * 0.6],
@@ -685,7 +708,7 @@ export function shroomForm(ty: BodyType): Body {
 
 // ギタイムシ：巻物に化ける虫。背中に、開いた巻物（両側に巻いた軸・字の並ぶ紙）を背負う。頭は前に低く、長い触角が前へ伸びる
 export function crabForm(ty: BodyType): Body {
-  const { S, pts, put, lit, stroke, ell } = q3({ scale: ty.scale * 1.5 }),
+  const { S, pts, put, lit, stroke, ell } = createSolidBodyBuilder({ scale: ty.scale * 1.5 }),
     SHELL: Color = [0.42, 0.28, 0.17],
     LEG: Color = [0.5, 0.33, 0.2],
     PAPER: Color = [0.9, 0.82, 0.6],
@@ -804,7 +827,7 @@ export function critterForm(ty: { form?: string }): Body {
       const y = 1 - (2 * (i + 0.5)) / 10,
         rr = Math.sqrt(1 - y * y),
         a = i * 2.39996;
-      add(Math.cos(a) * rr * 0.2, 0.28 + y * 0.1, Math.sin(a) * rr * 0.2, mpick(['&', '%', 'o']), 0.14, 1.1, 'body');
+      add(Math.cos(a) * rr * 0.2, 0.28 + y * 0.1, Math.sin(a) * rr * 0.2, pickVisual(['&', '%', 'o']), 0.14, 1.1, 'body');
     }
     add(0.07, 0.38, 0.18, 'o', 0.1, 2.4, 'head');
     add(-0.07, 0.38, 0.18, 'o', 0.1, 2.4, 'head');
@@ -824,7 +847,7 @@ export function spiderForm(): Body {
     const y = 1 - (2 * (i + 0.5)) / 10,
       rr = Math.sqrt(1 - y * y),
       a = i * 2.39996;
-    add(Math.cos(a) * rr * 0.22, 0.42 + y * 0.16, -0.18 + Math.sin(a) * rr * 0.26, mpick(['%', '&', 'o']), 0.15, 1.0, 'body');
+    add(Math.cos(a) * rr * 0.22, 0.42 + y * 0.16, -0.18 + Math.sin(a) * rr * 0.26, pickVisual(['%', '&', 'o']), 0.15, 1.0, 'body');
   }
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
@@ -868,7 +891,7 @@ export function bogForm(): Body {
     const y = (i + 0.5) / 22,
       rr = Math.sqrt(1 - y * y) * 0.55,
       a = i * 2.39996;
-    add(Math.cos(a) * rr, y * 0.75, Math.sin(a) * rr, mpick(['%', '&', '#', '~', 'o']), 0.2, 0.9, 'body');
+    add(Math.cos(a) * rr, y * 0.75, Math.sin(a) * rr, pickVisual(['%', '&', '#', '~', 'o']), 0.2, 0.9, 'body');
   }
   add(0.14, 0.62, 0.4, 'o', 0.14, 3.0, 'head');
   add(-0.14, 0.62, 0.4, 'o', 0.14, 3.0, 'head');
@@ -883,7 +906,7 @@ export function krakenForm(): Body {
     const y = 1 - (2 * (i + 0.5)) / 16,
       rr = Math.sqrt(1 - y * y),
       a = i * 2.39996;
-    add(Math.cos(a) * rr * 0.6, y * 0.35, Math.sin(a) * rr * 0.6, mpick(['%', '&', 'o', '8']), 0.24, 0.7, 'body');
+    add(Math.cos(a) * rr * 0.6, y * 0.35, Math.sin(a) * rr * 0.6, pickVisual(['%', '&', 'o', '8']), 0.24, 0.7, 'body');
   }
   add(0.2, 0.15, 0.45, 'O', 0.22, 3.0, 'head');
   add(-0.2, 0.15, 0.45, 'O', 0.22, 3.0, 'head');
@@ -899,14 +922,14 @@ export function trollForm(): Body {
     const y = 1 - (2 * (i + 0.5)) / 9,
       rr = Math.sqrt(1 - y * y),
       a = i * 2.39996;
-    add(Math.cos(a) * rr * 0.15, 1.26 + y * 0.14, 0.24 + Math.sin(a) * rr * 0.15, mpick([L, '%', '*']), 0.15, 1.5, 'head');
+    add(Math.cos(a) * rr * 0.15, 1.26 + y * 0.14, 0.24 + Math.sin(a) * rr * 0.15, pickVisual([L, '%', '*']), 0.15, 1.5, 'head');
   }
   for (let k = 0; k < 5; k++) {
     const yy = 0.88 + k * 0.1,
       lean = k * 0.045;
     for (let j = 0; j < 8; j++) {
       const a = (j / 8) * Math.PI * 2;
-      add(Math.cos(a) * 0.26, yy, Math.sin(a) * 0.17 + lean, mpick(['%', '&', '#', L]), 0.16, 1.0, 'body');
+      add(Math.cos(a) * 0.26, yy, Math.sin(a) * 0.17 + lean, pickVisual(['%', '&', '#', L]), 0.16, 1.0, 'body');
     }
   }
   for (const sd of [-1, 1]) {
@@ -917,7 +940,7 @@ export function trollForm(): Body {
         sd * (0.34 + f * 0.05),
         1.3 - f * 1.05,
         0.12 + f * 0.06,
-        mpick([L, '|', '%', sd < 0 ? '/' : '\\\\']),
+        pickVisual([L, '|', '%', sd < 0 ? '/' : '\\\\']),
         0.15,
         1.0,
         sd < 0 ? 'armL' : 'armR',
@@ -927,9 +950,9 @@ export function trollForm(): Body {
     for (let k = 0; k < 3; k++) add(sd * (0.36 + k * 0.05), 0.22 - k * 0.03, 0.2, 'v', 0.12, 1.0, sd < 0 ? 'armL' : 'armR', 1.3);
     for (let k = 0; k < 5; k++) {
       const f = k / 4;
-      add(sd * 0.14, 0.82 - f * 0.74, 0, mpick(['|', '!', '#']), 0.17, 0.95, sd < 0 ? 'legL' : 'legR', 0.82);
+      add(sd * 0.14, 0.82 - f * 0.74, 0, pickVisual(['|', '!', '#']), 0.17, 0.95, sd < 0 ? 'legL' : 'legR', 0.82);
     }
-    for (let k = 0; k < 4; k++) add(sd * (0.2 + k * 0.04), 1.25 - k * 0.12, -0.05, mpick(['"', ',', ';']), 0.12, 0.9, 'body');
+    for (let k = 0; k < 4; k++) add(sd * (0.2 + k * 0.04), 1.25 - k * 0.12, -0.05, pickVisual(['"', ',', ';']), 0.12, 0.9, 'body');
   }
   add(0, 1.3, 0.33, L, 0.4, 3.0, 'core');
   return pts;

@@ -1,7 +1,4 @@
-// テストの道具：偽の Web Audio（AudioContext）。作った部品・値の書き込み・つなぎ方・鳴らす時刻を、全部 log に記録する。
-// Node には Web Audio が無いので、音を鳴らす処理（src/lib/audio.ts）は、これを SND.ctx に入れて確かめる。
-//   const log = []; SND.ctx = fakeAudio(log);  …  log は [部品, 欄, したこと, 値…] の並び
-// 部品の名前は、作った順の番号つき（gain0・osc1 など）。state は 'running'（鳴らせる）か 'suspended'（止まっている）。
+// Web Audio の呼び出しを記録する。同じ種類の部品は作成順で区別する。
 // 本物と同じく、音の値（AudioParam）に数でない値（NaN・Infinity）を入れると TypeError を出す。panner が false なら、左右の部品（createStereoPanner）が無い
 /** window.AudioContext の代わり（new で呼ばれると、偽の Web Audio を返す） */
 export function fakeAudioClass(log, state = 'running', panner = true) {

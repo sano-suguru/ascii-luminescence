@@ -1,15 +1,14 @@
-// 動かない物が灯りをさえぎる計算（src/lib/shadecast.ts）：壁・柱・備品の向こうに光が届かず、手前と開いた所には届くか。
 import { describe, expect, it } from 'vitest';
 import { Props, castMap, castWalls, openTo } from '../../src/lib/shadecast.ts';
-import { CELL, MW, NCELL, TF, TP, TW } from '../../src/lib/world.ts';
+import { CELL, MAP_WIDTH, CELL_COUNT, TILE_FLOOR, TILE_PILLAR, TILE_WALL } from '../../src/lib/world.ts';
 
 /** 縦横 3 から 20 のマスが床の、広い部屋。put で、マスの種類を置き換える */
 const room = (put = {}) => {
-  const t = new Uint8Array(NCELL).fill(TW);
-  for (let z = 3; z <= 20; z++) for (let x = 3; x <= 20; x++) t[z * MW + x] = TF;
+  const t = new Uint8Array(CELL_COUNT).fill(TILE_WALL);
+  for (let z = 3; z <= 20; z++) for (let x = 3; x <= 20; x++) t[z * MAP_WIDTH + x] = TILE_FLOOR;
   for (const [k, v] of Object.entries(put)) {
     const [x, z] = k.split(',').map(Number);
-    t[z * MW + x] = v;
+    t[z * MAP_WIDTH + x] = v;
   }
   return t;
 };
@@ -27,7 +26,7 @@ describe('壁と柱', () => {
     expect([...out]).toEqual([5, 5, 5, 5]);
   });
   it('壁と柱の向こうには届かず、手前と横には届く', () => {
-    for (const kind of [TW, TP]) {
+    for (const kind of [TILE_WALL, TILE_PILLAR]) {
       const m = castMap(L, room({ '13,10': kind }), new Props());
       expect(at(m, 12, 10)).toBe(1);
       expect(at(m, 15, 10)).toBe(0);

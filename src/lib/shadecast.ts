@@ -1,9 +1,9 @@
 // 動かない物（壁・柱・像や家具）が灯りをさえぎる計算。灯りから見た向きごとに、壁までの距離と、その手前の備品までの距離と高さを調べておき（castWalls・castProps）、
 // 文字のある点まで光が届く割合を、その表から読む（openTo）。文字ごとに線を引かないので、階を組み立てる間に全部の文字を調べられる。
-// 階の灯りは src/lib/build.ts の buildWorld（組み立ての時に1回）、動く灯りは src/lib/shades.ts の updateShades（毎フレーム、壁だけ）が使う。
-// 見た目だけに使う。遊びの明るさは、マスごとの src/lib/light.ts の computeVis のまま。乱数は引かない。状態の入れ物には頼らない。
+// 階の灯りは buildWorld（組み立ての時に1回）、動く灯りは updateShades（毎フレーム、壁だけ）が使う。
+// 見た目だけに使う。遊びの明るさは、マスごとの computeVis のまま。乱数は引かない。状態の入れ物には頼らない。
 import { nth } from './array.ts';
-import { CELL, MH, MW, TP, TW } from './world.ts';
+import { CELL, MAP_HEIGHT, MAP_WIDTH, TILE_PILLAR, TILE_WALL } from './world.ts';
 
 /** 向きの数（階の灯り） */
 export const DIRS = 512;
@@ -51,12 +51,12 @@ export function castWalls(
         iz += sz;
       }
       if (t >= far) break;
-      const kind = ix < 0 || iz < 0 || ix >= MW || iz >= MH ? TW : tile[iz * MW + ix];
-      if (kind === TW) {
+      const kind = ix < 0 || iz < 0 || ix >= MAP_WIDTH || iz >= MAP_HEIGHT ? TILE_WALL : tile[iz * MAP_WIDTH + ix];
+      if (kind === TILE_WALL) {
         d = t;
         break;
       }
-      if (kind === TP) {
+      if (kind === TILE_PILLAR) {
         // 柱：マスの真ん中の円
         const px = (ix + 0.5) * CELL - x,
           pz = (iz + 0.5) * CELL - z,
@@ -74,16 +74,16 @@ export function castWalls(
 
 /** 備品の高さの目の細かさ（1マスを分ける数） */
 const FINE_CELL = 5,
-  GW = MW * FINE_CELL,
+  GW = MAP_WIDTH * FINE_CELL,
   STEP = CELL / FINE_CELL;
 /** 備品の高さの表：床から立つ備品の文字のある所の、一番高い所（m。無ければ 0） */
 export class Props {
-  readonly top = new Float32Array(GW * MH * FINE_CELL);
-  private readonly low = new Float32Array(GW * MH * FINE_CELL).fill(99);
+  readonly top = new Float32Array(GW * MAP_HEIGHT * FINE_CELL);
+  private readonly low = new Float32Array(GW * MAP_HEIGHT * FINE_CELL).fill(99);
   private static at(x: number, z: number): number {
     const i = Math.floor(x / STEP),
       j = Math.floor(z / STEP);
-    return i < 0 || j < 0 || i >= GW || j >= MH * FINE_CELL ? -1 : j * GW + i;
+    return i < 0 || j < 0 || i >= GW || j >= MAP_HEIGHT * FINE_CELL ? -1 : j * GW + i;
   }
   /** 備品の文字を1つ足す */
   add(x: number, y: number, z: number): void {

@@ -1,8 +1,3 @@
-// 見た物の記録・図鑑・試しの間（src/lib/gallery.ts）の単体テスト。
-// 指紋は、gallery-cases.mjs の場合の結果。
-// 動きを意図して変えた時や、場合の入力を変えた時は、変わり方を確かめてから作り直す（何が変わったかは、コミットと PR に書く）。
-// 部屋は Node で本物の迷宮を生成するので、迷宮の生成を変えると、この指紋も変わる（その時は generate.test.ts の指紋と一緒に作り直す）。
-// テストを .mjs で書くのは、偽の画面の部品・描く画面を、本物の型に合わせられないため。
 import { describe, expect, it } from 'vitest';
 import * as GA from '../../src/lib/gallery.ts';
 import { caseOut } from './case-out.mjs';

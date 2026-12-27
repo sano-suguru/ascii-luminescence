@@ -1,4 +1,3 @@
-// src/lib/array.ts（配列と表を読む道具）の単体テスト
 import { describe, expect, it } from 'vitest';
 import { lookup, nth } from '../../src/lib/array.ts';
 

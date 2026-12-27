@@ -1,10 +1,9 @@
-// 護符の、動きが戦いにつながる効き目（src/lib/charms.ts）と、恩恵の選択肢（src/lib/panels.ts の blessUseful）の単体テスト。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CHARM, chargeRun, charmMult, lampSlow, passAilment, rollBump, wardTake } from '../../src/lib/charms.ts';
-import { MTYPES } from '../../src/lib/creatures.ts';
+import { MONSTER_TYPES } from '../../src/lib/creatures.ts';
 import { applyHit, wallSlam } from '../../src/lib/combat.ts';
 import { levelChoices, blessUseful } from '../../src/lib/panels.ts';
-import { adv, clock, gear, here, lantern, player } from '../../src/lib/state.ts';
+import { adventure, clock, gear, currentLocation, lantern, player } from '../../src/lib/state.ts';
 
 const hands = (...b) => ({
   L: { atk: null, slots: [null, null], slotN: 2 },
@@ -14,20 +13,20 @@ const hands = (...b) => ({
 const wear = (...b) => {
   gear.hands = hands(...b);
 };
-const mob = (o = {}) => ({ key: 'O', ty: MTYPES.O, x: 1.5, y: 0, z: 0, hp: 50, maxHp: 50, noticed: true, form: [], ...o });
+const mob = (o = {}) => ({ key: 'O', ty: MONSTER_TYPES.O, x: 1.5, y: 0, z: 0, hp: 50, maxHp: 50, noticed: true, form: [], ...o });
 const save = {};
 beforeEach(() => {
-  save.monsters = here.monsters;
-  save.run = adv.runState;
-  adv.runState = { bodyOpen: 2, taken: {} };
+  save.monsters = currentLocation.monsters;
+  save.run = adventure.runState;
+  adventure.runState = { bodyOpen: 2, taken: {} };
   Object.assign(player, { x: 0, z: 0, hp: 40, roll: null, runT: 0, runHit: 0, runEnd: 0, wardAt: 0 });
-  clock.time = 100;
+  clock.gameTimeSeconds = 100;
   gear.bag = [];
-  here.monsters = [];
+  currentLocation.monsters = [];
 });
 afterEach(() => {
-  here.monsters = save.monsters;
-  adv.runState = save.run;
+  currentLocation.monsters = save.monsters;
+  adventure.runState = save.run;
   gear.hands = null;
   gear.bag = [];
 });
@@ -35,7 +34,7 @@ describe('護符', () => {
   it('着けていなければ、何も変わらない', () => {
     wear();
     const m = mob({ noticed: false });
-    here.monsters = [m];
+    currentLocation.monsters = [m];
     chargeRun(5, true);
     expect([charmMult(m), lampSlow(m), wardTake(10)]).toEqual([1, 1, 10]);
   });
@@ -47,11 +46,11 @@ describe('護符', () => {
     chargeRun(0.2, true);
     expect(charmMult(m)).toBe(CHARM.swift.mult[1]);
     expect(charmMult(mob())).toBe(CHARM.swift.mult[1]); // 同じ一振りが当たった別の敵
-    clock.time += 0.3;
+    clock.gameTimeSeconds += 0.3;
     expect(charmMult(m)).toBe(1);
     // 止まると、勢いは消える
     chargeRun(2, true);
-    clock.time += 1;
+    clock.gameTimeSeconds += 1;
     chargeRun(0.1, false);
     expect(charmMult(m)).toBe(1);
   });
@@ -71,28 +70,28 @@ describe('護符', () => {
     const a = mob({ st: { burn: 1, poison: 4 } }),
       b = mob({ x: 3 }),
       c = mob({ x: 5 });
-    here.monsters = [a, b, c];
+    currentLocation.monsters = [a, b, c];
     passAilment(a);
     expect([b.st.burn, b.st.poison, c.st]).toEqual([3, 4, undefined]);
   });
   it('守り：輪が戻るまでは一度だけ半分にし、まわりを押し返す', () => {
     wear('ward');
-    const m = mob({ ty: MTYPES.k, wind: 0.5 });
-    here.monsters = [m];
+    const m = mob({ ty: MONSTER_TYPES.k, wind: 0.5 });
+    currentLocation.monsters = [m];
     expect(wardTake(10)).toBe(5);
     expect([m.kx > 1, m.wind]).toEqual([true, 0]);
     expect(wardTake(10)).toBe(10);
-    clock.time += CHARM.ward.back[1] + 0.1;
+    clock.gameTimeSeconds += CHARM.ward.back[1] + 0.1;
     expect(wardTake(10)).toBe(5);
   });
   it('身軽：1回の転がりで、同じ敵には1度だけ体当たりする', () => {
     wear('roll');
     const m = mob({ x: 0.8 });
-    here.monsters = [m];
+    currentLocation.monsters = [m];
     rollBump();
     expect(m.hp).toBe(50);
     player.roll = { t: 0, dx: 1, dz: 0 };
-    adv.runStats = { kills: 0 };
+    adventure.runStats = { kills: 0 };
     rollBump();
     rollBump();
     expect(m.hp).toBe(50 - CHARM.roll.dmg[1]);
@@ -121,7 +120,7 @@ describe('武器の特性', () => {
   const spec = (tr) => ({ atk: 'orb', elem: null, tr, aff: {} });
   const hit = (tr) => {
     const m = mob({ hp: 100, maxHp: 100 });
-    here.monsters = [m];
+    currentLocation.monsters = [m];
     applyHit(m, 20, spec(tr));
     return 100 - m.hp;
   };
@@ -131,7 +130,7 @@ describe('武器の特性', () => {
   });
   it('押し返し：付いていれば、壁に打ちつけた時に傷つけて構えを崩す。付いていなければ何も起きない', () => {
     const m = mob({ hp: 50, wind: 0.4, lastKnock: 1 });
-    here.monsters = [m];
+    currentLocation.monsters = [m];
     wallSlam(m, 3);
     expect([m.hp, m.wind]).toEqual([50, 0.4]);
     m.lastKnock = 2.1;

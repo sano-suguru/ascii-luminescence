@@ -1,10 +1,5 @@
-// 言葉（日本語・英語）。ゲームの中では、文言も名前も日本語のまま持ち、画面に出す時に say で、選んだ言葉に引く。
-// 日本語の文をそのまま鍵にして、src/lib/lang/ の表を引く（日本語の時は、表を引かずにそのまま返す。なので、状態・保存・指紋は言葉で変わらない）。
-//   say('設定')・say`${名前}を倒した。`   画面に出す文。差し込む物（文字列）も、表にあれば引く
-//   jp`${王}の墓`                         状態に持つ文（年代記・死因など）。日本語のまま返し、後で say に渡せば、その時の言葉に引ける
-// 表の書き方（冠詞・複数の印）と、言葉の決まり（用語）は src/lib/lang/en.ts の頭。足りない文は tests/unit/lang.test.mjs と tests/english.mjs が見つける。
-// ほかのモジュールを読まない（どの表のモジュールからも読まれるので、輪にならないように）。
-// 言葉を足す時は、src/lib/lang/ に表を置き、LANGS に1行足す。
+// 言語を変えても保存と指紋が変わらないよう、状態に持つ文は jp で日本語のまま残し、表示時に say で訳す。
+// 表の側からも使うので、循環を避けるためにゲームの状態に依存させない。
 import { EN } from './lang/en.ts';
 
 interface Lang {
@@ -87,7 +82,6 @@ const put = (tpl: string, args: readonly Arg[], off: number): string =>
     return fill(mark ?? '', typeof v === 'string' ? word(v) : String(v ?? ''));
   });
 
-// 年代記の名前（src/lib/history.ts の音の表）を、ローマ字にする
 const KANA: Readonly<Record<string, string>> = {
   ア: 'a',
   カ: 'ka',

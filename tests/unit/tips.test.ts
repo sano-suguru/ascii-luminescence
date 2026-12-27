@@ -1,6 +1,5 @@
-// 倒れた後の一言（src/lib/tips.ts）：死因の文から、合う一言を選ぶか
 import { expect, it } from 'vitest';
-import { MTYPES } from '../../src/lib/creatures.ts';
+import { MONSTER_TYPES } from '../../src/lib/creatures.ts';
 import { MOVES } from '../../src/lib/moves.ts';
 import { tipFor } from '../../src/lib/tips.ts';
 
@@ -15,6 +14,6 @@ it('名前だけでも、技の名前が付いていても、名前の長い方�
   expect(tipFor('炎')).toContain('駆け抜け');
 });
 it('技を持つ生き物には、どれも専用の一言がある', () => {
-  const bare = Object.keys(MOVES).filter((k) => MTYPES[k] && tipFor(MTYPES[k].name) === ROLL);
+  const bare = Object.keys(MOVES).filter((k) => MONSTER_TYPES[k] && tipFor(MONSTER_TYPES[k].name) === ROLL);
   expect(bare).toEqual([]);
 });

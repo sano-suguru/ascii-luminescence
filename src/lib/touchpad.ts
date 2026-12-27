@@ -1,8 +1,3 @@
-// 指の操作（スマホの横向き）：左半分に触れた所に出るスティックで移動、右半分のドラッグで見回す、右下の [右手] [左手] で詠唱（押して溜め、離して放つ）、
-// その左の [持ち替え] で次のビルドへ（ビルドを2つ以上保存した時だけ出る。src/lib/hotbar.ts）、左の [回避]（左上の状態の表示の下）で回避。指の遊び方（ui.touch。src/lib/touch.ts）の時だけ、CSS が出す（src/index.html の #tctl）。
-// 移動はスティックの向きを WASD に置き換え（8方向）、端まで倒すと走る（Shift）。詠唱のボタンを押したまま指をずらすと、見回しもできる。
-// ボタンの外で離した時・指を取り逃した時（pointercancel）も、離したことにする。止まっている間（メニューなど）は、新しく押しても何もしない。
-// 図鑑で生き物を見ている間は、描く画面の1本指のドラッグで生き物を回し・見下ろし（マウスのドラッグと同じ）、2本指でつまむと寄る・引く（ホイールと同じ）。
 // 描く画面と指の操作のボタンは touch-action を既定のままにし、touchmove の preventDefault で、ブラウザの送りと拡大を止める
 // （touch-action: none の上で指を動かすと、Chromium はその直後のボタンのタップを click にしない。[メニュー] などが1回効かなくなる）
 import { thankNote } from './echo.ts';
@@ -10,13 +5,13 @@ import { must, nth } from './array.ts';
 import { dropCast, pressCast, releaseCast, startRoll } from './chant.ts';
 import type { Side } from './gear.ts';
 import { turnBy } from './lookset.ts';
-import { adv, gear, keys, thumb, ui } from './state.ts';
+import { adventure, gear, keys, thumb, ui } from './state.ts';
 import { isPaused } from './status.ts';
 
 /** スティック：これより近いと動かない（遊び）・これより遠いと走る・つまみが動ける半径（どれも画面の px） */
 export const STICK = { dead: 10, run: 46, max: 44 };
 /**
- * 試して合わせる値（テスト用モードの __test.touchTune で変えられる。手触りを比べる tools/feel.mjs が使う）。
+ * 操作感の比較では __test.touchTune で上書きできる。
  * look：見回す速さ（指が1px動くと、何ラジアン回るか。マウスのドラッグは、ふつうの段で 0.0045）。
  * analog：true なら、スティックを倒し具合で動く（thumb.stick。倒し具合が速さになる）。false なら、倒した向きを WASD に置き換える（8方向、歩くか走るか）
  */
@@ -79,7 +74,7 @@ function capture(el: Element, id: number): void {
   }
 }
 
-const canPlay = (): boolean => ui.started && !adv.dead && !isPaused();
+const canPlay = (): boolean => ui.started && !adventure.dead && !isPaused();
 
 /** 向きを変える（マウスのドラッグと同じく、上下は ±1.35 まで） */
 function turn(dx: number, dy: number): void {
@@ -137,7 +132,6 @@ export function releaseTouch(): void {
 /** ボタンを押した時にすること（ビルドの持ち替えは、マウスのホイールと同じ処理を渡す） */
 export interface PadActions {
   build: () => void;
-  /** 図鑑の操作（src/lib/gallery.ts。マウスのドラッグとホイールと同じ処理） */
   gallery: {
     /** 図鑑で生き物を見ているか */
     on: () => boolean;

@@ -1,9 +1,5 @@
 #!/usr/bin/env node
-// タイトルの画面のテスト（どれもテスト用モードでない時のページ）：タイトルの画面が出るか（遊ぶ人には開発用の物を出さない）、開発用モードのまま読み直した時・保存が使えない時（持ち主として開く）のタイトル、
-// 自動再生を許さないブラウザで、音の部品がタイトルでは動かず、迷宮に入ると動き出すか（診断の記録で見る）。
-// テスト用モードではないので、ゲームを止めて進められない。ロゴの変化と、動きを減らす設定に応じて元に戻ることも確かめる。背景を含む絵の比較は tests/visual.mjs が受け持つ。
-//   node tests/title.mjs          テスト版（.build/test/。既定）
-//   node tests/title.mjs --prod   公開用の版（dist/）。JetBrains Mono を指定した所の日本語は、システムのフォントで描く。背景を含む画面写真を tests/out/title.png に保存
+// 実際の初回入力による音の開始を確かめるため、仮想時計を使わない。
 import { TITLE_LINES } from '../src/lib/title.ts';
 import { join } from 'node:path';
 import { withBrowser, newPage, OUT } from './lib.mjs';
@@ -101,9 +97,7 @@ await withBrowser(
     const off = await blocked.evaluate(() => document.getElementById('galDev')?.innerText ?? '');
     if (!off.includes('オフ')) errs.push(`開発用モードをオフに戻すと、ボタンが消えるか「オフ」にならない：${off}`);
     await blocked.close();
-    // 4. 自動再生を許さないブラウザ（iPhone の Safari など。tests/page-fakes.mjs の strictAudio で真似る）：音の部品はタイトルを出した時に先に作るが（src/lib/audio.ts の sndPrep）、
-    //    動かない。［迷宮に入る］を押すと、押した中で動かし始める（sndInit）。本物の時計なので、診断の記録（偽の window.claude の持ち主）の
-    //    音の部品の状態 audio と、かかった時間 took（迷宮に入った時・音を鳴らし始めた時）で見る。テスト用モードでは音の部品が偽物で、いつも動いているので、ここで見る
+    // テスト用モードでは音声が常に再生可能なため、ここで自動再生の制限を再現する。
     const snd = await titlePage(browser);
     await snd.addInitScript(strictAudio);
     await snd.addInitScript(fakeClaude, true);

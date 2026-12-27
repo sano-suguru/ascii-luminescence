@@ -1,20 +1,16 @@
-// 先にある物の手がかり：言葉では告げず、近くで感じ取るだけの物。
-// 下り階段から漏れる物（次の層・特別な階・支道の奥）、支道の入口のまわりの跡、異界の門の光、それぞれの小さな音。封じられた階段の封も描く。
-// 状態の入れ物 here（今いる場所と階）・adv（探索のシード）・player・clock・ui（図鑑）に頼る。呼ぶのは描画（src/lib/loop.ts の tick と
-// src/lib/fixtures.ts の drawRunesWorld）と、見た時の説明（src/lib/look.ts）・階段の封（src/lib/levels.ts・src/lib/debug.ts）。
-// 見た目の乱数 mr() を引く順番を変えると、同じシードでも違う見た目になるので、順番を変えないこと。次に音を鳴らせる時刻は、音の乱数 sndRand で決める（見た目の乱数とは別の並び）。
+// 次の場所は説明文に頼らず、入口のそばの気配で予感できるようにする。
 import { lookup, must } from './array.ts';
 import { sBubble, sChime, sDrip, sHiss, sRumble, sndReady } from './audio.ts';
-import { G } from './glyphs.ts';
+import { glyphIndex } from './glyphs.ts';
 import { say } from './lang.ts';
 import { interAfter } from './levels.ts';
 import { msg } from './log.ts';
-import { dyn, spawn } from './particles.ts';
+import { addDynamicGlyph, spawn } from './particles.ts';
 import { mulberry32 } from './rng.ts';
-import { mpick, mr, sndRand } from './random.ts';
-import { type Omen, adv, clock, here, player, ui } from './state.ts';
+import { pickVisual, visualRandom, soundRandom } from './random.ts';
+import { currentLevel, type Omen, adventure, clock, currentLocation, player, ui } from './state.ts';
 import { SPECIALS, stratumAtDepth } from './strata.ts';
-import { CELL, FINAL_DEPTH, MW, TF, cpos } from './world.ts';
+import { CELL, FINAL_DEPTH, MAP_WIDTH, TILE_FLOOR, cellCenter } from './world.ts';
 
 /** 漏れてくる物（色・立ちのぼる粒子の文字 gl と上がる速さ vy（負なら上から降る）・見た時の説明 look・音 snd・床の輝き glow・床の霜 frost） */
 export interface OmenDef {
@@ -107,44 +103,45 @@ const specials: Readonly<Record<string, { k: string }>> = SPECIALS;
 
 /** 今の階の手がかりを作る（支道の跡の位置は、マスと探索のシードで決める） */
 export function computeOmen(): Omen {
-  const D = must(here.D, '今の階 here.D');
+  const level = currentLevel();
   const o: Omen = { stairs: null, branch: null, portal: null, traces: [], sndT: {} };
-  if (here.branch) {
-    if (here.branch.lvl < here.branch.len)
-      o.stairs = { kind: 'branch', key: here.branch.key, strong: here.branch.lvl + 1 === here.branch.len };
-  } else if (!here.realm && D.stairs >= 0 && !D.finalVault && here.depth < FINAL_DEPTH) {
-    const ik = !here.inter ? interAfter(here.depth) : null;
+  if (currentLocation.branch) {
+    if (currentLocation.branch.lvl < currentLocation.branch.len)
+      o.stairs = { kind: 'branch', key: currentLocation.branch.key, strong: currentLocation.branch.lvl + 1 === currentLocation.branch.len };
+  } else if (!currentLocation.realm && level.stairs >= 0 && !level.finalVault && currentLocation.depth < FINAL_DEPTH) {
+    const ik = !currentLocation.inter ? interAfter(currentLocation.depth) : null;
     if (ik) o.stairs = { kind: 'special', key: ik };
     else {
-      const nd = here.depth + 1,
-        a = here.inter ? specials[here.inter.key] : stratumAtDepth(here.depth),
+      const nd = currentLocation.depth + 1,
+        a = currentLocation.inter ? specials[currentLocation.inter.key] : stratumAtDepth(currentLocation.depth),
         b = stratumAtDepth(nd);
       if (a && b && a.k !== b.k) o.stairs = { kind: 'stratum', key: b.k };
     }
   }
-  if (D.bstairs) o.branch = { key: D.bstairs.key, cell: D.bstairs.cell };
-  if (D.portal) o.portal = { key: D.portal.key, cell: D.portal.cell };
+  if (level.bstairs) o.branch = { key: level.bstairs.key, cell: level.bstairs.cell };
+  if (level.portal) o.portal = { key: level.portal.key, cell: level.portal.cell };
   const lay = (cell: number, key: string, strong: boolean): void => {
-    const [cx, cz] = cpos(cell),
+    const [cx, cz] = cellCenter(cell),
       n = strong ? 44 : 24,
       R = strong ? 6 : 4.2,
-      rr = mulberry32((cell * 7919 + adv.runSeed) >>> 0);
+      rr = mulberry32((cell * 7919 + adventure.runSeed) >>> 0);
     for (let k = 0; k < n; k++) {
       const a = rr() * 6.28,
         d = 0.9 + rr() * (R - 0.9),
         x = cx + Math.cos(a) * d,
         z = cz + Math.sin(a) * d,
-        ci = ((z / CELL) | 0) * MW + ((x / CELL) | 0);
-      if (ci < 0 || ci >= D.tile.length || D.tile[ci] !== TF) continue;
+        ci = ((z / CELL) | 0) * MAP_WIDTH + ((x / CELL) | 0);
+      if (ci < 0 || ci >= level.tile.length || level.tile[ci] !== TILE_FLOOR) continue;
       o.traces.push({ x, z, key, r: rr(), a: rr() * 6.28 });
     }
   };
   if (o.branch) lay(o.branch.cell, o.branch.key, false);
-  if (o.stairs && o.stairs.kind === 'branch') lay(D.stairs, o.stairs.key, o.stairs.strong);
+  if (o.stairs && o.stairs.kind === 'branch') lay(level.stairs, o.stairs.key, o.stairs.strong);
   return o;
 }
 /** 今の階の手がかり（はじめて読んだ時に作って、階に覚える）。階がまだ無ければ null */
-export const omenOf = (): Omen | null => (here.D ? here.D.omen || (here.D.omen = computeOmen()) : null);
+export const omenOf = (): Omen | null =>
+  currentLocation.level ? currentLocation.level.omen || (currentLocation.level.omen = computeOmen()) : null;
 
 /** 手がかりの小さな音（kind ごとの音。遠いほど小さい） */
 export function omenSound(kind: string, x: number, z: number): void {
@@ -161,28 +158,28 @@ export function omenSound(kind: string, x: number, z: number): void {
 
 /** 手がかりを描く（図鑑を見ている間は描かない）：階段から立ちのぼる物と床の輝き、門のまわりの光と霜、支道の跡、それぞれの音（場所ごとに 6 から 11 秒あける） */
 export function drawOmens(t: number, dt: number): void {
-  if (!here.D || ui.gallery) return;
+  if (!currentLocation.level || ui.gallery) return;
   const o = omenOf();
   if (!o) return;
-  const D = here.D;
+  const level = currentLocation.level;
   const near = (x: number, z: number, r: number): boolean => Math.hypot(x - player.x, z - player.z) < r,
-    rate = (n: number): boolean => mr() < n * (dt || 0.016);
+    rate = (n: number): boolean => visualRandom() < n * (dt || 0.016);
   // 立ちのぼる粒子を、1秒に n 個ほど出す（決まりに gl・vy が無ければ、ここで止まるか NaN になる）
   const rise = (x: number, z: number, def: OmenDef | Rise, n: number, spread?: number): void => {
     if (!rate(n)) return;
     const vy = def.vy ?? NaN,
-      a = mr() * 6.28,
-      rr = mr() * (spread || 0.7),
+      a = visualRandom() * 6.28,
+      rr = visualRandom() * (spread || 0.7),
       down = vy < 0;
     spawn(
       x + Math.cos(a) * rr,
-      down ? 2.2 + mr() * 0.6 : 0.15,
+      down ? 2.2 + visualRandom() * 0.6 : 0.15,
       z + Math.sin(a) * rr,
-      (mr() - 0.5) * 0.15,
-      vy * (0.7 + mr() * 0.6),
-      (mr() - 0.5) * 0.15,
-      2.4 + mr(),
-      G(mpick(must(def.gl, '立ちのぼる粒子の文字'))),
+      (visualRandom() - 0.5) * 0.15,
+      vy * (0.7 + visualRandom() * 0.6),
+      (visualRandom() - 0.5) * 0.15,
+      2.4 + visualRandom(),
+      glyphIndex(pickVisual(must(def.gl, '立ちのぼる粒子の文字'))),
       0.12,
       (def.col[0] ?? NaN) * 1.3,
       (def.col[1] ?? NaN) * 1.3,
@@ -192,25 +189,25 @@ export function drawOmens(t: number, dt: number): void {
   };
   const sound = (key: string, kind: string, x: number, z: number): void => {
     if (!kind || !near(x, z, 10)) return;
-    if (clock.time < (o.sndT[key] || 0)) return;
-    o.sndT[key] = clock.time + 6 + sndRand() * 5;
+    if (clock.gameTimeSeconds < (o.sndT[key] || 0)) return;
+    o.sndT[key] = clock.gameTimeSeconds + 6 + soundRandom() * 5;
     omenSound(kind, x, z);
   };
   // 階段：下にある物が漏れてくる
   if (o.stairs && o.stairs.kind !== 'branch') {
     const def = o.stairs.kind === 'special' ? SPECIAL_OMEN[o.stairs.key] : STRATUM_OMEN[o.stairs.key];
-    const [x, z] = cpos(D.stairs);
+    const [x, z] = cellCenter(level.stairs);
     if (def && near(x, z, 20)) {
       rise(x, z, def, 3.2);
       if (def.glow)
         for (let k = 0; k < 16; k++) {
           const a = (k / 16) * Math.PI * 2 + t * 0.1,
             b = 0.5 + 0.25 * Math.sin(t * 1.7 + k);
-          dyn(
+          addDynamicGlyph(
             x + Math.cos(a) * 1.3,
             0.04,
             z + Math.sin(a) * 1.3,
-            G('.'),
+            glyphIndex('.'),
             0.15,
             (def.glow[0] ?? NaN) * b,
             (def.glow[1] ?? NaN) * b,
@@ -225,14 +222,14 @@ export function drawOmens(t: number, dt: number): void {
   // 異界の門：その異界の光
   if (o.portal) {
     const def = REALM_OMEN[o.portal.key],
-      [x, z] = cpos(o.portal.cell);
+      [x, z] = cellCenter(o.portal.cell);
     if (def && near(x, z, 20)) {
       rise(x, z, def, 3, 1.0);
       if (def.frost)
         for (let k = 0; k < 20; k++) {
           const a = k * 2.399,
             r = 0.8 + (k % 5) * 0.3;
-          dyn(x + Math.cos(a) * r, 0.03, z + Math.sin(a) * r, G(k % 3 ? '.' : '*'), 0.13, 0.55, 0.7, 0.85, 0, 0);
+          addDynamicGlyph(x + Math.cos(a) * r, 0.03, z + Math.sin(a) * r, glyphIndex(k % 3 ? '.' : '*'), 0.13, 0.55, 0.7, 0.85, 0, 0);
         }
       sound('po', def.snd, x, z);
     }
@@ -243,33 +240,55 @@ export function drawOmens(t: number, dt: number): void {
     const k = tr.key,
       r = tr.r;
     if (k === 'crypt') {
-      dyn(tr.x, 0.03, tr.z, G(r < 0.15 ? 'O' : r < 0.5 ? mpick(['(', ')']) : r < 0.8 ? '=' : 'o'), 0.15, 0.62, 0.6, 0.55, 0, 0);
+      addDynamicGlyph(
+        tr.x,
+        0.03,
+        tr.z,
+        glyphIndex(r < 0.15 ? 'O' : r < 0.5 ? pickVisual(['(', ')']) : r < 0.8 ? '=' : 'o'),
+        0.15,
+        0.62,
+        0.6,
+        0.55,
+        0,
+        0,
+      );
     } else if (k === 'lair') {
       if (r < 0.45) {
         for (let q = 0; q < 3; q++)
-          dyn(tr.x + Math.cos(tr.a) * q * 0.1, 0.03, tr.z + Math.sin(tr.a) * q * 0.1, G('/'), 0.15, 0.55, 0.4, 0.3, 0, 0);
-      } else if (r < 0.8) dyn(tr.x, 0.04, tr.z, G('"'), 0.14, 0.5, 0.36, 0.22, 0, 0);
-      else dyn(tr.x, 0.03, tr.z, G('%'), 0.16, 0.18, 0.12, 0.09, 0, 0);
+          addDynamicGlyph(
+            tr.x + Math.cos(tr.a) * q * 0.1,
+            0.03,
+            tr.z + Math.sin(tr.a) * q * 0.1,
+            glyphIndex('/'),
+            0.15,
+            0.55,
+            0.4,
+            0.3,
+            0,
+            0,
+          );
+      } else if (r < 0.8) addDynamicGlyph(tr.x, 0.04, tr.z, glyphIndex('"'), 0.14, 0.5, 0.36, 0.22, 0, 0);
+      else addDynamicGlyph(tr.x, 0.03, tr.z, glyphIndex('%'), 0.16, 0.18, 0.12, 0.09, 0, 0);
     } else if (k === 'sunken') {
       const b = 0.45 + 0.15 * Math.sin(t * 1.5 + tr.a);
-      dyn(tr.x, 0.03, tr.z, G('~'), 0.16, 0.25 * b * 2, 0.5 * b * 2, 0.7 * b * 2, 0, 0);
-      if (rate(0.25)) spawn(tr.x, 0.05, tr.z, 0, 0.35, 0, 1.0, G('o'), 0.08, 0.5, 0.8, 1.0, 0);
+      addDynamicGlyph(tr.x, 0.03, tr.z, glyphIndex('~'), 0.16, 0.25 * b * 2, 0.5 * b * 2, 0.7 * b * 2, 0, 0);
+      if (rate(0.25)) spawn(tr.x, 0.05, tr.z, 0, 0.35, 0, 1.0, glyphIndex('o'), 0.08, 0.5, 0.8, 1.0, 0);
     } else if (k === 'nest') {
-      if (r < 0.55) dyn(tr.x, 0.03, tr.z, G(mpick(['-', '/', '\\'])), 0.15, 0.5, 0.5, 0.55, 0, 0);
+      if (r < 0.55) addDynamicGlyph(tr.x, 0.03, tr.z, glyphIndex(pickVisual(['-', '/', '\\'])), 0.15, 0.5, 0.5, 0.55, 0, 0);
       else if (r < 0.85) {
-        for (let q = 0; q < 3; q++) dyn(tr.x, 1.4 + q * 0.35, tr.z, G('|'), 0.13, 0.45, 0.45, 0.5, 0, 0);
+        for (let q = 0; q < 3; q++) addDynamicGlyph(tr.x, 1.4 + q * 0.35, tr.z, glyphIndex('|'), 0.13, 0.45, 0.45, 0.5, 0, 0);
       } else {
         const a = t * 1.5 + tr.a;
-        dyn(tr.x + Math.cos(a) * 0.3, 0.05, tr.z + Math.sin(a) * 0.3, G('x'), 0.11, 0.5, 0.45, 0.4, 0, 0);
+        addDynamicGlyph(tr.x + Math.cos(a) * 0.3, 0.05, tr.z + Math.sin(a) * 0.3, glyphIndex('x'), 0.11, 0.5, 0.45, 0.4, 0, 0);
       }
     } else if (k === 'snake') {
       if (r < 0.6) {
         for (let q = 0; q < 4; q++)
-          dyn(
+          addDynamicGlyph(
             tr.x + Math.cos(tr.a) * q * 0.13,
             0.03,
             tr.z + Math.sin(tr.a) * q * 0.13 + Math.sin(q * 1.6) * 0.05,
-            G(q % 2 ? 's' : '~'),
+            glyphIndex(q % 2 ? 's' : '~'),
             0.14,
             0.62,
             0.6,
@@ -277,11 +296,11 @@ export function drawOmens(t: number, dt: number): void {
             0,
             0,
           );
-      } else dyn(tr.x, 0.03, tr.z, G(','), 0.14, 0.3, 0.5, 0.24, 0, 0);
+      } else addDynamicGlyph(tr.x, 0.03, tr.z, glyphIndex(','), 0.14, 0.3, 0.5, 0.24, 0, 0);
     }
   }
   if (o.branch) {
-    const [x, z] = cpos(o.branch.cell),
+    const [x, z] = cellCenter(o.branch.cell),
       k = o.branch.key;
     if (near(x, z, 18)) {
       if (k === 'crypt') rise(x, z, { col: [0.45, 0.6, 0.8], gl: ['~', '.'], vy: 0.08 }, 1.5, 1.2);
@@ -290,7 +309,7 @@ export function drawOmens(t: number, dt: number): void {
     }
   }
   if (o.stairs && o.stairs.kind === 'branch') {
-    const [x, z] = cpos(D.stairs),
+    const [x, z] = cellCenter(level.stairs),
       k = o.stairs.key;
     if (near(x, z, 18)) {
       if (k === 'crypt') rise(x, z, { col: [0.45, 0.6, 0.8], gl: ['~', '.'], vy: 0.08 }, o.stairs.strong ? 3 : 1.5, 1.4);
@@ -301,13 +320,15 @@ export function drawOmens(t: number, dt: number): void {
 
 /** 階段が封じられているか（階段の前の部屋の群れが、まだ生きている）。階が無ければ null */
 export const stairsGuarded = (): boolean | null =>
-  here.D && here.D.stairGuard !== undefined && here.monsters.some((m) => !m.dead && m.g === must(here.D, '今の階 here.D').stairGuard);
+  currentLocation.level &&
+  currentLocation.level.stairGuard !== undefined &&
+  currentLocation.monsters.some((m) => !m.dead && m.g === currentLevel().stairGuard);
 
 /** 封じられた階段の封を描く（26 より遠ければ描かない。12 より近いと、ときどきうなり声）。封が解けたら、一度だけ伝言と音 */
 export function drawStairSeal(t: number): void {
-  if (!here.D || here.D.stairGuard === undefined) return;
-  const D = here.D;
-  const [x, z] = cpos(D.stairs);
+  if (!currentLocation.level || currentLocation.level.stairGuard === undefined) return;
+  const level = currentLocation.level;
+  const [x, z] = cellCenter(level.stairs);
   const d = Math.hypot(x - player.x, z - player.z);
   if (d > 26) return;
   const on = stairsGuarded();
@@ -315,11 +336,11 @@ export function drawStairSeal(t: number): void {
     for (let k = 0; k < 18; k++) {
       const a = (k / 18) * Math.PI * 2 + t * 0.4,
         b = 0.7 + 0.3 * Math.sin(t * 2 + k);
-      dyn(
+      addDynamicGlyph(
         x + Math.cos(a) * 0.9,
         0.3 + 0.12 * Math.sin(t * 1.5 + k),
         z + Math.sin(a) * 0.9,
-        G(k % 3 ? '=' : '#'),
+        glyphIndex(k % 3 ? '=' : '#'),
         0.18,
         1.4 * b,
         0.4 * b,
@@ -328,12 +349,12 @@ export function drawStairSeal(t: number): void {
         0,
       );
     }
-    if (d < 12 && clock.time > (D.sealSnd || 0)) {
-      D.sealSnd = clock.time + 7 + sndRand() * 4;
+    if (d < 12 && clock.gameTimeSeconds > (level.sealSnd || 0)) {
+      level.sealSnd = clock.gameTimeSeconds + 7 + soundRandom() * 4;
       omenSound('growl', x, z);
     }
-  } else if (!D.sealOpenMsg) {
-    D.sealOpenMsg = true;
+  } else if (!level.sealOpenMsg) {
+    level.sealOpenMsg = true;
     msg(say('<b style="color:#ffd27a">=</b>階段を閉ざしていた封が、静かに解けた。'));
     sChime(x, z, 0.4);
   }

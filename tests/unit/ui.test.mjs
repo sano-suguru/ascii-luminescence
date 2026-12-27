@@ -1,7 +1,3 @@
-// 伝言（src/lib/log.ts）・下の HUD（src/lib/hotbar.ts）・手の枠（src/lib/gear.ts の equipWeapon・slotSet・freeSlotFor・bodyN）・加護の段（src/lib/monsters.ts の BL）・
-// 保存（src/lib/save.ts）・ルーンの説明（src/lib/runes.ts の trDesc・detailLines）・拾ったルーンを入れる処理と祭壇の画面の説明（src/lib/altars.ts）の単体テスト。
-// 指紋は、ui-cases.mjs の場合の結果。
-// テストを .mjs で書くのは、偽の画面の部品と偽の localStorage を、本物の型に合わせられないため。
 import { describe, expect, it } from 'vitest';
 import * as AL from '../../src/lib/altars.ts';
 import * as GR from '../../src/lib/gear.ts';
@@ -10,7 +6,7 @@ import * as LOG from '../../src/lib/log.ts';
 import * as MO from '../../src/lib/monsters.ts';
 import * as RU from '../../src/lib/runes.ts';
 import * as SV from '../../src/lib/save.ts';
-import { gear, msgs, saved, ui } from '../../src/lib/state.ts';
+import { gear, logMessages, saved, ui } from '../../src/lib/state.ts';
 import { fakePage, swapGlobals, uiCases } from './ui-cases.mjs';
 import { caseOut } from './case-out.mjs';
 
@@ -19,7 +15,19 @@ const fnv = (s) => {
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
   return (h >>> 0).toString(16).padStart(8, '0');
 };
-const F = { ...LOG, ...HB, ...GR, ...MO, ...SV, ...RU, ...AL };
+// 指紋に記録する操作名は以前と同じにする。
+const F = {
+  ...LOG,
+  ...HB,
+  ...GR,
+  ...MO,
+  ...SV,
+  ...RU,
+  ...AL,
+  BL: MO.blessingLevel,
+  bodyN: GR.equippedCharmCount,
+  trDesc: RU.traitDescription,
+};
 /** 偽の画面と、決まった時計で fn を呼ぶ（終わったら元に戻す） */
 function withPage(fn) {
   const page = fakePage(),
@@ -33,7 +41,7 @@ function withPage(fn) {
     restoreGlobals();
     if (keepNow) Object.defineProperty(performance, 'now', keepNow);
     else Reflect.deleteProperty(performance, 'now');
-    msgs.length = 0;
+    logMessages.length = 0;
   }
 }
 
@@ -49,20 +57,20 @@ describe('伝言', () => {
         at(t);
         LOG.msg(s);
       }
-      expect(msgs.map((m) => m.html)).toEqual(['b', 'c', 'd']);
+      expect(logMessages.map((m) => m.html)).toEqual(['b', 'c', 'd']);
       expect(page.els.log.innerHTML).toBe(
         '<div class="m" style="opacity:0.40">b</div><div class="m" style="opacity:0.70">c</div><div class="m" style="opacity:1.00">d</div>',
       );
       at(15500);
       LOG.renderLog();
-      expect(msgs.map((m) => m.html)).toEqual(['d']);
+      expect(logMessages.map((m) => m.html)).toEqual(['d']);
     }));
 });
 
 describe('装備の画面の作り直し', () => {
   it('装備の画面が開いている時だけ、拾ったルーンを入れた後に作り直す（伝言と下の HUD を書いた後）', () =>
     withPage((page) => {
-      const keep = { hands: gear.hands, bag: gear.bag, invOpen: ui.invOpen, rseen: saved.RSEEN, runeUid: gear.runeUid };
+      const keep = { hands: gear.hands, bag: gear.bag, invOpen: ui.invOpen, rseen: saved.seenRunes, runeUid: gear.runeUid };
       try {
         // 装備の画面の部品：中身を書いた時に、伝言と下の HUD がもう書かれているかを記録する（中を探す・クリックを受け取る所は、何もしない）
         const seen = [];
@@ -72,7 +80,7 @@ describe('装備の画面の作り直し', () => {
           querySelectorAll: () => [],
           addEventListener: () => {},
           set innerHTML(v) {
-            seen.push([msgs.at(-1)?.html ?? '', page.els.hotbar.innerHTML !== '', v.includes('装備')]);
+            seen.push([logMessages.at(-1)?.html ?? '', page.els.hotbar.innerHTML !== '', v.includes('装備')]);
           },
           get innerHTML() {
             return '';
@@ -80,14 +88,14 @@ describe('装備の画面の作り直し', () => {
         };
         gear.hands = { L: GR.newHand('blade'), R: GR.newHand('bolt'), B: { b0: null, b1: null } };
         gear.bag = [];
-        saved.RSEEN = new Set();
+        saved.seenRunes = new Set();
         ui.invOpen = false;
         AL.takeRune({ uid: 1, type: 'fire' });
         expect(seen.length).toBe(0);
         ui.invOpen = true;
         const step = (fn) => {
           page.els.hotbar.innerHTML = '';
-          msgs.length = 0;
+          logMessages.length = 0;
           fn();
         };
         step(() => AL.takeRune({ uid: 2, type: 'ice' }));
@@ -103,7 +111,7 @@ describe('装備の画面の作り直し', () => {
       } finally {
         Object.assign(gear, { hands: keep.hands, bag: keep.bag, runeUid: keep.runeUid });
         ui.invOpen = keep.invOpen;
-        saved.RSEEN = keep.rseen;
+        saved.seenRunes = keep.rseen;
       }
     }));
 });
@@ -111,7 +119,7 @@ describe('装備の画面の作り直し', () => {
 describe('指紋', () => {
   it('伝言・下の HUD・手の枠・保存・ルーンの説明・拾ったルーンを入れる処理（800の場合、17の関数）の指紋', () => {
     const page = fakePage(),
-      all = uiCases(F, 800, () => (msgs.length = 0), page),
+      all = uiCases(F, 800, () => (logMessages.length = 0), page),
       lines = all.split('\n'),
       names = new Set(lines.flatMap((l) => [...l.matchAll(/"name":"(\w+)"/g)].map((m) => m[1])));
     // 場合が中身を通っているか：17の関数が全部呼ばれ、伝言・下の HUD・保存が書かれる

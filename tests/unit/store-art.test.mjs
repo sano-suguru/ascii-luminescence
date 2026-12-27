@@ -1,4 +1,3 @@
-// ストアの絵（store/。tools/store.mjs が作る）の大きさが、docs/STORE.md の表と、Steam の決まりに合っているか
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';

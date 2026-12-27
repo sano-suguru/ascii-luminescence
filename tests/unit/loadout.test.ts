@@ -1,4 +1,3 @@
-// URL の指定 hands・bag を読み解く parseLoadout（src/lib/debug.ts）の単体テスト。Artifact のプレビューで、手と袋をこの指定で用意する（docs/OPERATIONS.md）。
 import { describe, expect, it } from 'vitest';
 import { parseLoadout } from '../../src/lib/debug.ts';
 

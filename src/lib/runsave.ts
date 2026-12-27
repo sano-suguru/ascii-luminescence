@@ -1,10 +1,5 @@
-// 探索の途中の保存（localStorage の al_run。化かして書く）。続きから遊ぶと、今いる階の入り口から、保存した時の体力・レベル・持ち物で始まる。
-// 階そのものは保存しない：階は探索のシードと場所から作り直せて、取った物（runState.taken）・倒した主（lordsDone）・倒した生き物（slain）は、作り直す時に除くため。
-// 遊んでいる間に増えた物は、今いる階の分を extra に、離れた階の分を rs.left（src/lib/levels.ts の stashExtra）に入れる。
-// 書くのは毎フレームの終わり（flushRun。src/lib/loop.ts の frame）：保存の形を作り、時間を除いた中身が前に書いた物と違う時（と、15秒ごと）だけ書く。
-// なので、傷を受けた・拾った・選んだ・倒した、のどれも、その場で書かれる（危なくなってから閉じても、体力は戻らない）。
-// 消すのは、倒れた時・勝った時・新しい探索を始めた時（dropRun）。形を変えたら RUN_VER を上げる（前の形の保存は読まずに捨てる）。
-// 遊ぶ人ごとの番号（al_pid。そのままの文字）と、探索ごとの番号（rid）も入れる。番号を送るのは、オンラインをつないだ時だけ（src/lib/online.ts）。
+// 階はシードから作り直せるが、後から増えた物は再現できない。拾わなかった報酬は離れた階の分も残す。
+// RUN_VER を変えると以前の途中保存から再開できなくなる。
 import { okPid } from './wire.ts';
 import { lookup } from './array.ts';
 import { makeHistory } from './history.ts';
@@ -12,17 +7,14 @@ import { say } from './lang.ts';
 import { getLegend } from './legend.ts';
 import type { Rune } from './runes.ts';
 import { dropRec, readRec, writeRec } from './save.ts';
-import { type Build, type Hands, TEST, adv, clock, gear, here, player, saved, ui } from './state.ts';
+import { elapsedRunSeconds, type Build, type Hands, TEST, adventure, clock, gear, currentLocation, player, saved, ui } from './state.ts';
 import type { BranchPlace, InterPlace, Item, RealmPlace } from './generate.ts';
 import { SPECIALS } from './strata.ts';
 import { BRANCHES, REALMS } from './world.ts';
 
-/** 保存の形の版（形を変えたら上げる） */
 export const RUN_VER = 2;
-/** 時間だけが変わった時に、書き直すまでのゲームの秒 */
-const TIME_EVERY = 15;
+const AUTOSAVE_INTERVAL_SECONDS = 15;
 
-/** 探索の途中の保存 */
 export interface RunSave {
   v: number;
   /** 遊ぶ人の番号・探索の番号 */
@@ -65,7 +57,7 @@ export interface RunSave {
 
 /** 番号を作る（テスト用モードでは、決まった文字） */
 function newId(tag: string): string {
-  if (TEST) return `test-${tag}-${String(clock.frame).padStart(12, '0')}`;
+  if (TEST) return `test-${tag}-${String(clock.tickCount).padStart(12, '0')}`;
   try {
     return crypto.randomUUID();
   } catch {
@@ -88,32 +80,32 @@ export function playerId(): string {
 
 /** 今の状態から、保存の形を作る（時間 secs も入れる。遊ぶ人の番号 pid は、書く時に入れる） */
 export function snapRun(pid = ''): RunSave {
-  const rs = adv.runState,
-    st = adv.runStats,
-    L = saved.LEGEND;
-  if (!saved.RUN_ID) saved.RUN_ID = newId(String(adv.runSeed));
+  const rs = adventure.runState,
+    st = adventure.runStats,
+    L = saved.legend;
+  if (!saved.runId) saved.runId = newId(String(adventure.runSeed));
   return {
     v: RUN_VER,
     pid,
-    rid: saved.RUN_ID,
-    seed: adv.runSeed,
-    place: { depth: here.depth, branch: here.branch, realm: here.realm, inter: here.inter },
+    rid: saved.runId,
+    seed: adventure.runSeed,
+    place: { depth: currentLocation.depth, branch: currentLocation.branch, realm: currentLocation.realm, inter: currentLocation.inter },
     hp: player.hp,
-    max: adv.PLAYER_MAX,
+    max: adventure.maxHp,
     lvl: {
-      n: adv.lvl.n,
-      exp: adv.lvl.exp,
-      pending: adv.lvl.pending,
-      bless: adv.lvl.bless,
-      strata: [...adv.lvl.strata],
+      n: adventure.progress.n,
+      exp: adventure.progress.exp,
+      pending: adventure.progress.pending,
+      bless: adventure.progress.bless,
+      strata: [...adventure.progress.strata],
       // 初めてのレベルアップを選び終えたか（選ぶ画面を開いた時に firstDone が立つので、開いたまま閉じた時に、続きで選択肢が変わらないよう、選んだ数から決める）
-      firstDone: adv.lvl.n - adv.lvl.pending >= 2,
+      firstDone: adventure.progress.n - adventure.progress.pending >= 2,
     },
     stats: {
       kills: st.kills,
-      secs: clock.time - st.t0,
-      maxDepth: st.maxDepth ?? here.depth,
-      book0: st.book0 ?? 0,
+      secs: elapsedRunSeconds(),
+      maxDepth: st.maxDepth ?? currentLocation.depth,
+      book0: st.initialReactionCount ?? 0,
       beastsNew: st.beastsNew ?? 0,
     },
     rs: {
@@ -126,17 +118,17 @@ export function snapRun(pid = ''): RunSave {
       slotPend: rs.slotPend ?? null,
       left: rs.left ?? {},
     },
-    trials: adv.runTrials,
-    ...(adv.week === undefined ? {} : { week: adv.week, echo: [...(adv.echo ?? [])] }),
-    slotPickN: adv.slotPickN,
-    shotN: adv.shotN,
+    trials: adventure.runTrials,
+    ...(adventure.week === undefined ? {} : { week: adventure.week, echo: [...(adventure.echo ?? [])] }),
+    slotPickN: adventure.slotPairSequence,
+    shotN: adventure.shotSequence,
     hands: gear.hands ?? { L: emptyHand(), R: emptyHand(), B: { b0: null, b1: null } },
     bag: gear.bag,
     builds: gear.builds,
     buildIdx: gear.buildIdx,
     runeUid: gear.runeUid,
-    legend: L && L.seed === adv.runSeed ? [...L.have] : [],
-    extra: here.D ? here.D.items.slice(here.itemsN) : [],
+    legend: L && L.seed === adventure.runSeed ? [...L.have] : [],
+    extra: currentLocation.level ? currentLocation.level.items.slice(currentLocation.initialItemCount) : [],
   };
 }
 const emptyHand = (): Hands['L'] => ({ atk: null, slots: [], slotN: 0, turn: 0, elem: null, trig: null });
@@ -214,18 +206,18 @@ function relink(hands: Hands, bag: Rune[]): void {
  * 伝説の物は、階を作る前に年代記から作って、手にした物を入れておく（階を作る時に、手にした物を床に置かないため）
  */
 export function applyRun(s: RunSave): void {
-  adv.week = s.week;
-  adv.echo = s.echo && new Set(s.echo);
-  adv.runSeed = s.seed;
-  adv.dead = false;
-  adv.won = false;
-  here.depth = s.place.depth;
-  here.branch = s.place.branch;
-  here.realm = s.place.realm;
-  here.inter = s.place.inter;
-  adv.PLAYER_MAX = s.max;
+  adventure.week = s.week;
+  adventure.echo = s.echo && new Set(s.echo);
+  adventure.runSeed = s.seed;
+  adventure.dead = false;
+  adventure.won = false;
+  currentLocation.depth = s.place.depth;
+  currentLocation.branch = s.place.branch;
+  currentLocation.realm = s.place.realm;
+  currentLocation.inter = s.place.inter;
+  adventure.maxHp = s.max;
   player.hp = s.hp;
-  adv.lvl = {
+  adventure.progress = {
     n: s.lvl.n,
     exp: s.lvl.exp,
     pending: s.lvl.pending,
@@ -233,14 +225,14 @@ export function applyRun(s: RunSave): void {
     strata: new Set(s.lvl.strata),
     firstDone: s.lvl.firstDone,
   };
-  adv.runStats = {
+  adventure.runStats = {
     kills: s.stats.kills,
-    t0: clock.time - s.stats.secs,
+    startedAtSeconds: clock.gameTimeSeconds - s.stats.secs,
     maxDepth: s.stats.maxDepth,
-    book0: s.stats.book0,
+    initialReactionCount: s.stats.book0,
     beastsNew: s.stats.beastsNew,
   };
-  adv.runState = {
+  adventure.runState = {
     startChosen: s.rs.startChosen,
     altar1: s.rs.altar1,
     taken: new Set(s.rs.taken),
@@ -250,22 +242,22 @@ export function applyRun(s: RunSave): void {
     slotPend: s.rs.slotPend,
     left: s.rs.left,
   };
-  adv.runTrials = s.trials;
-  adv.slotPickN = s.slotPickN;
-  adv.shotN = s.shotN;
+  adventure.runTrials = s.trials;
+  adventure.slotPairSequence = s.slotPickN;
+  adventure.shotSequence = s.shotN;
   relink(s.hands, s.bag);
   gear.hands = s.hands;
   gear.bag = s.bag;
   gear.builds = s.builds;
   gear.buildIdx = s.buildIdx;
   gear.runeUid = s.runeUid;
-  adv.HIST = makeHistory(adv.runSeed);
-  adv.HIST_SEED = adv.runSeed;
-  saved.LEGEND = null;
+  adventure.history = makeHistory(adventure.runSeed);
+  adventure.historySeed = adventure.runSeed;
+  saved.legend = null;
   const L = getLegend();
   if (L) for (const k of s.legend) L.have.add(k);
-  saved.RUN_ID = s.rid;
-  saved.RUN_KEY = '';
+  saved.runId = s.rid;
+  saved.lastRunSnapshot = '';
 }
 
 /**
@@ -273,9 +265,9 @@ export function applyRun(s: RunSave): void {
  * 落ちた時刻 born は、すぐ拾えるように今より前にする（前のページの時計の時刻なので、そのままだと、しばらく拾えない）
  */
 export function restoreExtra(s: RunSave): void {
-  const D = here.D;
-  if (!D) return;
-  for (const o of s.extra) D.items.push(o.born === undefined ? o : { ...o, born: clock.time - 10 });
+  const level = currentLocation.level;
+  if (!level) return;
+  for (const o of s.extra) level.items.push(o.born === undefined ? o : { ...o, born: clock.gameTimeSeconds - 10 });
 }
 /** 保存してある探索を読む（無い・版が違う・読めない時は null） */
 export function loadRun(): RunSave | null {
@@ -284,22 +276,28 @@ export function loadRun(): RunSave | null {
 }
 /** 保存してある探索を消す（倒れた・勝った・新しい探索を始めた時）。次の探索の番号も作り直す */
 export function dropRun(): void {
-  saved.RUN_ID = '';
-  saved.RUN_KEY = '';
-  if (saved.RUN_ON) dropRec('al_run');
+  saved.runId = '';
+  saved.lastRunSnapshot = '';
+  if (saved.runSavingEnabled) dropRec('al_run');
 }
-/**
- * 毎フレームの終わりに呼ぶ：探索の途中なら、保存の形を作り、時間を除いた中身が前に書いた物と違う時と、TIME_EVERY 秒ごとに書く。
- * 書かない時：保存しない設定・タイトル・図鑑・倒れた後・勝った後・階を移る途中・階が無い時
- */
 export function flushRun(): void {
-  if (!saved.RUN_ON || !ui.started || ui.gallery || adv.dead || adv.won || here.trans || !here.D) return;
-  const s = snapRun(),
-    key = JSON.stringify({ ...s, stats: { ...s.stats, secs: 0 } });
-  if (key === saved.RUN_KEY && clock.time - saved.RUN_T < TIME_EVERY) return;
-  saved.RUN_KEY = key;
-  saved.RUN_T = clock.time;
-  writeRec('al_run', { ...s, pid: playerId() });
+  if (
+    !saved.runSavingEnabled ||
+    !ui.started ||
+    ui.gallery ||
+    adventure.dead ||
+    adventure.won ||
+    currentLocation.transition ||
+    !currentLocation.level
+  )
+    return;
+  // 経過時間だけの変化で毎フレーム保存しない。
+  const snapshot = snapRun();
+  const key = JSON.stringify({ ...snapshot, stats: { ...snapshot.stats, secs: 0 } });
+  if (key === saved.lastRunSnapshot && clock.gameTimeSeconds - saved.lastSaveSeconds < AUTOSAVE_INTERVAL_SECONDS) return;
+  saved.lastRunSnapshot = key;
+  saved.lastSaveSeconds = clock.gameTimeSeconds;
+  writeRec('al_run', { ...snapshot, pid: playerId() });
 }
 
 /** 保存した探索の、タイトルに出す一言（場所とレベル。場所の名前が表に無ければ、深さ） */

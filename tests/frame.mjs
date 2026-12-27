@@ -1,15 +1,5 @@
 #!/usr/bin/env node
-// サンドボックス付きの iframe の中（allow-scripts だけ。allow-pointer-lock も allow-same-origin も無い。claude.ai の Artifact より厳しい。
-// Artifact では、マウスを捕まえられ、保存も残る）で、止まらずに最後まで遊べるか。
-// 外のページ（about:blank）に iframe を置き、テスト用モードのページを開く。起源が null になるので、localStorage にさわると SecurityError になり、
-// ポインタロックは断られる（Chromium は Promise の reject と pointerlockerror の両方）。ポインタロックは差し替えない（newPage の realLock）。
-//   1. 本物のサンドボックス：タイトル → 探索（ドラッグの案内が1回）→ ドラッグで見回す → Esc でメニュー → 続ける → レベルアップ（Esc では何もしない）→ 祭壇を Esc で閉じる
-//      → Esc でメニュー → 死 → 始め直し → タイトル → 図鑑 → もう一度探索
-//      同じ流れを、Artifact 版（.build/artifact/index.html。JS・CSS・フォントを全部入れた HTML 1つ）でも通す。Artifact 版は、ほかのファイルを読まないことも確かめる。
-//      本物の Artifact には URL の指定が届かず、いつもテスト用モードでない形で動くので、Artifact 版はテスト用モードでなくてもタイトルが出ることも確かめる
-//   2. ほかのブラウザ（初めに動く台本で作る）：requestPointerLock が無い（iPhone の Safari など）・呼んでも何も起きない・音の部品を作れない。
-//      どれも Esc でメニューが開き、ドラッグで見回せる
-// iframe の中のキー入力は、iframe の中を一度クリックしてから届く（タイトルのボタンを押すので届く）。ページのエラーは iframe の中の物も errs に集まる（最後に確かめる）。
+// Artifact より厳しい条件で試す。起源が null なので localStorage は例外になり、Chromium ではポインタロックの拒否が Promise とイベントの両方に届く。
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { build } from 'vite';
@@ -67,7 +57,6 @@ async function escMenu(pg, E, label) {
   return v;
 }
 
-// Artifact 版：まとめて走らせる時（tests/run.mjs）は組み立て済み（AL_PREBUILT）
 if (process.env.AL_PREBUILT !== '1') await build({ configFile: join(ROOT, 'vite.config.mjs'), mode: 'artifact', logLevel: 'warn' });
 if (!existsSync(join(ROOT, '.build/artifact/index.html')))
   throw new Error('Artifact 版（.build/artifact/index.html）が無い。AL_PREBUILT を消すか、pnpm build:artifact で組み立てる');
@@ -135,7 +124,7 @@ await withBrowser(async ({ browser, base }) => {
     v = await view(E);
     if (v.panel || v.paused) errs.push(`${label}：レベルアップを選んでも探索に戻らない（panel ${v.panel}、paused ${v.paused}）`);
 
-    // 祭壇の画面：Esc で閉じて探索に戻り、次の Esc でメニューが開く（seed=202 の3階には祭壇がある。tests/smoke.mjs と同じ）
+    // seed=202 の3階には祭壇がある。閉じた直後の Esc はメニューに届く必要がある。
     await E(() => dbg.go(3));
     await E(() => __test.advance(2));
     const near = await E(() => {
@@ -203,7 +192,7 @@ await withBrowser(async ({ browser, base }) => {
   }
 
   // ---------------------------------------------------------------- 1'. Artifact 版を、テスト用モードでなく開く（本物の Artifact と同じ）。
-  // ゲームを止めて進められないので、タイトルが出て、背景の迷宮を描いたフレームが2つ進むまでだけ待つ
+  // 実時間で動くため、タイトルと背景の描画が確認できた時点で止める。
   {
     const label = "1'・Artifact 版（テスト用モードでない）";
     console.log(`■ ${label}`);

@@ -1,14 +1,26 @@
-// src/lib/random.ts と src/lib/glyphs.ts の単体テスト
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nth } from '../../src/lib/array.ts';
-import { G, RUNE_CHARS } from '../../src/lib/glyphs.ts';
-import { R, RI, keyedRand, mpick, mr, pick, rand, setRand, setSoundRand, shuffle, sndRand, withVisualRand } from '../../src/lib/random.ts';
+import { glyphIndex, RUNE_CHARS } from '../../src/lib/glyphs.ts';
+import {
+  randomRange,
+  randomInt,
+  keyedRand,
+  pickVisual,
+  visualRandom,
+  pick,
+  rand,
+  setRand,
+  setSoundRand,
+  shuffle,
+  soundRandom,
+  withVisualRand,
+} from '../../src/lib/random.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 
 const random = Math.random;
 afterEach(() => {
   Math.random = random;
-  setRand(mr); // 迷宮の乱数は、このモジュールの中の状態。テストの並び順に頼らないように、毎回初めの形に戻す
+  setRand(visualRandom); // 迷宮の乱数は、このモジュールの中の状態。テストの並び順に頼らないように、毎回初めの形に戻す
 });
 
 const fnv = (s: string): string => {
@@ -17,56 +29,56 @@ const fnv = (s: string): string => {
   return h.toString(16);
 };
 
-describe('rand・R・RI・pick（迷宮の乱数）', () => {
+describe('rand・randomRange・randomInt・pick（迷宮の乱数）', () => {
   it('setRand する前は、見た目の乱数（Math.random）と同じ（読み直した新しいモジュールで確かめる）', async () => {
     vi.resetModules();
     const fresh = await import('../../src/lib/random.ts');
     Math.random = () => 0.5;
-    expect([fresh.rand(), fresh.R(0, 10), fresh.RI(0, 9), fresh.pick(['a', 'b', 'c', 'd'])]).toEqual([0.5, 5, 5, 'c']);
+    expect([fresh.rand(), fresh.randomRange(0, 10), fresh.randomInt(0, 9), fresh.pick(['a', 'b', 'c', 'd'])]).toEqual([0.5, 5, 5, 'c']);
   });
   it('setRand した乱数を使い、決まった並びになる', () => {
     const LIST = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
     setRand(mulberry32(202));
     const out: (number | string)[] = [];
-    for (let i = 0; i < 500; i++) out.push(R(-3, 7), RI(0, 9), RI(-2, 2), pick(LIST), rand());
+    for (let i = 0; i < 500; i++) out.push(randomRange(-3, 7), randomInt(0, 9), randomInt(-2, 2), pick(LIST), rand());
     const s = JSON.stringify(out);
     expect(s.length).toBe(23292);
     expect(fnv(s)).toBe('d601c721');
   });
-  it('入れ替えた後は Math.random を使わない。R は a 以上 b 未満、RI は a 以上 b 以下', () => {
+  it('入れ替えた後は Math.random を使わない。randomRange は a 以上 b 未満、randomInt は a 以上 b 以下', () => {
     setRand(mulberry32(7));
     Math.random = () => {
       throw new Error('使わないはず');
     };
     for (let i = 0; i < 1000; i++) {
-      const r = R(2, 5),
-        n = RI(2, 5);
+      const r = randomRange(2, 5),
+        n = randomInt(2, 5);
       expect(r >= 2 && r < 5).toBe(true);
       expect(Number.isInteger(n) && n >= 2 && n <= 5).toBe(true);
     }
   });
 });
 
-describe('mr・mpick', () => {
+describe('visualRandom・pickVisual', () => {
   it('呼んだ時の Math.random を使う（テスト用モードが、モジュールを読んだ後に Math.random を入れ替えるため）', () => {
     Math.random = () => 0.25;
-    expect(mr()).toBe(0.25);
-    expect(mpick(['a', 'b', 'c', 'd'])).toBe('b');
+    expect(visualRandom()).toBe(0.25);
+    expect(pickVisual(['a', 'b', 'c', 'd'])).toBe('b');
     Math.random = () => 0.99;
-    expect(mpick(['a', 'b', 'c', 'd'])).toBe('d');
+    expect(pickVisual(['a', 'b', 'c', 'd'])).toBe('d');
   });
 });
 
 describe('withVisualRand（包んだ間だけ、見た目の乱数を入れ替える）', () => {
-  it('包んだ間だけ、mr・mpick・迷宮の乱数の初めの形が渡した並びを読み、Math.random は引かない。終わると戻り、返した値を返す', () => {
+  it('包んだ間だけ、visualRandom・pickVisual・迷宮の乱数の初めの形が渡した並びを読み、Math.random は引かない。終わると戻り、返した値を返す', () => {
     let calls = 0;
     Math.random = () => (calls++, 0.25);
     const f = mulberry32(5),
       g = mulberry32(5);
-    const got = withVisualRand(f, () => [mr(), mpick(['a', 'b', 'c', 'd']), rand()]);
+    const got = withVisualRand(f, () => [visualRandom(), pickVisual(['a', 'b', 'c', 'd']), rand()]);
     expect(got).toEqual([g(), nth(['a', 'b', 'c', 'd'], Math.floor(g() * 4)), g()]);
     expect(calls).toBe(0);
-    expect(mr()).toBe(0.25);
+    expect(visualRandom()).toBe(0.25);
     expect(calls).toBe(1);
   });
   it('入れ子にでき、例外の時も元に戻す', () => {
@@ -74,35 +86,35 @@ describe('withVisualRand（包んだ間だけ、見た目の乱数を入れ替�
     withVisualRand(
       () => 0.1,
       () => {
-        expect(mr()).toBe(0.1);
+        expect(visualRandom()).toBe(0.1);
         expect(() =>
           withVisualRand(
             () => 0.2,
             () => {
-              expect(mr()).toBe(0.2);
+              expect(visualRandom()).toBe(0.2);
               throw new Error('途中で止まる');
             },
           ),
         ).toThrow('途中で止まる');
-        expect(mr()).toBe(0.1);
+        expect(visualRandom()).toBe(0.1);
       },
     );
-    expect(mr()).toBe(0.5);
+    expect(visualRandom()).toBe(0.5);
   });
 });
 
 describe('G（文字の絵の表の番号）', () => {
   it('ASCII は 32 を引いた番号、ルーン文字は 96 から、無い文字は 31', () => {
-    expect(G(' ')).toBe(0);
-    expect(G('A')).toBe(33);
-    expect(G('~')).toBe(94);
-    expect(RUNE_CHARS.split('').map((c) => G(c))) // ルーン文字は、どれも UTF-16 の1単位
+    expect(glyphIndex(' ')).toBe(0);
+    expect(glyphIndex('A')).toBe(33);
+    expect(glyphIndex('~')).toBe(94);
+    expect(RUNE_CHARS.split('').map((c) => glyphIndex(c))) // ルーン文字は、どれも UTF-16 の1単位
       .toEqual([96, 97, 98, 99, 100, 101, 102, 103, 104, 105]);
-    expect(G('日')).toBe(31);
+    expect(glyphIndex('日')).toBe(31);
   });
 });
 
-describe('sndRand（音の乱数）', () => {
+describe('soundRandom（音の乱数）', () => {
   it('初めから、見た目の乱数（Math.random）とは別の並びで、Math.random を呼ばない（読み直した新しいモジュールで確かめる）', async () => {
     let calls = 0;
     Math.random = () => {
@@ -111,7 +123,7 @@ describe('sndRand（音の乱数）', () => {
     };
     vi.resetModules();
     const fresh = await import('../../src/lib/random.ts');
-    const xs = Array.from({ length: 1000 }, () => fresh.sndRand());
+    const xs = Array.from({ length: 1000 }, () => fresh.soundRandom());
     expect(calls).toBe(0);
     expect(xs.every((x) => x >= 0 && x < 1)).toBe(true);
     expect(new Set(xs).size).toBeGreaterThan(990);
@@ -126,7 +138,7 @@ describe('sndRand（音の乱数）', () => {
     try {
       vi.resetModules();
       const fresh = await import('../../src/lib/random.ts');
-      const xs = Array.from({ length: 100 }, () => fresh.sndRand());
+      const xs = Array.from({ length: 100 }, () => fresh.soundRandom());
       expect(calls).toBe(0);
       expect(new Set(xs).size).toBeGreaterThan(95);
     } finally {
@@ -139,8 +151,8 @@ describe('sndRand（音の乱数）', () => {
     const old = setSoundRand(mulberry32(202));
     try {
       const want = mulberry32(202);
-      expect(Array.from({ length: 50 }, () => sndRand())).toEqual(Array.from({ length: 50 }, () => want()));
-      expect([rand(), mr()]).toEqual([mulberry32(7)(), mulberry32(9)()]);
+      expect(Array.from({ length: 50 }, () => soundRandom())).toEqual(Array.from({ length: 50 }, () => want()));
+      expect([rand(), visualRandom()]).toEqual([mulberry32(7)(), mulberry32(9)()]);
     } finally {
       setSoundRand(old);
     }

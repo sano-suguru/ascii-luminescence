@@ -1,6 +1,3 @@
-// 開発用：F2 の画面と window.dbg（自動の確かめ用）が同じ命令 dbg を使う。F2 の画面 setDbg・renderDbg と、URL の指定 dbgUrl
-// （手に持つ物と袋に入れる物の指定を読み解く parseLoadout と、Artifact のプレビューに組み立てで埋め込んだ指定も）、
-// window.dbg に置く initDbg（開発用モードがオフの時は、命令を動かさずにわけの文を返す）。
 import { aimOrigin } from './aim.ts';
 import { guardedNow, takeRune } from './altars.ts';
 import { lookup, must, nth } from './array.ts';
@@ -17,12 +14,12 @@ import { clamp } from './rng.ts';
 import { RUNE_DEF, RUNE_TYPES } from './runes.ts';
 import { decode, saveMeta } from './save.ts';
 import { tryLock } from './screens.ts';
-import { adv, clock, fight, gear, here, player, saved, TEST, ui } from './state.ts';
+import { currentLevel, adventure, clock, fight, gear, currentLocation, player, saved, TEST, ui } from './state.ts';
 import { isPaused, renderStatus } from './status.ts';
 import { SPECIALS, STRATA } from './strata.ts';
 import { boxText } from './text.ts';
 import { loreLeft } from './unlocks.ts';
-import { BRANCHES, CELL, cpos, FINAL_DEPTH, LQ_DEEP, MH, MW, REALMS, TF } from './world.ts';
+import { BRANCHES, CELL, cellCenter, FINAL_DEPTH, LQ_DEEP, MAP_HEIGHT, MAP_WIDTH, REALMS, TILE_FLOOR } from './world.ts';
 
 declare global {
   interface Window {
@@ -30,40 +27,38 @@ declare global {
     dbg: unknown;
   }
 }
-/** 今の階（無ければ止まる） */
-const level = () => must(here.D, '今の階 here.D');
 /** 特別な階の表を、無い鍵もある表として読む */
 const specials: Readonly<Record<string, (typeof SPECIALS)[keyof typeof SPECIALS] | undefined>> = SPECIALS;
 
 function dbgEnter(): void {
-  const keepB = here.branch,
-    keepR = here.realm,
-    keepI = here.inter,
-    keepD = here.depth;
+  const keepB = currentLocation.branch,
+    keepR = currentLocation.realm,
+    keepI = currentLocation.inter,
+    keepD = currentLocation.depth;
   if (!ui.started) {
     ui.startDepth = keepD;
     // 保存してある探索があっても、確かめずに新しく入る（もう一度押して確かめる待ちを、済んだ事にする）
-    ui.enterArm = performance.now() + 4000;
+    ui.restartConfirmUntilMs = performance.now() + 4000;
     must(document.getElementById('enter'), '［迷宮に入る］').click();
   }
-  here.branch = keepB;
-  here.realm = keepR;
-  here.inter = keepI;
-  here.depth = keepD;
+  currentLocation.branch = keepB;
+  currentLocation.realm = keepR;
+  currentLocation.inter = keepI;
+  currentLocation.depth = keepD;
   newLevel();
-  if (here.D) showStratum(here.D.stratum);
+  if (currentLocation.level) showStratum(currentLocation.level.stratum);
 }
 function dbgNear(cell: number | null | undefined): boolean {
   if (cell == null || cell < 0) return false;
   let best = -1,
     bd = 1e9;
-  const cx = cell % MW,
-    cz = (cell / MW) | 0;
+  const cx = cell % MAP_WIDTH,
+    cz = (cell / MAP_WIDTH) | 0;
   for (let dz = -3; dz <= 3; dz++)
     for (let dx = -3; dx <= 3; dx++) {
-      if (cx + dx < 0 || cx + dx >= MW || cz + dz < 0 || cz + dz >= MH) continue;
-      const i = (cz + dz) * MW + cx + dx;
-      if (i === cell || level().tile[i] !== TF || level().liquid[i] === LQ_DEEP) continue;
+      if (cx + dx < 0 || cx + dx >= MAP_WIDTH || cz + dz < 0 || cz + dz >= MAP_HEIGHT) continue;
+      const i = (cz + dz) * MAP_WIDTH + cx + dx;
+      if (i === cell || currentLevel().tile[i] !== TILE_FLOOR || currentLevel().liquid[i] === LQ_DEEP) continue;
       const d = Math.abs(Math.hypot(dx, dz) - 2);
       if (d < bd) {
         bd = d;
@@ -71,8 +66,8 @@ function dbgNear(cell: number | null | undefined): boolean {
       }
     }
   if (best < 0) return false;
-  const [tx, tz] = cpos(cell),
-    [x, z] = cpos(best);
+  const [tx, tz] = cellCenter(cell),
+    [x, z] = cellCenter(best);
   player.x = x;
   player.z = z;
   player.yaw = Math.atan2(-(tx - x), -(tz - z));
@@ -90,110 +85,119 @@ export const dbg = {
     );
   },
   info() {
-    const o = here.D ? omenOf() : null;
+    const o = currentLocation.level ? omenOf() : null;
     return {
-      seed: adv.runSeed,
-      depth: here.depth,
-      inter: here.inter ? here.inter.key : null,
-      branch: here.branch ? { ...here.branch } : null,
-      realm: here.realm ? { ...here.realm } : null,
-      stratum: here.D && here.D.stratum ? here.D.stratum.name : '',
+      seed: adventure.runSeed,
+      depth: currentLocation.depth,
+      inter: currentLocation.inter ? currentLocation.inter.key : null,
+      branch: currentLocation.branch ? { ...currentLocation.branch } : null,
+      realm: currentLocation.realm ? { ...currentLocation.realm } : null,
+      stratum: currentLocation.level && currentLocation.level.stratum ? currentLocation.level.stratum.name : '',
       hp: Math.round(player.hp),
       god: ui.godMode,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- 支道の階段の時だけ strong がある（無ければ undefined のまま）
       next: o && o.stairs ? o.stairs.kind + ':' + o.stairs.key + ((o.stairs as { strong?: boolean }).strong ? ' (strong)' : '') : null,
       branchDoor: o && o.branch ? o.branch.key : null,
       portal: o && o.portal ? o.portal.key : null,
-      lord: here.monsters.some((m) => m.key === 'lord' && !m.dead),
-      monsters: here.monsters.filter((m) => !m.dead).length,
-      bodyOpen: adv.runState.bodyOpen || 0,
-      altars: new Set((level().items || []).filter((o) => o.altar && !o.taken).map((o) => o.grp)).size,
-      springs: (level().items || []).filter((o) => o.kind === 'spring' && !o.taken).length,
-      startPos: here.D ? cpos(here.D.start).map((v) => +v.toFixed(1)) : null,
-      hub: here.D && here.D.hub ? [+(here.D.hub.cx * CELL + 1).toFixed(1), +(here.D.hub.cz * CELL + 1).toFixed(1)] : null,
-      hubNear: here.D ? here.D.hubNear : null,
-      stairGuard: here.D && here.D.stairGuard !== undefined ? stairsGuarded() : null,
-      stairsPos: here.D && here.D.stairs >= 0 ? cpos(here.D.stairs).map((v) => +v.toFixed(1)) : null,
-      upPos: here.D && here.D.upstairs >= 0 ? cpos(here.D.upstairs).map((v) => +v.toFixed(1)) : null,
+      lord: currentLocation.monsters.some((m) => m.key === 'lord' && !m.dead),
+      monsters: currentLocation.monsters.filter((m) => !m.dead).length,
+      bodyOpen: adventure.runState.bodyOpen || 0,
+      altars: new Set((currentLevel().items || []).filter((o) => o.altar && !o.taken).map((o) => o.grp)).size,
+      springs: (currentLevel().items || []).filter((o) => o.kind === 'spring' && !o.taken).length,
+      startPos: currentLocation.level ? cellCenter(currentLocation.level.start).map((v) => +v.toFixed(1)) : null,
+      hub:
+        currentLocation.level && currentLocation.level.hub
+          ? [+(currentLocation.level.hub.cx * CELL + 1).toFixed(1), +(currentLocation.level.hub.cz * CELL + 1).toFixed(1)]
+          : null,
+      hubNear: currentLocation.level ? currentLocation.level.hubNear : null,
+      stairGuard: currentLocation.level && currentLocation.level.stairGuard !== undefined ? stairsGuarded() : null,
+      stairsPos:
+        currentLocation.level && currentLocation.level.stairs >= 0
+          ? cellCenter(currentLocation.level.stairs).map((v) => +v.toFixed(1))
+          : null,
+      upPos:
+        currentLocation.level && currentLocation.level.upstairs >= 0
+          ? cellCenter(currentLocation.level.upstairs).map((v) => +v.toFixed(1))
+          : null,
       guarded: new Set(
-        (level().items || []).filter((o) => o.altar && !o.taken && o.guardG !== undefined && guardedNow(o)).map((o) => o.grp),
+        (currentLevel().items || []).filter((o) => o.altar && !o.taken && o.guardG !== undefined && guardedNow(o)).map((o) => o.grp),
       ).size,
-      elite: here.monsters.some((m) => m.elite && !m.dead),
-      elitePrize: (level().items || []).some((o) => o.elitePrize && !o.taken),
-      eliteWhy: level().eliteWhy || null,
-      looseRunes: (level().items || []).filter((o) => o.kind === 'rune' && !o.altar && !o.vault && !o.pedestal && !o.taken).length,
+      elite: currentLocation.monsters.some((m) => m.elite && !m.dead),
+      elitePrize: (currentLevel().items || []).some((o) => o.elitePrize && !o.taken),
+      eliteWhy: currentLevel().eliteWhy || null,
+      looseRunes: (currentLevel().items || []).filter((o) => o.kind === 'rune' && !o.altar && !o.vault && !o.pedestal && !o.taken).length,
       vault: (() => {
-        const v = (level().items || []).find((o) => o.vault);
-        return v ? { ev: v.ev, taken: v.taken, gateOpen: !!(level().gate && must(level().gate, '鉄格子 gate').open) } : null;
+        const v = (currentLevel().items || []).find((o) => o.vault);
+        return v ? { ev: v.ev, taken: v.taken, gateOpen: !!(currentLevel().gate && must(currentLevel().gate, '鉄格子 gate').open) } : null;
       })(),
     };
   },
   go(d: number) {
-    here.branch = null;
-    here.realm = null;
-    here.inter = null;
-    here.depth = clamp(d | 0, 1, FINAL_DEPTH);
+    currentLocation.branch = null;
+    currentLocation.realm = null;
+    currentLocation.inter = null;
+    currentLocation.depth = clamp(d | 0, 1, FINAL_DEPTH);
     dbgEnter();
     return dbg.info();
   },
   branch(key: string, lvl?: number) {
     const B = BRANCHES[key];
     if (!B) return 'no such branch: ' + Object.keys(BRANCHES).join(',');
-    here.realm = null;
-    here.inter = null;
+    currentLocation.realm = null;
+    currentLocation.inter = null;
     const at = nth(B.at, 0);
-    here.branch = { key, lvl: clamp(lvl || 1, 1, B.len), len: B.len, ret: at + 1 };
-    here.depth = at;
+    currentLocation.branch = { key, lvl: clamp(lvl || 1, 1, B.len), len: B.len, ret: at + 1 };
+    currentLocation.depth = at;
     dbgEnter();
     return dbg.info();
   },
   inter(key: string) {
     if (!specials[key]) return 'no such place: ' + Object.keys(SPECIALS).join(',');
     const at = must(interAt(key), '特別な階の場所');
-    here.branch = null;
-    here.realm = null;
-    here.depth = at;
-    here.inter = { key, after: at };
+    currentLocation.branch = null;
+    currentLocation.realm = null;
+    currentLocation.depth = at;
+    currentLocation.inter = { key, after: at };
     dbgEnter();
     return dbg.info();
   },
   realm(key: string) {
     if (!REALMS[key]) return 'no such realm: ' + Object.keys(REALMS).join(',');
-    here.branch = null;
-    here.inter = null;
-    here.realm = { key, ret: here.depth + 1 };
+    currentLocation.branch = null;
+    currentLocation.inter = null;
+    currentLocation.realm = { key, ret: currentLocation.depth + 1 };
     dbgEnter();
     return dbg.info();
   },
   to(what: string | null) {
-    if (!here.D) return false;
+    if (!currentLocation.level) return false;
     const cell =
       what === 'forge'
-        ? ((here.D.items || []).find((o) => o.forge && !o.taken) || { i: -1 }).i
+        ? ((currentLocation.level.items || []).find((o) => o.forge && !o.taken) || { i: -1 }).i
         : what === 'hub'
-          ? here.D.hub
-            ? Math.round(here.D.hub.cz) * MW + Math.round(here.D.hub.cx)
+          ? currentLocation.level.hub
+            ? Math.round(currentLocation.level.hub.cz) * MAP_WIDTH + Math.round(currentLocation.level.hub.cx)
             : -1
           : what === 'spring'
-            ? ((here.D.items || []).find((o) => o.kind === 'spring' && !o.taken) || { i: -1 }).i
+            ? ((currentLocation.level.items || []).find((o) => o.kind === 'spring' && !o.taken) || { i: -1 }).i
             : what === 'altar'
-              ? ((here.D.items || []).find((o) => o.altar && !o.taken) || { i: -1 }).i
+              ? ((currentLocation.level.items || []).find((o) => o.altar && !o.taken) || { i: -1 }).i
               : what === 'elite'
-                ? ((here.D.items || []).find((o) => o.elitePrize && !o.taken) || { i: -1 }).i
+                ? ((currentLocation.level.items || []).find((o) => o.elitePrize && !o.taken) || { i: -1 }).i
                 : what === 'vault'
-                  ? here.D.gate
-                    ? here.D.gate.cell
+                  ? currentLocation.level.gate
+                    ? currentLocation.level.gate.cell
                     : -1
                   : what === 'stairs'
-                    ? here.D.stairs
+                    ? currentLocation.level.stairs
                     : what === 'branch'
-                      ? here.D.bstairs && here.D.bstairs.cell
+                      ? currentLocation.level.bstairs && currentLocation.level.bstairs.cell
                       : what === 'portal'
-                        ? here.D.portal && here.D.portal.cell
+                        ? currentLocation.level.portal && currentLocation.level.portal.cell
                         : what === 'lord'
                           ? (() => {
-                              const m = here.monsters.find((m) => (m.key === 'lord' || m.key === 'final') && !m.dead);
-                              return m ? m.cz * MW + m.cx : -1;
+                              const m = currentLocation.monsters.find((m) => (m.key === 'lord' || m.key === 'final') && !m.dead);
+                              return m ? m.cz * MAP_WIDTH + m.cx : -1;
                             })()
                           : -1;
     return dbgNear(cell);
@@ -203,15 +207,15 @@ export const dbg = {
     return ui.godMode;
   },
   heal() {
-    player.hp = adv.PLAYER_MAX;
+    player.hp = adventure.maxHp;
     return player.hp;
   },
   reveal() {
-    here.explored.fill(1);
+    currentLocation.explored.fill(1);
     return true;
   },
   give(what: string) {
-    if (what === 'slot') openSlot(((player.z / CELL) | 0) * MW + ((player.x / CELL) | 0));
+    if (what === 'slot') openSlot(((player.z / CELL) | 0) * MAP_WIDTH + ((player.x / CELL) | 0));
     else if (what === 'body') {
       for (const t of RUNE_TYPES.body) takeRune(makeRune(t));
     } else if (what === 'runes') {
@@ -235,12 +239,14 @@ export const dbg = {
   kill(what?: string) {
     if (what === 'guards') {
       const gs = new Set(
-        (level().items || [])
-          .filter((o) => !o.taken && o.guardG !== undefined && Math.hypot(cpos(o.i)[0] - player.x, cpos(o.i)[1] - player.z) < 18)
+        (currentLevel().items || [])
+          .filter(
+            (o) => !o.taken && o.guardG !== undefined && Math.hypot(cellCenter(o.i)[0] - player.x, cellCenter(o.i)[1] - player.z) < 18,
+          )
           .map((o) => o.guardG),
       );
       let n = 0;
-      for (const m of here.monsters)
+      for (const m of currentLocation.monsters)
         if (!m.dead && gs.has(m.g)) {
           damageMonster(m, 99999, 'debug');
           n++;
@@ -249,8 +255,8 @@ export const dbg = {
     }
     const m =
       what === 'lord'
-        ? here.monsters.find((m) => (m.key === 'lord' || m.key === 'final') && !m.dead)
-        : here.monsters
+        ? currentLocation.monsters.find((m) => (m.key === 'lord' || m.key === 'final') && !m.dead)
+        : currentLocation.monsters
             .filter((m) => !m.dead)
             .sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))[0];
     if (!m) return false;
@@ -258,8 +264,8 @@ export const dbg = {
     return true;
   },
   open() {
-    if (!here.D || !here.D.gate) return false;
-    here.D.gate.open = true;
+    if (!currentLocation.level || !currentLocation.level.gate) return false;
+    currentLocation.level.gate.open = true;
     return true;
   },
   step(x: number, z: number) {
@@ -268,13 +274,13 @@ export const dbg = {
     return [x, z];
   },
   lore(n?: number) {
-    saved.META.lore = (saved.META.lore || 0) + (n || 50);
+    saved.progress.lore = (saved.progress.lore || 0) + (n || 50);
     saveMeta();
     return loreLeft();
   },
   exp(n?: number) {
     gainExp(n || 20);
-    return { lvl: adv.lvl.n, exp: adv.lvl.exp, pending: adv.lvl.pending };
+    return { lvl: adventure.progress.n, exp: adventure.progress.exp, pending: adventure.progress.pending };
   },
   hurt(n?: number, from?: { x: number; z: number }) {
     const g = ui.godMode;
@@ -284,11 +290,11 @@ export const dbg = {
     return { hp: +player.hp.toFixed(1), rally: +(player.rally || 0).toFixed(1) };
   },
   hit(n?: number) {
-    const m = here.monsters
+    const m = currentLocation.monsters
       .filter((m) => !m.dead && !m.ty.critter && !m.ty.peaceful)
       .sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))[0];
     if (!m) return false;
-    m.playerT = clock.time;
+    m.playerT = clock.gameTimeSeconds;
     damageMonster(m, n || 4, 'magic');
     return { target: m.ty.name, dead: m.dead };
   },
@@ -302,7 +308,7 @@ export const dbg = {
     return [player.yaw, player.pitch];
   },
   items() {
-    return (level().items || [])
+    return (currentLevel().items || [])
       .filter((o) => !o.taken)
       .map((o) => ({
         kind: o.kind,
@@ -311,7 +317,7 @@ export const dbg = {
         vault: !!o.vault,
         lord: !!o.lord,
         type: o.rune ? o.rune.type : null,
-        pos: cpos(o.i).map((v) => +v.toFixed(2)),
+        pos: cellCenter(o.i).map((v) => +v.toFixed(2)),
         slot: o.slot,
       }));
   },
@@ -331,11 +337,11 @@ export const dbg = {
     return out;
   },
   clear() {
-    const n0 = here.monsters.length;
-    here.monsters = here.monsters.filter(
+    const n0 = currentLocation.monsters.length;
+    currentLocation.monsters = currentLocation.monsters.filter(
       (m) => m.ty.boss || m.key === 'lord' || m.key === 'final' || m.ty.critter || Math.hypot(m.x - player.x, m.z - player.z) > 25,
     );
-    return n0 - here.monsters.length;
+    return n0 - currentLocation.monsters.length;
   },
 };
 /** window.dbg に置く（開発用モードがオフの時は、命令を動かさずにわけの文を返す） */
@@ -346,14 +352,14 @@ export function initDbg(): void {
       const v = (o as Record<string | symbol, unknown>)[k];
       if (typeof v !== 'function') return v;
       return (...a: unknown[]) =>
-        saved.DEVALL ? v(...a) : '開発用モードがオフです（URL に ?dev=1 を付けるか、タイトルの［開発用モード］でオンにしてください）';
+        saved.unlockAll ? v(...a) : '開発用モードがオフです（URL に ?dev=1 を付けるか、タイトルの［開発用モード］でオンにしてください）';
     },
   });
 }
 // the F2 screen
 export function setDbg(on: boolean): void {
   if (on === ui.dbgOpen) return;
-  if (on && (!saved.DEVALL || !ui.started || adv.dead)) return;
+  if (on && (!saved.unlockAll || !ui.started || adventure.dead)) return;
   ui.dbgOpen = on;
   document.body.classList.toggle('paused', isPaused());
   const el = document.getElementById('dbgp');
@@ -390,7 +396,7 @@ function renderDbg(): void {
     : '変わらない';
   const rows = [
     f('+-- デバッグ ---'),
-    `${f('|')} 今　${where}　${I.stratum}　シード ${I.seed}　体力 ${I.hp}/${adv.PLAYER_MAX}`,
+    `${f('|')} 今　${where}　${I.stratum}　シード ${I.seed}　体力 ${I.hp}/${adventure.maxHp}`,
     `${f('|')} 先　下り階段の先：${nx}　支道の入口：${I.branchDoor ? lookup(BRANCHES, I.branchDoor).name : 'なし'}　門：${I.portal ? lookup(REALMS, I.portal).name : 'なし'}`,
     `${f('|')} 　　祭壇：${I.altars}　宝物庫：${I.vault ? (I.vault.ev === 'guard' ? '番人' : '崩落') + (I.vault.taken ? '（取った）' : '') : 'なし'}`,
     f('|'),
@@ -433,7 +439,7 @@ function renderDbg(): void {
       else renderDbg();
     };
 }
-/** 組み立てで埋め込んだ URL の指定（Artifact のプレビュー用。vite.config.mjs が環境変数 AL_PRESET から入れる。docs/OPERATIONS.md の「プレビューを見せる」） */
+// Artifact はリンクのクエリを渡さないため、プレビューの開始条件をビルド時に埋め込む。
 declare const __AL_PRESET__: string | undefined;
 /** 手に持つ物と袋に入れる物（URL の指定 hands・bag を読み解いた物）と、読めなかった指定のわけ */
 export interface Loadout {
@@ -478,17 +484,17 @@ export function dbgUrl(): void {
     return;
   }
   if (q.get('dev') === '1' || TEST) {
-    saved.DEVALL = true;
+    saved.unlockAll = true;
     try {
       localStorage.setItem('al_dev', '1');
     } catch (e) {}
     buildIntroPanel();
   }
-  if (!saved.DEVALL) return;
+  if (!saved.unlockAll) return;
   const sv = q.get('seed'),
     sd = sv && /^[0-9]{1,10}$/.test(sv) ? sv : null;
   if (sd) {
-    adv.runSeed = Number(sd) >>> 0;
+    adventure.runSeed = Number(sd) >>> 0;
     // oxlint-disable-next-line typescript/consistent-type-assertions -- シードの欄は buildIntroPanel が <input> で作る
     const si = document.getElementById('seedIn') as HTMLInputElement | null;
     if (si) si.value = sd;
@@ -507,7 +513,7 @@ export function dbgUrl(): void {
     const [k, l] = br.split(':') as [string, string];
     dbg.branch(k, +l || 1);
   } else if (re) {
-    if (dp) here.depth = +dp;
+    if (dp) currentLocation.depth = +dp;
     dbg.realm(re);
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- 深さが無ければ null のまま（+null は 0 で、1 になる）

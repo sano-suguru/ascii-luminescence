@@ -1,21 +1,16 @@
-// 始めの案内：操作や決まりが初めて要る所で、画面の下（#hint）に一言だけ出す（updateGuide。src/lib/loop.ts の tick が呼ぶ）。
-// 出した一言は、その通りにするか、しばらく出し続けると済んだことにし、記録 META の guide に残して二度と出さない。言われる前にできていた事は、出さずに済みにする。
 // 一言を足す時は LESSONS に1行足す（上にある物ほど先に出す。急ぐ物を上に置く）。文は、遊び方（マウス・指・パッド）に合わせて byInput で分ける。
-import { must } from './array.ts';
+
 import { losClear } from './aim.ts';
 import { say } from './lang.ts';
 import { padKey } from './padset.ts';
 import { saveMeta } from './save.ts';
-import { type Guide, adv, gear, guide, here, keys, player, saved, ui } from './state.ts';
+import { currentLevel, type Guide, adventure, gear, guide, currentLocation, keys, player, saved, ui } from './state.ts';
 import { clearHint, isPaused, showHint } from './status.ts';
 import { byInput } from './touch.ts';
-import { CELL, cpos } from './world.ts';
-
-/** 今の階 */
-const level = () => must(here.D, '今の階 here.D');
+import { CELL, cellCenter } from './world.ts';
 
 /** マス i を見たか */
-const seen = (i: number): boolean => here.explored[i] === 1;
+const seen = (i: number): boolean => currentLocation.explored[i] === 1;
 
 /** 一言の案内 */
 interface Lesson {
@@ -30,8 +25,8 @@ interface Lesson {
   max: number;
 }
 /** 見えていて、r m より近い敵（穏やかな生き物と、倒れた物は除く） */
-const foeNear = (r: number, ok: (m: (typeof here.monsters)[number]) => boolean): boolean =>
-  here.monsters.some(
+const foeNear = (r: number, ok: (m: (typeof currentLocation.monsters)[number]) => boolean): boolean =>
+  currentLocation.monsters.some(
     (m) =>
       !m.ty.peaceful &&
       !m.ty.critter &&
@@ -45,7 +40,7 @@ const foeNear = (r: number, ok: (m: (typeof here.monsters)[number]) => boolean):
 const armed = (): 'L' | 'R' => (!gear.hands?.R.atk && gear.hands?.L.atk ? 'L' : 'R');
 /** マス i までの m */
 const far = (i: number): number => {
-  const [x, z] = cpos(i);
+  const [x, z] = cellCenter(i);
   return Math.hypot(x - player.x, z - player.z);
 };
 
@@ -96,7 +91,12 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: 'stairs',
-    when: () => !here.branch && !here.realm && level().stairs >= 0 && far(level().stairs) < 7 * CELL && seen(level().stairs),
+    when: () =>
+      !currentLocation.branch &&
+      !currentLocation.realm &&
+      currentLevel().stairs >= 0 &&
+      far(currentLevel().stairs) < 7 * CELL &&
+      seen(currentLevel().stairs),
     done: () => false,
     text: () => say`<b>&gt;</b> は下り階段。降りると、この階には戻れない。先に見て回ってもいい`,
     max: 7,
@@ -126,8 +126,8 @@ export const LESSONS: Lesson[] = [
 /** 案内を dt 秒進める：できた事を済みにし、出す時になった一言を出す（同時に出すのは1つ。急ぐ物は、出している物を押しのける） */
 export function updateGuide(dt: number): void {
   const g = guide,
-    past = (saved.META.guide ??= []);
-  if (past.length >= LESSONS.length || !ui.started || ui.gallery || adv.dead || here.trans) return;
+    past = (saved.progress.guide ??= []);
+  if (past.length >= LESSONS.length || !ui.started || ui.gallery || adventure.dead || currentLocation.transition) return;
   const c = gear.castSt,
     d = Math.hypot(player.x - g.x, player.z - g.z);
   g.x = player.x;

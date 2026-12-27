@@ -1,32 +1,28 @@
-// 迷宮の大きさとタイル・液体と地面・支道と異界・深さごとの係数（depthProfile）と深さごとに順に使う霧の色（FOGS）・岩の色。
 import { clamp } from './rng.ts';
 
-/** 1マスの大きさ（m）・天井の高さ・目の高さ・迷宮の横と奥のマスの数・マスの数 */
+// 距離と高さはメートル、マップの幅と奥行きはマス数。
 export const CELL = 2,
-  BASE_H = 3.2,
+  CEILING_HEIGHT = 3.2,
   EYE = 1.62,
-  MW = 70,
-  MH = 46,
-  NCELL = MW * MH,
-  CH_D = 9;
-/** タイルの種類（壁・床・柱 など） */
-export const TW = 0,
-  TF = 1,
-  TP = 2,
-  TC = 3,
-  TX = 4;
-export const NSL = 96,
-  NDL = 6;
-/** 一度に描く影の数の上限：灯りと体の部分の組 NSH・足もとの影 NFOOT（頂点シェーダーに渡せる値の数は、少ない端末で 256 個。src/lib/shades.ts） */
-export const NSH = 24,
-  NFOOT = 12;
-/** マスの絵の高さ：迷宮の縦のマスの下に、空き1行と、動く灯りごとの1行（向きごとの、壁までの距離。src/lib/shades.ts） */
-export const CELL_ROWS = MH + 1 + NDL;
-export const PR = 0.3;
-/** 一番深い階（王の影がいる最深部） */
+  MAP_WIDTH = 70,
+  MAP_HEIGHT = 46,
+  CELL_COUNT = MAP_WIDTH * MAP_HEIGHT,
+  CHASM_DEPTH = 9;
+export const TILE_WALL = 0,
+  TILE_FLOOR = 1,
+  TILE_PILLAR = 2,
+  TILE_CHASM = 3,
+  TILE_CRYSTAL = 4;
+export const MAX_STATIC_LIGHTS = 96,
+  MAX_DYNAMIC_LIGHTS = 6;
+/** 一度に描く影の数の上限：灯りと体の部分の組 MAX_BODY_SHADOWS・足もとの影 MAX_FOOT_SHADOWS（頂点シェーダーに渡せる値の数は、少ない端末で 256 個） */
+export const MAX_BODY_SHADOWS = 24,
+  MAX_FOOT_SHADOWS = 12;
+/** マスの絵の高さ：迷宮の縦のマスの下に、空き1行と、動く灯りごとの1行（向きごとの、壁までの距離） */
+export const CELL_ROWS = MAP_HEIGHT + 1 + MAX_DYNAMIC_LIGHTS;
+export const PLAYER_RADIUS = 0.3;
 export const FINAL_DEPTH = 13;
-/** 上下左右の4方向 */
-export const D4 = [
+export const CARDINAL_DIRECTIONS = [
   [1, 0],
   [-1, 0],
   [0, 1],
@@ -34,8 +30,8 @@ export const D4 = [
 ] as const;
 /** 描画のまとまり（区切り。視野の外と壁の向こうを、この単位で描かない）の大きさ（マス）と、横・奥の数 */
 export const CHUNK = 4,
-  CXN = Math.ceil(MW / CHUNK),
-  CZN = Math.ceil(MH / CHUNK);
+  CHUNK_COLUMNS = Math.ceil(MAP_WIDTH / CHUNK),
+  CHUNK_ROWS = Math.ceil(MAP_HEIGHT / CHUNK);
 
 // terrain layers (after Brogue's dungeon / liquid / surface layers)
 export const LQ_WATER = 1,
@@ -108,7 +104,6 @@ export const REALMS: Record<string, Realm> = {
   volcano: { key: 'volcano', name: '火山', minD: 4, col: [1.0, 0.45, 0.12] },
 };
 
-// what changes as you descend: bright, torch-lit halls near the surface; dark fungus, crystal and lava below
 export function depthProfile(d: number) {
   const t = clamp((d - 1) / 7, 0, 1);
   return {
@@ -142,7 +137,6 @@ export const FOGS: [number, number, number][] = [
 
 /** 宝物庫の壁の高さ */
 export const VAULT_WALL_H = 3.0;
-// rock of each stratum: two tones for the banded layers, and a name for the look text
 export const ROCKS: Record<string, { name: string; a: [number, number, number]; b: [number, number, number] }> = {
   maze: { name: '花崗岩', a: [0.62, 0.56, 0.62], b: [0.48, 0.46, 0.6] },
   cavern: { name: '石灰岩', a: [0.74, 0.72, 0.62], b: [0.52, 0.6, 0.72] },
@@ -164,6 +158,6 @@ export const VEIN_COL: Record<number, [number, number, number]> = {
   VEIN_NAME: Record<number, string> = { 1: '金', 2: '紅玉', 3: '青玉', 4: '翠玉' };
 
 /** マス i の真ん中の、世界の座標 [x, z] */
-export const cpos = (i: number): [number, number] => [((i % MW) + 0.5) * CELL, (((i / MW) | 0) + 0.5) * CELL];
+export const cellCenter = (i: number): [number, number] => [((i % MAP_WIDTH) + 0.5) * CELL, (((i / MAP_WIDTH) | 0) + 0.5) * CELL];
 /** 火の備品の種類（火の音や、燃え広がる元に使う） */
 export const FIRE_TYPES = new Set(['brazier', 'torch', 'lava', 'embers', 'abyss']);

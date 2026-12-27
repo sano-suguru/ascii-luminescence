@@ -1,53 +1,50 @@
-// 手元の武器の文字と形の表。描く処理 drawViewWeapons は src/lib/held.ts。
-// the weapons in hand: drawn in glyphs as if held, entering from the lower edges of the view and cut off by them;
-// near parts large, far parts small; filled shapes with bright rims; a hand where a hand would be (a fist on a hilt, a shaft or a wand, the hand on a bow's grip (no arms, no drawing hand),
-// two hands on a two-handed weapon, a clenched fist of skin when bare). Long weapons show only their upper part. Near a wall the picture shrinks toward the eye.
+// 武器の手前側は画面の下で切れるようにする。壁際では壁を突き抜けないよう目の近くに縮める。
 import { nth } from './array.ts';
 import type { Color } from './color.ts';
 
 /** 目から見た点（右 x・上 y・奥 z） */
-export type V3 = readonly [number, number, number];
+export type Vector3Tuple = readonly [number, number, number];
 /** 目から見た点（3つの数。途中で計算した点は配列のまま） */
-export type V = readonly number[];
+export type VectorComponents = readonly number[];
 /** 形の1つの文字：位置 x y z・文字・部位（VM_PART の名前）・大きさ・線の向き（線の文字の時だけ。振って回した時に、回した後の向きで文字を選び直す） */
-export type Pt = readonly [number, number, number, string, string, number, (V | undefined)?];
+export type WeaponGlyph = readonly [number, number, number, string, string, number, (VectorComponents | undefined)?];
 /** 回り（四元数 w x y z。単位の長さ） */
-export type Q = readonly [number, number, number, number];
+export type Quaternion = readonly [number, number, number, number];
 /** 剣を振る動き（見た目だけ。手元の剣を振り始めてからの秒で決まる）：振りかぶる（秒 tUp）→ 振り抜く（秒 tHit）→ 戻る（秒 tBack）。
  *  回りは拳（軸 pivot）のまわり。拳は、構えの所から hu（振りかぶり）・he（振り抜き）だけずれる（目から見た 右・上・前）。
  *  斬る剣（cut）：拳も刃も、三日月と同じ傾きで目の少し下を通る面の上を動く（その面をほぼ真横から見るので、刃は画面で三日月と同じ傾きに見える）。
  *    刃先は、右上の向きと前を含むその面の上を、右上から前を通って左下へ回り、拳も右上から左下へ画面を斜めに横切る。
  *    面の上の角は、右上を 0、前を 90 として、qUp（振りかぶりの姿）が ph0 度、振り抜きの終わりが ph1 度。q0 は角 0 の姿。
  *  突く剣（thrust）：qUp は刃先を照準の少し左上へ向けた姿で、振り抜く間はその向きのまま、拳ごと前へ出す */
-export interface VmSwing {
+export interface WeaponSwing {
   /** 剣の軸の向き（単位の長さ。拳から刃先へ。振る間、拳の文字はこの軸の上の点だけを回して、形は立てたまま付いていく） */
-  axis: V3;
+  axis: Vector3Tuple;
   thrust: boolean;
-  n: V3;
-  q0: Q;
-  qUp: Q;
+  n: Vector3Tuple;
+  q0: Quaternion;
+  qUp: Quaternion;
   ph0: number;
   ph1: number;
-  hu: V3;
-  he: V3;
+  hu: Vector3Tuple;
+  he: Vector3Tuple;
   tUp: number;
   tHit: number;
   tBack: number;
 }
 /** 四元数の積（b の後に a を回す） */
-export const qMul = (a: Q, b: Q): Q => [
+export const multiplyRotations = (a: Quaternion, b: Quaternion): Quaternion => [
   a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
   a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
   a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
   a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
 ];
 /** 軸 n（単位の長さ）のまわりに角 a（ラジアン）回る四元数 */
-export const qAxis = (n: V, a: number): Q => {
+export const rotationAroundAxis = (n: VectorComponents, a: number): Quaternion => {
   const s = Math.sin(a / 2);
   return [Math.cos(a / 2), nth(n, 0) * s, nth(n, 1) * s, nth(n, 2) * s];
 };
 /** 点 v を q で回す */
-export const qRot = (q: Q, v: V): V3 => {
+export const rotateVector = (q: Quaternion, v: VectorComponents): Vector3Tuple => {
   const [w, x, y, z] = q,
     vx = nth(v, 0),
     vy = nth(v, 1),
@@ -58,7 +55,7 @@ export const qRot = (q: Q, v: V): V3 => {
   return [vx + w * tx + (y * tz - z * ty), vy + w * ty + (z * tx - x * tz), vz + w * tz + (x * ty - y * tx)];
 };
 /** a から b へ、割合 k だけ進んだ回り（近い方を通る） */
-export const qSlerp = (a: Q, b: Q, k: number): Q => {
+export const slerpRotation = (a: Quaternion, b: Quaternion, k: number): Quaternion => {
   let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
   const bb = d < 0 ? b.map((v) => -v) : b;
   d = Math.abs(d);
@@ -70,59 +67,59 @@ export const qSlerp = (a: Q, b: Q, k: number): Q => {
   return [m(0), m(1), m(2), m(3)];
 };
 /** 回らない四元数 */
-export const Q1: Q = [1, 0, 0, 0];
-interface VmBase {
+export const IDENTITY_ROTATION: Quaternion = [1, 0, 0, 0];
+interface WeaponModelBase {
   /** 振る・回す時の軸の点 */
-  pivot: V;
-  pts: Pt[];
+  pivot: VectorComponents;
+  pts: WeaponGlyph[];
   /** 両手で持つ */
   two?: boolean;
   /** 突く剣（振らずに前へ出す） */
   thrust?: boolean;
   /** 性質の火花が出る所（武器の先） */
-  tip: V;
+  tip: VectorComponents;
   /** 剣を振る動き */
-  swing?: VmSwing;
+  swing?: WeaponSwing;
 }
 /** 弓：弦の両端 top・bot、握り grip、弦を引かない時の真ん中 rest と引ききった時 draw（筈。弓の形の中の点）、矢を乗せる所 seat、矢の長さ arrow、
  *  引ききった時に弓ごと動かす量 raise と、握りのまわりに傾ける角 cant（右回りが正。どちらも引き具合に比べて動かす）。
  *  形の点と draw は、構えの面の回り yaw を戻した（弓の面が正面を向いた）姿で持つ */
-export interface VmBow extends VmBase {
+export interface BowModel extends WeaponModelBase {
   kind: 'bow';
-  top: V3;
-  bot: V3;
-  grip: V3;
-  rest: V3;
-  draw: V3;
-  seat: V3;
+  top: Vector3Tuple;
+  bot: Vector3Tuple;
+  grip: Vector3Tuple;
+  rest: Vector3Tuple;
+  draw: Vector3Tuple;
+  seat: Vector3Tuple;
   arrow: number;
-  raise: V3;
+  raise: Vector3Tuple;
   cant: number;
   /** 構えの時に、弓の面を縦の軸のまわりに回す角（ラジアン。弓の前が右へ向き、反りと弦の間が見える）。引くほど 0 へ戻す */
   yaw: number;
   /** 引ききった時の矢じり（目から見た、右・上・前。傾けて持ち上げた後）。放った矢はここから飛ぶ */
-  shot: V3;
+  shot: Vector3Tuple;
 }
 /** 小杖：拳（pivot）で握る短い杖。形の点は構えの姿で持つ。
  *  溜める間は、溜まり具合で、拳のまわりに回り qUp・拳を up だけ動かして、先を立てて掲げる（溜めきると、先の玉は照準の右に来る）。
  *  放つと、掲げた姿から、回り qHit・拳の動き hit の姿へ手首で振り下ろし（秒 tHit）、構えへ戻る（秒 tBack） */
-export interface VmWand extends VmBase {
+export interface WandModel extends WeaponModelBase {
   kind: 'wand';
   /** 構えの小杖の軸（単位の長さ。拳から先へ。拳の文字は、この軸の上の点だけを回して、形は立てたまま付いていく） */
-  axis: V3;
+  axis: Vector3Tuple;
   /** 先の玉の真ん中（構えの姿。玉はここから飛ぶ） */
-  orb: V3;
-  qUp: Q;
-  up: V3;
-  qHit: Q;
-  hit: V3;
+  orb: Vector3Tuple;
+  qUp: Quaternion;
+  up: Vector3Tuple;
+  qHit: Quaternion;
+  hit: Vector3Tuple;
   tHit: number;
   tBack: number;
   /** 光る割れ目（隕鉄の小杖。並べた順に、溜まるほど多く描く。明るさは上げない） */
-  cracks?: Pt[];
-  /** 先の玉の代わりに描く光の月の文字の大きさ（満ち月の長杖。月の満ち欠けと膨らみは src/lib/held.ts が溜まり具合で決める） */
+  cracks?: WeaponGlyph[];
+  /** 先の玉の代わりに描く光の月の文字の大きさ（満ち月の長杖。月の満ち欠けと膨らみは 溜めに合わせる） */
   moon?: number;
-  /** 両手の杖の左手（光の弾）で溜めた時に、掲げる量の割合（溜まり具合に掛ける。放つ時の vmKickLift も、これにする） */
+  /** 両手杖の左手で光の弾を溜める時の持ち上げ幅。放つ時も同じ割合を使う。 */
   lowL?: number;
   /** 掲げる時、上へ動かす分だけを遅らせる冪（溜まり具合をこの冪にした割合で上げる。無ければ、回りも動きも同じ割合） */
   rise?: number;
@@ -130,73 +127,77 @@ export interface VmWand extends VmBase {
 /** 籠手：手首（pivot）から先の手を、手首のまわりに回す。形の点は構えの姿（握った拳。甲がこちら）で持つ。
  *  pts は、いつも描く所（前腕の筒・手首の帯・甲の板と水晶）。拳 fist は握った指、open は開いた指で、溜まり具合で入れ替える。
  *  溜める間は、溜まり具合で、手首のまわりに回り qUp・手首を up だけ動かして、手を開き、手のひらを照準へ向ける（甲がこちらを向く） */
-export interface VmGaunt extends VmBase {
+export interface GauntletModel extends WeaponModelBase {
   kind: 'gaunt';
-  fist: Pt[];
-  open: Pt[];
+  fist: WeaponGlyph[];
+  open: WeaponGlyph[];
   /** 手のひらの真ん中（構えの姿。光線はここから出る） */
-  palm: V3;
+  palm: Vector3Tuple;
   /** 甲の水晶の真ん中（構えの姿。詠唱の円は、ここのまわり） */
-  gem: V3;
-  qUp: Q;
-  up: V3;
+  gem: Vector3Tuple;
+  qUp: Quaternion;
+  up: Vector3Tuple;
 }
 /** 連弩：拳（pivot）で握り、台座の上に矢を入れる箱を載せた弩。形の点は構えの姿（弦を張っていない）で持つ。
  *  溜める間は、溜まり具合で弦を留め金まで引き、箱の上の矢筈を1本ずつ灯し、拳のまわりに回り qAim・拳を aim だけ動かして照準の方へ向ける。
  *  撃つと、1本ごとに弦が前へ跳ね、弩が跳ね上がり（qKick・kick）、矢筈が1つ消える（vmXbowPose） */
-export interface VmXbow extends VmBase {
+export interface CrossbowModel extends WeaponModelBase {
   kind: 'xbow';
   /** 弓の両端（弦の端。左・右） */
-  ends: readonly [V3, V3];
+  ends: readonly [Vector3Tuple, Vector3Tuple];
   /** 弦の真ん中：張っていない時 loose・留め金に掛けた時 latch */
-  loose: V3;
-  latch: V3;
+  loose: Vector3Tuple;
+  latch: Vector3Tuple;
   /** 箱の上の矢筈の列の両端（撃つ本数の分を、この間に並べる） */
-  nockA: V3;
-  nockB: V3;
+  nockA: Vector3Tuple;
+  nockB: Vector3Tuple;
   /** 箱の上の真ん中（詠唱の円は、ここのまわり） */
-  box: V3;
-  /** 台座に乗せた矢：箱から出た所 bolt と矢じり shot（構えの姿。矢はここから飛ぶ：src/lib/aim.ts xbowShotPoint） */
-  bolt: V3;
-  shot: V3;
-  qAim: Q;
-  aim: V3;
-  qKick: Q;
-  kick: V3;
+  box: Vector3Tuple;
+  /** 台座に乗せた矢：箱から出た所 bolt と矢じり shot（構えの姿。矢はここから飛ぶ：xbowShotPoint） */
+  bolt: Vector3Tuple;
+  shot: Vector3Tuple;
+  qAim: Quaternion;
+  aim: Vector3Tuple;
+  qKick: Quaternion;
+  kick: Vector3Tuple;
   /** 撃ち終わってから構えへ戻る秒 */
   tBack: number;
 }
-export interface VmOther extends VmBase {
+export interface OtherWeaponModel extends WeaponModelBase {
   kind: 'sword' | 'bare';
   /** 素手の衝撃波：突いた時に、拳の先（tip を伸びきった所へ動かした点）から、目から見た点 to（照準の上）へ、秒 dur で飛んで消える */
-  shock?: { to: V3; dur: number };
+  shock?: { to: Vector3Tuple; dur: number };
 }
 /** 武器の種類ごとの形 */
-export type VmModel = VmBow | VmWand | VmGaunt | VmXbow | VmOther;
-/** 連弩で続けて撃つ矢の間の秒（src/lib/combat.ts の castRapid と、手元の連弩の動き vmXbowPose）。短すぎると、続けて撃っても、いっぺんに撃ったように見える */
+export type WeaponModel = BowModel | WandModel | GauntletModel | CrossbowModel | OtherWeaponModel;
+/** 連弩で続けて撃つ矢の間の秒（castRapid と、手元の連弩の動き vmXbowPose）。短すぎると、続けて撃っても、いっぺんに撃ったように見える */
 export const VOLLEY_GAP = 0.12;
 
 /** 剣を振る間、腕を拳から肩へ張る長さ（拳からこれだけ離れた腕の文字は、拳と一緒に動かない） */
 export const VM_ARM_L = 0.45;
 /** 剣の姿（振る動きの1つの時）：拳のまわりの回り q・拳を動かす量 d（目から見た 右・上・前）・振り抜く瞬間の光り flash（0 から 1）・
  *  振り抜いている途中か cut・動いている強さ on（振りかぶりと振り抜きは 1、戻る間に 0 へ。構えの暗さへ戻すのに使う） */
-export interface VmPose {
-  q: Q;
-  d: V3;
+export interface WeaponPose {
+  q: Quaternion;
+  d: Vector3Tuple;
   on: number;
   flash: number;
   cut: boolean;
 }
-const lerp3 = (a: V3, b: V3, k: number): V3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+const lerp3 = (a: Vector3Tuple, b: Vector3Tuple, k: number): Vector3Tuple => [
+  a[0] + (b[0] - a[0]) * k,
+  a[1] + (b[1] - a[1]) * k,
+  a[2] + (b[2] - a[2]) * k,
+];
 /** 振り始めてから s 秒の姿（振る動き w の間だけ。前と後は null）。振りかぶり・振り抜き・戻りは、どれも初めが速く終わりで遅い
  *  （振り抜きは、刃が画面の真ん中を通る所が見えるように、緩めにする） */
-export function vmSwingPose(w: VmSwing, s: number): VmPose | null {
+export function vmSwingPose(w: WeaponSwing, s: number): WeaponPose | null {
   if (!(s >= 0) || s >= w.tUp + w.tHit + w.tBack) return null;
-  const at = (ph: number): Q => (w.thrust ? w.qUp : qMul(qAxis(w.n, (ph * Math.PI) / 180), w.q0)),
-    zero: V3 = [0, 0, 0];
+  const at = (ph: number): Quaternion => (w.thrust ? w.qUp : multiplyRotations(rotationAroundAxis(w.n, (ph * Math.PI) / 180), w.q0)),
+    zero: Vector3Tuple = [0, 0, 0];
   if (s < w.tUp) {
     const u = 1 - (1 - s / w.tUp) ** 2;
-    return { q: qSlerp(Q1, w.qUp, u), d: lerp3(zero, w.hu, u), on: 1, flash: 0, cut: false };
+    return { q: slerpRotation(IDENTITY_ROTATION, w.qUp, u), d: lerp3(zero, w.hu, u), on: 1, flash: 0, cut: false };
   }
   if (s < w.tUp + w.tHit) {
     const k = (s - w.tUp) / w.tHit,
@@ -211,49 +212,49 @@ export function vmSwingPose(w: VmSwing, s: number): VmPose | null {
   }
   const k = (s - w.tUp - w.tHit) / w.tBack,
     u = 1 - (1 - k) ** 2;
-  return { q: qSlerp(at(w.ph1), Q1, u), d: lerp3(w.he, zero, u), on: 1 - u, flash: 0, cut: false };
+  return { q: slerpRotation(at(w.ph1), IDENTITY_ROTATION, u), d: lerp3(w.he, zero, u), on: 1 - u, flash: 0, cut: false };
 }
 /** 小杖の姿：拳のまわりの回り q と拳を動かす量 d。溜まり具合 chant（0 から 1）と、放ってからの秒 ago・放った時の溜まり具合 lift
- *  （溜めずに撃った時は小さい。src/lib/combat.ts の vmKickLift）で決まる。溜めは初めが速く終わりで遅く、振り下ろしは速く、戻りはゆっくり */
-export function vmWandPose(w: VmWand, chant: number, ago: number, lift: number): { q: Q; d: V3 } {
+ *  （溜めずに撃った時は小さい）で決まる。溜めは初めが速く終わりで遅く、振り下ろしは速く、戻りはゆっくり */
+export function vmWandPose(w: WandModel, chant: number, ago: number, lift: number): { q: Quaternion; d: Vector3Tuple } {
   const c = Math.min(1, Math.max(0, chant)),
-    zero: V3 = [0, 0, 0];
+    zero: Vector3Tuple = [0, 0, 0];
   // 構えから、回り qT・動き dT の姿へ割合 k だけ進んだ姿。rise があれば、回りと横と奥は速く、上へはゆっくり動かす
   // （先に真ん中へ寄せてから上げ、右上のミニマップを避ける）
-  const part = (qT: Q, dT: V3, k: number): { q: Q; d: V3 } => {
+  const part = (qT: Quaternion, dT: Vector3Tuple, k: number): { q: Quaternion; d: Vector3Tuple } => {
     const f = 1 - (1 - k) ** 3,
       v = k ** (w.rise ?? 1);
-    return { q: qSlerp(Q1, qT, f), d: [dT[0] * f, dT[1] * v, dT[2] * f] };
+    return { q: slerpRotation(IDENTITY_ROTATION, qT, f), d: [dT[0] * f, dT[1] * v, dT[2] * f] };
   };
   // 溜まり具合 k まで掲げた姿
-  const raised = (k: number): { q: Q; d: V3 } => {
+  const raised = (k: number): { q: Quaternion; d: Vector3Tuple } => {
     if (w.rise) return part(w.qUp, w.up, k);
     const u = 1 - (1 - k) ** 2;
-    return { q: qSlerp(Q1, w.qUp, u), d: lerp3(zero, w.up, u) };
+    return { q: slerpRotation(IDENTITY_ROTATION, w.qUp, u), d: lerp3(zero, w.up, u) };
   };
   if (ago >= 0 && ago < w.tHit + w.tBack) {
     // 掲げた所（溜めずに撃った時は、構えに近い所）から振り下ろし、戻る。溜めずに撃った時は、振りも小さい
     // （rise のある杖は、放つ前に描いていた姿 raised(lift) から）
     const from = w.rise ? raised(lift) : null,
-      qFrom = from ? from.q : qSlerp(Q1, w.qUp, lift),
+      qFrom = from ? from.q : slerpRotation(IDENTITY_ROTATION, w.qUp, lift),
       dFrom = from ? from.d : lerp3(zero, w.up, lift),
       s = Math.max(0.35, lift),
       to = w.rise ? part(w.qHit, w.hit, s) : null,
-      qTo = to ? to.q : qSlerp(Q1, w.qHit, s),
+      qTo = to ? to.q : slerpRotation(IDENTITY_ROTATION, w.qHit, s),
       dTo = to ? to.d : lerp3(zero, w.hit, s);
     if (ago < w.tHit) {
       const u = 1 - (1 - ago / w.tHit) ** 2;
-      return { q: qSlerp(qFrom, qTo, u), d: lerp3(dFrom, dTo, u) };
+      return { q: slerpRotation(qFrom, qTo, u), d: lerp3(dFrom, dTo, u) };
     }
     const u = 1 - (1 - (ago - w.tHit) / w.tBack) ** 2,
       now = raised(c);
-    return { q: qSlerp(qTo, now.q, u), d: lerp3(dTo, now.d, u) };
+    return { q: slerpRotation(qTo, now.q, u), d: lerp3(dTo, now.d, u) };
   }
   return raised(c);
 }
 /** 籠手の姿：手首のまわりの回り q・手首を動かす量 d・指を開いた割合 open。溜まり具合 k（0 から 1）と、光線を撃ち始めてからの秒 ago（撃っていなければ負）で決まる。
  *  溜めは初めが速く終わりで遅く、指は溜めの半ばで開く。撃ち始めに手が少し押し返されて戻り、撃っている間は、光線を撃ち直すたび（0.15 秒ごと）に小さく跳ねて、細かく震える */
-export function vmGauntPose(w: VmGaunt, k: number, ago: number): { q: Q; d: V3; open: number } {
+export function vmGauntPose(w: GauntletModel, k: number, ago: number): { q: Quaternion; d: Vector3Tuple; open: number } {
   const c = Math.min(1, Math.max(0, k)),
     e = 1 - (1 - c) ** 2,
     d: [number, number, number] = [w.up[0] * e, w.up[1] * e, w.up[2] * e];
@@ -265,18 +266,18 @@ export function vmGauntPose(w: VmGaunt, k: number, ago: number): { q: Q; d: V3; 
     d[1] += 0.016 * push + 0.003 * sh * Math.sin(ago * 61 + 1) + 0.004 * tick;
     d[2] += -0.04 * push - 0.008 * tick;
   }
-  return { q: qSlerp(Q1, w.qUp, e), d, open: Math.min(1, Math.max(0, (c - 0.5) / 0.3)) };
+  return { q: slerpRotation(IDENTITY_ROTATION, w.qUp, e), d, open: Math.min(1, Math.max(0, (c - 0.5) / 0.3)) };
 }
 /** 連弩の姿：拳のまわりの回り q と拳の動き d・弦の引き具合 cock（0 は張っていない、1 は留め金）・灯った矢筈の数 lit・台座に矢が乗っているか bolt。
  *  溜まり具合 chant（0 から 1）と、撃ち始めてからの秒 ago・撃ち始めた時の溜まり具合 lift（発動で撃った時は小さい）・続けて撃つ本数 n で決まる。
  *  撃つ間は、1本ごと（VOLLEY_GAP 秒ごと）に、弦が前へ跳ねて弩が跳ね上がり、次の矢があれば弦がすぐ留め金へ戻る。最後の矢の後、弦は前のまま構えへ戻る */
 export function vmXbowPose(
-  w: VmXbow,
+  w: CrossbowModel,
   chant: number,
   ago: number,
   lift: number,
   n: number,
-): { q: Q; d: V3; cock: number; lit: number; bolt: boolean } {
+): { q: Quaternion; d: Vector3Tuple; cock: number; lit: number; bolt: boolean } {
   const c = Math.min(1, Math.max(0, chant)),
     last = (n - 1) * VOLLEY_GAP,
     firing = ago >= 0 && ago < last + 0.04 + w.tBack;
@@ -298,7 +299,7 @@ export function vmXbowPose(
   }
   const e = 1 - (1 - k) ** 2;
   return {
-    q: qMul(qSlerp(Q1, w.qKick, p), qSlerp(Q1, w.qAim, e)),
+    q: multiplyRotations(slerpRotation(IDENTITY_ROTATION, w.qKick, p), slerpRotation(IDENTITY_ROTATION, w.qAim, e)),
     d: [w.aim[0] * e + w.kick[0] * p, w.aim[1] * e + w.kick[1] * p, w.aim[2] * e + w.kick[2] * p],
     cock,
     lit,
@@ -306,9 +307,9 @@ export function vmXbowPose(
   };
 }
 /** 小杖・籠手の点 p（構えの姿）を、姿 g（拳・手首のまわりの回りと動き）に動かした点 */
-export const vmWandAt = (w: VmBase, g: { q: Q; d: V3 }, p: V): V3 => {
+export const vmWandAt = (w: WeaponModelBase, g: { q: Quaternion; d: Vector3Tuple }, p: VectorComponents): Vector3Tuple => {
   const pv = w.pivot,
-    v = qRot(g.q, [nth(p, 0) - nth(pv, 0), nth(p, 1) - nth(pv, 1), nth(p, 2) - nth(pv, 2)]);
+    v = rotateVector(g.q, [nth(p, 0) - nth(pv, 0), nth(p, 1) - nth(pv, 1), nth(p, 2) - nth(pv, 2)]);
   return [v[0] + nth(pv, 0) + g.d[0], v[1] + nth(pv, 1) + g.d[1], v[2] + nth(pv, 2) + g.d[2]];
 };
 /** 線の向き (dx, dy) に合う文字。文字の絵（正方形の枡）の中で、/ は約69°、\ は約111° に傾いているので、
@@ -319,21 +320,29 @@ export const vmGlyph = (dx: number, dy: number): string => {
   return d < 35 || d >= 145 ? '-' : d < 80 ? '/' : d < 100 ? '|' : '\\';
 };
 /** 目から見た2点 A・B を結ぶ線の文字（奥行きで割った、画面での傾きで選ぶ） */
-export const vmGlyphS = (A: V, B: V): string =>
+export const vmGlyphS = (A: VectorComponents, B: VectorComponents): string =>
   vmGlyph(nth(B, 0) / nth(B, 2) - nth(A, 0) / nth(A, 2), nth(B, 1) / nth(B, 2) - nth(A, 1) / nth(A, 2));
 export const VM_K = 1.95;
 /** 左右を入れ替えた時の文字 */
 export const VM_MIRROR: Record<string, string> = { '/': '\\', '\\': '/', '(': ')', ')': '(', '<': '>', '>': '<' };
 
 /** 武器の種類ごとの形（読み込んだ時に1回だけ作る。乱数は引かない）。表に無い種類は素手 bare で描く */
-export const VM_MODELS = ((): Record<string, VmModel> => {
+export const VM_MODELS = ((): Record<string, WeaponModel> => {
   const TV = Math.tan((37 * Math.PI) / 180),
     AS = 16 / 9,
     SZ = 0.03,
     K = VM_K;
-  const S = (sx: number, sy: number, z: number): V3 => [sx * TV * AS * z, sy * TV * z, z];
+  const S = (sx: number, sy: number, z: number): Vector3Tuple => [sx * TV * AS * z, sy * TV * z, z];
   // a stroke of glyphs along a line, spaced so that each glyph stands apart
-  const stroke = (o: Pt[], A: V, B: V, part: string, sz?: number, g?: string | null, gap?: number): void => {
+  const stroke = (
+    o: WeaponGlyph[],
+    A: VectorComponents,
+    B: VectorComponents,
+    part: string,
+    sz?: number,
+    g?: string | null,
+    gap?: number,
+  ): void => {
     sz = (sz || SZ) * K;
     const dx = nth(B, 0) - nth(A, 0),
       dy = nth(B, 1) - nth(A, 1),
@@ -341,25 +350,33 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
       L = Math.hypot(dx, dy, dz),
       n = Math.max(1, Math.round(L / (sz * (gap || 0.5)))),
       gg = g || vmGlyphS(A, B),
-      dir: V | undefined = g ? undefined : [dx, dy, dz];
+      dir: VectorComponents | undefined = g ? undefined : [dx, dy, dz];
     for (let i = 0; i <= n; i++) {
       const t = i / n;
       o.push([nth(A, 0) + dx * t, nth(A, 1) + dy * t, nth(A, 2) + dz * t, gg, part, sz, dir]);
     }
   };
-  const curve = (o: Pt[], A: V, C: V, B: V, part: string, sz?: number, g?: string): void => {
+  const curve = (
+    o: WeaponGlyph[],
+    A: VectorComponents,
+    C: VectorComponents,
+    B: VectorComponents,
+    part: string,
+    sz?: number,
+    g?: string,
+  ): void => {
     const N = 8;
     let P = A;
     for (let i = 1; i <= N; i++) {
       const t = i / N,
-        Q = [0, 1, 2].map((k) => (1 - t) * (1 - t) * nth(A, k) + 2 * (1 - t) * t * nth(C, k) + t * t * nth(B, k));
-      stroke(o, P, Q, part, sz, g);
-      P = Q;
+        Quaternion = [0, 1, 2].map((k) => (1 - t) * (1 - t) * nth(A, k) + 2 * (1 - t) * t * nth(C, k) + t * t * nth(B, k));
+      stroke(o, P, Quaternion, part, sz, g);
+      P = Quaternion;
     }
   };
   // a fist: a few large glyphs, the forearm leaving the view downward (gap: the spacing of the forearm's glyphs.
   // A sword's forearm is denser, since it stretches between the swinging fist and the shoulder and would fall apart)
-  const fist = (o: Pt[], c: V, arm?: number | false, gap = 1.1): void => {
+  const fist = (o: WeaponGlyph[], c: VectorComponents, arm?: number | false, gap = 1.1): void => {
     const P: [number, number, string][] = [
       [-0.05, 0.024, '@'],
       [0, 0.032, '@'],
@@ -383,15 +400,23 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
   // a sword held in the fist F along the unit axis A (len from the fist to the tip): a pommel below the fist, the grip,
   // a broad guard square to the axis, and the blade: two bright edges that run side by side and narrow to the point only near the tip,
   // the flat between them filled, a fuller (a darker groove) down the middle
-  const sword = (o: Pt[], F: V3, A: V3, len: number, guard: number, w0: number, guardW: number): V3 => {
+  const sword = (
+    o: WeaponGlyph[],
+    F: Vector3Tuple,
+    A: Vector3Tuple,
+    len: number,
+    guard: number,
+    w0: number,
+    guardW: number,
+  ): Vector3Tuple => {
     const wl = Math.hypot(A[1], A[0]) || 1,
-      wd: V3 = [A[1] / wl, -A[0] / wl, 0],
-      at = (t: number, w = 0): V => [F[0] + A[0] * t + wd[0] * w, F[1] + A[1] * t + wd[1] * w, F[2] + A[2] * t + wd[2] * w],
-      dot = (P: V, g: string, part: string, sz: number): void => {
+      wd: Vector3Tuple = [A[1] / wl, -A[0] / wl, 0],
+      at = (t: number, w = 0): VectorComponents => [F[0] + A[0] * t + wd[0] * w, F[1] + A[1] * t + wd[1] * w, F[2] + A[2] * t + wd[2] * w],
+      dot = (P: VectorComponents, g: string, part: string, sz: number): void => {
         o.push([nth(P, 0), nth(P, 1), nth(P, 2), g, part, sz]);
       };
     const T = at(len),
-      tip: V3 = [nth(T, 0), nth(T, 1), nth(T, 2)];
+      tip: Vector3Tuple = [nth(T, 0), nth(T, 1), nth(T, 2)];
     dot(at(-0.075), 'o', 'metal', 0.034 * K);
     fist(o, F, undefined, 0.55);
     stroke(o, at(0.03), at(guard), 'wood', 0.03);
@@ -413,22 +438,22 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     dot(T, '^', 'edge', 0.034);
     return tip;
   };
-  const unit = (v: V3): V3 => {
+  const unit = (v: Vector3Tuple): Vector3Tuple => {
     const l = Math.hypot(v[0], v[1], v[2]) || 1;
     return [v[0] / l, v[1] / l, v[2] / l];
   };
-  const cross = (a: V, b: V): V3 => [
+  const cross = (a: VectorComponents, b: VectorComponents): Vector3Tuple => [
     nth(a, 1) * nth(b, 2) - nth(a, 2) * nth(b, 1),
     nth(a, 2) * nth(b, 0) - nth(a, 0) * nth(b, 2),
     nth(a, 0) * nth(b, 1) - nth(a, 1) * nth(b, 0),
   ];
   // the way across a stick along the axis a, level and to its right
-  const side = (a: V3): V3 => {
+  const side = (a: Vector3Tuple): Vector3Tuple => {
     const l = Math.hypot(a[1], a[0]) || 1;
     return [a[1] / l, -a[0] / l, 0];
   };
   // the turn that takes the axis a0 (and its side w0) to the axis a1 (and its side w1): built from the two frames
-  const qFrames = (a0: V3, w0: V3, a1: V3, w1: V3): Q => {
+  const qFrames = (a0: Vector3Tuple, w0: Vector3Tuple, a1: Vector3Tuple, w1: Vector3Tuple): Quaternion => {
     const A = [a0, w0, cross(a0, w0)],
       B = [a1, w1, cross(a1, w1)],
       // the matrix of the turn: the sum over k of B[k] times A[k] laid across
@@ -455,25 +480,25 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
   // The fist (resting at F) moves in that plane, depth b: up and out to aUp along the slant, then down and in to aEnd, crossing a little below the aim.
   // The blade turns in the same plane: at angle 0 it points up and out, its edge leading (its side forward); at 90 it points forward
   const cutSwing = (
-    A: V3,
-    F: V3,
+    A: Vector3Tuple,
+    F: Vector3Tuple,
     plane: { tilt: number; yoff: number; b: number; aUp: number; aEnd: number; ph0: number; ph1: number },
     tUp: number,
     tHit: number,
     tBack: number,
-  ): VmSwing => {
+  ): WeaponSwing => {
     const t = (plane.tilt * Math.PI) / 180,
-      u1: V3 = [Math.cos(t), Math.sin(t), 0],
-      n: V3 = [Math.sin(t), -Math.cos(t), 0],
+      u1: Vector3Tuple = [Math.cos(t), Math.sin(t), 0],
+      n: Vector3Tuple = [Math.sin(t), -Math.cos(t), 0],
       wl = Math.hypot(A[1], A[0]) || 1,
       q0 = qFrames(A, [A[1] / wl, -A[0] / wl, 0], u1, [0, 0, 1]),
-      fistAt = (a: number): V3 => [u1[0] * a - F[0], u1[1] * a - plane.yoff - F[1], plane.b - F[2]];
+      fistAt = (a: number): Vector3Tuple => [u1[0] * a - F[0], u1[1] * a - plane.yoff - F[1], plane.b - F[2]];
     return {
       axis: A,
       thrust: false,
       n,
       q0,
-      qUp: qMul(qAxis(n, (plane.ph0 * Math.PI) / 180), q0),
+      qUp: multiplyRotations(rotationAroundAxis(n, (plane.ph0 * Math.PI) / 180), q0),
       ph0: plane.ph0,
       ph1: plane.ph1,
       hu: fistAt(plane.aUp),
@@ -483,9 +508,9 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
       tBack,
     };
   };
-  const M: Record<string, VmModel> = {};
+  const M: Record<string, WeaponModel> = {};
   {
-    const o: Pt[] = [],
+    const o: WeaponGlyph[] = [],
       F = S(0.62, -0.97, 0.5),
       A = unit([-0.1, 0.6, 0.65]),
       T = sword(o, F, A, 0.31, 0.055, 0.028, 0.08);
@@ -498,7 +523,7 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     };
   }
   {
-    const o: Pt[] = [],
+    const o: WeaponGlyph[] = [],
       F = S(0.62, -0.97, 0.5),
       A = unit([-0.12, 0.55, 0.7]),
       T = sword(o, F, A, 0.34, 0.05, 0.013, 0.055),
@@ -530,7 +555,7 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     };
   }
   {
-    const o: Pt[] = [],
+    const o: WeaponGlyph[] = [],
       F = S(0.5, -0.98, 0.48),
       A = unit([-0.1, 0.6, 0.7]);
     // the lower hand has no forearm: it turns with the sword round the upper fist, and a forearm left behind would hang loose
@@ -547,23 +572,22 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
   }
   // bows: held upright a little left of the middle with the top tilted a little to the right, and built as a real bow in its own upright plane:
   // the grip foremost, the limbs curving back toward you to the tips (the short bow's tips curl forward again), the string straight between the tips.
-  // Seen from the eye, which is almost in that plane, the bow would be a single stick; so at rest the plane is turned (yaw, applied when drawn:
-  // src/lib/held.ts) to bring its front to the right, and the limbs bulge toward the middle with the string standing apart on their left.
+  // 真横から見ると弓が一本の棒に見えるため、構えでは弦と弓の両端が離れて見える角度にする。
   // A leather wrap (=) above and below the left fist on the grip. No arms.
   // Drawing turns the plane back to face forward, brings the whole bow up toward the middle (raise), tilts its top right (cant: the limbs then lie
   // along the slope of /) and pulls the string back toward you. At full draw the arrow points at the aim, where the shot flies: its nock (draw)
   // is near the eye on the line from the aim through the seat on the fist, so on the screen it is down and left of the bow, the string closes
-  // there in a V, and the arrow is a long line rising over the fist toward the aim, its head just past the bow. The drawing hand is not drawn
-  const bow = (tall: boolean): VmBow => {
-    const o: Pt[] = [],
-      g: V3 = [-0.24, tall ? -0.31 : -0.27, 0.6],
+  // there in a VectorComponents, and the arrow is a long line rising over the fist toward the aim, its head just past the bow. The drawing hand is not drawn
+  const bow = (tall: boolean): BowModel => {
+    const o: WeaponGlyph[] = [],
+      g: Vector3Tuple = [-0.24, tall ? -0.31 : -0.27, 0.6],
       H = tall ? 0.33 : 0.25,
       brace = tall ? 0.12 : 0.14,
       curl = tall ? 0 : 0.05,
       ct = Math.cos(0.1),
       st = Math.sin(0.1),
       // the point of the bow at s (-1 the lower tip, 0 the grip, 1 the upper tip), moved sideways by w (+ to the right), tilted round the grip
-      at = (s: number, w = 0): V3 => {
+      at = (s: number, w = 0): Vector3Tuple => {
         const ly = s * H,
           z = g[2] - brace * s * s + curl * Math.max(0, (Math.abs(s) - 0.72) / 0.28) ** 2;
         return [g[0] + w * ct + ly * st, g[1] - w * st + ly * ct, z];
@@ -580,19 +604,19 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     for (const y of [0.018, -0.018]) o.push([...at(y / H, 0.022), '%', 'hand', 0.036 * K]);
     const top = at(1),
       bot = at(-1),
-      rest: V3 = [(top[0] + bot[0]) / 2, (top[1] + bot[1]) / 2, (top[2] + bot[2]) / 2],
+      rest: Vector3Tuple = [(top[0] + bot[0]) / 2, (top[1] + bot[1]) / 2, (top[2] + bot[2]) / 2],
       seat = at(0.055 / H, -0.012),
-      raise: V3 = [0.06, 0.085, 0],
+      raise: Vector3Tuple = [0.06, 0.085, 0],
       cant = 0.3,
       c = Math.cos(cant),
       n = Math.sin(cant),
       // at full draw (tilted by the cant round the grip and moved by the raise) and back
-      seen = (p: V3): V3 => {
+      seen = (p: Vector3Tuple): Vector3Tuple => {
         const x = p[0] - g[0],
           y = p[1] - g[1];
         return [g[0] + x * c + y * n + raise[0], g[1] - x * n + y * c + raise[1], p[2] + raise[2]];
       },
-      unseen = (p: V3): V3 => {
+      unseen = (p: Vector3Tuple): Vector3Tuple => {
         const x = p[0] - g[0] - raise[0],
           y = p[1] - g[1] - raise[1];
         return [g[0] + x * c - y * n, g[1] + x * n + y * c, p[2] - raise[2]];
@@ -605,14 +629,14 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
       az = aim[2] - sSeat[2],
       al = Math.hypot(ax, ay, az),
       back = (sSeat[2] - 0.24) / (az / al),
-      nock: V3 = [sSeat[0] - (ax / al) * back, sSeat[1] - (ay / al) * back, sSeat[2] - (az / al) * back],
+      nock: Vector3Tuple = [sSeat[0] - (ax / al) * back, sSeat[1] - (ay / al) * back, sSeat[2] - (az / al) * back],
       wx = sSeat[0] - nock[0],
       wy = sSeat[1] - nock[1],
       wz = sSeat[2] - nock[2],
       wl = Math.hypot(wx, wy, wz),
       arrow = wl + 0.1,
-      // the arrowhead at full draw, as seen (the shot leaves from here: src/lib/aim.ts shotFrame)
-      shot: V3 = [nock[0] + (wx / wl) * arrow, nock[1] + (wy / wl) * arrow, nock[2] + (wz / wl) * arrow];
+      // the arrowhead at full draw, as seen (the shot leaves from here: shotFrame)
+      shot: Vector3Tuple = [nock[0] + (wx / wl) * arrow, nock[1] + (wy / wl) * arrow, nock[2] + (wz / wl) * arrow];
     return {
       kind: 'bow',
       two: true,
@@ -639,17 +663,17 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
   // so the bow and the string open into a wide shape instead of a flat bar. At rest the string is loose (at the bow); chanting draws it back to the latch,
   // lights the nocks on the box one by one and turns the crossbow toward the aim. Each shot snaps the string forward and kicks the crossbow up (vmXbowPose)
   {
-    const o: Pt[] = [],
+    const o: WeaponGlyph[] = [],
       B0 = S(0.6, -1.2, 0.38),
       F1 = S(0.3, -0.45, 0.78),
       A = unit([F1[0] - B0[0], F1[1] - B0[1], F1[2] - B0[2]]),
       L = Math.hypot(F1[0] - B0[0], F1[1] - B0[1], F1[2] - B0[2]),
       // the top of the crossbow: up, square to the stock (the stock rises toward the front, so the top leans back toward the eye
-      // and the string opens into a V below the bow)
+      // and the string opens into a VectorComponents below the bow)
       U = unit([-A[0] * A[1], 1 - A[1] * A[1], -A[2] * A[1]]),
       Wd = cross(U, A),
       // the crossbow's frame: t along the stock from its back end, w across it (to the right), h up from it
-      at = (t: number, w = 0, h = 0): V3 => [
+      at = (t: number, w = 0, h = 0): Vector3Tuple => [
         B0[0] + A[0] * t + Wd[0] * w + U[0] * h,
         B0[1] + A[1] * t + Wd[1] * w + U[1] * h,
         B0[2] + A[2] * t + Wd[2] * w + U[2] * h,
@@ -675,7 +699,7 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     for (const w of [-0.028, 0.028]) stroke(o, at(m0, w, 0.045), at(m0, w, mh - 0.03), 'wood', 0.03, '#', 0.8);
     // the bow: from the front of the stock out to each side, the tips bending back
     const pw = 0.26,
-      ends: [V3, V3] = [at(L - 0.08, -pw, 0), at(L - 0.08, pw, 0)];
+      ends: [Vector3Tuple, Vector3Tuple] = [at(L - 0.08, -pw, 0), at(L - 0.08, pw, 0)];
     for (const [k, E] of [
       [-1, ends[0]],
       [1, ends[1]],
@@ -684,9 +708,9 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
         curve(o, at(L - 0.02, 0, 0.01 + h), at(L + 0.04, k * pw * 0.7, 0.01 + h), [E[0], E[1] + h, E[2]], 'metal', 0.036);
     const shot = at(L + 0.06, 0, 0.05);
     // chanting: turned halfway toward the aim and raised a little toward the middle
-    const aim: V3 = [-0.04, 0.035, 0.02],
+    const aim: Vector3Tuple = [-0.04, 0.035, 0.02],
       far = S(0, 0, 40),
-      Fa: V3 = [F1[0] + aim[0], F1[1] + aim[1], F1[2] + aim[2]],
+      Fa: Vector3Tuple = [F1[0] + aim[0], F1[1] + aim[1], F1[2] + aim[2]],
       T = unit([far[0] - Fa[0], far[1] - Fa[1], far[2] - Fa[2]]),
       A1 = unit([(A[0] + T[0]) / 2, (A[1] + T[1]) / 2, (A[2] + T[2]) / 2]),
       W1 = unit(cross(U, A1));
@@ -704,7 +728,7 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
       shot,
       qAim: qFrames(A, Wd, A1, W1),
       aim,
-      qKick: qAxis(Wd, -0.14),
+      qKick: rotationAroundAxis(Wd, -0.14),
       kick: [0, 0.012, -0.035],
       tBack: 0.25,
       pts: o,
@@ -713,14 +737,14 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
   // the oak wand (one hand): a short gnarled stick held in the fist, leaning a little toward the middle. Bark: a dark filled core between bright edges,
   // thick at the fist and thinner toward the tip, a knot, a twig with an oak leaf, and at the tip a fork whose two claws hold a small orb.
   // Chanting turns it up round the fist and raises the fist (qUp, up): the orb comes up to the right of the aim. Releasing snaps it down
-  // toward the aim (qHit, hit), the way one throws, and it swings back (src/lib/held.ts). The shot leaves from the orb (src/lib/aim.ts wandPoint)
+  // toward the aim (qHit, hit), the way one throws, and it swings back. The shot leaves from the orb (wandPoint)
   {
-    const o: Pt[] = [],
+    const o: WeaponGlyph[] = [],
       F = S(0.55, -0.88, 0.5),
       A = unit([-0.16, 0.58, 0.8]),
       wd = side(A),
-      at = (t: number, w = 0): V3 => [F[0] + A[0] * t + wd[0] * w, F[1] + A[1] * t + wd[1] * w, F[2] + A[2] * t + wd[2] * w],
-      dot = (P: V3, g: string, part: string, sz: number): void => {
+      at = (t: number, w = 0): Vector3Tuple => [F[0] + A[0] * t + wd[0] * w, F[1] + A[1] * t + wd[1] * w, F[2] + A[2] * t + wd[2] * w],
+      dot = (P: Vector3Tuple, g: string, part: string, sz: number): void => {
         o.push([...P, g, part, sz * K]);
       };
     dot(at(-0.055), 'o', 'woodedge', 0.03);
@@ -738,10 +762,10 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     const orb = at(0.292);
     dot(orb, 'O', 'head', 0.05);
     dot([orb[0], orb[1], orb[2] - 0.004], '*', 'glow', 0.032);
-    const up: V3 = [-0.07, 0.07, 0.02],
+    const up: Vector3Tuple = [-0.07, 0.07, 0.02],
       A1 = unit([-0.42, 0.85, 0.32]),
-      hit: V3 = [up[0] - 0.02, up[1] - 0.05, up[2] + 0.06],
-      F3: V3 = [F[0] + hit[0], F[1] + hit[1], F[2] + hit[2]],
+      hit: Vector3Tuple = [up[0] - 0.02, up[1] - 0.05, up[2] + 0.06],
+      F3: Vector3Tuple = [F[0] + hit[0], F[1] + hit[1], F[2] + hit[2]],
       A3 = unit([-F3[0], -F3[1] - 0.3, 3 - F3[2]]);
     M['orb'] = {
       kind: 'wand',
@@ -760,31 +784,35 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
   }
   // the crystal gauntlet (one hand): a steel vambrace from the lower right, a cuff at the wrist, a plated hand with a faceted crystal set in its back.
   // At rest the hand is a fist, its back toward the eye. Chanting raises the hand toward the middle, turns it back at the wrist and opens it:
-  // the fingers stand up, the palm faces the aim, the back (and the crystal) faces the eye. The beam leaves the palm (src/lib/aim.ts gauntPoint)
+  // the fingers stand up, the palm faces the aim, the back (and the crystal) faces the eye. The beam leaves the palm (gauntPoint)
   {
-    const o: Pt[] = [],
-      fistPts: Pt[] = [],
-      openPts: Pt[] = [],
+    const o: WeaponGlyph[] = [],
+      fistPts: WeaponGlyph[] = [],
+      openPts: WeaponGlyph[] = [],
       Wr = S(0.6, -0.9, 0.48),
       N = unit([-Wr[0], -Wr[1] * 0.4, -Wr[2]]),
       A = (() => {
-        const a: V3 = [-0.25, 0.55, 0.8],
+        const a: Vector3Tuple = [-0.25, 0.55, 0.8],
           t = a[0] * N[0] + a[1] * N[1] + a[2] * N[2];
         return unit([a[0] - N[0] * t, a[1] - N[1] * t, a[2] - N[2] * t]);
       })(),
       Sd = cross(N, A),
       // the hand's frame: t along the hand from the wrist, w across it (toward the little finger), h out of the back
-      at = (t: number, w = 0, h = 0): V3 => [
+      at = (t: number, w = 0, h = 0): Vector3Tuple => [
         Wr[0] + A[0] * t + Sd[0] * w + N[0] * h,
         Wr[1] + A[1] * t + Sd[1] * w + N[1] * h,
         Wr[2] + A[2] * t + Sd[2] * w + N[2] * h,
       ],
-      dot = (to: Pt[], P: V3, g: string, part: string, sz: number): void => {
+      dot = (to: WeaponGlyph[], P: Vector3Tuple, g: string, part: string, sz: number): void => {
         to.push([...P, g, part, sz * K]);
       };
     // the vambrace: a steel tube from the wrist out of the view, its rims bright, plate seams across it, rivets on the seams
     const E = unit([0.32, -0.85, -0.42]),
-      arm = (u: number, v: number): V3 => [Wr[0] + E[0] * u + Sd[0] * v, Wr[1] + E[1] * u + Sd[1] * v, Wr[2] + E[2] * u + Sd[2] * v];
+      arm = (u: number, v: number): Vector3Tuple => [
+        Wr[0] + E[0] * u + Sd[0] * v,
+        Wr[1] + E[1] * u + Sd[1] * v,
+        Wr[2] + E[2] * u + Sd[2] * v,
+      ];
     for (const k of [-1, 1]) stroke(o, arm(0.04, k * 0.055), arm(0.5, k * 0.085), 'armedge', 0.03);
     stroke(o, arm(0.05, 0), arm(0.5, 0), 'armplate', 0.026, '#', 0.8);
     for (const u of [0.13, 0.25]) {
@@ -812,7 +840,7 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
         q = nth(P4, (i + 1) % 4),
         a = at(g0 + p[0], p[1], 0.02),
         b = at(g0 + q[0], q[1], 0.02),
-        m: V3 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+        m: Vector3Tuple = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
       o.push([...m, vmGlyphS(a, b), 'gem', 0.03 * K, [b[0] - a[0], b[1] - a[1], b[2] - a[2]]]);
     }
     dot(o, gem, '*', 'gemglow', 0.03);
@@ -827,7 +855,7 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
         w1 = w0 * 1.35,
         L = nth(len, i),
         t0 = 0.17,
-        f = (u: number): V3 => at(t0 + L * u, w0 + (w1 - w0) * u);
+        f = (u: number): Vector3Tuple => at(t0 + L * u, w0 + (w1 - w0) * u);
       dot(openPts, f(0), 'o', 'steel', 0.026);
       for (const [u0, u1] of [
         [0.12, 0.42],
@@ -843,7 +871,7 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     const W1 = S(0.22, -0.82, 0.56),
       N1 = unit([-W1[0] * 0.6, -W1[1] * 0.3, -1]),
       A1 = (() => {
-        const a: V3 = [-0.12, 1, 0.12],
+        const a: Vector3Tuple = [-0.12, 1, 0.12],
           t = a[0] * N1[0] + a[1] * N1[1] + a[2] * N1[2];
         return unit([a[0] - N1[0] * t, a[1] - N1[1] * t, a[2] - N1[2] * t]);
       })();
@@ -863,20 +891,20 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
   // the meteor-iron wand (one hand): a short rod of black rough iron, a leather wrap above the fist, and at the tip an uncut angular lump of iron
   // whose cracks glow faintly. Held more upright than the oak wand. Chanting lifts it nearly straight up, high, the fist toward the middle;
   // the more it gathers, the more cracks glow (cracks: drawn in order, more as the chant fills; never brighter). Releasing stabs the tip down
-  // at the floor in front, the fist pushed forward (qHit, hit), and it comes back. The chant circle is round the lump (src/lib/aim.ts wandPoint)
+  // at the floor in front, the fist pushed forward (qHit, hit), and it comes back. The chant circle is round the lump (wandPoint)
   {
-    const o: Pt[] = [],
-      cracks: Pt[] = [],
+    const o: WeaponGlyph[] = [],
+      cracks: WeaponGlyph[] = [],
       F = S(0.56, -0.9, 0.5),
       A = unit([-0.08, 0.72, 0.68]),
       wd = side(A),
       nd = cross(wd, A),
-      at = (t: number, w = 0, h = 0): V3 => [
+      at = (t: number, w = 0, h = 0): Vector3Tuple => [
         F[0] + A[0] * t + wd[0] * w + nd[0] * h,
         F[1] + A[1] * t + wd[1] * w + nd[1] * h,
         F[2] + A[2] * t + wd[2] * w + nd[2] * h,
       ],
-      dot = (to: Pt[], P: V3, g: string, part: string, sz: number): void => {
+      dot = (to: WeaponGlyph[], P: Vector3Tuple, g: string, part: string, sz: number): void => {
         to.push([...P, g, part, sz * K]);
       };
     dot(o, at(-0.05), 'o', 'iron', 0.03);
@@ -932,9 +960,9 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
       dot(cracks, at(c + t, w, -0.008), g, 'crack', 0.03);
     // the middle of the lump's face, on the first crack (the chant circle is round it)
     const tip = at(c, 0, -0.008),
-      up: V3 = [-0.25, 0.14, 0.04],
+      up: Vector3Tuple = [-0.25, 0.14, 0.04],
       A1 = unit([-0.04, 1, 0.12]),
-      hit: V3 = [-0.1, 0.16, 0.12],
+      hit: Vector3Tuple = [-0.1, 0.16, 0.12],
       A3 = unit([-0.05, -1, 0.3]);
     M['star'] = {
       kind: 'wand',
@@ -953,18 +981,18 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     };
   }
   // the full-moon staff (two hands): only the top of a long dark-wood shaft, a silver collar, and on top a crescent cradle with its horns up,
-  // cradling a moon of light (drawn by src/lib/held.ts from the chant: a thin moon at rest, half, full, swelling while the full chant is held).
+  // cradling a moon of light (based on charge: a thin moon at rest, half, full, swelling while the full chant is held).
   // Chanting raises the staff upright toward the middle (the moon right of the crosshair and below it, left of the minimap);
   // releasing pushes the staff forward (the moon leaves the cradle and flies), and it comes back. The left hand's light shot only lifts it a little (lowL)
   {
-    const o: Pt[] = [],
+    const o: WeaponGlyph[] = [],
       F = S(0.62, -1.55, 0.6),
       Hr = S(0.44, -0.5, 0.8),
       R = 0.13,
       L = Math.hypot(Hr[0] - F[0], Hr[1] - F[1], Hr[2] - F[2]),
       A = unit([Hr[0] - F[0], Hr[1] - F[1], Hr[2] - F[2]]),
       wd = side(A),
-      at = (t: number, w = 0): V3 => [F[0] + A[0] * t + wd[0] * w, F[1] + A[1] * t + wd[1] * w, F[2] + A[2] * t + wd[2] * w];
+      at = (t: number, w = 0): Vector3Tuple => [F[0] + A[0] * t + wd[0] * w, F[1] + A[1] * t + wd[1] * w, F[2] + A[2] * t + wd[2] * w];
     // the shaft: a dark core between thin rims, from below the view up to the collar
     const base = L - R * 1.0;
     stroke(o, at(0.1), at(base - 0.02), 'bark', 0.036, null, 0.7);
@@ -975,9 +1003,13 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
     // (the cradle faces the eye: its up is the shaft's axis with most of the depth taken out, or it would be squashed flat on screen)
     const Hc = at(L),
       U = unit([A[0], A[1], A[2] * 0.2]),
-      on = (v: number, w: number): V3 => [Hc[0] + U[0] * v + wd[0] * w, Hc[1] + U[1] * v + wd[1] * w, Hc[2] + U[2] * v + wd[2] * w];
+      on = (v: number, w: number): Vector3Tuple => [
+        Hc[0] + U[0] * v + wd[0] * w,
+        Hc[1] + U[1] * v + wd[1] * w,
+        Hc[2] + U[2] * v + wd[2] * w,
+      ];
     const arc = (cv: number, r: number, a0: number, a1: number, n: number): void => {
-      const p = (i: number): V3 => {
+      const p = (i: number): Vector3Tuple => {
         const a = ((a0 + ((a1 - a0) * i) / n) * Math.PI) / 180;
         return on(cv + Math.sin(a) * r, Math.cos(a) * r);
       };
@@ -1008,7 +1040,7 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
       Hp = S(0.12, -0.1, 1.02),
       moonC = on(0.01, 0),
       q1 = qFrames(A, wd, A1, side(A1)),
-      from = (H: V3): V3 => [H[0] - A1[0] * L - F[0], H[1] - A1[1] * L - F[1], H[2] - A1[2] * L - F[2]];
+      from = (H: Vector3Tuple): Vector3Tuple => [H[0] - A1[0] * L - F[0], H[1] - A1[1] * L - F[1], H[2] - A1[2] * L - F[2]];
     M['mstaff'] = {
       kind: 'wand',
       two: true,
@@ -1032,9 +1064,9 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
   // (round glyphs and skin colour, so it is not mistaken for the gauntlet's steel plates). The knuckles in a row on top, the curled fingers under them,
   // the thumb across the front from the inner side, the forearm leaving the view down and out.
   // A punch is a short jab, on the sword's swing (a thrust that does not turn): drawn back for a frame, then a little forward and in, and back
-  // (the arm does not stretch). From the knuckles a ring of shock flies a short way toward the aim, spreading and fading (shock; drawn in src/lib/held.ts)
+  // (the arm does not stretch). From the knuckles a ring of shock flies a short way toward the aim, spreading and fading (shock)
   {
-    const o: Pt[] = [],
+    const o: WeaponGlyph[] = [],
       c = S(0.58, -0.7, 0.5),
       dot = (x: number, y: number, z: number, g: string, part: string, sz: number): void => {
         o.push([c[0] + x, c[1] + y, c[2] + z, g, part, sz * K]);
@@ -1068,8 +1100,8 @@ export const VM_MODELS = ((): Record<string, VmModel> => {
         axis: [0, 1, 0],
         thrust: true,
         n: [0, 0, 1],
-        q0: Q1,
-        qUp: Q1,
+        q0: IDENTITY_ROTATION,
+        qUp: IDENTITY_ROTATION,
         ph0: 0,
         ph1: 0,
         hu: [0.01, -0.025, -0.04],

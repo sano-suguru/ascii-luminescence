@@ -306,7 +306,7 @@ async function shootMusic(browser, base, sec) {
   const from = await pg.evaluate(() => performance.now() / 1000);
   for (let t = 0; t < sec; t += 0.5) {
     const want = MUSIC.combat.some(([a, b]) => t >= a && t < b);
-    // 戦いの音は、気づいた敵がそばにいる間だけ重なる（src/lib/music.ts の combatLevel）。動かず鳴かない物を1体、離して置く
+    // 戦いの音は、気づいた敵がそばにいる間だけ重なる。動かず鳴かない物を1体、離して置く
     await pg.evaluate((on) => {
       const has = __test.state().monsters.length > 0;
       if (on && !has) {

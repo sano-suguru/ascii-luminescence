@@ -1,10 +1,6 @@
 #!/usr/bin/env node
-// 診断の記録（src/lib/diag.ts が Artifact のデータベースの diag に書く物）を、読みやすい表にする。
-//   node tools/diag-report.mjs <ファイルかフォルダ…>   JSON のファイル（ArtifactData の道具の list に out_dir を付けて保存した物）か、それを入れたフォルダ
-// 記録ごとに：端末、音の部品の状態の移り変わり、場面が切り替わる時の処理にかかった時間（名前ごとの回数・中央・最大）、
-// 遅いフレーム（近くにあった処理の名前ごと）、音切れ（途切れ・曲の予約の遅れが増えた時）、メニューの押し方、自動で試した段の表（?auto）、画質の移り変わり、時刻の順の一覧（かかった時間と遅いフレーム）を出す。
-//   node tools/diag-report.mjs --compare <前.json> <今.json>   自動で試した段を、前と今で並べる（tools/auto-run.mjs も使う）
-// tools/transitions.mjs も、自分で作った記録をこれで出す
+// node tools/diag-report.mjs <ファイルかフォルダ…>
+// node tools/diag-report.mjs --compare <前.json> <今.json>
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,14 +12,13 @@ const median = (a) => {
 };
 const pad = (v, w) => String(v ?? '-').padEnd(w);
 
-/** すぐ押し直したと見る秒（メニューの項目を押してから、次の項目を押すまで） */
-export const QUICK = 1.5;
+export const QUICK_PRESS_SECONDS = 1.5;
 /** 押すたびに切り替わる項目（cam は今のメニューに無いが、保存してある前の記録を読むために数える） */
 const TOGGLES = new Set(['cam', 'ui', 'snd', 'bgm', 'look', 'flip', 'perf']);
 
 /**
- * メニューの押し方（src/lib/diag.ts の menu）の表。押し間違いの目安：QUICK 秒以内に別の項目を押した（違う所を押して押し直した）回数と、
- * 切り替えの項目を QUICK 秒以内に押し戻した回数（同じ項目の2回目。ただし見回す速さ・音量は3段なので、続けて押すのは選び直しのこともある）
+ * メニューの押し方の表。押し間違いの目安：QUICK_PRESS_SECONDS 秒以内に別の項目を押した（違う所を押して押し直した）回数と、
+ * 切り替えの項目を QUICK_PRESS_SECONDS 秒以内に押し戻した回数（同じ項目の2回目。ただし見回す速さ・音量は3段なので、続けて押すのは選び直しのこともある）
  */
 export function menuRows(menu) {
   if (!menu) return [];
@@ -31,20 +26,22 @@ export function menuRows(menu) {
   const count = Object.entries(Object.groupBy(menu, (r) => r.k))
     .map(([k, a]) => `${k} ${a.length}`)
     .join('・');
-  const quick = menu.filter((r) => r.dt !== null && r.dt <= QUICK);
+  const quick = menu.filter((r) => r.dt !== null && r.dt <= QUICK_PRESS_SECONDS);
   const other = quick.filter((r) => r.prev !== r.k),
     back = quick.filter((r) => r.prev === r.k && TOGGLES.has(r.k));
   const out = [`メニューの押し方：${menu.length} 回（${count}）`];
   out.push(
-    `  ${QUICK}秒以内に別の項目：${other.length} 回${other.length ? `（${other.map((r) => `${r.prev}→${r.k} ${r.dt}秒`).join('・')}）` : ''}`,
+    `  ${QUICK_PRESS_SECONDS}秒以内に別の項目：${other.length} 回${other.length ? `（${other.map((r) => `${r.prev}→${r.k} ${r.dt}秒`).join('・')}）` : ''}`,
   );
-  out.push(`  ${QUICK}秒以内に押し戻した：${back.length} 回${back.length ? `（${back.map((r) => `${r.k} ${r.dt}秒`).join('・')}）` : ''}`);
+  out.push(
+    `  ${QUICK_PRESS_SECONDS}秒以内に押し戻した：${back.length} 回${back.length ? `（${back.map((r) => `${r.k} ${r.dt}秒`).join('・')}）` : ''}`,
+  );
   const dts = menu.map((r) => r.dt).filter((d) => d !== null);
   if (dts.length) out.push(`  押す間の秒：${dts.join(' ')}`);
   return out;
 }
 
-/** 画質の移り変わり（src/lib/loop.ts の setQuality が took に書く物：解像度を変えた applySize と、光のにじみだけ変えた quality。
+/** 画質の移り変わり（setQuality が took に書く物：解像度を変えた applySize と、光のにじみだけ変えた quality。
  *  理由 why は auto（下げた）・back（下げても速くならず戻して止めた）・hold（比べる前に数えるのが途切れて戻した）） */
 export function qualitySteps(took = []) {
   return took
@@ -90,7 +87,7 @@ export function compareRows(prev, cur) {
 }
 
 /**
- * 音切れの行（速さの行 fps に添えた snd。src/lib/audio.ts の soundStats）。先頭は最後の値（記録を始めてからの合計）、
+ * 音切れの行（速さの行 fps に添えた snd）。先頭は最後の値（記録を始めてからの合計）、
  * 続けて、途切れか曲の遅れが増えた10秒ごとに、時刻・場所・増えた分。音の部品を作り直すと数が戻るので、減った時は今の値を増えた分とする。
  * 残っている初めの行は、その時刻までの合計として出す（速さの行は古い物から捨てるので、それより前に増えた分の時刻と場所は分からない）
  */

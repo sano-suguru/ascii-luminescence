@@ -1,14 +1,10 @@
-// 当たりの手応え：攻撃の種類ごとの重さと当たり方の表 FEEL と、当たった時の間（ヒットストップ）・火花・のけぞり・揺れ・音（impact）。
-// 軽い攻撃ほど間が短く、火花が小さく、音が高い。重い攻撃ほど、長く止まり、体が大きくのけぞり、低い音が重なる。光の帯のように続けて当たる物は止めない。
-// 傷を受けた向き（feltFrom）もここで決める（赤い縁と、頭の傾き。src/lib/render.ts の uHurtDir と src/lib/player.ts の updatePlayer が読む）。
-// 状態の入れ物 fight（ヒットストップの終わり）・vfx・player・clock に頼る。呼ぶのは src/lib/combat.ts の applyHit と hurtPlayer。
-// 乱数：粒は look の中で mr() だけを引く。
+// 光線のように連続して当たる攻撃で毎回時間を止めると、攻撃中ずっと動けなくなる。
 import { nth } from './array.ts';
 import { sImpact } from './audio.ts';
-import { G } from './glyphs.ts';
+import { glyphIndex } from './glyphs.ts';
 import { mCenter } from './math.ts';
 import { spawn } from './particles.ts';
-import { look, mr } from './random.ts';
+import { look, visualRandom } from './random.ts';
 import { type Mob, clock, fight, player, vfx } from './state.ts';
 
 /** 当たり方：切る・刺さる・弾ける（鈍い）・焼く（続く）・殴る */
@@ -59,7 +55,7 @@ export function impact(m: Mob, atk: string | undefined, c: readonly number[]): v
     // 当たった所：体の、こちらを向いた面
     px = x - ux * r,
     pz = z - uz * r;
-  m.lurch = { x: ux, z: uz, k: f.heft * (m.ty.boss || m.ty.heavy ? 0.5 : 1), t: clock.time };
+  m.lurch = { x: ux, z: uz, k: f.heft * (m.ty.boss || m.ty.heavy ? 0.5 : 1), t: clock.gameTimeSeconds };
   if (f.heft >= 0.5) vfx.shake = Math.max(vfx.shake, 0.24 * f.heft);
   sImpact(f.bite, f.heft, x, z);
   // 止まっている間の絵がそのまま手応えになるように、粒は初めから広がった形（斬った線・抜けた矢・輪）に置き、間が明けると飛び散る
@@ -68,7 +64,7 @@ export function impact(m: Mob, atk: string | undefined, c: readonly number[]): v
       // a は横（右）、up は上、back は体の裏へのずれ。vk は、その向きへ飛ぶ速さの倍率
       const ox = -uz * a + ux * back,
         oz = ux * a + uz * back;
-      spawn(px + ox, y + up, pz + oz, ox * vk, up * vk, oz * vk, life, G(g), sz, nth(c, 0) * k, nth(c, 1) * k, nth(c, 2) * k, 3);
+      spawn(px + ox, y + up, pz + oz, ox * vk, up * vk, oz * vk, life, glyphIndex(g), sz, nth(c, 0) * k, nth(c, 1) * k, nth(c, 2) * k, 3);
     };
     const h = f.heft,
       life = 0.16 + 0.16 * h;
@@ -95,9 +91,18 @@ export function impact(m: Mob, atk: string | undefined, c: readonly number[]): v
         }
       }
       for (let q = 0; q < 2 + 5 * h; q++)
-        put((mr() - 0.5) * 0.25, (mr() - 0.4) * 0.25, 0.3 + mr() * 0.6, 3.5, '*', 0.08 + 0.1 * h, 1.4, life + 0.06);
+        put(
+          (visualRandom() - 0.5) * 0.25,
+          (visualRandom() - 0.4) * 0.25,
+          0.3 + visualRandom() * 0.6,
+          3.5,
+          '*',
+          0.08 + 0.1 * h,
+          1.4,
+          life + 0.06,
+        );
     } else if (f.bite === 'burn') {
-      for (let q = 0; q < 2; q++) put((mr() - 0.5) * 0.5, (mr() - 0.5) * 0.5, 0, 1.5, '.', 0.1, 2, 0.3);
+      for (let q = 0; q < 2; q++) put((visualRandom() - 0.5) * 0.5, (visualRandom() - 0.5) * 0.5, 0, 1.5, '.', 0.1, 2, 0.3);
     } else {
       // 当たった面に広がる輪（殴る：小さく1重。弾ける：重いほど大きく、2重）
       for (const [rr, m2] of f.bite === 'punch' || h < 0.5 ? [[1, 1] as const] : [[1, 1] as const, [0.55, 0.8] as const]) {
@@ -126,7 +131,7 @@ const LURCH_T = 0.22;
 export function lurchOf(m: { lurch?: { x: number; z: number; k: number; t: number }; ty: { scale: number } }): [number, number] {
   const l = m.lurch;
   if (!l) return [0, 0];
-  const f = (clock.time - l.t) / LURCH_T;
+  const f = (clock.gameTimeSeconds - l.t) / LURCH_T;
   if (f >= 1 || f < 0) return [0, 0];
   const k = 0.34 * l.k * Math.min(1.4, m.ty.scale) * (1 - f) * (1 - f);
   return [l.x * k, l.z * k];

@@ -4,7 +4,7 @@
 //   pnpm glare ゴブリン ヘビ       図鑑の名前（表の鍵でもよい）で選ぶ
 //   --weapons blade,bolt           使う武器（RUNE_DEF の攻撃の鍵）
 //   --scene 1:202                  写す階（深さ:シード）
-//   --hide hands,swing             tick の段（src/lib/loop.ts の inPhase の名前。生き物の体は 'mob draw'、剣の波は飛ぶ物の 'projs'）を止めた時も撃って写し、
+//   --hide hands,swing             tick の段（inPhase の名前。生き物の体は 'mob draw'、剣の波は飛ぶ物の 'projs'）を止めた時も撃って写し、
 //                                  止めない時と並べて出す（何が光っているかを切り分ける時に。__test.skipPhase）
 //   --hud                          画面に重ねた表示（状態・ミニマップ・伝言・操作の案内・矢印など）も写して数える（ふだんは隠す）
 //   --out <ディレクトリ>           置き場所（既定 tests/out/glare/）
@@ -23,7 +23,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { PNG } from 'pngjs';
 import { withBrowser, newPage, openTest, advance, frames, aimAt, strike, arg, OUT } from '../tests/lib.mjs';
 import { cropRect, writeSheet } from './sheet.mjs';
-import { MTYPES } from '../src/lib/creatures.ts';
+import { MONSTER_TYPES } from '../src/lib/creatures.ts';
 
 const W = 960,
   H = 540,
@@ -166,9 +166,9 @@ async function shoot(browser, base, key, weapon, prefix, errs, skip = []) {
 const errs = [],
   rows = [],
   sheetRows = [];
-// 名前（または表の鍵）→ 鍵。初めからある種類は表 MTYPES で引き、無ければ（主など、探索の途中で足される物）図鑑を開いて引く
+// 名前（または表の鍵）→ 鍵。初めからある種類は表 MONSTER_TYPES で引き、無ければ（主など、探索の途中で足される物）図鑑を開いて引く
 const fromTable = (want) => {
-  const hit = Object.entries(MTYPES).filter(([k, t]) => !t.dummy && (k === want || t.name === want));
+  const hit = Object.entries(MONSTER_TYPES).filter(([k, t]) => !t.dummy && (k === want || t.name === want));
   return hit.length === 1 ? { key: hit[0][0], name: hit[0][1].name } : null;
 };
 await withBrowser(async ({ browser, base }) => {

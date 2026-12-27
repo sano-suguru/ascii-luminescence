@@ -1,14 +1,7 @@
-// テストの道具：伝言・下の HUD・手の枠・保存・ルーンの説明・拾ったルーンを入れる処理を、たくさんの場合で呼び、
-// 返す値と、画面に書いた HTML（偽の画面の部品）・保存した物（偽の localStorage）・手と袋と見たルーンの変わり方を、1つの文字列にまとめる。
-// F は関数をまとめた物。ui.test.mjs が、この文字列の指紋を確かめる。
-// 1つの場合では、手（武器・枠・体の枠）・袋・詠唱・付け替え・加護・体力・近くの祭壇をシードの乱数で作り、関数を3つ続けて呼ぶ。
-// 装備の画面は閉じたままにする（開いている時の作り直しは ui.test.mjs が、装備の画面そのものはブラウザの tests/inventory.mjs が確かめる）。
-// テストを .mjs で書くのは、偽の画面の部品と偽の localStorage を、本物の型に合わせられないため。
-// 書き換えた状態（gear・adv・saved・ui・here・player・msgs）と、document・localStorage・performance.now は、終わったら元に戻す。
 import { decode, encode } from '../../src/lib/save.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 import { RUNE_TYPES, TRAITS } from '../../src/lib/runes.ts';
-import { adv, gear, here, msgs, player, saved, ui } from '../../src/lib/state.ts';
+import { adventure, gear, currentLocation, logMessages, player, saved, ui } from '../../src/lib/state.ts';
 
 const ALL = Object.values(RUNE_TYPES).flat();
 const BLESS_KEYS = ['reckless', 'swift', 'devour', 'nope'];
@@ -60,13 +53,13 @@ export function uiCases(F, seeds, clearLog, page) {
     castSt: gear.castSt,
     swapSt: gear.swapSt,
     runeUid: gear.runeUid,
-    runState: adv.runState,
-    lvl: adv.lvl,
-    max: adv.PLAYER_MAX,
-    rseen: saved.RSEEN,
+    runState: adventure.runState,
+    progress: adventure.progress,
+    max: adventure.maxHp,
+    rseen: saved.seenRunes,
     invOpen: ui.invOpen,
     altarNear: ui.altarNear,
-    D: here.D,
+    D: currentLocation.level,
     hp: player.hp,
     now: Object.getOwnPropertyDescriptor(performance, 'now'),
   };
@@ -103,17 +96,17 @@ export function uiCases(F, seeds, clearLog, page) {
       gear.bag = Array.from({ length: Math.floor(r() * 5) }, () => rune());
       gear.castSt = r() < 0.3 ? { h: pick(['L', 'R']), t: r() * 2, need: r() < 0.1 ? 0 : r() * 2 } : null;
       gear.swapSt = r() < 0.2 ? { t: r() * 1.5, dur: 1.5 } : null;
-      adv.runState = { startChosen: false, altar1: false, taken: new Set(), lordsDone: new Set(), bodyOpen: Math.floor(r() * 3) };
-      adv.lvl = {
+      adventure.runState = { startChosen: false, altar1: false, taken: new Set(), lordsDone: new Set(), bodyOpen: Math.floor(r() * 3) };
+      adventure.progress = {
         n: 1,
         exp: 0,
         pending: 0,
         bless: Object.fromEntries(BLESS_KEYS.filter(() => r() < 0.5).map((k) => [k, 1 + Math.floor(r() * 3)])),
         strata: new Set(),
       };
-      adv.PLAYER_MAX = 30 + Math.floor(r() * 40);
-      player.hp = r() * adv.PLAYER_MAX;
-      saved.RSEEN = new Set(ALL.filter(() => r() < 0.3));
+      adventure.maxHp = 30 + Math.floor(r() * 40);
+      player.hp = r() * adventure.maxHp;
+      saved.seenRunes = new Set(ALL.filter(() => r() < 0.3));
       ui.invOpen = false;
       // 近くの祭壇：選択肢3つ（ときどき1つ取った後）。鍛える・癒し・枠を開ける・ルーン
       const grp = 'altar' + s;
@@ -136,7 +129,7 @@ export function uiCases(F, seeds, clearLog, page) {
         }
         return o;
       };
-      here.D = { items: [opt(0), opt(1), opt(2), { i: 3, kind: 'spring', taken: false }] };
+      currentLocation.level = { items: [opt(0), opt(1), opt(2), { i: 3, kind: 'spring', taken: false }] };
       ui.altarNear = r() < 0.8 ? grp : r() < 0.5 ? 'altar0' : null;
       for (const el of Object.values(page.els)) el.innerHTML = '';
       page.stored.length = 0;
@@ -170,7 +163,7 @@ export function uiCases(F, seeds, clearLog, page) {
               },
             ],
             ['detailLines', () => [rune()]],
-            ['altarDetail', () => [r() < 0.1 ? null : pick(here.D.items.filter((o) => o.rune || o.opt))]],
+            ['altarDetail', () => [r() < 0.1 ? null : pick(currentLocation.level.items.filter((o) => o.rune || o.opt))]],
             ['altarOpts', () => []],
             ['mergeMod', () => [r() < 0.7 ? rune('mod') : rune()]],
             ['placeChosen', () => [rune()]],
@@ -188,18 +181,18 @@ export function uiCases(F, seeds, clearLog, page) {
           stored: page.stored,
           hands: gear.hands,
           bag: gear.bag,
-          rseen: saved.RSEEN.size,
+          rseen: saved.seenRunes.size,
         }),
       );
     }
   } finally {
     Object.assign(gear, { hands: keep.hands, bag: keep.bag, castSt: keep.castSt, swapSt: keep.swapSt, runeUid: keep.runeUid });
-    Object.assign(adv, { runState: keep.runState, lvl: keep.lvl, PLAYER_MAX: keep.max });
-    saved.RSEEN = keep.rseen;
+    Object.assign(adventure, { runState: keep.runState, progress: keep.progress, maxHp: keep.max });
+    saved.seenRunes = keep.rseen;
     Object.assign(ui, { invOpen: keep.invOpen, altarNear: keep.altarNear });
-    here.D = keep.D;
+    currentLocation.level = keep.D;
     player.hp = keep.hp;
-    msgs.length = 0;
+    logMessages.length = 0;
     restoreGlobals();
     if (keep.now) Object.defineProperty(performance, 'now', keep.now);
     else Reflect.deleteProperty(performance, 'now');

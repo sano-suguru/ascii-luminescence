@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// 静的ファイルを配信する小さなサーバー。
 //   node tools/serve.mjs [dir] [port]   （既定：dist/、8000）
 // cors：Access-Control-Allow-Origin: * を付ける（テストだけ。サンドボックスの iframe は起源が null になり、付けないと JS・CSS・フォントを読めない）
 import { createServer } from 'node:http';

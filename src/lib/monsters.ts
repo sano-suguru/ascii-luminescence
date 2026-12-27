@@ -1,7 +1,3 @@
-// 生き物の処理と加護の段（statOf・BL・hostile・foe・initMonsterLife・makeMonster・fireAt・fireNear・canStep・chooseNext・
-// critterStep・houndScent・updateMonster・summon）：生き物を作る、歩いて行けるか、次に向かうマス、敵か、生き物の動き。
-// 状態の入れ物 adv（選んでいる試練・加護の段・年代記）・here（今の階と生き物）・blaze（火と匂い）・player・clock・ui（伝言の時刻）・stealth（忍び足）・vfx（揺れ）に頼る。
-// 見た目の乱数 mr() を引く順番を変えると、同じシードでも違う動きになるので、順番を変えないこと。
 import { lookup, must, nth } from './array.ts';
 import { banner, bannerTop } from './banner.ts';
 import { actStep } from './acts.ts';
@@ -9,17 +5,32 @@ import { hittable, losClear } from './aim.ts';
 import { sHowl, sBubble, sChime, sRumble, sSplash } from './audio.ts';
 import { buildForm } from './bodies/build.ts';
 import { css } from './color.ts';
-import { LORD_HP, type MonsterType, MSTAT, MTYPES } from './creatures.ts';
+import { LORD_HP, type MonsterType, MSTAT, MONSTER_TYPES } from './creatures.ts';
 import type { Spawn } from './generate.ts';
 import { say, sayTitle } from './lang.ts';
 import { levelSeed } from './levels.ts';
 import { msg } from './log.ts';
-import { mname } from './names.ts';
-import { keyedRand, look, mr, mpick, sndRand, withVisualRand } from './random.ts';
-import { type Mob, adv, blaze, clock, here, player, stealth, ui, vfx } from './state.ts';
+import { monsterName } from './names.ts';
+import { keyedRand, look, visualRandom, pickVisual, soundRandom, withVisualRand } from './random.ts';
+import { currentLevel, type Mob, adventure, blaze, clock, currentLocation, player, stealth, ui, vfx } from './state.ts';
 import { trialOn } from './unlocks.ts';
-import { CELL, D4, LQ_BOG, LQ_DEEP, LQ_LAVA, LQ_WATER, MW, NCELL, SF_LUMEN, TF, blocksWalk, cpos, SF_BRIM, TW } from './world.ts';
-import { G } from './glyphs.ts';
+import {
+  CELL,
+  CARDINAL_DIRECTIONS,
+  LQ_BOG,
+  LQ_DEEP,
+  LQ_LAVA,
+  LQ_WATER,
+  MAP_WIDTH,
+  CELL_COUNT,
+  SF_LUMEN,
+  TILE_FLOOR,
+  blocksWalk,
+  cellCenter,
+  SF_BRIM,
+  TILE_WALL,
+} from './world.ts';
+import { glyphIndex } from './glyphs.ts';
 import { brimFlare, ignite, splash, tallAt, trample, updateCritter } from './ground.ts';
 import { ceilAt } from './lightmap.ts';
 import { clamp } from './rng.ts';
@@ -31,7 +42,7 @@ import { shooterStep } from './foeshots.ts';
 import { spawn } from './particles.ts';
 
 /** 加護 k の今の段（取っていなければ 0） */
-export const BL = (k: string): number => adv.lvl.bless[k] || 0;
+export const blessingLevel = (k: string): number => adventure.progress.bless[k] || 0;
 
 /**
  * 生き物 m の強さ [体力, 最小のダメージ, 最大のダメージ, 攻撃の間の秒]。種類 key（主は元にした種類 sk）で表を引く（無ければ並の強さ）。
@@ -42,31 +53,27 @@ export const statOf = (m: { ty: MonsterType; key: string }): readonly number[] =
   return trialOn('fury') ? [st[0] * 1.3, st[1] * 1.3, st[2] * 1.3, st[3]] : st;
 };
 
-/** 今の階 */
-const level = () => must(here.D, '今の階 here.D');
-
-/**
- * 生き物を作る（湧く所 s から）。形と初めの値（向き・待つ秒・歩きと揺れの位相・攻撃の間など）は、その生き物だけの見た目の乱数の並び rnd で決め、
- * 生き物に覚えさせる（m.rnd。初めて描く時に作る眠った姿やまわりの飾りも、これで作る）。rnd を省くと、階のシードと、その階で何体目か（here.mobSeq。
- * src/lib/levels.ts の newLevel が生き物を作る前に 0 に戻す）から作る。なので、ほかの所で見た目の乱数を引く回数が変わっても、形と初めの値は変わらない。
- * 何体目かは m.seq に覚えさせる（tick が、この生き物の動きと描画の見た目の乱数の鍵にする。rnd を渡した時は -1）
- */
+// 個体ごとに乱数列を分け、他の敵の演出で初期状態や初めて描く姿が変わるのを防ぐ。
 export function makeMonster(s: Spawn, rnd?: () => number): Mob {
-  const seq = rnd ? -1 : here.mobSeq++;
+  const seq = rnd ? -1 : currentLocation.nextMonsterSequence++;
   const r = rnd ?? keyedRand('mob', levelSeed(), seq);
   return withVisualRand(r, () => newMonster(s, r, seq));
 }
 
 /** 生き物を作る中身（makeMonster が、見た目の乱数を rnd にして呼ぶ。ゴーレムは部屋の中に見回りの道を作る。強い個体は体力が 2.5 倍、剣を操る者は剣を3本持つ） */
 function newMonster(s: Spawn, rnd: () => number, seq: number): Mob {
-  const ty = lookup(MTYPES, s.key);
-  if (ty && ty.golem && !s.route && here.D && here.D.roomOf) {
-    const r = (here.D.roomOf[s.cz * MW + s.cx] ?? NaN) >= 0 ? nth(here.D.rooms, must(here.D.roomOf[s.cz * MW + s.cx], '部屋の番号')) : null;
+  const ty = lookup(MONSTER_TYPES, s.key);
+  if (ty && ty.golem && !s.route && currentLocation.level && currentLocation.level.roomOf) {
+    const r =
+      (currentLocation.level.roomOf[s.cz * MAP_WIDTH + s.cx] ?? NaN) >= 0
+        ? nth(currentLocation.level.rooms, must(currentLocation.level.roomOf[s.cz * MAP_WIDTH + s.cx], '部屋の番号'))
+        : null;
     if (r && r.cells.length > 12) {
       const pts = [];
       for (let k = 0; k < 4; k++) {
-        const c = nth(r.cells, Math.floor(mr() * r.cells.length));
-        if (here.D.tile[c] === TF && !here.D.liquid[c] && !here.D.solid.has(c)) pts.push(c);
+        const c = nth(r.cells, Math.floor(visualRandom() * r.cells.length));
+        if (currentLocation.level.tile[c] === TILE_FLOOR && !currentLocation.level.liquid[c] && !currentLocation.level.solid.has(c))
+          pts.push(c);
       }
       s.route = pts;
     }
@@ -85,15 +92,15 @@ function newMonster(s: Spawn, rnd: () => number, seq: number): Mob {
     tx: s.cx,
     tz: s.cz,
     dir: [0, 0],
-    yaw: mr() * 6.28,
-    dirYaw: mr() * 6.28,
-    wait: mr() * 2,
+    yaw: visualRandom() * 6.28,
+    dirYaw: visualRandom() * 6.28,
+    wait: visualRandom() * 2,
     alert: 0,
     seen: false,
     visible: false,
-    walk: mr() * 10,
+    walk: visualRandom() * 10,
     moving: 0,
-    ph: mr() * 100,
+    ph: visualRandom() * 100,
     form: [],
     acc: 0,
     glow: 1,
@@ -107,7 +114,7 @@ function newMonster(s: Spawn, rnd: () => number, seq: number): Mob {
     sleep: false,
     mark: 0,
     surf: 0,
-    surfT: 2 + mr() * 6,
+    surfT: 2 + visualRandom() * 6,
     vx: 0,
     vz: 0,
     vy: 0,
@@ -120,7 +127,7 @@ function newMonster(s: Spawn, rnd: () => number, seq: number): Mob {
   if (ty.critter === 'mimic') {
     m.hidden = true;
   }
-  if (ty.critter === 'shrieker') m.anchor = s.cz * MW + s.cx;
+  if (ty.critter === 'shrieker') m.anchor = s.cz * MAP_WIDTH + s.cx;
   initMonsterLife(m);
   // 形は、遊びに効く初めの値（待つ秒・水面に出る間・攻撃の間など）を全部引いた後に作る。形を作り直して引く回数が変わっても、遊びがずれないように
   m.form = buildForm(ty);
@@ -141,19 +148,19 @@ export function initMonsterLife(m: Mob): void {
   const st = statOf(m);
   m.maxHp = m.ty.boss ? (m.key === 'lord' && LORD_HP[m.ty.sk ?? '']) || Math.round(nth(st, 0) * 1.5) : nth(st, 0);
   m.hp = m.maxHp;
-  m.atkCd = 0.5 + mr();
+  m.atkCd = 0.5 + visualRandom();
   m.wind = 0;
 }
 /** マス i が燃えているか */
-export const fireAt = (i: number): boolean => i >= 0 && i < NCELL && (blaze.fire[i] ?? NaN) > 0.1;
+export const fireAt = (i: number): boolean => i >= 0 && i < CELL_COUNT && (blaze.fire[i] ?? NaN) > 0.1;
 /** マス cx・cz から r マス以内（上下左右・斜めの遠い方で数える）で、一番近い燃えているマス（無ければ -1） */
 export function fireNear(cx: number, cz: number, r: number): number {
   let best = -1,
     bd = 1e9;
   for (const i of blaze.burning) {
     if ((blaze.fire[i] ?? NaN) <= 0.1) continue;
-    const dx = (i % MW) - cx,
-      dz = ((i / MW) | 0) - cz,
+    const dx = (i % MAP_WIDTH) - cx,
+      dz = ((i / MAP_WIDTH) | 0) - cz,
       d = Math.max(Math.abs(dx), Math.abs(dz));
     if (d <= r && d < bd) {
       bd = d;
@@ -170,31 +177,39 @@ export type Stepper = { ty: Pick<MonsterType, 'habitat' | 'critter' | 'aquatic' 
  */
 export const canStep = (m: Stepper, i: number): boolean =>
   (m.ty.habitat === 'lava' || !fireAt(i)) &&
-  !(level().glyph && level().glyph[i] && !m.ty.critter) &&
-  !(level().gate && must(level().gate, '鉄格子 gate').o < 0.7 && i === must(level().gate, '鉄格子 gate').cell) &&
-  (m.home === undefined || level().roomOf[i] === m.home) &&
+  !(currentLevel().glyph && currentLevel().glyph[i] && !m.ty.critter) &&
+  !(currentLevel().gate && must(currentLevel().gate, '鉄格子 gate').o < 0.7 && i === must(currentLevel().gate, '鉄格子 gate').cell) &&
+  (m.home === undefined || currentLevel().roomOf[i] === m.home) &&
   (m.ty.habitat === 'bog'
-    ? level().tile[i] === TF && level().liquid[i] === LQ_BOG
+    ? currentLevel().tile[i] === TILE_FLOOR && currentLevel().liquid[i] === LQ_BOG
     : m.ty.habitat === 'deep'
-      ? level().tile[i] === TF && level().liquid[i] === LQ_DEEP
+      ? currentLevel().tile[i] === TILE_FLOOR && currentLevel().liquid[i] === LQ_DEEP
       : m.ty.habitat === 'amph'
-        ? level().tile[i] === TF && !level().solid.has(i) && level().liquid[i] !== LQ_LAVA && level().liquid[i] !== LQ_BOG
+        ? currentLevel().tile[i] === TILE_FLOOR &&
+          !currentLevel().solid.has(i) &&
+          currentLevel().liquid[i] !== LQ_LAVA &&
+          currentLevel().liquid[i] !== LQ_BOG
         : m.ty.habitat === 'lava'
-          ? level().tile[i] === TF && !level().solid.has(i) && level().liquid[i] !== LQ_DEEP && level().liquid[i] !== LQ_WATER
+          ? currentLevel().tile[i] === TILE_FLOOR &&
+            !currentLevel().solid.has(i) &&
+            currentLevel().liquid[i] !== LQ_DEEP &&
+            currentLevel().liquid[i] !== LQ_WATER
           : m.ty.aquatic
-            ? level().tile[i] === TF && (level().liquid[i] === LQ_WATER || level().liquid[i] === LQ_DEEP)
+            ? currentLevel().tile[i] === TILE_FLOOR && (currentLevel().liquid[i] === LQ_WATER || currentLevel().liquid[i] === LQ_DEEP)
             : m.ty.form === 'eel'
-              ? level().tile[i] === TF && level().liquid[i] === LQ_DEEP
-              : level().tile[i] === TF && !blocksWalk(must(level().liquid[i], '液体')) && !level().solid.has(i));
+              ? currentLevel().tile[i] === TILE_FLOOR && currentLevel().liquid[i] === LQ_DEEP
+              : currentLevel().tile[i] === TILE_FLOOR &&
+                !blocksWalk(must(currentLevel().liquid[i], '液体')) &&
+                !currentLevel().solid.has(i));
 /**
  * 生き物 m が、マス starts のどれかから上下左右に（canStep のマスを）歩いて、各マスへ何歩で行けるか（行けないマスと limit 歩より先は -1）。
  * 始めのマスは 0 歩（歩けるかは見ない）。掃除機と修復機が、行ける仕事を選び、仕事の所への道を選ぶのに使う
  */
 export function walkSteps(m: Stepper, starts: readonly number[], limit: number): Int16Array {
-  const d = new Int16Array(NCELL).fill(-1),
+  const d = new Int16Array(CELL_COUNT).fill(-1),
     q: number[] = [];
   for (const s of starts)
-    if (s >= 0 && s < NCELL && d[s] === -1) {
+    if (s >= 0 && s < CELL_COUNT && d[s] === -1) {
       d[s] = 0;
       q.push(s);
     }
@@ -202,11 +217,11 @@ export function walkSteps(m: Stepper, starts: readonly number[], limit: number):
     const c = nth(q, h),
       dc = d[c] ?? 0;
     if (dc >= limit) continue;
-    const cx = c % MW;
-    for (const [dx, dz] of D4) {
-      if (cx + dx < 0 || cx + dx >= MW) continue; // 行の端で回り込まない
-      const j = c + dz * MW + dx;
-      if (j < 0 || j >= NCELL || d[j] !== -1 || !canStep(m, j)) continue;
+    const cx = c % MAP_WIDTH;
+    for (const [dx, dz] of CARDINAL_DIRECTIONS) {
+      if (cx + dx < 0 || cx + dx >= MAP_WIDTH) continue; // 行の端で回り込まない
+      const j = c + dz * MAP_WIDTH + dx;
+      if (j < 0 || j >= CELL_COUNT || d[j] !== -1 || !canStep(m, j)) continue;
       d[j] = dc + 1;
       q.push(j);
     }
@@ -218,7 +233,7 @@ export const jobReach = (m: Stepper): number => (m.ty.critter === 'engineer' ? 4
 /** 掃除機と修復機が仕事をする所のマス（掃除機は仕事のマス、修復機は扉の両側のマス） */
 export const jobCells = (m: Stepper, job: number): number[] => {
   if (m.ty.critter !== 'engineer') return [job];
-  const d = nth(level().doors, job);
+  const d = nth(currentLevel().doors, job);
   return [d.i, d.j];
 };
 /**
@@ -226,10 +241,10 @@ export const jobCells = (m: Stepper, job: number): number[] => {
  * 向かう所は、気づいた敵ならプレイヤー、呼ばれた所、見回りの道、野営の火、猟犬なら匂い（光の猟犬は灯り）、群れの頭の順。無ければ、なるべくまっすぐ歩き回る
  */
 export function chooseNext(m: Mob): void {
-  if (m.ty.form !== 'eel' && !m.leader && m.ty.form !== 'bloat' && mr() < 0.1) m.wait = 1 + mr() * 3;
+  if (m.ty.form !== 'eel' && !m.leader && m.ty.form !== 'bloat' && visualRandom() < 0.1) m.wait = 1 + visualRandom() * 3;
   const opts = [];
-  for (const d of D4) {
-    const i = (m.cz + d[1]) * MW + m.cx + d[0];
+  for (const d of CARDINAL_DIRECTIONS) {
+    const i = (m.cz + d[1]) * MAP_WIDTH + m.cx + d[0];
     if (canStep(m, i)) opts.push(d);
   }
   if (!opts.length) return;
@@ -238,7 +253,7 @@ export function chooseNext(m: Mob): void {
     let best = nth(opts, 0),
       bd = -1;
     for (const d of opts) {
-      const dd = Math.hypot(m.cx + d[0] - (fn % MW), m.cz + d[1] - ((fn / MW) | 0)) + mr() * 0.3;
+      const dd = Math.hypot(m.cx + d[0] - (fn % MAP_WIDTH), m.cz + d[1] - ((fn / MAP_WIDTH) | 0)) + visualRandom() * 0.3;
       if (dd > bd) {
         bd = dd;
         best = d;
@@ -248,25 +263,25 @@ export function chooseNext(m: Mob): void {
     m.tx = m.cx + best[0];
     m.tz = m.cz + best[1];
     m.flee = 1.6;
-    if (m.visible && clock.time - ui.fleeMsgT > 6) {
-      ui.fleeMsgT = clock.time;
-      msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}が炎から逃げ出した。`);
+    if (m.visible && clock.gameTimeSeconds - ui.fleeMsgT > 6) {
+      ui.fleeMsgT = clock.gameTimeSeconds;
+      msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${monsterName(m)}が炎から逃げ出した。`);
     }
     return;
   }
   let goal = null;
   if (m.noticed && hostile(m) && !((m.flee ?? NaN) > 0)) goal = [player.x, player.z];
-  if (!goal && m.goal && clock.time < (m.goalT ?? NaN)) goal = m.goal;
+  if (!goal && m.goal && clock.gameTimeSeconds < (m.goalT ?? NaN)) goal = m.goal;
   if (!goal && m.route && m.route.length && !m.noticed) {
     const rc = m.route[m.ri % m.route.length];
-    if (rc === m.cz * MW + m.cx) m.ri++;
-    goal = cpos(nth(m.route, m.ri % m.route.length));
+    if (rc === m.cz * MAP_WIDTH + m.cx) m.ri++;
+    goal = cellCenter(nth(m.route, m.ri % m.route.length));
   }
   if (!goal && (m.camp ?? NaN) >= 0 && m.camp !== undefined && !m.noticed) {
-    const [cx2, cz2] = cpos(m.camp);
+    const [cx2, cz2] = cellCenter(m.camp);
     if (Math.hypot(cx2 - m.x, cz2 - m.z) > 3.2) goal = [cx2, cz2];
-    else if (mr() < 0.85) {
-      m.wait = 2 + mr() * 4;
+    else if (visualRandom() < 0.85) {
+      m.wait = 2 + visualRandom() * 4;
       return;
     }
   }
@@ -280,9 +295,9 @@ export function chooseNext(m: Mob): void {
         m.tz = m.cz + sd[1];
         if (!m.tracked) {
           m.tracked = true;
-          if (clock.time - (houndScent.msgT || -99) > 20) {
-            houndScent.msgT = clock.time;
-            msg(say`<b style="color:${css(m.ty.col)}">Z</b>どこかで${mname(m)}の群れが、あなたの匂いを嗅ぎつけた。`);
+          if (clock.gameTimeSeconds - (houndScent.msgT || -99) > 20) {
+            houndScent.msgT = clock.gameTimeSeconds;
+            msg(say`<b style="color:${css(m.ty.col)}">Z</b>どこかで${monsterName(m)}の群れが、あなたの匂いを嗅ぎつけた。`);
             sHowl(m.x, m.z);
           }
         }
@@ -293,8 +308,8 @@ export function chooseNext(m: Mob): void {
   if (!goal && m.leader && !m.leader.dead) {
     const L = m.leader;
     if (Math.hypot(L.x - m.x, L.z - m.z) > 3.2) goal = [L.x, L.z];
-    else if (mr() < 0.5) {
-      m.wait = 0.3 + mr() * 0.8;
+    else if (visualRandom() < 0.5) {
+      m.wait = 0.3 + visualRandom() * 0.8;
       return;
     }
   }
@@ -306,7 +321,7 @@ export function chooseNext(m: Mob): void {
       d = Math.hypot(dx, dz) || 1;
     if (d < KEEP_NEAR) goal = [m.x + (dx / d) * 4, m.z + (dz / d) * 4];
     else if (d < KEEP_FAR && losClear(m.x, 1.4, m.z, player.x, 1.2, player.z)) {
-      m.wait = 0.4 + mr() * 0.4;
+      m.wait = 0.4 + visualRandom() * 0.4;
       return;
     }
   }
@@ -316,7 +331,7 @@ export function chooseNext(m: Mob): void {
     for (const d of opts) {
       const x = (m.cx + d[0] + 0.5) * CELL,
         z = (m.cz + d[1] + 0.5) * CELL,
-        dd = Math.hypot(x - nth(goal, 0), z - nth(goal, 1)) + mr() * 0.6;
+        dd = Math.hypot(x - nth(goal, 0), z - nth(goal, 1)) + visualRandom() * 0.6;
       if (dd < bd) {
         bd = dd;
         best = d;
@@ -329,7 +344,7 @@ export function chooseNext(m: Mob): void {
   }
   const fwd = opts.find((o) => o[0] === m.dir[0] && o[1] === m.dir[1]);
   const nrev = opts.filter((o) => !(o[0] === -m.dir[0] && o[1] === -m.dir[1]));
-  const ch = fwd && mr() < 0.6 ? fwd : nrev.length ? nth(nrev, Math.floor(mr() * nrev.length)) : nth(opts, 0);
+  const ch = fwd && visualRandom() < 0.6 ? fwd : nrev.length ? nth(nrev, Math.floor(visualRandom() * nrev.length)) : nth(opts, 0);
   m.dir = ch;
   m.tx = m.cx + ch[0];
   m.tz = m.cz + ch[1];
@@ -350,7 +365,7 @@ function jobStep(m: Mob, opts: readonly (readonly [number, number])[]): readonly
     return null;
   };
   // ほかの物が先に片付けた・作り直した仕事は、着く前に手放す
-  if (m.ty.critter === 'engineer' ? !nth(level().doors, m.job).gone : !blaze.burnt[m.job]) return drop();
+  if (m.ty.critter === 'engineer' ? !nth(currentLevel().doors, m.job).gone : !blaze.burnt[m.job]) return drop();
   const steps = walkSteps(
     m,
     jobCells(m, m.job).filter((i) => canStep(m, i)),
@@ -359,7 +374,7 @@ function jobStep(m: Mob, opts: readonly (readonly [number, number])[]): readonly
   let best = null,
     bd = 1e9;
   for (const d of opts) {
-    const s = steps[(m.cz + d[1]) * MW + m.cx + d[0]] ?? -1;
+    const s = steps[(m.cz + d[1]) * MAP_WIDTH + m.cx + d[0]] ?? -1;
     if (s >= 0 && s < bd) {
       bd = s;
       best = d;
@@ -375,12 +390,13 @@ export const SHRIEK_LEASH = 3;
  */
 export function critterStep(m: Mob, away: boolean): void {
   const all = [];
-  for (const d of D4) {
-    const i = (m.cz + d[1]) * MW + m.cx + d[0];
+  for (const d of CARDINAL_DIRECTIONS) {
+    const i = (m.cz + d[1]) * MAP_WIDTH + m.cx + d[0];
     if (canStep(m, i)) all.push(d);
   }
   const a = m.anchor,
-    off = (x: number, z: number): number => (a === undefined ? 0 : Math.max(Math.abs(x - (a % MW)), Math.abs(z - ((a / MW) | 0)))),
+    off = (x: number, z: number): number =>
+      a === undefined ? 0 : Math.max(Math.abs(x - (a % MAP_WIDTH)), Math.abs(z - ((a / MAP_WIDTH) | 0))),
     here0 = off(m.cx, m.cz),
     leashed = all.filter((d) => off(m.cx + d[0], m.cz + d[1]) <= Math.max(SHRIEK_LEASH, here0)),
     opts = leashed.length ? leashed : all;
@@ -389,7 +405,7 @@ export function critterStep(m: Mob, away: boolean): void {
   if (away) {
     let bd = -1;
     for (const d of opts) {
-      const dd = Math.hypot((m.cx + d[0] + 0.5) * CELL - player.x, (m.cz + d[1] + 0.5) * CELL - player.z) + mr() * 0.4;
+      const dd = Math.hypot((m.cx + d[0] + 0.5) * CELL - player.x, (m.cz + d[1] + 0.5) * CELL - player.z) + visualRandom() * 0.4;
       if (dd > bd) {
         bd = dd;
         ch = d;
@@ -398,12 +414,15 @@ export function critterStep(m: Mob, away: boolean): void {
   } else ch = jobStep(m, opts);
   if (!ch) {
     if (m.ty.critter === 'grazer') {
-      const moss = opts.filter((d) => level().surface[(m.cz + d[1]) * MW + m.cx + d[0]] === SF_LUMEN);
-      ch = moss.length && mr() < 0.8 ? nth(moss, Math.floor(mr() * moss.length)) : nth(opts, Math.floor(mr() * opts.length));
+      const moss = opts.filter((d) => currentLevel().surface[(m.cz + d[1]) * MAP_WIDTH + m.cx + d[0]] === SF_LUMEN);
+      ch =
+        moss.length && visualRandom() < 0.8
+          ? nth(moss, Math.floor(visualRandom() * moss.length))
+          : nth(opts, Math.floor(visualRandom() * opts.length));
     } else {
       const fwd = opts.find((o) => o[0] === m.dir[0] && o[1] === m.dir[1]);
       const nrev = opts.filter((o) => !(o[0] === -m.dir[0] && o[1] === -m.dir[1]));
-      ch = fwd && mr() < 0.6 ? fwd : nrev.length ? nth(nrev, Math.floor(mr() * nrev.length)) : nth(opts, 0);
+      ch = fwd && visualRandom() < 0.6 ? fwd : nrev.length ? nth(nrev, Math.floor(visualRandom() * nrev.length)) : nth(opts, 0);
     }
   }
   m.dir = must(ch, '向き ch');
@@ -413,9 +432,9 @@ export function critterStep(m: Mob, away: boolean): void {
 /** 猟犬 m が追う向き：歩いて行ける隣のマスのうち、一番新しい匂い（40秒より古い物は追わない）。無ければ null。水は匂いを消す */
 export function houndScent(m: Mob): readonly [number, number] | null {
   let best = null,
-    bs = clock.time - 40;
-  for (const d of D4) {
-    const i = (m.cz + d[1]) * MW + m.cx + d[0];
+    bs = clock.gameTimeSeconds - 40;
+  for (const d of CARDINAL_DIRECTIONS) {
+    const i = (m.cz + d[1]) * MAP_WIDTH + m.cx + d[0];
     if (!canStep(m, i)) continue;
     if ((blaze.scent[i] ?? NaN) > 0 && (blaze.scent[i] ?? NaN) > bs) {
       bs = must(blaze.scent[i], '匂い');
@@ -440,30 +459,30 @@ export const foe = (m: Mob): boolean =>
 export const seekable = (m: Mob): boolean => foe(m) && m.down === undefined;
 /** 種類 key の生き物を、マス cell に呼び出す（警戒していて、見た物として。階の生き物に足して返す） */
 export function summon(key: string, cell: number): Mob {
-  const m = makeMonster({ key, cx: cell % MW, cz: (cell / MW) | 0, g: -1, lead: true });
+  const m = makeMonster({ key, cx: cell % MAP_WIDTH, cz: (cell / MAP_WIDTH) | 0, g: -1, lead: true });
   m.alert = 1;
   m.seen = true;
-  here.monsters.push(m);
+  currentLocation.monsters.push(m);
   return m;
 }
 /**
  * 視界の中にいても、体が描かれない生き物か（プレイヤーまでの距離 dp）：見えない種類（襲う時と傷を受けた時は、姿が現れる。m.showT まで）・水に潜ったうなぎ（顔を出して 0.08 を越えるまで）・
  * 沼に沈んだ生き物（浮かび上がって 0.25 を越えるまで）・3 より遠い茂みの中の生き物。updateMonster の m.visible と、
- * 目の慣れ（src/lib/camera.ts の updateAtmosphere）が、近くの生き物を明るさに数えるかに使う
+ * 目の慣れが、近くの生き物を明るさに数えるかに使う
  */
 export const bodyUnseen = (m: Mob, dp: number): boolean =>
-  (!!m.ty.invisible && !(clock.time < (m.showT ?? 0))) ||
+  (!!m.ty.invisible && !(clock.gameTimeSeconds < (m.showT ?? 0))) ||
   (m.ty.form === 'eel' && !(m.surf > 0.08)) ||
   (m.ty.habitat === 'bog' && !((m.rise || 0) > 0.25)) ||
-  (tallAt(m.cz * MW + m.cx) && dp > 3);
+  (tallAt(m.cz * MAP_WIDTH + m.cx) && dp > 3);
 /**
  * 姿が変わる（人狼が、体力が半分を切って狼の姿に）：種類を変わる先の種類にし、体を作り直す（体力はそのまま）。その場で少し止まって吠え、
  * まわりの敵を起こす。体を作り直す乱数は、この生き物の鍵の乱数（keyedRand('shift'…)）なので、ほかの見た目の乱数はずれない
  */
 export function shapeShift(m: Mob): void {
   const key = must(m.ty.shift, '変わる先 shift'),
-    ty = lookup(MTYPES, key),
-    was = mname(m);
+    ty = lookup(MONSTER_TYPES, key),
+    was = monsterName(m);
   m.key = key;
   m.ty = ty;
   m.form = withVisualRand(keyedRand('shift', levelSeed(), m.seq), () => buildForm(ty));
@@ -472,16 +491,16 @@ export function shapeShift(m: Mob): void {
   m.atkCd = Math.max(m.atkCd ?? 0, 0.8);
   look(() => {
     for (let q = 0; q < 18; q++) {
-      const a = mr() * 6.28;
+      const a = visualRandom() * 6.28;
       spawn(
         m.x,
         m.y + 0.9,
         m.z,
         Math.cos(a) * 1.6,
-        0.5 + mr() * 1.2,
+        0.5 + visualRandom() * 1.2,
         Math.sin(a) * 1.6,
         0.6,
-        G(mpick(['"', ',', "'"])),
+        glyphIndex(pickVisual(['"', ',', "'"])),
         0.12,
         ty.col[0],
         ty.col[1],
@@ -494,7 +513,7 @@ export function shapeShift(m: Mob): void {
   sHowl(m.x, m.z);
   msg(say`<b style="color:${css(ty.col)}">${ty.ch}</b>${was}が天を仰いで吠え、狼の姿に変わった！`);
   // 吠え声で、まわりの敵が起きて気づく
-  for (const o of here.monsters)
+  for (const o of currentLocation.monsters)
     if (o !== m && hostile(o) && Math.hypot(o.x - m.x, o.z - m.z) < 16) {
       o.sleep = false;
       o.aware = 1.25;
@@ -517,7 +536,7 @@ function downStep(m: Mob, dt: number, inView: boolean): void {
   m.wait = 0.4;
   m.atkCd = Math.max(m.atkCd ?? 0, 0.8);
   if (inView) {
-    msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>骨が組み上がり、${mname(m)}が立ち上がった！`);
+    msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>骨が組み上がり、${monsterName(m)}が立ち上がった！`);
     sChime(m.x, m.z, 0.3);
   }
 }
@@ -531,8 +550,8 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
     dxp = player.x - m.x,
     dzp = player.z - m.z,
     dp = Math.hypot(dxp, dzp);
-  const cell = m.cz * MW + m.cx;
-  const inView = here.fovVis[cell] === here.fovStamp && dp < 28;
+  const cell = m.cz * MAP_WIDTH + m.cx;
+  const inView = currentLocation.visibleCellStamps[cell] === currentLocation.fovStamp && dp < 28;
   if (m.down !== undefined) {
     downStep(m, dt, inView);
     return;
@@ -543,27 +562,41 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
     if (ty.habitat === 'bog') {
       m.y = -0.9 + 0.9 * m.rise;
       look(() => {
-        if (mr() < dt * 3 && dp < 24)
-          spawn(m.x + (mr() - 0.5) * 1.2, 0.06, m.z + (mr() - 0.5) * 1.2, 0, 0.25, 0, 0.9, G('o'), 0.14, 0.35, 0.42, 0.15, 1);
+        if (visualRandom() < dt * 3 && dp < 24)
+          spawn(
+            m.x + (visualRandom() - 0.5) * 1.2,
+            0.06,
+            m.z + (visualRandom() - 0.5) * 1.2,
+            0,
+            0.25,
+            0,
+            0.9,
+            glyphIndex('o'),
+            0.14,
+            0.35,
+            0.42,
+            0.15,
+            1,
+          );
       });
       if (m.rise > 0.3 && !m.riseMsg && inView) {
         m.riseMsg = true;
-        msg(say`<b style="color:${css(ty.col)}">B</b>沼が盛り上がり、${mname(m)}が姿を現した！`);
+        msg(say`<b style="color:${css(ty.col)}">B</b>沼が盛り上がり、${monsterName(m)}が姿を現した！`);
         sBubble(m.x, m.z, 0.5, false);
       }
     } else {
       m.y = -0.7;
       if (m.rise > 0.3 && !m.riseMsg && inView) {
         m.riseMsg = true;
-        msg(say`<b style="color:${css(ty.col)}">K</b>水面が割れ、${mname(m)}の触手が立ち上がった！`);
+        msg(say`<b style="color:${css(ty.col)}">K</b>水面が割れ、${monsterName(m)}の触手が立ち上がった！`);
         sSplash(0.5);
         vfx.shake = Math.max(vfx.shake, 0.2);
       }
     }
   }
   m.visible = inView && !bodyUnseen(m, dp);
-  if (tallAt(cell) && !ty.flier && m.moving > 0.5 && mr() < dt * 0.5) trample(cell);
-  if (level().surface[cell] === SF_BRIM && !ty.flier && m.moving > 0.5) brimFlare(cell);
+  if (tallAt(cell) && !ty.flier && m.moving > 0.5 && visualRandom() < dt * 0.5) trample(cell);
+  if (currentLevel().surface[cell] === SF_BRIM && !ty.flier && m.moving > 0.5) brimFlare(cell);
   if (ty.critter) {
     if (dp > 30 && !ty.critter.startsWith('clean') && ty.critter !== 'engineer') {
       m.visible = false;
@@ -577,20 +610,20 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
     m.aware = 0;
     m.noticed = false;
     m.sleep = false;
-    if (dp < 2.4 && clock.time - (m.talkT || -99) > 14) {
-      m.talkT = clock.time;
-      const ru = nth(must(adv.HIST).rulers, Math.floor(mr() * must(adv.HIST).rulers.length));
+    if (dp < 2.4 && clock.gameTimeSeconds - (m.talkT || -99) > 14) {
+      m.talkT = clock.gameTimeSeconds;
+      const ru = nth(must(adventure.history).rulers, Math.floor(visualRandom() * must(adventure.history).rulers.length));
       const L = [
-        say`昔々、この上には${must(adv.HIST).civ.name}の都があったんだとさ。`,
+        say`昔々、この上には${must(adventure.history).civ.name}の都があったんだとさ。`,
         say`${ru.title}${ru.name}の巨像を見たかい？ 眼だけは、まだ光ってるんだ。`,
         say('溶岩の海の先には、何もない闇があるって話だ。'),
         say('灯りを絞って歩けば、獣にも見つからないよ。'),
         say('神殿の巻物は、近づくと勝手にしゃべるんだ。'),
-        say`${must(adv.HIST).beast}の話を聞くと、子どもたちは眠れなくなる。`,
+        say`${must(adventure.history).beast}の話を聞くと、子どもたちは眠れなくなる。`,
         say('壁の彫刻を読んでごらん。この世界の昔話が刻んであるよ。'),
       ];
       msg(
-        say`<b style="color:${css(ty.col)}">G</b><span style="color:${css(ty.col)}">ノーム</span>「${nth(L, Math.floor(mr() * L.length))}」`,
+        say`<b style="color:${css(ty.col)}">G</b><span style="color:${css(ty.col)}">ノーム</span>「${nth(L, Math.floor(visualRandom() * L.length))}」`,
       );
     }
   } else if (ty.form !== 'eel' || m.surf > 0) {
@@ -618,23 +651,23 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
     // erratic flight: picks a new heading every fraction of a second; circles the player once it notices them
     m.flitT -= dt;
     if (m.flitT <= 0) {
-      m.flitT = 0.25 + mr() * 0.5;
-      const a = mr() * 6.28;
+      m.flitT = 0.25 + visualRandom() * 0.5;
+      const a = visualRandom() * 6.28;
       const tx = m.noticed ? player.x + Math.cos(a) * 2.5 : m.x + Math.cos(a) * 3,
         tz = m.noticed ? player.z + Math.sin(a) * 2.5 : m.z + Math.sin(a) * 3;
       const dx = tx - m.x,
         dz = tz - m.z,
         d = Math.hypot(dx, dz) || 1,
-        sp = ty.speed * (0.6 + mr() * 0.6);
+        sp = ty.speed * (0.6 + visualRandom() * 0.6);
       m.vx = (dx / d) * sp;
       m.vz = (dz / d) * sp;
-      m.vy = (mr() - 0.5) * 1.6;
+      m.vy = (visualRandom() - 0.5) * 1.6;
     }
     {
       const fn = fireNear(m.cx, m.cz, 1);
       if (fn >= 0) {
-        const ax = m.x - ((fn % MW) + 0.5) * CELL,
-          az = m.z - (((fn / MW) | 0) + 0.5) * CELL,
+        const ax = m.x - ((fn % MAP_WIDTH) + 0.5) * CELL,
+          az = m.z - (((fn / MAP_WIDTH) | 0) + 0.5) * CELL,
           al = Math.hypot(ax, az) || 1;
         m.vx = (ax / al) * ty.speed;
         m.vz = (az / al) * ty.speed;
@@ -710,7 +743,7 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
     m.surfT -= dt;
     if (m.surf <= 0 && m.surfT <= 0 && dp < 20) {
       m.surf = 0.001;
-      m.surfT = 6 + mr() * 8;
+      m.surfT = 6 + visualRandom() * 8;
       splash(m.x, m.z, c);
     }
     if (m.surf > 0) {
@@ -734,7 +767,7 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
           0.01,
           Math.sin(a) * 0.3,
           1.1,
-          G('~'),
+          glyphIndex('~'),
           0.14,
           0.12,
           0.3,
@@ -746,15 +779,16 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
   }
   if (ty.form === 'bloat' && ((dp < 1.4 && !m.sleep) || fireNear(m.cx, m.cz, 1) >= 0)) {
     m.dead = true;
-    for (const d of [[0, 0], ...D4, [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
-      const i = (m.cz + nth(d, 1)) * MW + m.cx + nth(d, 0);
-      if (i >= 0 && i < NCELL && level().tile[i] !== TW) level().gas[i] = Math.min(1, nth(level().gas, i) + 0.95);
+    for (const d of [[0, 0], ...CARDINAL_DIRECTIONS, [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+      const i = (m.cz + nth(d, 1)) * MAP_WIDTH + m.cx + nth(d, 0);
+      if (i >= 0 && i < CELL_COUNT && currentLevel().tile[i] !== TILE_WALL)
+        currentLevel().gas[i] = Math.min(1, nth(currentLevel().gas, i) + 0.95);
     }
     blaze.gasAny = true;
     look(() => {
       for (let q = 0; q < 26; q++) {
-        const a = mr() * 6.28,
-          e2 = (mr() - 0.3) * 1.2;
+        const a = visualRandom() * 6.28,
+          e2 = (visualRandom() - 0.3) * 1.2;
         spawn(
           m.x,
           m.y,
@@ -762,8 +796,8 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
           Math.cos(a) * 1.6,
           e2,
           Math.sin(a) * 1.6,
-          1 + mr(),
-          G(mpick(['o', '.', '*', '~'])),
+          1 + visualRandom(),
+          glyphIndex(pickVisual(['o', '.', '*', '~'])),
           0.16,
           c[0] * 1.6,
           c[1] * 1.6,
@@ -774,14 +808,14 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
     });
     sBubble(m.x, m.z, 0.5, true);
     sSplash(0.2);
-    msg(say`<b style="color:${css(c)}">b</b>${mname(m)}が弾け、腐食性のガスが広がった。`);
+    msg(say`<b style="color:${css(c)}">b</b>${monsterName(m)}が弾け、腐食性のガスが広がった。`);
     return;
   }
   if (ty.conj) {
     const hunt = m.noticed && dp < 10;
     if (hunt && !m.bladeMsg) {
       m.bladeMsg = true;
-      msg(say`<b style="color:${css(c)}">g</b>${mname(m)}の霊剣が、あなたの周りを旋回し始めた。`);
+      msg(say`<b style="color:${css(c)}">g</b>${monsterName(m)}の霊剣が、あなたの周りを旋回し始めた。`);
     }
     for (const b of must(m.blades)) {
       b.a += dt * (hunt ? 2.6 : 1.6);
@@ -796,23 +830,24 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
       b.y += (tyy - b.y) * k;
       b.z += (tz - b.z) * k;
       look(() => {
-        if (mr() < dt * 10 && dp < 24) spawn(b.x, b.y, b.z, 0, 0, 0, 0.5, G(mpick(['.', "'"])), 0.1, 0.8, 1.2, 1.5, 1);
+        if (visualRandom() < dt * 10 && dp < 24)
+          spawn(b.x, b.y, b.z, 0, 0, 0, 0.5, glyphIndex(pickVisual(['.', "'"])), 0.1, 0.8, 1.2, 1.5, 1);
       });
     }
   }
   if (!m.seen) {
     if (m.visible && dp < 22 && ty.boss) {
       m.seen = true;
-      msg(say`<b style="color:${css(c)}">${ty.ch}</b>${mname(m)}がいる。この地の主だ。`);
+      msg(say`<b style="color:${css(c)}">${ty.ch}</b>${monsterName(m)}がいる。この地の主だ。`);
       if (m.key === 'lord') banner(bannerTop(say('この地の主')), sayTitle(ty.name));
       sRumble(0.25, 1.6);
     } else if (m.visible && dp < 16 && ty.beast) {
       m.seen = true;
-      msg(say`<b style="color:${css(c)}">X</b>${mname(m)}が、洞窟の奥で眠っている。`);
+      msg(say`<b style="color:${css(c)}">X</b>${monsterName(m)}が、洞窟の奥で眠っている。`);
     } else if (m.visible && dp < 13) {
       m.seen = true;
       msg(
-        say`<b style="color:${css(c)}">${ty.ch}</b>${mname(m)}が${m.sleep ? '眠っている。忍び寄って深い一撃を入れるか、そっと通り抜けるか' : ty.verb}。`,
+        say`<b style="color:${css(c)}">${ty.ch}</b>${monsterName(m)}が${m.sleep ? '眠っている。忍び寄って深い一撃を入れるか、そっと通り抜けるか' : ty.verb}。`,
       );
     } else if (ty.invisible && inView && dp < 7) {
       m.seen = true;
@@ -830,20 +865,22 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
     }
   }
   if (ty.habitat === 'lava' && m.moving > 0.5) {
-    const ci = m.cz * MW + m.cx;
-    if (!level().liquid[ci] && (blaze.fuel[ci] ?? NaN) > 0 && (blaze.fire[ci] ?? NaN) <= 0 && mr() < dt * 0.8) ignite(ci, 0.5, false);
+    const ci = m.cz * MAP_WIDTH + m.cx;
+    if (!currentLevel().liquid[ci] && (blaze.fuel[ci] ?? NaN) > 0 && (blaze.fire[ci] ?? NaN) <= 0 && visualRandom() < dt * 0.8)
+      ignite(ci, 0.5, false);
   }
   if (ty.hound && m.moving > 0.5) {
-    const ci = m.cz * MW + m.cx;
-    if (ty.hound === 'fire' && (blaze.fuel[ci] ?? NaN) > 0 && (blaze.fire[ci] ?? NaN) <= 0 && mr() < dt * 0.4) ignite(ci, 0.4, false);
+    const ci = m.cz * MAP_WIDTH + m.cx;
+    if (ty.hound === 'fire' && (blaze.fuel[ci] ?? NaN) > 0 && (blaze.fire[ci] ?? NaN) <= 0 && visualRandom() < dt * 0.4)
+      ignite(ci, 0.4, false);
     if (ty.hound === 'ice' && (blaze.fire[ci] ?? NaN) > 0) blaze.fire[ci] = 0;
   }
   if (ty.beast && !m.sleep) {
     if (must(ty.spec).fire) {
-      const ci = m.cz * MW + m.cx;
+      const ci = m.cz * MAP_WIDTH + m.cx;
       if ((blaze.fuel[ci] ?? NaN) > 0 && (blaze.fire[ci] ?? NaN) <= 0) ignite(ci, 0.5, false);
     }
-    if (must(ty.spec).sing && dp < 22 && sndRand() < dt * 0.5) sChime(m.x, m.z, 0.35);
+    if (must(ty.spec).sing && dp < 22 && soundRandom() < dt * 0.5) sChime(m.x, m.z, 0.35);
   }
   if (dp < 30 && ty.trail) {
     m.acc += dt * ty.trail * (m.sleep ? 0.25 : 1);
@@ -855,18 +892,18 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
           (ty.form === 'orb' || ty.form === 'bat' || ty.form === 'bloat'
             ? 0
             : ty.form === 'wraith'
-              ? 0.4 + mr() * 1.2
-              : 0.3 + mr() * 1.2 * ty.scale);
+              ? 0.4 + visualRandom() * 1.2
+              : 0.3 + visualRandom() * 1.2 * ty.scale);
         spawn(
-          m.x + (mr() - 0.5) * 0.4,
+          m.x + (visualRandom() - 0.5) * 0.4,
           y,
-          m.z + (mr() - 0.5) * 0.4,
-          (mr() - 0.5) * 0.15,
-          ty.form === 'wraith' ? -0.08 : 0.12 + mr() * 0.15,
-          (mr() - 0.5) * 0.15,
-          1.5 + mr() * 2,
-          G(mpick(['.', "'", '*', '`', ty.ch])),
-          0.08 + mr() * 0.06,
+          m.z + (visualRandom() - 0.5) * 0.4,
+          (visualRandom() - 0.5) * 0.15,
+          ty.form === 'wraith' ? -0.08 : 0.12 + visualRandom() * 0.15,
+          (visualRandom() - 0.5) * 0.15,
+          1.5 + visualRandom() * 2,
+          glyphIndex(pickVisual(['.', "'", '*', '`', ty.ch])),
+          0.08 + visualRandom() * 0.06,
           c[0] * 1.3,
           c[1] * 1.3,
           c[2] * 1.3,

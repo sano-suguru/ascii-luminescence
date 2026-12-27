@@ -1,4 +1,3 @@
-# PR で増える・変わる依存に、既知の脆弱性や問題のあるライセンスが無いかを見る
 name: dependency-review
 on:
   pull_request:

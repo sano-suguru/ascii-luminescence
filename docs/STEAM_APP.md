@@ -1,53 +1,42 @@
-# Steam 用のアプリ（Electron）
+# Steam 版の配布と実機確認
 
-遊びの中身は Web 版と同じ物（`vite build --mode app`）を、app/ の小さな殻で1つの窓に出す。殻の仕組みは app/main.mjs・preload.cjs・savefile.mjs の頭、組み立ては tools/app.mjs の頭。
-ゲームから殻へは `src/lib/shell.ts` だけを通す（Web 版では何も出ない）。
+[発売手続き](STORE.md#発売手続き) で取得した App ID と Windows・Linux のデポ番号を [app/store.json](../app/store.json) に入力する。手元で試すだけなら番号は不要。
+オンラインを使う場合は [本番 D1 を準備](ONLINE.md) し、`api` に末尾の `/` を除いた公開先 URL を入れる。空欄のまま配布するとオンラインの項目は表示されない。
 
-## 番号を入れる所
-全部 `app/store.json`。0 と空のままでも組み立てられ、遊べる。
-| 欄 | 中身 |
-|---|---|
-| `version` | アプリの版 |
-| `steamAppId`・`steamDepots` | Steamworks で決まった番号（SteamPipe の台本を書く時に使う） |
-| `api` | オンラインの API のある所（Web 版の公開先の URL。最後に / は付けない）。空なら、アプリにオンラインの行が出ない |
+## Steam Cloud
 
-## 保存
-| | 場所 | Steam Cloud |
-|---|---|---|
-| 遊びの記録と設定 | データの置き場の `save/save.json`（控えは `save.json.bak`） | 同期する |
-| 窓の大きさ・全画面 | データの置き場の `window.json` | しない（機械ごとに違うため） |
+Auto-Cloud では端末ごとの窓設定と復旧用の控えを同期から外す。古い控えで別の端末の進行を巻き戻さないため、次のファイルだけを指定する。
 
-データの置き場は、Windows が `%APPDATA%\ASCII LUMINESCENCE`、Linux が `~/.config/ASCII LUMINESCENCE`。
-
-Steam Cloud は、プログラムを変えずに、Steamworks の Auto-Cloud に次を書く。
 | Root | Subdirectory | Pattern | OS |
 |---|---|---|---|
 | `WinAppDataRoaming` | `ASCII LUMINESCENCE/save` | `save.json` | Windows |
 | `LinuxXdgConfigHome` | `ASCII LUMINESCENCE/save` | `save.json` | Linux |
 
-- Windows と Linux の間でも同期するには、Root Override で2つを同じ物と数える。
-- 控えは同期しない（片方だけ古い物が混ざるのを避けるため）。
-- 途中で落ちた時に失うのは、最後の 0.5 秒まで。2台で同時に遊んだ時は、Steam がどちらを残すかを聞く。
+- Windows と Linux の保存先を Root Override で対応付ける。
 
-## 組み立てて上げる（持ち主がやる）
-1. 出す：
+## 持ち主が SteamPipe で配布する
+1. 配布用のアプリを組み立てる。
    ```bash
-   node tools/app.mjs --pack linux,win
+   pnpm app:pack
    ```
-2. SteamPipe の台本を書く（App ID とデポの番号が要る）：
+2. SteamPipe に渡す設定ファイルを作る。
    ```bash
    node tools/app.mjs --steam
    ```
-3. steamcmd でログインして上げる：
+3. `STEAM_USER` にアカウント名を設定し、Steam にアップロードする。
    ```bash
-   steamcmd +login <アカウント> +run_app_build "$PWD/.build/steam/app_build.vdf" +quit
+   steamcmd +login "$STEAM_USER" +run_app_build "$PWD/.build/steam/app_build.vdf" +quit
    ```
 4. Steamworks の起動の設定：Windows は `ascii-luminescence.exe`、Linux は `launch.sh`。
 
-- Linux の実行の印（パーミッション）が要るので、Linux か macOS から上げる。
-- Windows 版は署名していない。Steam から入れる分には警告は出ないが、直接配ると SmartScreen の警告が出る。
+- 実行権限を保つため、Linux か macOS からアップロードする。
+- Windows 版は未署名のため、直接配布すると SmartScreen の警告が出ることがある。
 
-## 確かめている事と、いない事
-`xvfb-run -a node tests/app.mjs` が、本物の Electron で、起動・保存・力ずくで落とした後の続き・読み直しと描く所が落ちた後の続き・壊れた保存・一時停止・全画面・終了と、外へつながない事を確かめる（`--packed` で、配る形の物）。
-CI は、これを Linux と Windows の両方で走らせる（どちらも CPU で描く、小さい窓）。
-Steam Deck の速さと Steam のオーバーレイ、Steam Cloud の同期、GPU ごとの違い、`launch.sh` は、自動では確かめていない。
+## 審査前に実機で確認すること
+
+Windows と Steam Deck で Steam からインストールし、次を確認する。
+
+- Steam から起動・終了でき、オーバーレイを閉じて操作に戻れる。Linux では配布した `launch.sh` を通ることも確認する。
+- Windows で中断して同期を待ち、Deck で再開する。逆方向も試す。窓の大きさや全画面の設定が端末をまたいで変わらないことを確認する。
+- パッドだけで遊び、引き金を戻した時の反応、振動、音の方向、混戦での文字の読みやすさと速度を [設計目標](DESIGN.md#演出と操作) に照らす。CI の CPU 描画では実機性能を判定できない。
+- オンラインを有効にする場合は [本番 API](ONLINE.md) を確認し、接続できない状態でも探索できるか試す。

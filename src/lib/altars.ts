@@ -1,9 +1,6 @@
-// 祭壇とルーンを置く・拾ったルーンを手か袋に入れる。
-// 状態の入れ物 here（今の階）・gear（手）・adv（探索）・player・saved（墓の記録・見たルーン）・ui（試しの間の中か・近くの祭壇・装備の画面が開いているか）に頼る物。
-// 床の物を拾う・宝物庫の褒美を取った時は src/lib/pickup.ts。祭壇の画面を開く・閉じる・選ぶは src/lib/panels.ts。
 import { lookup, must, nth } from './array.ts';
 import { css, cssOf } from './color.ts';
-import { MTYPES } from './creatures.ts';
+import { MONSTER_TYPES } from './creatures.ts';
 import { type Item, type Room, type Spawn } from './generate.ts';
 import { type Side, equipWeapon, freeSlotFor, graveRune, isTwo, makeRune, makeStrong, randomRuneType, slotSet, syncHands } from './gear.ts';
 import { renderHotbar } from './hotbar.ts';
@@ -30,23 +27,20 @@ import {
   gistLines,
   gistOf,
   rollTraits,
-  runeCol,
+  runeColor,
   runeName,
   thingLabel,
-  trDesc,
-  trList,
-  trName,
+  traitDescription,
+  runeTraits,
+  traitName,
   weaponCol,
 } from './runes.ts';
-import { type Hands, adv, gear, here, player, saved, ui } from './state.ts';
+import { currentLevel, type Hands, adventure, gear, currentLocation, player, saved, ui } from './state.ts';
 import { visW } from './text.ts';
 import { byInput } from './touch.ts';
 import { lockedOf, weaponPool } from './unlocks.ts';
-import { FINAL_DEPTH, LQ_DEEP, LQ_LAVA, MH, MW, NCELL, TF, cpos } from './world.ts';
+import { FINAL_DEPTH, LQ_DEEP, LQ_LAVA, MAP_HEIGHT, MAP_WIDTH, CELL_COUNT, TILE_FLOOR, cellCenter } from './world.ts';
 
-/** 今の階（探索の始めからあるので、無ければその場で止まる） */
-const level = () => must(here.D, '今の階 here.D');
-/** 両手 */
 const hands = (): Hands => must(gear.hands, '両手 gear.hands');
 /** 体の枠 i のルーン（枠は b0・b1 の2つ。ほかは無い） */
 const bodySlot = (B: Hands['B'], i: number): Rune | null | undefined => (i === 0 ? B.b0 : i === 1 ? B.b1 : undefined);
@@ -61,8 +55,7 @@ export interface ForgeOption {
   to: number;
 }
 /** 祭壇の癒しを受けた後の体力（最大の5割が戻る） */
-export const healed = (): number => Math.min(adv.PLAYER_MAX, player.hp + adv.PLAYER_MAX * 0.5);
-/** 回復の選択肢 */
+export const healed = (): number => Math.min(adventure.maxHp, player.hp + adventure.maxHp * 0.5);
 const HEAL = (): AltarOpt => ({ opt: 'heal', rune: { uid: -1, type: 'mend' } });
 
 // ---------------------------------------------------------------- 祭壇の中身（近づいた時に決める）
@@ -73,8 +66,8 @@ const HEAL = (): AltarOpt => ({ opt: 'heal', rune: { uid: -1, type: 'mend' } });
  * r はテストが渡す（選び方が、見た目の乱数で選んでいた時と同じかを確かめるため）
  */
 export function altarFill(grp: string, r?: () => number): void {
-  const D = level(),
-    its = D.items.filter((o) => o.grp === grp && o.altar),
+  const level = currentLevel(),
+    its = level.items.filter((o) => o.grp === grp && o.altar),
     first = its[0];
   if (!first || first.rune) return;
   const rr = r ?? keyedRand(first.lord ? 'lordaltar' : 'altar', levelSeed(), first.i); // 主の祭壇は、取り終えた祭壇と同じマスに置かれうるので、名前を分ける
@@ -99,7 +92,7 @@ export function altarFill(grp: string, r?: () => number): void {
       for (let i = 0; i < (H.slotN || 2); i++)
         if (!H.slots[i]) empty.push(nth(['elem', 'mod', 'mod', 'trig'] as const, Math.floor(rr() * 4)));
     }
-    for (let i = 0; i < (adv.runState.bodyOpen || 0); i++) if (!bodySlot(hs.B, i)) empty.push('body');
+    for (let i = 0; i < (adventure.runState.bodyOpen || 0); i++) if (!bodySlot(hs.B, i)) empty.push('body');
     for (let tries = 0; tries < 16; tries++) {
       let t: string;
       if (empty.length && rr() < 0.5) {
@@ -120,9 +113,9 @@ export function altarFill(grp: string, r?: () => number): void {
     if (!pool.length) return null;
     const t = nth(pool, Math.floor(rr() * pool.length));
     usedT.add(t);
-    return { opt: 'rune', rune: rollTraits(makeRune(t), here.depth, lord ? 2 : 0) };
+    return { opt: 'rune', rune: rollTraits(makeRune(t), currentLocation.depth, lord ? 2 : 0) };
   };
-  const heal = (): AltarOpt | null => (player.hp < adv.PLAYER_MAX * 0.85 ? HEAL() : null);
+  const heal = (): AltarOpt | null => (player.hp < adventure.maxHp * 0.85 ? HEAL() : null);
   const forge = (): AltarOpt | null => {
     const f = forgeOptions(1, rr)[0];
     return f ? { opt: 'forge', forgeW: f.w, forgeK: f.k, forgeTo: f.to, rune: { uid: -1, type: 'forgeopt' } } : null;
@@ -139,8 +132,8 @@ export function altarFill(grp: string, r?: () => number): void {
 /** この階の湧く所にいる、戦う生き物の種類と数（小さな生き物・おとなしい生き物・主・住みかの決まった生き物・うなぎと、遠くへ漂って行くブロートは数えない） */
 export function hostileKeys(): Record<string, number> {
   const n: Record<string, number> = {};
-  for (const s of level().spawns) {
-    const ty = MTYPES[s.key];
+  for (const s of currentLevel().spawns) {
+    const ty = MONSTER_TYPES[s.key];
     if (
       !ty ||
       ty.critter ||
@@ -157,37 +150,40 @@ export function hostileKeys(): Record<string, number> {
   }
   return n;
 }
-/** 次の群れの番号 */
 export function nextGroup(): number {
-  return level().spawns.reduce((a, s) => Math.max(a, s.g || 0), 0) + 1;
+  return currentLevel().spawns.reduce((a, s) => Math.max(a, s.g || 0), 0) + 1;
 }
 /**
  * マス at の部屋に、番人の群れ（この階で一番多い種類を2から3体）を置く。群れの番号を返す（置けなければ undefined）。
  * 番人は at から2マス以上離れた、乾いた床に置く
  */
 export function addGuards(at: number, r: () => number): number | undefined {
-  const D = level(),
-    ri = D.roomOf[at] ?? NaN;
+  const level = currentLevel(),
+    ri = level.roomOf[at] ?? NaN;
   if (ri < 0) return undefined;
   const hk = hostileKeys(),
     kinds = Object.keys(hk);
   if (!kinds.length) return undefined;
   const key = must(kinds.sort((a, b) => (hk[b] ?? 0) - (hk[a] ?? 0))[0], '番人の種類'),
-    cells = nth(D.rooms, ri).cells.filter(
-      (c) => D.tile[c] === TF && !D.liquid[c] && !D.solid.has(c) && Math.hypot((c % MW) - (at % MW), ((c / MW) | 0) - ((at / MW) | 0)) >= 2,
+    cells = nth(level.rooms, ri).cells.filter(
+      (c) =>
+        level.tile[c] === TILE_FLOOR &&
+        !level.liquid[c] &&
+        !level.solid.has(c) &&
+        Math.hypot((c % MAP_WIDTH) - (at % MAP_WIDTH), ((c / MAP_WIDTH) | 0) - ((at / MAP_WIDTH) | 0)) >= 2,
     ),
     g = nextGroup(),
     n = 2 + (r() < 0.5 ? 1 : 0);
   if (cells.length < n) return undefined;
   for (let k = 0; k < n; k++) {
     const c = must(cells.splice(Math.floor(r() * cells.length), 1)[0], '番人のマス');
-    D.spawns.push({ key, cx: c % MW, cz: (c / MW) | 0, g, lead: k === 0, home: ri });
+    level.spawns.push({ key, cx: c % MAP_WIDTH, cz: (c / MAP_WIDTH) | 0, g, lead: k === 0, home: ri });
   }
   return g;
 }
 /** 番人の群れが、まだ生きているか（生きている間、その祭壇や褒美は暗く、取れない） */
 export const guardedNow = (it: { guardG?: number | undefined }): boolean =>
-  it.guardG !== undefined && here.monsters.some((m) => !m.dead && m.g === it.guardG);
+  it.guardG !== undefined && currentLocation.monsters.some((m) => !m.dead && m.g === it.guardG);
 
 // ---------------------------------------------------------------- 祭壇を置く・鍛える
 /** 持っている武器の鍛え方を、乱数 r で n 個選ぶ（特性の段を1つ上げる、まだ無い特性を足す） */
@@ -197,7 +193,7 @@ export function forgeOptions(n: number, r: () => number): ForgeOption[] {
     cands: ForgeOption[] = [];
   for (const w of ws) {
     const pool = Object.keys(TRAITS[w.type] || {}),
-      tr = trList(w);
+      tr = runeTraits(w);
     for (const t of tr) if (t.lv < 5) cands.push({ w, k: t.k, from: t.lv, to: t.lv + 1 });
     for (const k of pool) if (!tr.some((t) => t.k === k)) cands.push({ w, k, from: 0, to: 1 });
   }
@@ -208,29 +204,29 @@ export function forgeOptions(n: number, r: () => number): ForgeOption[] {
 /** マス at に、祭壇の組 grp の3つの選択肢の台を置く（中身は近づいた時に altarFill が決める。extra は主の祭壇などの印） */
 export function placeAltar(at: number, grp: string, extra?: Partial<Item>): void {
   for (let k = 0; k < 3; k++)
-    level().items.push(Object.assign({ i: at, kind: 'rune', rune: null, grp, altar: true, slot: k, taken: false }, extra || {}));
+    currentLevel().items.push(Object.assign({ i: at, kind: 'rune', rune: null, grp, altar: true, slot: k, taken: false }, extra || {}));
 }
 /** 鍛えの祭壇がある層と、その中の深さの幅・シードから深さを決める時のずらし */
 const FORGE_SPAN: Partial<Record<string, readonly [number, number]>> = { cavern: [3, 5], ruins: [6, 8], magma: [9, 11] },
   FORGE_SHIFT: Record<string, number> = { cavern: 0, ruins: 3, magma: 6 };
 /** 鍛えの祭壇がある深さ（層 k の中で、探索のシードで決める。大洞窟・古代の廃墟・溶岩の海のほかは -1） */
 export function forgeDepthOf(k: string): number {
-  const h = Math.imul(adv.runSeed ^ 0x2f6b1c3d, 2654435761) >>> 0,
+  const h = Math.imul(adventure.runSeed ^ 0x2f6b1c3d, 2654435761) >>> 0,
     span = FORGE_SPAN[k];
   if (!span) return -1;
   return span[0] + ((h >>> lookup(FORGE_SHIFT, k)) % (span[1] - span[0] + 1));
 }
 /** 宝物庫の物 it のまわり R マスの、乾いた床のマス */
 export function vaultArea(it: { i: number }, R: number): number[] {
-  const D = level(),
+  const level = currentLevel(),
     out: number[] = [],
-    cx = it.i % MW,
-    cz = (it.i / MW) | 0;
+    cx = it.i % MAP_WIDTH,
+    cz = (it.i / MAP_WIDTH) | 0;
   for (let dz = -R; dz <= R; dz++)
     for (let dx = -R; dx <= R; dx++) {
-      if (cx + dx < 0 || cx + dx >= MW || cz + dz < 0 || cz + dz >= MH) continue;
-      const c = (cz + dz) * MW + cx + dx;
-      if (D.tile[c] !== TF || D.liquid[c] || Math.hypot(dx, dz) > R) continue;
+      if (cx + dx < 0 || cx + dx >= MAP_WIDTH || cz + dz < 0 || cz + dz >= MAP_HEIGHT) continue;
+      const c = (cz + dz) * MAP_WIDTH + cx + dx;
+      if (level.tile[c] !== TILE_FLOOR || level.liquid[c] || Math.hypot(dx, dz) > R) continue;
       out.push(c);
     }
   return out;
@@ -251,16 +247,16 @@ export function placeSpring<T extends ScoredRoom>(
   scored?: T[],
   spreadPick?: (list: T[]) => T | null | undefined,
 ): void {
-  const D = level();
-  if (D.stratum.special || D.finalVault || r() >= 0.25) return;
+  const level = currentLevel();
+  if (level.stratum.special || level.finalVault || r() >= 0.25) return;
   const all = scored || [],
-    pool = all.filter((o) => o.det >= 5 && !D.items.some((it) => D.roomOf[it.i] === o.ri)),
+    pool = all.filter((o) => o.det >= 5 && !level.items.some((it) => level.roomOf[it.i] === o.ri)),
     base = pool.length ? pool : all,
     pick = spreadPick ? spreadPick(base) : base[Math.floor(r() * Math.max(1, base.length))];
   if (!pick) return;
   const c = pick.ro.cells.filter(free);
   if (!c.length) return;
-  D.items.push({ i: nth(c, Math.floor(c.length / 2)), kind: 'spring', taken: false });
+  level.items.push({ i: nth(c, Math.floor(c.length / 2)), kind: 'spring', taken: false });
 }
 
 // ---------------------------------------------------------------- 祭壇の画面の1行
@@ -271,19 +267,19 @@ export function altarLine(o: Item): string {
   if (o.opt === 'open') return `${K(say('枠を開ける'))}<b style="color:#ffe3a0">{ }</b> ${say(String(o.label))}`;
   if (o.opt === 'forge') {
     const w = must(o.forgeW, '鍛える武器'),
-      cur = (trList(w).find((t) => t.k === o.forgeK) || { lv: 0 }).lv;
-    return say`${K(say('鍛える'))}<span style="color:#bcdcff">${lookup(RUNE_DEF, w.type).name}</span>の ${trName(w.type, { k: String(o.forgeK), lv: 0 })}　<span class="lab">${cur ? `Lv${cur} → Lv${String(o.forgeTo)}` : say`を足す（Lv1）`}</span>`;
+      cur = (runeTraits(w).find((t) => t.k === o.forgeK) || { lv: 0 }).lv;
+    return say`${K(say('鍛える'))}<span style="color:#bcdcff">${lookup(RUNE_DEF, w.type).name}</span>の ${traitName(w.type, { k: String(o.forgeK), lv: 0 })}　<span class="lab">${cur ? `Lv${cur} → Lv${String(o.forgeTo)}` : say`を足す（Lv1）`}</span>`;
   }
   const ru = must(o.rune, '祭壇のルーン'),
     d = lookup(RUNE_DEF, ru.type),
     br = CAT_BR[d.cat] || ['', ''],
     kind = d.cat === 'atk' ? say('武器') : d.cat === 'body' ? say('護符') : say('ルーン');
   if (d.cat === 'atk') {
-    const tr = trList(ru),
+    const tr = runeTraits(ru),
       wc = weaponCol(ru);
-    return say`${K(kind)}<span${wc ? ` style="color:${wc}"` : ''}>${d.name}</span>　<span class="lab">${tr.length ? tr.map((t) => `${trName(ru.type, t)} Lv${t.lv}`).join(say('・')) : say(String(d.desc))}</span>`;
+    return say`${K(kind)}<span${wc ? ` style="color:${wc}"` : ''}>${d.name}</span>　<span class="lab">${tr.length ? tr.map((t) => `${traitName(ru.type, t)} Lv${t.lv}`).join(say('・')) : say(String(d.desc))}</span>`;
   }
-  return say`${K(kind)}${br[0]}<b class="rn" style="color:${cssOf(runeCol(ru))}">${d.ch}</b> <span${ru.strong ? ` style="color:${css(nth(TIER_COL, 3))}"` : ''}>${runeName(ru)}</span>${br[1]}　<span class="lab">${String(CAT_NAME[d.cat])}${ru.strong ? '・強い版' : ''}</span>`;
+  return say`${K(kind)}${br[0]}<b class="rn" style="color:${cssOf(runeColor(ru))}">${d.ch}</b> <span${ru.strong ? ` style="color:${css(nth(TIER_COL, 3))}"` : ''}>${runeName(ru)}</span>${br[1]}　<span class="lab">${String(CAT_NAME[d.cat])}${ru.strong ? '・強い版' : ''}</span>`;
 }
 
 // ---------------------------------------------------------------- 階ごとに、祭壇とルーンを置く
@@ -292,13 +288,13 @@ const numAt = (a: ArrayLike<number>, i: number): number => a[i] ?? NaN;
 /** 強敵の部屋に置く種類：この階で戦う生き物のうち、体力が一番多い物（忘れられた獣（X）と竜（D）は除く） */
 export function strongestKey(): string | null {
   const kinds = Object.keys(hostileKeys()).filter((k) => {
-    const ty = lookup(MTYPES, k);
+    const ty = lookup(MONSTER_TYPES, k);
     return !ty.beast && !ty.dragon && k !== 'X' && k !== 'D';
   });
   let best: string | null = null,
     bh = -1;
   for (const k of kinds) {
-    const h = nth(statOf({ ty: lookup(MTYPES, k), key: k }), 0);
+    const h = nth(statOf({ ty: lookup(MONSTER_TYPES, k), key: k }), 0);
     if (h > bh) {
       bh = h;
       best = k;
@@ -317,11 +313,12 @@ interface PathRoom extends ScoredRoom {
  * 入口の近くの群れを階段のほうへ動かし、ときどき階段の前に群れを待たせる
  */
 export function mainPathAltars(r: () => number, free: (c: number) => boolean): void {
-  const D = level();
-  if (D.stratum.special || D.finalVault) return;
-  const W = MW,
-    N = D.tile.length,
-    ok = (i: number): boolean => i >= 0 && i < N && D.tile[i] === TF && D.liquid[i] !== LQ_DEEP && D.liquid[i] !== LQ_LAVA;
+  const level = currentLevel();
+  if (level.stratum.special || level.finalVault) return;
+  const W = MAP_WIDTH,
+    N = level.tile.length,
+    ok = (i: number): boolean =>
+      i >= 0 && i < N && level.tile[i] === TILE_FLOOR && level.liquid[i] !== LQ_DEEP && level.liquid[i] !== LQ_LAVA;
   const bfs = (s: number | null | undefined): Int32Array => {
     const d = new Int32Array(N).fill(-1);
     if (s == null || s < 0 || !ok(s)) return d;
@@ -339,11 +336,11 @@ export function mainPathAltars(r: () => number, free: (c: number) => boolean): v
     }
     return d;
   };
-  const dS = bfs(D.start),
-    goal = D.stairs >= 0 ? D.stairs : D.bstairs ? D.bstairs.cell : -1,
+  const dS = bfs(level.start),
+    goal = level.stairs >= 0 ? level.stairs : level.bstairs ? level.bstairs.cell : -1,
     dT = bfs(goal),
     L = goal >= 0 && numAt(dS, goal) > 0 ? numAt(dS, goal) : 0;
-  const rooms = D.rooms
+  const rooms = level.rooms
     .map((ro, ri) => ({ ro, ri }))
     .filter((o) => o.ri > 0 && o.ro.cells.length > 10 && !(o.ro.kindMsg && o.ro.kindMsg.includes('鉄格子の奥')));
   const score = (ro: Room): { det: number; mid: number } => {
@@ -371,11 +368,11 @@ export function mainPathAltars(r: () => number, free: (c: number) => boolean): v
     }
     return c[Math.floor(c.length / 2)];
   };
-  D.dS = dS;
-  D.pathL = L;
+  level.dS = dS;
+  level.pathL = L;
   // 十字路：本道の真ん中あたりの、一番大きい部屋（ふつうの階と異界。深さ1・特別な階・支道には無い）
   let hub: PathRoom | null = null;
-  if (L > 0 && !here.branch && (here.depth >= 2 || here.realm) && !D.stratum.special) {
+  if (L > 0 && !currentLocation.branch && (currentLocation.depth >= 2 || currentLocation.realm) && !level.stratum.special) {
     for (const o of scored) {
       if (o.det > 4) continue;
       let pos = 0,
@@ -393,12 +390,12 @@ export function mainPathAltars(r: () => number, free: (c: number) => boolean): v
   if (hub) {
     const cx = hub.ro.cells.reduce((a, c) => a + (c % W), 0) / hub.ro.cells.length,
       cz = hub.ro.cells.reduce((a, c) => a + ((c / W) | 0), 0) / hub.ro.cells.length;
-    D.hub = { ri: hub.ri, cx, cz };
+    level.hub = { ri: hub.ri, cx, cz };
   }
   let hubDist: Float32Array | null = null;
-  if (D.hub) {
+  if (level.hub) {
     const hd = new Float32Array(N).fill(1e9),
-      hc = nth(D.rooms, D.hub.ri).cells,
+      hc = nth(level.rooms, level.hub.ri).cells,
       q = hc.slice();
     for (const c of hc) hd[c] = 0;
     for (let h = 0; h < q.length; h++) {
@@ -415,14 +412,14 @@ export function mainPathAltars(r: () => number, free: (c: number) => boolean): v
   }
   hubDistRef = hubDist;
   const nearHub = (o: PathRoom): boolean => {
-    if (!D.hub) return true;
+    if (!level.hub) return true;
     const hd = must(hubDist, '十字路からの歩数');
     for (const c of o.ro.cells) if (numAt(hd, c) <= 10) return true;
     return false;
   };
-  const hubAt = D.hub,
-    sx = hubAt ? hubAt.cx : D.start % W,
-    sz = hubAt ? hubAt.cz : (D.start / W) | 0,
+  const hubAt = level.hub,
+    sx = hubAt ? hubAt.cx : level.start % W,
+    sz = hubAt ? hubAt.cz : (level.start / W) | 0,
     angOf = (ro: Room): number =>
       Math.atan2(
         ro.cells.reduce((a, c) => a + ((c / W) | 0), 0) / ro.cells.length - sz,
@@ -465,7 +462,7 @@ export function mainPathAltars(r: () => number, free: (c: number) => boolean): v
   if (mainAt !== undefined)
     placeAltar(mainAt, 'altar' + levelSeed() + 'm', { guardG: main && r() < 0.6 ? addGuards(mainAt, r) : undefined });
 
-  const sidePool = (o: PathRoom): boolean => o !== main && o !== hub && (D.hub ? nearHub(o) && o.det >= 4 : o.det >= 12);
+  const sidePool = (o: PathRoom): boolean => o !== main && o !== hub && (level.hub ? nearHub(o) && o.det >= 4 : o.det >= 12);
   const side = r() < 0.2 ? spreadPick(scored.filter((o) => sidePool(o))) : null;
   if (side) placedA.push(angOf(side.ro));
   if (side) {
@@ -473,24 +470,26 @@ export function mainPathAltars(r: () => number, free: (c: number) => boolean): v
     if (c !== undefined) placeAltar(c, 'altar' + levelSeed() + 's', { guardG: addGuards(c, r) });
   }
   // 強敵の部屋：本道から外れた部屋に、強い生き物が1体、珍しいルーン（武器）を守っている
-  const er = spreadPick(scored.filter((o) => o !== side && o.ro.cells.length > 12 && (D.hub ? sidePool(o) : o.det >= 5 && o !== main))),
+  const er = spreadPick(scored.filter((o) => o !== side && o.ro.cells.length > 12 && (level.hub ? sidePool(o) : o.det >= 5 && o !== main))),
     key = strongestKey();
   if (er) placedA.push(angOf(er.ro));
   const roll = r();
-  D.eliteWhy = { rooms: scored.length, far: scored.filter((o) => o.det >= 5).length, er: !!er, key, roll: +roll.toFixed(2) };
+  level.eliteWhy = { rooms: scored.length, far: scored.filter((o) => o.det >= 5).length, er: !!er, key, roll: +roll.toFixed(2) };
   if (er && key && roll < 0.35) {
     const cells = er.ro.cells.filter(free);
     if (cells.length > 3) {
       const c = nth(cells, Math.floor(cells.length / 2)),
         g = nextGroup(),
-        sc = cells.filter((x) => x !== c && Math.hypot((x % MW) - (c % MW), ((x / MW) | 0) - ((c / MW) | 0)) >= 1.5)[0];
+        sc = cells.filter(
+          (x) => x !== c && Math.hypot((x % MAP_WIDTH) - (c % MAP_WIDTH), ((x / MAP_WIDTH) | 0) - ((c / MAP_WIDTH) | 0)) >= 1.5,
+        )[0];
       if (sc !== undefined) {
-        D.spawns.push({ key, cx: sc % MW, cz: (sc / MW) | 0, g, lead: true, home: er.ri, elite: true });
+        level.spawns.push({ key, cx: sc % MAP_WIDTH, cz: (sc / MAP_WIDTH) | 0, g, lead: true, home: er.ri, elite: true });
         const wp = weaponPool();
-        D.items.push({
+        level.items.push({
           i: c,
           kind: 'rune',
-          rune: rollTraits(makeRune(nth(wp, Math.floor(r() * wp.length))), here.depth, 1),
+          rune: rollTraits(makeRune(nth(wp, Math.floor(r() * wp.length))), currentLocation.depth, 1),
           taken: false,
           elitePrize: true,
           guardG: g,
@@ -498,47 +497,52 @@ export function mainPathAltars(r: () => number, free: (c: number) => boolean): v
       }
     }
   }
-  placeSpring(r, free, D.hub ? scored.filter((o) => sidePool(o)) : scored, spreadPick);
-  const grave = adv.week === undefined ? saved.META.grave : null;
+  placeSpring(r, free, level.hub ? scored.filter((o) => sidePool(o)) : scored, spreadPick);
+  const grave = adventure.week === undefined ? saved.progress.grave : null;
   if (
     grave &&
-    !here.branch &&
-    !here.realm &&
-    !here.inter &&
+    !currentLocation.branch &&
+    !currentLocation.realm &&
+    !currentLocation.inter &&
     !ui.gallery &&
-    grave.depth === here.depth &&
-    !D.items.some((o) => o.kind === 'grave')
+    grave.depth === currentLocation.depth &&
+    !level.items.some((o) => o.kind === 'grave')
   ) {
     const pool = scored.filter((o) => sidePool(o)),
       ro = (pool[pool.length - 1] || scored[scored.length - 1])?.ro;
     if (ro) {
       const c = ro.cells.filter(free);
       if (c.length)
-        D.items.push({ i: nth(c, Math.floor(c.length / 2)), kind: 'grave', g: grave, rune: graveRune(grave.item), taken: false });
+        level.items.push({ i: nth(c, Math.floor(c.length / 2)), kind: 'grave', g: grave, rune: graveRune(grave.item), taken: false });
     }
   }
-  if (!here.branch && !here.realm && !here.inter && forgeDepthOf(D.stratum.k) === here.depth) {
-    const ro = D.hub ? nth(D.rooms, D.hub.ri) : (scored.find((o) => o.det >= 3) || scored[0])?.ro;
+  if (
+    !currentLocation.branch &&
+    !currentLocation.realm &&
+    !currentLocation.inter &&
+    forgeDepthOf(level.stratum.k) === currentLocation.depth
+  ) {
+    const ro = level.hub ? nth(level.rooms, level.hub.ri) : (scored.find((o) => o.det >= 3) || scored[0])?.ro;
     if (ro) {
       const c = ro.cells.filter(free);
       if (c.length) placeAltar(nth(c, Math.floor(c.length * 0.3)), 'forge' + levelSeed(), { forge: true });
     }
   }
   // 十字路には選ぶ所が要る：矢印が届く所に、寄り道の場所を少なくとも2つ
-  if (D.hub) {
+  if (level.hub) {
     const hd = must(hubDist, '十字路からの歩数'),
-      hubC = D.hub;
+      hubC = level.hub;
     const near = (): number =>
-      D.items.filter(
+      level.items.filter(
         (it) =>
           !it.taken &&
           (it.kind === 'spring' || it.elitePrize || it.vault || (it.altar && it.slot === 1 && (it.grp ?? '').endsWith('s'))) &&
           numAt(hd, it.i) <= 11,
       ).length;
-    const used = new Set(D.items.map((it) => D.roomOf[it.i]));
+    const used = new Set(level.items.map((it) => level.roomOf[it.i]));
     let tries = 0;
     const pocket = (): number | undefined => {
-      const taken = D.items.map((it) => it.i),
+      const taken = level.items.map((it) => it.i),
         cs: number[] = [];
       for (let c = 0; c < N; c++) {
         if (!free(c) || !(numAt(hd, c) <= 10) || numAt(dS, c) < 0 || numAt(dT, c) < 0 || numAt(dS, c) + numAt(dT, c) - L < 5) continue;
@@ -563,16 +567,16 @@ export function mainPathAltars(r: () => number, free: (c: number) => boolean): v
         c = pickCell(o.ro);
       } else c = pocket();
       if (c === undefined) continue;
-      D.items.push({ i: c, kind: 'spring', taken: false });
+      level.items.push({ i: c, kind: 'spring', taken: false });
     }
-    D.hubNear = near();
+    level.hubNear = near();
   }
   // 入口の近くでうろつく群れは、階段のほうへ動かす（住みかと番人は動かさない）
   if (L > 0) {
     const groups = new Map<number, Spawn[]>();
-    for (const sp of D.spawns) {
+    for (const sp of level.spawns) {
       if (sp.camp || sp.home !== undefined || sp.elite || sp.key === 'lord' || sp.key === 'final' || sp.g == null || sp.g < 0) continue;
-      const ty = MTYPES[sp.key];
+      const ty = MONSTER_TYPES[sp.key];
       if (!ty || ty.habitat || ty.critter || ty.peaceful || ty.boss) continue;
       const list = groups.get(sp.g) || [];
       if (!groups.has(sp.g)) groups.set(sp.g, list);
@@ -602,11 +606,13 @@ export function mainPathAltars(r: () => number, free: (c: number) => boolean): v
   // ときどき、階段の前の部屋に小さな群れが待つ。倒れるまで、階段は封じられる
   if (
     L > 0 &&
-    D.stairs >= 0 &&
-    !D.finalVault &&
-    !D.stratum.special &&
-    (here.branch ? here.branch.lvl < here.branch.len : here.depth >= 2 && here.depth < FINAL_DEPTH) &&
-    !here.realm &&
+    level.stairs >= 0 &&
+    !level.finalVault &&
+    !level.stratum.special &&
+    (currentLocation.branch
+      ? currentLocation.branch.lvl < currentLocation.branch.len
+      : currentLocation.depth >= 2 && currentLocation.depth < FINAL_DEPTH) &&
+    !currentLocation.realm &&
     r() < 0.3
   ) {
     const hk = hostileKeys(),
@@ -620,9 +626,9 @@ export function mainPathAltars(r: () => number, free: (c: number) => boolean): v
       if (cells.length >= n) {
         for (let k = 0; k < n; k++) {
           const c = must(cells.splice(Math.floor(r() * cells.length), 1)[0], '群れのマス');
-          D.spawns.push({ key: key2, cx: c % W, cz: (c / W) | 0, g, lead: k === 0 });
+          level.spawns.push({ key: key2, cx: c % W, cz: (c / W) | 0, g, lead: k === 0 });
         }
-        D.stairGuard = g;
+        level.stairGuard = g;
       }
     }
   }
@@ -633,27 +639,27 @@ export function mainPathAltars(r: () => number, free: (c: number) => boolean): v
  * 前に取った物（探索の記録 taken）は、取ったままにする
  */
 export function placeRunesForLevel(): void {
-  const D = level(),
+  const level = currentLevel(),
     seed = levelSeed(),
     r = mulberry32(seed ^ 0x5eed1);
   const free = (c: number): boolean =>
     c >= 0 &&
-    c < NCELL &&
-    D.tile[c] === TF &&
-    !D.liquid[c] &&
-    !D.solid.has(c) &&
-    c !== D.stairs &&
-    c !== D.upstairs &&
-    !D.items.some((it) => it.i === c);
-  const rs = adv.runState;
-  if (here.depth === 1 && !here.branch && !here.realm && !rs.startChosen) {
-    const s = D.start,
+    c < CELL_COUNT &&
+    level.tile[c] === TILE_FLOOR &&
+    !level.liquid[c] &&
+    !level.solid.has(c) &&
+    c !== level.stairs &&
+    c !== level.upstairs &&
+    !level.items.some((it) => it.i === c);
+  const rs = adventure.runState;
+  if (currentLocation.depth === 1 && !currentLocation.branch && !currentLocation.realm && !rs.startChosen) {
+    const s = level.start,
       cand: [number, number][] = [];
     for (let dz = -3; dz <= 3; dz++)
       for (let dx = -3; dx <= 3; dx++) {
         const d = Math.hypot(dx, dz);
         if (d < 1.8 || d > 3.2) continue;
-        const c = s + dx + dz * MW;
+        const c = s + dx + dz * MAP_WIDTH;
         if (free(c)) cand.push([Math.atan2(dz, dx), c]);
       }
     cand.sort((a, b) => a[0] - b[0]);
@@ -661,7 +667,7 @@ export function placeRunesForLevel(): void {
     if (cand.length >= 3) {
       const step = cand.length / 3;
       for (let k = 0; k < 3; k++)
-        D.items.push({
+        level.items.push({
           i: nth(cand, Math.floor(k * step + step / 2))[1],
           kind: 'rune',
           rune: makeRune(nth(els, k)),
@@ -671,8 +677,8 @@ export function placeRunesForLevel(): void {
         });
     }
   }
-  if (here.depth === 1 && !here.branch && !here.realm && !rs.altar1) {
-    const rooms = D.rooms.filter((ro, ri) => ri > 0 && !ro.cave && ro.cells.length > 12),
+  if (currentLocation.depth === 1 && !currentLocation.branch && !currentLocation.realm && !rs.altar1) {
+    const rooms = level.rooms.filter((ro, ri) => ri > 0 && !ro.cave && ro.cells.length > 12),
       ro = rooms.length ? nth(rooms, Math.floor(r() * rooms.length)) : null;
     const c = ro ? ro.cells.filter(free) : [];
     if (c.length) {
@@ -680,44 +686,44 @@ export function placeRunesForLevel(): void {
       const opts = [...shuffle(RUNE_TYPES.elem.slice(), r).slice(0, 2), nth(RUNE_TYPES.trig, Math.floor(r() * 2))];
       opts.forEach((t, k) => {
         r(); // ルーンごとに乱数を1回引く（使わないが、引く数を変えると同じシードで違う迷宮になる）
-        D.items.push({ i: a, kind: 'rune', rune: makeRune(t), grp: 'altar1', altar: true, slot: k, taken: false });
+        level.items.push({ i: a, kind: 'rune', rune: makeRune(t), grp: 'altar1', altar: true, slot: k, taken: false });
       });
     }
-  } else if (here.depth > 1 || here.branch || here.realm) mainPathAltars(r, free);
-  for (const it of D.items) if (it.vault && !it.ev) it.ev = r() < 0.5 ? 'guard' : 'collapse';
+  } else if (currentLocation.depth > 1 || currentLocation.branch || currentLocation.realm) mainPathAltars(r, free);
+  for (const it of level.items) if (it.vault && !it.ev) it.ev = r() < 0.5 ? 'guard' : 'collapse';
   // 階段と門のそばの石碑：そこでは、その場でルーンを付け替えられる
-  D.steles = [];
-  for (const c0 of [D.stairs, D.upstairs, D.bstairs?.cell, D.portal?.cell]) {
+  level.steles = [];
+  for (const c0 of [level.stairs, level.upstairs, level.bstairs?.cell, level.portal?.cell]) {
     if (c0 === undefined || c0 === null || c0 < 0) continue;
-    const nb = [1, -1, MW, -MW, MW + 1, MW - 1, -MW + 1, -MW - 1].map((o) => c0 + o).find(free);
-    if (nb !== undefined) D.steles.push({ i: nb, g: nth(RUNE_CHARS, Math.floor(r() * RUNE_CHARS.length)) });
+    const nb = [1, -1, MAP_WIDTH, -MAP_WIDTH, MAP_WIDTH + 1, MAP_WIDTH - 1, -MAP_WIDTH + 1, -MAP_WIDTH - 1].map((o) => c0 + o).find(free);
+    if (nb !== undefined) level.steles.push({ i: nb, g: nth(RUNE_CHARS, Math.floor(r() * RUNE_CHARS.length)) });
   }
-  D.items.forEach((it, k) => {
+  level.items.forEach((it, k) => {
     if (rs.taken.has(seed + ':' + k + ':' + it.kind)) it.taken = true;
   });
 }
 /** 石碑か祭壇のそば（2.6より近い）か、試しの間の中か（そこでは、詠唱なしでルーンを付け替えられる） */
 export const nearStele = (): boolean => {
-  const D = level(),
+  const level = currentLevel(),
     near = (i: number): boolean => {
-      const [x, z] = cpos(i);
+      const [x, z] = cellCenter(i);
       return Math.hypot(x - player.x, z - player.z) < 2.6;
     };
   return (
     (ui.gallery && ui.gallery.mode === 'range') ||
-    (D.steles || []).some((s) => near(s.i)) ||
-    D.items.some((o) => o.altar && o.slot === 1 && near(o.i))
+    (level.steles || []).some((s) => near(s.i)) ||
+    level.items.some((o) => o.altar && o.slot === 1 && near(o.i))
   );
 };
 
 // ---------------------------------------------------------------- 拾ったルーンを手か袋に入れる・祭壇の画面の説明
 /** 体の枠を開いた数のうち、空いている一番前の枠の番号（無ければ undefined） */
-const freeBody = (): number | undefined => [0, 1].slice(0, adv.runState.bodyOpen || 0).find((i) => !bodySlot(hands().B, i));
+const freeBody = (): number | undefined => [0, 1].slice(0, adventure.runState.bodyOpen || 0).find((i) => !bodySlot(hands().B, i));
 /** 種類 t のルーンを、見たルーンの記録に足す（はじめての時だけ保存する） */
 function seeRune(t: string): void {
-  if (!saved.RSEEN.has(t)) {
-    saved.RSEEN.add(t);
-    saveSet('al_runes', saved.RSEEN);
+  if (!saved.seenRunes.has(t)) {
+    saved.seenRunes.add(t);
+    saveSet('al_runes', saved.seenRunes);
   }
 }
 /** 祭壇の選択肢 o の、名前と効き目 */
@@ -726,7 +732,7 @@ function altarGist(o: Item): Gist {
   if (o.opt === 'forge') {
     const w = must(o.forgeW, '鍛える武器'),
       t = { k: String(o.forgeK), lv: o.forgeTo ?? 1 };
-    return { name: `${lookup(RUNE_DEF, w.type).name} ${trName(w.type, t)}`, col: '#bcdcff', desc: trDesc(w.type, t) };
+    return { name: `${lookup(RUNE_DEF, w.type).name} ${traitName(w.type, t)}`, col: '#bcdcff', desc: traitDescription(w.type, t) };
   }
   return gistOf(must(o.rune, '祭壇のルーン'));
 }
@@ -759,7 +765,7 @@ export function altarDetail(o: Item | null | undefined): string[] {
     const w = must(o.forgeW, '鍛える武器');
     return [
       say`<b style="color:#bcdcff">T</b> ${lookup(RUNE_DEF, w.type).name}を鍛える`,
-      say`    <span class="lab">${trName(w.type, { k: String(o.forgeK), lv: 0 })} Lv${String(o.forgeTo)}：${trDesc(w.type, { k: o.forgeK, lv: o.forgeTo })}</span>`,
+      say`    <span class="lab">${traitName(w.type, { k: String(o.forgeK), lv: 0 })} Lv${String(o.forgeTo)}：${traitDescription(w.type, { k: o.forgeK, lv: o.forgeTo })}</span>`,
       say('    <span class="dim">今持っている武器が、その場で鍛えられる</span>'),
       '',
       '',
@@ -769,7 +775,9 @@ export function altarDetail(o: Item | null | undefined): string[] {
 }
 /** 近くの祭壇（ui.altarNear）の、まだ取っていない選択肢（台の順） */
 export const altarOpts = (): Item[] =>
-  [0, 1, 2].map((k) => level().items.find((o) => o.grp === ui.altarNear && o.slot === k && !o.taken)).filter((o): o is Item => Boolean(o));
+  [0, 1, 2]
+    .map((k) => currentLevel().items.find((o) => o.grp === ui.altarNear && o.slot === k && !o.taken))
+    .filter((o): o is Item => Boolean(o));
 /** 効き方のルーン ru を、袋の同じ種類（強い版でない物）と1つの強い版にまとめる。まとめたら true */
 export function mergeMod(ru: Rune): boolean {
   const d = lookup(RUNE_DEF, ru.type);
@@ -789,7 +797,7 @@ export function placeChosen(ru: Rune): void {
   seeRune(ru.type);
   if (mergeMod(ru)) return;
   const def = lookup(RUNE_DEF, ru.type),
-    col = runeCol(ru);
+    col = runeColor(ru);
   gear.bag.push(ru);
   msg(
     say`<b class="rn" style="color:${cssOf(col)}">${String(def.ch)}</b>${thingLabel(ru)}を手にした。袋に収めた。${byInput('Tab', say('[装備]'), padKey('Y'))} で付け替えられる（祭壇のそばなら詠唱はいらない）。`,
@@ -805,7 +813,7 @@ export function takeRune(ru: Rune, prefer?: Side | null): void {
   seeRune(ru.type);
   if (mergeMod(ru)) return;
   const def = lookup(RUNE_DEF, ru.type),
-    col = runeCol(ru),
+    col = runeColor(ru),
     order: Side[] = prefer ? [prefer, prefer === 'R' ? 'L' : 'R'] : ['R', 'L'],
     hs = hands();
   let where = '';

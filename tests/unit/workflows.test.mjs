@@ -1,4 +1,3 @@
-// GitHub Actions のワークフローで使うアクションは、コミットのハッシュ（40文字）で固定する。
 // タグ（@v1 など）は後から中身を差し替えられるので使わない（Dependabot は、ハッシュで書いた物を上げるだけで、タグをハッシュに直さない）
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

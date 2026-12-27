@@ -1,21 +1,8 @@
 #!/usr/bin/env node
-// 指紋を取る単体テストの「場合の書き出し」を、前の版と今の版で比べる。
-// 見た目などを意図して変え、指紋を作り直す前に、違いがねらった所（その生き物と、それに続く物）だけかを確かめるのに使う。
-//   node tools/case-diff.mjs                 指紋のテスト全部を、origin/main の src/ と今の src/ で比べる
-//   node tools/case-diff.mjs level fight     tests/unit/level.test.mjs と fight.test.mjs だけ
-//   --rev <版>                               比べる前の版（既定 origin/main）
-//   --update [テストの名前…]                 比べ合わせはせず、今の版で指紋のテストを走らせ、落ちた指紋の値だけを今の値に書き換える
-//                                            （比べ合わせで、違いがねらった所とそれに続く物だけと確かめた後に使う。main を取り込んで指紋の行がぶつかった時は、
-//                                            main の値を取ってから、比べ合わせ → これ）
-// しくみ：今の作業場所でテストを走らせ、次に、一時的な作業場所（git worktree。tests/ は今の物を写し、src/ だけを --rev の版にする）で走らせる。
-// どちらも環境変数 AL_CASES_OUT を渡すので、テストは指紋の元の文を書き出す（tests/unit/case-out.mjs。その時は指紋のテストが落ちるが、成否は見ない）。
-// 書き出しは tests/out/case-diff/old/・new/、まとめは tests/out/case-diff/summary.txt。
-// Vitest は pnpm を通さずに走らせる（vitestCmd）。前の版を走らせた後に、本体の node_modules のリンクが変わっていたら止める（linkSnapshot）。
-// まとめ：テストごとに、違う行の数・違う所（場所を一般にした道すじ。配列の要素は、呼び出しなら [名前]、生き物なら {鍵}）ごとの数と、
-// 数の違い（後 − 前）・行ごとの最初の違い。状態は欄ごとの指紋になる（stateFp）ので、どの欄・どの生き物の欄が違うかまで見える。
-// --update が書き換えるのは、caseOut の呼び出しから 4 行以内の toEqual(…)・toBe(…) の行で、テストが期待していた値がその行の値と同じ時だけ
-// （そのほかの失敗は書き出すだけで、触らない）。1つのテストに指紋が並ぶ時（長さと指紋を別の行で確かめる、など）は、前の行が落ちると後の行まで進まないので、
-// 落ちる指紋が無くなるまで、最大 4 回走らせ直す。走らなかったファイル（構文の誤りなど）も、書き換えなかった失敗として出す。書き換えたファイルは最後に整形する。
+// node tools/case-diff.mjs [--rev 比較元] [level fight …]  比較元の既定は origin/main。
+// --update は比較を省くため、先に tests/out/case-diff/summary.txt と書き出しを確認する。
+// 今のテストを両方の src/ に当て、テスト自体の変更を差から除く。
+// 同じテスト内で最初の不一致が後続の検査を止めることがあるため、更新後に再実行する。
 import { spawnSync, execFileSync } from 'node:child_process';
 import {
   cpSync,

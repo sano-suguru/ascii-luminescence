@@ -1,14 +1,10 @@
-// テストの道具：生き物の形（src/lib/bodies/build.ts の buildForm）・まわりの飾りと王の影の変身（auras.ts）・忘れられた獣の記録（save.ts）を、
-// たくさんの場合で呼び、結果を1つの文字列にまとめる。bodies-legacy.test.mjs が、形と飾りは中身を通っているかを、獣の記録は指紋を確かめる。
-// F は関数をまとめた物。形の場合は、種類ごとに見た目の乱数（Math.random）をシードで決めてから作り、点の並びを数える。
-// テストを .mjs で書くのは、偽の画面の部品・偽の Web Audio・偽の localStorage を、本物の型に合わせられないため。
-// 書き換えた状態と、document・localStorage・setTimeout・Math.random・音の乱数は、終わったら元に戻す。
-import { MTYPES } from '../../src/lib/creatures.ts';
+import { snapshotRunStats } from './case-out.mjs';
+import { MONSTER_TYPES } from '../../src/lib/creatures.ts';
 import { makeHistory } from '../../src/lib/history.ts';
 import { makeBeastType } from '../../src/lib/bodies/lords.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
-import { P_MAX } from '../../src/lib/shaders.ts';
-import { SND, adv, buf, clock, here, msgs, player, vfx } from '../../src/lib/state.ts';
+import { MAX_PARTICLES } from '../../src/lib/shaders.ts';
+import { soundState, adventure, renderCounts, clock, currentLocation, logMessages, player, vfx } from '../../src/lib/state.ts';
 import { FINAL_DEPTH } from '../../src/lib/world.ts';
 import { morphPairs } from '../../src/lib/bodies/lastking.ts';
 import { adder } from '../../src/lib/bodies/kit.ts';
@@ -69,24 +65,24 @@ const OLD_FORMS = [
 const EXTRA_LOOKS = ['lichking', 'lich', 'wraith', 'shadowking', 'spiderqueen', 'nagaqueen', 'olddragon'];
 
 /**
- * 形を作る種類の一覧：表 MTYPES の全部（見た目を書き足した後）と、その主（boss）、作り直していない主の形と古い形（見た目ありとなし）、
+ * 形を作る種類の一覧：表 MONSTER_TYPES の全部（見た目を書き足した後）と、その主（boss）、作り直していない主の形と古い形（見た目ありとなし）、
  * 年代記の忘れられた獣（hist 個のシード）と図鑑の見本（samples）、プレイヤーの姿、壁の像（ch と form だけ）、王の影（look が null）
  */
 export function formTypes(samples, hist) {
   const out = [];
-  for (const [k, ty] of Object.entries(MTYPES)) {
+  for (const [k, ty] of Object.entries(MONSTER_TYPES)) {
     out.push([k, ty]);
     out.push([k + ':boss', { ...ty, boss: true }]);
   }
-  const base = MTYPES['L'];
+  const base = MONSTER_TYPES['L'];
   for (const form of [...BOSS_FORMS, ...OLD_FORMS])
     for (const look of [undefined, null, ...EXTRA_LOOKS, 'kobold']) out.push([`${form}/${look}`, { ...base, form, look, boss: true }]);
   for (let s = 1; s <= hist; s++) out.push([`beast${s}`, makeBeastType(makeHistory(s * 7919), s * 104729)]);
   samples.forEach((b, i) => out.push([`sample${i}`, { ch: 'X', form: 'beast', ...b }]));
   out.push(['statue', { ch: '&', form: 'humanoid' }]);
   out.push(['final', { ...base, ch: '&', look: null, form: 'shadowking', sk: 'final', scale: 3, col: [0.62, 0.48, 1.0], boss: true }]);
-  out.push(['sw', { ...MTYPES['s'], sk: 'sw', name: '蛇顎' }]);
-  out.push(['watch', { ...MTYPES['s'], name: '蛇顎の見張り' }]);
+  out.push(['sw', { ...MONSTER_TYPES['s'], sk: 'sw', name: '蛇顎' }]);
+  out.push(['watch', { ...MONSTER_TYPES['s'], name: '蛇顎の見張り' }]);
   return out;
 }
 /** 形：種類ごとに、見た目の乱数のシードを変えて reps 回作り、点の並びの指紋（1回目だけ。種類ごとに違うかを見るのに使う。点が多く、文字にするのに時間がかかるため）と点の数を1行にする */
@@ -139,16 +135,22 @@ function fakeWorld() {
  */
 export function auraCases(F, seeds) {
   const keep = {
-    buf: { ...buf },
-    time: clock.time,
+    renderCounts: { ...renderCounts },
+    time: clock.gameTimeSeconds,
     px: player.x,
     pz: player.z,
-    snd: { ctx: SND.ctx, on: SND.on, inp: SND.inp },
-    here: { depth: here.depth, branch: here.branch, realm: here.realm, inter: here.inter, finalSt: here.finalSt },
-    hist: adv.HIST,
+    snd: { ctx: soundState.ctx, on: soundState.on, input: soundState.input },
+    currentLocation: {
+      depth: currentLocation.depth,
+      branch: currentLocation.branch,
+      realm: currentLocation.realm,
+      inter: currentLocation.inter,
+      finalEncounter: currentLocation.finalEncounter,
+    },
+    hist: adventure.history,
     vfx: { ...vfx },
-    final2: MTYPES['final2'],
-    msgs: msgs.slice(),
+    final2: MONSTER_TYPES['final2'],
+    msgs: logMessages.slice(),
   };
   const W = fakeWorld(),
     restoreGlobals = swapGlobals(W.globals),
@@ -175,7 +177,7 @@ export function auraCases(F, seeds) {
           // 王の影の飾り・変身と、姿を変える途中は、ほとんど王の影で
           shadow = ['shadowAura', 'transformShadow', 'drawMorph'].includes(name) && r() < 0.8,
           kind = name === 'houndAura' ? pick(['Zf', 'Zi', 'Zl']) : pick(['L', 'D', 'S', 'N', 'K', 'B', 'l']),
-          base = shadow ? { ...MTYPES['L'], ch: '&', look: null, form: 'shadowking', sk: 'final', boss: true } : MTYPES[kind],
+          base = shadow ? { ...MONSTER_TYPES['L'], ch: '&', look: null, form: 'shadowking', sk: 'final', boss: true } : MONSTER_TYPES[kind],
           ty = { ...base, scale: pick([1, 2.4, 3.6, 0]) };
         if (name === 'houndAura' && r() < 0.15) ty.hound = 'nope';
         const form = seeded(s + 7, () => F.buildForm({ ...base }));
@@ -204,18 +206,18 @@ export function auraCases(F, seeds) {
           m.form = seeded(s + 7, () => F.buildForm({ ...base, form: 'shadowbeast' }));
           m.morph = { ...m.morph, from: form, pairs: morphPairs(form, m.form) };
         }
-        clock.time = r() * 12;
+        clock.gameTimeSeconds = r() * 12;
         const dist = pick([0, 5, 11, 12.5, 13.5, 14.5, 20, 23.5, 24.5, 25.5, 26.5, 29.5, 30.5, 35.5, 36.5, 39.5, 40.5, 45]);
         player.x = m.x + dist;
         player.z = m.z;
         const audio = [];
         if (r() < 0.5) {
           const ctx = fakeAudio(audio, 'running');
-          Object.assign(SND, { ctx, on: true, inp: ctx.createGain() });
-        } else Object.assign(SND, { ctx: null, on: false, inp: null });
-        here.depth = r() < 0.5 ? FINAL_DEPTH : 5;
-        Object.assign(here, { branch: null, realm: null, inter: r() < 0.1 ? { key: 'town' } : null });
-        here.finalSt =
+          Object.assign(soundState, { ctx, on: true, input: ctx.createGain() });
+        } else Object.assign(soundState, { ctx: null, on: false, input: null });
+        currentLocation.depth = r() < 0.5 ? FINAL_DEPTH : 5;
+        Object.assign(currentLocation, { branch: null, realm: null, inter: r() < 0.1 ? { key: 'town' } : null });
+        currentLocation.finalEncounter =
           r() < 0.6
             ? {
                 c0: 0,
@@ -228,19 +230,19 @@ export function auraCases(F, seeds) {
             : r() < 0.5
               ? { c0: 0 }
               : null;
-        adv.HIST = {
+        adventure.history = {
           rulers: [
             { title: '第一の王', name: 'アル' },
             { title: '第二の王', name: 'ベル' },
           ],
         };
         Object.assign(vfx, { shake: r() * 0.5, flash: r() * 0.5 });
-        delete MTYPES['final2'];
-        msgs.length = 0;
+        delete MONSTER_TYPES['final2'];
+        logMessages.length = 0;
         W.timers.length = 0;
-        buf.dn = 0;
-        buf.pN = r() < 0.1 ? P_MAX - 3 : Math.floor(r() * 10);
-        const pN0 = buf.pN,
+        renderCounts.dynamicGlyphCount = 0;
+        renderCounts.particleCount = r() < 0.1 ? MAX_PARTICLES - 3 : Math.floor(r() * 10);
+        const pN0 = renderCounts.particleCount,
           frames = name === 'transformShadow' ? 1 : 1 + Math.floor(r() * (name === 'houndAura' ? 24 : 6));
         let t = r() * 20,
           ret;
@@ -250,7 +252,7 @@ export function auraCases(F, seeds) {
           if (name === 'drawMorph' && !m.morph) break;
           ret = F[name](m, t);
           t += 1 / 30;
-          clock.time += 1 / 30;
+          clock.gameTimeSeconds += 1 / 30;
         }
         const waited = W.timers.map(([f, ms]) => (f(), ms));
         const { form: f2, ty: ty2, morph, ...rest } = m;
@@ -261,16 +263,16 @@ export function auraCases(F, seeds) {
             kind,
             frames,
             ret,
-            dn: buf.dn,
-            pN: [pN0, buf.pN],
+            dn: renderCounts.dynamicGlyphCount,
+            pN: [pN0, renderCounts.particleCount],
             audio: fnv(text(audio)) + ':' + audio.length,
             m: rest,
             // 点の並びは比べないので、指紋にしない（形は点が多く、文字にするだけでこのテストの時間の半分を越える）
             form: f2 === form ? 'same' : f2.length,
             ty: ty2 === ty ? 'same' : text(ty2),
             morph: morph && { from: morph.from.length, t0: morph.t0, dur: morph.dur, paired: !!morph.pairs },
-            final2: MTYPES['final2'] ? text(MTYPES['final2']) : null,
-            msgs: msgs.map((x) => x.html ?? x),
+            final2: MONSTER_TYPES['final2'] ? text(MONSTER_TYPES['final2']) : null,
+            msgs: logMessages.map((x) => x.html ?? x),
             waited,
             vfx: [vfx.shake, vfx.flash],
           }),
@@ -278,17 +280,17 @@ export function auraCases(F, seeds) {
       });
     }
   } finally {
-    Object.assign(buf, keep.buf);
-    clock.time = keep.time;
+    Object.assign(renderCounts, keep.renderCounts);
+    clock.gameTimeSeconds = keep.time;
     player.x = keep.px;
     player.z = keep.pz;
-    Object.assign(SND, keep.snd);
-    Object.assign(here, keep.here);
-    adv.HIST = keep.hist;
+    Object.assign(soundState, keep.snd);
+    Object.assign(currentLocation, keep.currentLocation);
+    adventure.history = keep.hist;
     Object.assign(vfx, keep.vfx);
-    if (keep.final2) MTYPES['final2'] = keep.final2;
-    else delete MTYPES['final2'];
-    msgs.splice(0, msgs.length, ...keep.msgs);
+    if (keep.final2) MONSTER_TYPES['final2'] = keep.final2;
+    else delete MONSTER_TYPES['final2'];
+    logMessages.splice(0, logMessages.length, ...keep.msgs);
     restoreGlobals();
   }
   return out.join('\n');
@@ -299,7 +301,7 @@ export function auraCases(F, seeds) {
  * 今の探索の記録（beastsNew の有無）と、保存が使えるかを変えて、recordBeast と loadBeasts を呼ぶ
  */
 export function beastRecordCases(F) {
-  const keep = { seed: adv.runSeed, stats: adv.runStats },
+  const keep = { seed: adventure.runSeed, stats: adventure.runStats },
     out = [];
   const beast = {
     name: '千の眼を持つ大蛇',
@@ -326,7 +328,7 @@ export function beastRecordCases(F) {
   ];
   try {
     for (const stored of STORE)
-      for (const stats of [null, { kills: 0, t0: 0 }, { kills: 0, t0: 0, beastsNew: 2 }])
+      for (const stats of [null, { kills: 0, startedAtSeconds: 0 }, { kills: 0, startedAtSeconds: 0, beastsNew: 2 }])
         for (const ok of [true, false]) {
           const box = new Map(stored === null ? [] : [['al_beasts', sealed(stored)]]),
             writes = [];
@@ -344,18 +346,29 @@ export function beastRecordCases(F) {
             },
           });
           try {
-            adv.runSeed = 77;
-            adv.runStats = stats && { ...stats };
+            adventure.runSeed = 77;
+            adventure.runStats = stats && { ...stats };
             const before = F.loadBeasts();
             const ret = F.recordBeast(beast);
-            out.push(text({ stored, stats, ok, before, ret, writes, after: F.loadBeasts(), runStats: adv.runStats }));
+            out.push(
+              text({
+                stored,
+                stats: snapshotRunStats(stats),
+                ok,
+                before,
+                ret,
+                writes,
+                after: F.loadBeasts(),
+                runStats: snapshotRunStats(adventure.runStats),
+              }),
+            );
           } finally {
             restore();
           }
         }
   } finally {
-    adv.runSeed = keep.seed;
-    adv.runStats = keep.stats;
+    adventure.runSeed = keep.seed;
+    adventure.runStats = keep.stats;
   }
   return out.join('\n');
 }

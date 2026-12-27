@@ -1,14 +1,9 @@
-// 迷宮の生成。「入力 → 結果」の形：
-//   generateLevel(seed, depth, input, env) → { level, lordType, beastType }
-//   input：探索のシード runSeed、場所（branch・realm・inter）、図鑑の見本か（showroom）、年代記（hist）、試練（trials）、使える武器（weapons）
-//   env：生き物の表 MTYPES（src/lib/creatures.ts。読むだけ）と、ルーンを作る makeRune（src/lib/gear.ts）・特性を決める rollTraits（src/lib/runes.ts）
-//   結果：階（level）と、その階の主の種類（lordType）・忘れられた獣（beastType）。生き物の表への書き込みは、生成の呼び出し口（src/lib/levels.ts の generate）が行う
-// 迷宮の乱数（setRand）とノイズの種（setNoiseSeed）は、ここで階のシードから入れ替える。
+// 階は再開時にも同じ入力から生成し直す。生成の途中で画面や通信の状態を参照しない。
 import { lookup, must, nth } from './array.ts';
 import type { Color } from './color.ts';
 import { jp } from './lang.ts';
 import { type Light, computeVis, topLights } from './light.ts';
-import { R, RI, pick, rand, seedRand, shuffle } from './random.ts';
+import { randomRange, randomInt, pick, rand, seedRand, shuffle } from './random.ts';
 import { clamp } from './rng.ts';
 import { RUNE_TYPES } from './runes.ts';
 import { setNoiseSeed, vnoise } from './noise.ts';
@@ -35,20 +30,20 @@ import {
   stratumOf,
 } from './strata.ts';
 import {
-  BASE_H,
+  CEILING_HEIGHT,
   BRANCHES,
   CELL,
-  D4,
+  CARDINAL_DIRECTIONS,
   FINAL_DEPTH,
   FORT_KIND_MSG,
   LQ_BOG,
   LQ_DEEP,
   LQ_LAVA,
   LQ_WATER,
-  MH,
-  MW,
-  NCELL,
-  NSL,
+  MAP_HEIGHT,
+  MAP_WIDTH,
+  CELL_COUNT,
+  MAX_STATIC_LIGHTS,
   REALMS,
   ROCKS,
   RUIN_KIND_MSG,
@@ -63,11 +58,11 @@ import {
   SF_MUD,
   SF_OBSIDIAN,
   SF_RUBBLE,
-  TC,
-  TF,
-  TP,
-  TW,
-  TX,
+  TILE_CHASM,
+  TILE_FLOOR,
+  TILE_PILLAR,
+  TILE_WALL,
+  TILE_CRYSTAL,
   VEIN_COL,
   blocksWalk,
   depthProfile,
@@ -108,19 +103,19 @@ export interface GenInput {
 export type Engraving =
   | (HistoryEvent & { wide?: boolean; pi?: number; skip?: undefined })
   | { skip: true; mi: number; art: Art; text?: undefined };
-/** 上下左右の向き（D4 の1つ） */
-type Dir = (typeof D4)[number];
-/** 生き物の種類（src/lib/creatures.ts） */
+/** 上下左右の向き（CARDINAL_DIRECTIONS の1つ） */
+type Dir = (typeof CARDINAL_DIRECTIONS)[number];
+/** 生き物の種類 */
 export type { MonsterType } from './creatures.ts';
 /** 生成に外から渡す物（生き物の表と、ルーンを作る関数。テストは同じ物を渡す） */
 export interface GenEnv {
   /** 生き物の表（読むだけ） */
-  MTYPES: Readonly<Record<string, MonsterType>>;
+  monsterTypes: Readonly<Record<string, MonsterType>>;
   makeRune: (type: string) => Rune;
   rollTraits: (ru: Rune, d: number, bonus?: number) => Rune;
 }
 export type { Stratum, Theme } from './strata.ts';
-/** 手で描いた宝物庫の絵（src/lib/vaults.ts の VAULTS の1つ） */
+/** 手で描いた宝物庫の絵（VAULTS の1つ） */
 export type Vault = (typeof VAULTS)[number];
 /** 部屋の仕掛け（Brogue の machine）の中身 */
 export interface MachineData {
@@ -206,7 +201,7 @@ export interface Spawn {
   route?: number[];
   elite?: boolean;
 }
-/** 灯り（light.ts の Light に、色・強さ・種類・揺らぎを足した物。vis は後で入れる） */
+/** 灯り（Light に、色・強さ・種類・揺らぎを足した物。vis は後で入れる） */
 export interface LevelLight extends Omit<Light, 'vis'> {
   col: Color;
   int: number;
@@ -216,7 +211,7 @@ export interface LevelLight extends Omit<Light, 'vis'> {
   vis: Light['vis'] | null;
   /** 噴き出し口・泉の灯り：噴き出しているか・流れているか（部屋の出来事が入れ替える） */
   active?: boolean;
-  /** ブラッドワートの灯り：弾けた後の明るさ（1 から 0.25 まで、ゆっくり落ちる。src/lib/fixtures.ts の drawFixtures） */
+  /** ブラッドワートの灯り：弾けた後の明るさ（1 から 0.25 まで、ゆっくり落ちる） */
   fade?: number;
   /** 噴気孔の灯り：噴き出している間に足す明るさ */
   boost?: number;
@@ -236,7 +231,7 @@ export interface Fixture {
   wz?: number;
   /** 泉の、壁の向き */
   wd?: readonly number[];
-  /** ここから下は、描く時（src/lib/fixtures.ts の drawFixtures）と部屋の出来事が足す欄。噴き出し口（crater）・泉（spring）が噴き出しているか */
+  /** ここから下は、描く時と部屋の出来事が足す欄。噴き出し口（crater）・泉（spring）が噴き出しているか */
   active?: boolean;
   /** ブラッドワートは弾けたか（true）、溶岩は次の泡までの秒 */
   burst?: boolean | number;
@@ -284,7 +279,7 @@ export interface Gate {
   o: number;
   axis: number;
   heir?: string;
-  /** レバーを引いたゲームの時刻（src/lib/events.ts の updateTraps が入れる） */
+  /** レバーを引いたゲームの時刻 */
   pulled?: number;
 }
 /** 隠れた罠（流れ出す罠は、水の広がる順 order を持つ） */
@@ -295,7 +290,7 @@ export interface Trap {
   used: boolean;
   order?: number[];
 }
-/** 床に置かれた物（祭壇の選択肢は、祭壇の組 grp・何番目か slot と、選んだ時のこと opt などを持つ。祭壇の中身は src/lib/altars.ts の altarFill が入れる） */
+/** 床に置かれた物（祭壇の選択肢は、祭壇の組 grp・何番目か slot と、選んだ時のこと opt などを持つ。祭壇の中身は altarFill が入れる） */
 export interface Item {
   i: number;
   kind: string;
@@ -317,7 +312,7 @@ export interface Item {
   forgeTo?: number;
   /** 番人の群れ（この群れが生きている間は暗く、取れない。番人を置けなかった祭壇では undefined の欄がある） */
   guardG?: number | undefined;
-  /** 前のフレームに、番人が生きていたか（倒れた時に一度だけ光を灯すため。src/lib/pickup.ts の pickupItems） */
+  /** 前のフレームに、番人が生きていたか（倒れた時に一度だけ光を灯すため） */
   wasGuarded?: boolean;
   /** 枠を開ける選択肢の名前と、開ける枠（'slotL'・'slotR'・'body'） */
   label?: string;
@@ -328,7 +323,7 @@ export interface Item {
   elitePrize?: boolean;
   /** 宝物庫の褒美を取った時に起きること（'guard'：番人が目を覚ます、'collapse'：天井が崩れる） */
   ev?: string;
-  /** 宝物庫の褒美のまわりの床のマス（褒美が部屋に無い時に、兆しを描く所。src/lib/fixtures.ts の drawRunesWorld が初めて描く時に作る） */
+  /** 宝物庫の褒美のまわりの床のマス（褒美が部屋に無い時に、兆しを描く所。drawRunesWorld が初めて描く時に作る） */
   area?: { cells: number[] };
   /** 墓の記録（kind が 'grave' の物） */
   g?: Grave;
@@ -336,7 +331,7 @@ export interface Item {
   legend?: string;
   born?: number;
 }
-/** その階の主の種類（生き物の表の1つを元に、名前や形を変えた物。src/lib/levels.ts の generate が MTYPES.lord に入れる） */
+
 export type LordType = MonsterType & { sk: string; boss: boolean };
 
 /**
@@ -371,26 +366,26 @@ function newRoom(x: number, y: number, w: number, h: number, shape: string, more
 
 export function generateLevel(seed: number, depth: number, input: GenInput, env: GenEnv) {
   const { runSeed, branch, realm, inter, showroom, hist: HIST, trials, weapons } = input,
-    { MTYPES, makeRune, rollTraits } = env;
+    { monsterTypes, makeRune, rollTraits } = env;
   let lordType: LordType | null = null,
     beastType: ReturnType<typeof makeBeastType> | null = null;
   seedRand(seed);
-  const W = MW,
-    H = MH,
-    N = NCELL;
+  const W = MAP_WIDTH,
+    H = MAP_HEIGHT,
+    N = CELL_COUNT;
   const prof = depthProfile(depth);
   const tile = new Uint8Array(N),
     liquid = new Uint8Array(N),
     surface = new Uint8Array(N),
     roomOf = new Int16Array(N).fill(-1);
-  // tile[j] が TF なら j は範囲の中なので、liquid[j] もある（?? 0 は型のため）
-  const walk = (j: number): boolean => tile[j] === TF && !blocksWalk(liquid[j] ?? 0);
+  // tile[j] が TILE_FLOOR なら j は範囲の中なので、liquid[j] もある（?? 0 は型のため）
+  const walk = (j: number): boolean => tile[j] === TILE_FLOOR && !blocksWalk(liquid[j] ?? 0);
   const bridge = new Uint8Array(N),
     bridgeDir = new Uint8Array(N),
     xtalCol = new Map<number, readonly number[]>();
   const ns = (rand() * 1e9) | 0;
   setNoiseSeed(ns);
-  const ceil = new Float32Array(N).fill(BASE_H),
+  const ceil = new Float32Array(N).fill(CEILING_HEIGHT),
     dfield = new Int16Array(N),
     flow = new Float32Array(N);
   const overlaps = (
@@ -416,7 +411,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
   if (stratum.k === 'ruins' || stratum.k === 'fortress') {
     const fort = stratum.k === 'fortress';
     // ---- the Ancient Ruins (after Caves of Qud): a decaying megastructure of grand halls on a grid of broad avenues
-    const cols = RI(3, 4),
+    const cols = randomInt(3, 4),
       rowsN = fort ? 3 : rand() < 0.45 ? 2 : 3,
       bw = Math.floor((UW - 2) / cols),
       bh = Math.floor((UH - 2) / rowsN),
@@ -424,8 +419,8 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     const carveS = (x: number, y: number): void => {
       if (x < 1 || y < 1 || x > UW - 2 || y > UH - 2) return;
       const i = y * W + x;
-      if (tile[i] === TW) {
-        tile[i] = TF;
+      if (tile[i] === TILE_WALL) {
+        tile[i] = TILE_FLOOR;
         ceil[i] = streetH;
       }
     };
@@ -461,7 +456,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
             ruin: true,
             fort,
             rkind: normals.length === 0 ? 'hall' : pick(KINDS),
-            rh: Math.round((fort ? R(4.4, 5.6) : R(6.4, 10)) / 0.4) * 0.4,
+            rh: Math.round((fort ? randomRange(4.4, 5.6) : randomRange(6.4, 10)) / 0.4) * 0.4,
           }),
         );
       }
@@ -471,7 +466,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       for (let yy = r.y; yy < r.y + r.h; yy++)
         for (let xx = r.x; xx < r.x + r.w; xx++) {
           const i = yy * W + xx;
-          tile[i] = TF;
+          tile[i] = TILE_FLOOR;
           roomOf[i] = ri;
           ceil[i] = must(r.rh);
         }
@@ -488,32 +483,38 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       gate(r.x + r.w, r.cy - 1, true);
       gate(r.cx - 1, r.y - 1, false);
       gate(r.cx - 1, r.y + r.h, false);
-      if (rand() < 0.5) gate(r.x - 1, RI(r.y + 1, r.y + r.h - 3), true);
-      if (rand() < 0.5) gate(RI(r.x + 1, r.x + r.w - 3), r.y + r.h, false);
+      if (rand() < 0.5) gate(r.x - 1, randomInt(r.y + 1, r.y + r.h - 3), true);
+      if (rand() < 0.5) gate(randomInt(r.x + 1, r.x + r.w - 3), r.y + r.h, false);
     });
     // decay: breaches through thin walls, rubble everywhere
     for (let i = W; i < N - W; i++) {
-      if (tile[i] !== TW) continue;
-      const lr = tile[i - 1] === TF && tile[i + 1] === TF,
-        ud = tile[i - W] === TF && tile[i + W] === TF;
+      if (tile[i] !== TILE_WALL) continue;
+      const lr = tile[i - 1] === TILE_FLOOR && tile[i + 1] === TILE_FLOOR,
+        ud = tile[i - W] === TILE_FLOOR && tile[i + W] === TILE_FLOOR;
       if ((lr || ud) && rand() < (fort ? 0.025 : 0.07)) {
-        tile[i] = TF;
+        tile[i] = TILE_FLOOR;
         ceil[i] = streetH;
         surface[i] = SF_RUBBLE;
-        for (const d of D4) {
+        for (const d of CARDINAL_DIRECTIONS) {
           const j = i + d[0] + d[1] * W;
-          if (tile[j] === TF && rand() < 0.6) surface[j] = SF_RUBBLE;
+          if (tile[j] === TILE_FLOOR && rand() < 0.6) surface[j] = SF_RUBBLE;
         }
       }
     }
     for (let i = 0; i < N; i++)
-      if (tile[i] === TF && !surface[i] && D4.some((d) => tile[i + d[0] + d[1] * W] === TW) && rand() < 0.05) surface[i] = SF_RUBBLE;
+      if (
+        tile[i] === TILE_FLOOR &&
+        !surface[i] &&
+        CARDINAL_DIRECTIONS.some((d) => tile[i + d[0] + d[1] * W] === TILE_WALL) &&
+        rand() < 0.05
+      )
+        surface[i] = SF_RUBBLE;
     // an aqueduct runs down the middle of one avenue
     if (!fort) {
-      const Y0 = 1 + RI(1, rowsN - 1) * bh;
+      const Y0 = 1 + randomInt(1, rowsN - 1) * bh;
       for (let x = 1; x < UW - 1; x++) {
         const i = Y0 * W + x;
-        if (tile[i] === TF && nth(roomOf, i) < 0 && !surface[i]) {
+        if (tile[i] === TILE_FLOOR && nth(roomOf, i) < 0 && !surface[i]) {
           liquid[i] = LQ_WATER;
           flow[i] = 10;
         }
@@ -537,7 +538,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       for (let yy = r.y; yy < r.y + r.h; yy++)
         for (let xx = r.x; xx < r.x + r.w; xx++) {
           const i = yy * W + xx;
-          tile[i] = TF;
+          tile[i] = TILE_FLOOR;
           roomOf[i] = ri;
           ceil[i] = rh;
         }
@@ -550,7 +551,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       for (let x = x0; x <= x1; x++)
         for (const y of [cyM, cyM + 1]) {
           const i = y * W + x;
-          tile[i] = TF;
+          tile[i] = TILE_FLOOR;
           ceil[i] = 3.2;
         }
   } else if (stratum.k === 'maze' || stratum.k === 'oracle') {
@@ -579,10 +580,10 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     }
     for (let c = 0; c < nCave; c++) {
       for (let a = 0; a < 40; a++) {
-        const w = c === 0 ? RI(22, 30) : RI(15, 21),
-          h = c === 0 ? RI(15, 21) : RI(12, 16);
-        const x = RI(1, UW - w - 1),
-          y = RI(1, UH - h - 1);
+        const w = c === 0 ? randomInt(22, 30) : randomInt(15, 21),
+          h = c === 0 ? randomInt(15, 21) : randomInt(12, 16);
+        const x = randomInt(1, UW - w - 1),
+          y = randomInt(1, UH - h - 1);
         if (overlaps(caves, x, y, w, h, 3)) continue;
         const loc = makeCave(w, h);
         if (!loc) continue;
@@ -609,13 +610,13 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     }
     {
       const vo = VAULTS.filter((v) => v.strata.includes('maze') && depth >= v.minD),
-        want = RI(1, 2);
+        want = randomInt(1, 2);
       for (let t = 0; t < 400 && vRooms.length < want && vo.length; t++) {
         const v = pick(vo),
-          w = nth(v.map, 0).length + RI(2, 3),
-          h = v.map.length + RI(2, 3),
-          x = RI(1, UW - w - 1),
-          y = RI(1, UH - h - 1);
+          w = nth(v.map, 0).length + randomInt(2, 3),
+          h = v.map.length + randomInt(2, 3),
+          x = randomInt(1, UW - w - 1),
+          y = randomInt(1, UH - h - 1);
         if (overlaps(vRooms, x, y, w, h, 2) || overlaps(caves, x, y, w, h, 2)) continue;
         vRooms.push(newRoom(x, y, w, h, 'rect', { vaultPref: true }));
       }
@@ -623,10 +624,10 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     // ordinary rooms
     normals = [];
     for (let i = 0; i < 800 && normals.length < 12; i++) {
-      const w = RI(5, 12),
-        h = RI(5, 9),
-        x = RI(1, UW - w - 1),
-        y = RI(1, UH - h - 1);
+      const w = randomInt(5, 12),
+        h = randomInt(5, 9),
+        x = randomInt(1, UW - w - 1),
+        y = randomInt(1, UH - h - 1);
       if (overlaps(normals, x, y, w, h, 2) || overlaps(caves, x, y, w, h, 2) || overlaps(vRooms, x, y, w, h, 2)) continue;
       const s = rand();
       const shape = s < 0.2 ? 'ellipse' : s < 0.32 && w >= 7 && h >= 7 ? 'cross' : 'rect';
@@ -639,7 +640,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         let sx = 0,
           sy = 0;
         for (const i of must(r.cells0)) {
-          tile[i] = TF;
+          tile[i] = TILE_FLOOR;
           roomOf[i] = ri;
           sx += i % W;
           sy += (i / W) | 0;
@@ -676,7 +677,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
           }
           if (ok) {
             const i = yy * W + xx;
-            tile[i] = TF;
+            tile[i] = TILE_FLOOR;
             roomOf[i] = ri;
             ceil[i] = rh;
           }
@@ -705,19 +706,19 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       rest.delete(must(best)[1]);
     }
     for (let k = 0; k < 4; k++) {
-      const a = RI(0, rooms.length - 1);
+      const a = randomInt(0, rooms.length - 1);
       const others = rooms
         .map((_, i) => i)
         .filter((i) => i !== a)
         .sort((p, q) => rd(a, p) - rd(a, q));
-      if (others.length > 2) edges.push([a, nth(others, RI(1, 2))]);
+      if (others.length > 2) edges.push([a, nth(others, randomInt(1, 2))]);
     }
     const carve = (x: number, y: number): void => {
       if (x < 1 || y < 1 || x > UW - 2 || y > UH - 2) return;
       const i = y * W + x;
-      if (tile[i] === TW) {
-        tile[i] = TF;
-        ceil[i] = BASE_H;
+      if (tile[i] === TILE_WALL) {
+        tile[i] = TILE_FLOOR;
+        ceil[i] = CEILING_HEIGHT;
       }
     };
     for (const [ai, bi] of edges) {
@@ -750,11 +751,11 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     let g = new Uint8Array(N);
     const edgeOf = (x: number, y: number): number => Math.min(x, y, UW - 1 - x, UH - 1 - y);
     for (let y = 1; y < UH - 1; y++) for (let x = 1; x < UW - 1; x++) g[y * W + x] = edgeOf(x, y) > 2 && rand() < 0.6 ? 1 : 0;
-    for (let k = RI(4, 6); k > 0; k--) {
-      const cx = RI(9, UW - 10),
-        cy = RI(7, UH - 8),
-        rx = R(4, 9),
-        ry = R(3.5, 7);
+    for (let k = randomInt(4, 6); k > 0; k--) {
+      const cx = randomInt(9, UW - 10),
+        cy = randomInt(7, UH - 8),
+        rx = randomRange(4, 9),
+        ry = randomRange(3.5, 7);
       for (let y = 2; y < UH - 2; y++)
         for (let x = 2; x < UW - 2; x++) {
           const dx = (x - cx) / rx,
@@ -784,7 +785,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
           const c = nth(list, h),
             x = c % W,
             y = (c / W) | 0;
-          for (const d of D4) {
+          for (const d of CARDINAL_DIRECTIONS) {
             const xx = x + d[0],
               yy = y + d[1];
             if (xx < 0 || yy < 0 || xx >= UW || yy >= UH) continue;
@@ -809,18 +810,18 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         if (list.length < 6 && !list.some((i) => edgeOf(i % W, (i / W) | 0) < 2)) for (const i of list) g[i] = 1;
       }
     }
-    for (let i = 0; i < N; i++) if (g[i]) tile[i] = TF;
+    for (let i = 0; i < N; i++) if (g[i]) tile[i] = TILE_FLOOR;
     let magSeeds: number[] = [];
     if (stratum.k === 'cavern') {
       // the river meanders from the west edge to the east edge, carving its own channel through the rock
       const path: [number, number][] = [];
       {
-        let ry = RI(10, UH - 11),
-          ty = RI(8, UH - 9);
+        let ry = randomInt(10, UH - 11),
+          ty = randomInt(8, UH - 9);
         for (let x = 2; x < UW - 2; x++) {
           ry = clamp(ry + clamp(Math.round((ty - ry) * 0.1 + (vnoise(x * 0.15, 7.3, 0.5) - 0.5) * 2.6), -1, 1), 4, UH - 5);
           path.push([x, ry]);
-          if (rand() < 0.05) ty = RI(8, UH - 9);
+          if (rand() < 0.05) ty = randomInt(8, UH - 9);
         }
       }
       path.forEach(([px, py], pi) => {
@@ -835,11 +836,11 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
             if (edgeOf(x, y) < 1) continue;
             const i = y * W + x;
             if (d <= 0.9) {
-              tile[i] = TF;
+              tile[i] = TILE_FLOOR;
               liquid[i] = LQ_DEEP;
               flow[i] = ang + 10;
             } else if (d <= 1.8) {
-              tile[i] = TF;
+              tile[i] = TILE_FLOOR;
               if (liquid[i] !== LQ_DEEP) liquid[i] = LQ_WATER;
               flow[i] = ang + 10;
             }
@@ -850,10 +851,10 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         for (let dy = -2; dy <= 2; dy++)
           for (let dx = -2; dx <= 2; dx++) {
             const i = (py + dy) * W + px + dx;
-            if (Math.hypot(dx, dy) <= 1.8 && tile[i] === TF && liquid[i] === LQ_DEEP) liquid[i] = LQ_WATER;
+            if (Math.hypot(dx, dy) <= 1.8 && tile[i] === TILE_FLOOR && liquid[i] === LQ_DEEP) liquid[i] = LQ_WATER;
           }
       };
-      for (let k = RI(4, 8); k < path.length; k += RI(9, 15)) ford(k);
+      for (let k = randomInt(4, 8); k < path.length; k += randomInt(9, 15)) ford(k);
       // make sure everything walkable is reachable: add fords until it is
       {
         const anyWalk = () => {
@@ -867,7 +868,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
           seen[s0] = 1;
           while (st.length) {
             const c = must(st.pop());
-            for (const d of D4) {
+            for (const d of CARDINAL_DIRECTIONS) {
               const j = c + d[0] + d[1] * W;
               if (!seen[j] && walk(j)) {
                 seen[j] = 1;
@@ -882,14 +883,14 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
               break;
             }
           if (!missing) break;
-          ford(RI(0, path.length - 1));
+          ford(randomInt(0, path.length - 1));
         }
-        for (let i = 0; i < N; i++) if (liquid[i] === LQ_DEEP && tile[i] !== TF) liquid[i] = 0;
+        for (let i = 0; i < N; i++) if (liquid[i] === LQ_DEEP && tile[i] !== TILE_FLOOR) liquid[i] = 0;
       }
     } else if (stratum.k === 'abyss') {
       // ---- the Abyss (after DCSS's Abyss and NetHack's Gehennom): fragments of the world above, drifting over the void, tied together by rope bridges
       const cand0: number[] = [];
-      for (let i = 0; i < N; i++) if (tile[i] === TF && edgeOf(i % W, (i / W) | 0) > 3) cand0.push(i);
+      for (let i = 0; i < N; i++) if (tile[i] === TILE_FLOOR && edgeOf(i % W, (i / W) | 0) > 3) cand0.push(i);
       magSeeds = [nth(cand0, Math.floor(rand() * cand0.length))];
       while (magSeeds.length < 10) {
         let bi = -1,
@@ -909,28 +910,28 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         if (bd < 30) break;
         magSeeds.push(bi);
       }
-      for (let i = 0; i < N; i++) if (tile[i] === TF) tile[i] = TC;
+      for (let i = 0; i < N; i++) if (tile[i] === TILE_FLOOR) tile[i] = TILE_CHASM;
       for (const c of magSeeds) {
         const cx = c % W,
           cy = (c / W) | 0;
         if (rand() < 0.45) {
-          const hw = RI(2, 3),
-            hh = RI(1, 3);
+          const hw = randomInt(2, 3),
+            hh = randomInt(1, 3);
           for (let y = cy - hh; y <= cy + hh; y++)
             for (let x = cx - hw; x <= cx + hw; x++) {
-              if (edgeOf(x, y) >= 2 && rand() > 0.06) tile[y * W + x] = TF;
+              if (edgeOf(x, y) >= 2 && rand() > 0.06) tile[y * W + x] = TILE_FLOOR;
             }
         } else {
-          const rr = R(2.2, 3.8);
+          const rr = randomRange(2.2, 3.8);
           for (let dy = -5; dy <= 5; dy++)
             for (let dx = -5; dx <= 5; dx++) {
               const x = cx + dx,
                 y = cy + dy;
               if (edgeOf(x, y) < 2) continue;
-              if (Math.hypot(dx, dy) <= rr + vnoise(x * 0.5, 2.9, y * 0.5) * 1.4 - 0.5) tile[y * W + x] = TF;
+              if (Math.hypot(dx, dy) <= rr + vnoise(x * 0.5, 2.9, y * 0.5) * 1.4 - 0.5) tile[y * W + x] = TILE_FLOOR;
             }
         }
-        tile[c] = TF;
+        tile[c] = TILE_FLOOR;
       }
       const span = (a: number, b: number): void => {
         let x = a % W,
@@ -940,8 +941,8 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
           hf = rand() < 0.5;
         const put = (dir: number): void => {
           const i = y * W + x;
-          if (tile[i] === TC || tile[i] === TW) {
-            tile[i] = TF;
+          if (tile[i] === TILE_CHASM || tile[i] === TILE_WALL) {
+            tile[i] = TILE_FLOOR;
             bridge[i] = 1;
             bridgeDir[i] = dir;
           }
@@ -988,8 +989,8 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
           rest2.delete(must(best)[1]);
         }
         for (let k = 0; k < 2; k++) {
-          const a = RI(0, magSeeds.length - 1),
-            b = RI(0, magSeeds.length - 1);
+          const a = randomInt(0, magSeeds.length - 1),
+            b = randomInt(0, magSeeds.length - 1);
           if (a !== b) span(nth(magSeeds, a), nth(magSeeds, b));
         }
       }
@@ -999,7 +1000,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         seen[nth(magSeeds, 0)] = 1;
         while (st.length) {
           const c = must(st.pop());
-          for (const d of D4) {
+          for (const d of CARDINAL_DIRECTIONS) {
             const j = c + d[0] + d[1] * W;
             if (!seen[j] && walk(j)) {
               seen[j] = 1;
@@ -1009,14 +1010,14 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         }
         for (let i = 0; i < N; i++)
           if (walk(i) && !seen[i]) {
-            tile[i] = TC;
+            tile[i] = TILE_CHASM;
             bridge[i] = 0;
           }
       }
     } else {
       // ---- the Magma Sea (after Dwarf Fortress): basalt islands joined by narrow causeways over a sea of lava
       const cand0: number[] = [];
-      for (let i = 0; i < N; i++) if (tile[i] === TF && edgeOf(i % W, (i / W) | 0) > 3) cand0.push(i);
+      for (let i = 0; i < N; i++) if (tile[i] === TILE_FLOOR && edgeOf(i % W, (i / W) | 0) > 3) cand0.push(i);
       magSeeds = [nth(cand0, Math.floor(rand() * cand0.length))];
       while (magSeeds.length < 11) {
         let bi = -1,
@@ -1036,9 +1037,9 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         if (bd < 24) break;
         magSeeds.push(bi);
       }
-      for (let i = 0; i < N; i++) if (tile[i] === TF) liquid[i] = LQ_LAVA;
+      for (let i = 0; i < N; i++) if (tile[i] === TILE_FLOOR) liquid[i] = LQ_LAVA;
       for (const c of magSeeds) {
-        const rr = R(2.6, 4.6),
+        const rr = randomRange(2.6, 4.6),
           cx = c % W,
           cy = (c / W) | 0;
         for (let dy = -5; dy <= 5; dy++)
@@ -1048,7 +1049,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
             if (edgeOf(x, y) < 1) continue;
             const i = y * W + x;
             if (Math.hypot(dx, dy) <= rr + vnoise(x * 0.5, 1.7, y * 0.5) * 1.2 - 0.4) {
-              tile[i] = TF;
+              tile[i] = TILE_FLOOR;
               liquid[i] = 0;
             }
           }
@@ -1070,12 +1071,12 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
           x = clamp(x, 2, UW - 3);
           y = clamp(y, 2, UH - 3);
           const i = y * W + x;
-          tile[i] = TF;
+          tile[i] = TILE_FLOOR;
           liquid[i] = 0;
           {
             const j = i + (rand() < 0.5 ? 1 : W);
             if (edgeOf(j % W, (j / W) | 0) >= 1) {
-              tile[j] = TF;
+              tile[j] = TILE_FLOOR;
               liquid[j] = 0;
             }
           }
@@ -1103,15 +1104,19 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
           rest2.delete(must(best)[1]);
         }
         for (let k = 0; k < 2; k++) {
-          const a = RI(0, magSeeds.length - 1),
-            b = RI(0, magSeeds.length - 1);
+          const a = randomInt(0, magSeeds.length - 1),
+            b = randomInt(0, magSeeds.length - 1);
           if (a !== b) causeway(nth(magSeeds, a), nth(magSeeds, b));
         }
       }
       // cooled crust: obsidian footholds creeping out from the shores
       for (let i = W; i < N - W; i++) {
-        if (liquid[i] !== LQ_LAVA || tile[i] !== TF) continue;
-        if (D4.some((d) => walk(i + d[0] + d[1] * W)) && vnoise((i % W) * 0.4, 4.2, ((i / W) | 0) * 0.4) > 0.55 && rand() < 0.55)
+        if (liquid[i] !== LQ_LAVA || tile[i] !== TILE_FLOOR) continue;
+        if (
+          CARDINAL_DIRECTIONS.some((d) => walk(i + d[0] + d[1] * W)) &&
+          vnoise((i % W) * 0.4, 4.2, ((i / W) | 0) * 0.4) > 0.55 &&
+          rand() < 0.55
+        )
           liquid[i] = 0;
       }
       {
@@ -1120,7 +1125,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         seen[nth(magSeeds, 0)] = 1;
         while (st.length) {
           const c = must(st.pop());
-          for (const d of D4) {
+          for (const d of CARDINAL_DIRECTIONS) {
             const j = c + d[0] + d[1] * W;
             if (!seen[j] && walk(j)) {
               seen[j] = 1;
@@ -1162,9 +1167,9 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       });
       for (let h = 0; h < q.length; h++) {
         const c = nth(q, h);
-        for (const d of D4) {
+        for (const d of CARDINAL_DIRECTIONS) {
           const j = c + d[0] + d[1] * W;
-          if ((tile[j] === TF || (stratum.k === 'abyss' && tile[j] === TC)) && nth(roomOf, j) < 0) {
+          if ((tile[j] === TILE_FLOOR || (stratum.k === 'abyss' && tile[j] === TILE_CHASM)) && nth(roomOf, j) < 0) {
             roomOf[j] = nth(roomOf, c);
             q.push(j);
           }
@@ -1231,7 +1236,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       });
     });
     const all: number[] = [];
-    for (let i = 0; i < N; i++) if (tile[i] === TF || (stratum.k === 'abyss' && tile[i] === TC)) all.push(i);
+    for (let i = 0; i < N; i++) if (tile[i] === TILE_FLOOR || (stratum.k === 'abyss' && tile[i] === TILE_CHASM)) all.push(i);
     caves.push(
       newRoom(1, 1, UW - 2, UH - 2, 'cave', {
         cave: true,
@@ -1250,14 +1255,14 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     if (!r.cave || r.shell) return;
     const q: number[] = [];
     for (const i of must(r.cells0)) {
-      if (D4.some((d) => roomOf[i + d[0] + d[1] * W] !== ri)) {
+      if (CARDINAL_DIRECTIONS.some((d) => roomOf[i + d[0] + d[1] * W] !== ri)) {
         dfield[i] = 1;
         q.push(i);
       }
     }
     for (let h = 0; h < q.length; h++) {
       const i = nth(q, h);
-      for (const d of D4) {
+      for (const d of CARDINAL_DIRECTIONS) {
         const j = i + d[0] + d[1] * W;
         if (roomOf[j] === ri && !dfield[j]) {
           dfield[j] = nth(dfield, i) + 1;
@@ -1316,16 +1321,16 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         saved.push([i, nth(tile, i), nth(liquid, i), nth(surface, i)]);
         surface[i] = 0;
         liquid[i] = 0;
-        if (ch === '#' || ch === 'H') tile[i] = TW;
-        else if (ch === ':') tile[i] = TC;
+        if (ch === '#' || ch === 'H') tile[i] = TILE_WALL;
+        else if (ch === ':') tile[i] = TILE_CHASM;
         else if (ch === 'X') {
-          tile[i] = TX;
+          tile[i] = TILE_CRYSTAL;
           xtalCol.set(i, vt.wcol);
         } else if (ch === '0' || ch === '&' || ch === '_') {
-          tile[i] = TP;
+          tile[i] = TILE_PILLAR;
           if (ch !== '0') fx.push([ch, i]);
         } else {
-          tile[i] = TF;
+          tile[i] = TILE_FLOOR;
           if (ch === '~') liquid[i] = LQ_WATER;
           else if (ch === 'W') liquid[i] = LQ_DEEP;
           else if (ch === 'L') liquid[i] = LQ_LAVA;
@@ -1376,12 +1381,12 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         if (rand() < 0.12) continue;
         const vt = !templeDone && rand() < 0.3 ? tp : pick(hs),
           m = vaultCells(vt);
-        if (stampAt(big, vt, m, gx + RI(0, 1), gy + RI(0, 1)) && vt === tp) templeDone = true;
+        if (stampAt(big, vt, m, gx + randomInt(0, 1), gy + randomInt(0, 1)) && vt === tp) templeDone = true;
       }
   }
   if (stratum.k === 'maze' || stratum.k === 'ruins' || stratum.k === 'oracle') {
     const sk = stratum.k === 'oracle' ? 'maze' : stratum.k;
-    const want = stratum.k === 'ruins' ? RI(2, 3) : RI(1, 2),
+    const want = stratum.k === 'ruins' ? randomInt(2, 3) : randomInt(1, 2),
       opts = VAULTS.filter((v) => (stratum.vaults ? stratum.vaults.includes(v.k) : v.strata.includes(sk) && depth >= v.minD));
     let placed = 0;
     const order = shuffle(rooms.map((_, i) => i).filter((i) => i > 0)).sort(
@@ -1431,16 +1436,16 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
           saved.push([i, nth(tile, i), nth(liquid, i), nth(surface, i)]);
           surface[i] = 0;
           liquid[i] = 0;
-          if (ch === '#' || ch === 'H') tile[i] = TW;
-          else if (ch === ':') tile[i] = TC;
+          if (ch === '#' || ch === 'H') tile[i] = TILE_WALL;
+          else if (ch === ':') tile[i] = TILE_CHASM;
           else if (ch === 'X') {
-            tile[i] = TX;
+            tile[i] = TILE_CRYSTAL;
             xtalCol.set(i, vt.wcol);
           } else if (ch === '0' || ch === '&' || ch === '_') {
-            tile[i] = TP;
+            tile[i] = TILE_PILLAR;
             if (ch !== '0') fx.push([ch, i]);
           } else {
-            tile[i] = TF;
+            tile[i] = TILE_FLOOR;
             if (ch === '~') liquid[i] = LQ_WATER;
             else if (ch === 'W') liquid[i] = LQ_DEEP;
             else if (ch === 'L') liquid[i] = LQ_LAVA;
@@ -1474,7 +1479,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     for (let h = 0; h < q.length; h++) {
       const i = nth(q, h);
       if (i === b) return nth(dd, i);
-      for (const d of D4) {
+      for (const d of CARDINAL_DIRECTIONS) {
         const j = i + d[0] + d[1] * W;
         if (nth(dd, j) < 0 && walk(j)) {
           dd[j] = nth(dd, i) + 1;
@@ -1485,10 +1490,10 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     return -1;
   };
   const bridgeAcross = (r: Room, isGap: (j: number) => boolean, kind: number): boolean => {
-    const cands: [number, number, (typeof D4)[number], number][] = [];
+    const cands: [number, number, (typeof CARDINAL_DIRECTIONS)[number], number][] = [];
     for (const a of must(r.cells0)) {
       if (!walk(a)) continue;
-      for (const d of D4) {
+      for (const d of CARDINAL_DIRECTIONS) {
         let j = a + d[0] + d[1] * W,
           k = 0;
         while (isGap(j) && k < 12) {
@@ -1517,7 +1522,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     for (let st = 0; st < k; st++) {
       bridge[j] = kind;
       bridgeDir[j] = d[0] ? 0 : 1;
-      if (kind === 1) tile[j] = TF;
+      if (kind === 1) tile[j] = TILE_FLOOR;
       else liquid[j] = 0;
       j += d[0] + d[1] * W;
     }
@@ -1532,26 +1537,27 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
           y = ((i / W) | 0) + 0.5,
           dx = (x - (r.x + r.w / 2)) / (r.w * 0.3),
           dy = (y - (r.y + r.h / 2)) / (r.h * 0.3);
-        return tile[i] === TF && dx * dx + dy * dy < 1 + 0.3 * Math.sin(x * 0.9 + y * 0.7) && nth(dfield, i) >= minD;
+        return tile[i] === TILE_FLOOR && dx * dx + dy * dy < 1 + 0.3 * Math.sin(x * 0.9 + y * 0.7) && nth(dfield, i) >= minD;
       });
     if (must(r.theme).k === 'chasm') {
       const b = blob(2);
       if (b.length < 10) r.theme = BIOMES.lake;
       else {
-        b.forEach((i) => (tile[i] = TC));
-        for (let tries = 0; tries < 3 && flood(startI) !== countTF(); tries++) if (!bridgeAcross(r, (j) => tile[j] === TC, 1)) break;
+        b.forEach((i) => (tile[i] = TILE_CHASM));
+        for (let tries = 0; tries < 3 && flood(startI) !== countTF(); tries++)
+          if (!bridgeAcross(r, (j) => tile[j] === TILE_CHASM, 1)) break;
         if (flood(startI) !== countTF()) {
           b.forEach((i) => {
-            tile[i] = TF;
+            tile[i] = TILE_FLOOR;
             bridge[i] = 0;
           });
           const b3 = blob(3);
-          b3.forEach((i) => (tile[i] = TC));
+          b3.forEach((i) => (tile[i] = TILE_CHASM));
           if (flood(startI) !== countTF()) {
-            b3.forEach((i) => (tile[i] = TF));
+            b3.forEach((i) => (tile[i] = TILE_FLOOR));
             r.theme = BIOMES.lake;
-          } else bridgeAcross(r, (j) => tile[j] === TC, 1);
-        } else if (rand() < 0.8) bridgeAcross(r, (j) => tile[j] === TC, 1);
+          } else bridgeAcross(r, (j) => tile[j] === TILE_CHASM, 1);
+        } else if (rand() < 0.8) bridgeAcross(r, (j) => tile[j] === TILE_CHASM, 1);
       }
     }
     if (must(r.theme).k === 'lake') {
@@ -1573,18 +1579,18 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     }
     if (must(r.theme).k === 'warren') {
       for (const i of must(r.cells0)) {
-        if (tile[i] !== TF || liquid[i]) continue;
+        if (tile[i] !== TILE_FLOOR || liquid[i]) continue;
         const v = vnoise((i % W) * 0.5, 6.6, ((i / W) | 0) * 0.5);
         surface[i] = v > 0.68 ? SF_HAY : SF_MUD;
       }
     }
     if (must(r.theme).k === 'swamp') {
       for (const i of must(r.cells0)) {
-        if (tile[i] !== TF || liquid[i]) continue;
+        if (tile[i] !== TILE_FLOOR || liquid[i]) continue;
         if (vnoise((i % W) * 0.4, 2.2, ((i / W) | 0) * 0.4) > 0.55) surface[i] = SF_MUD;
       }
       for (const i of must(r.cells0)) {
-        if (tile[i] !== TF) continue;
+        if (tile[i] !== TILE_FLOOR) continue;
         const x = i % W,
           y = (i / W) | 0;
         const v = vnoise(x * 0.33, 0.5, y * 0.33) * 0.7 + vnoise(x * 0.9, 3.1, y * 0.9) * 0.3;
@@ -1598,7 +1604,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         [0.85, 0.95, 1.0],
         [0.5, 1.0, 0.85],
       ];
-      const pool = must(r.cells0).filter((i) => tile[i] === TF && nth(dfield, i) >= 2),
+      const pool = must(r.cells0).filter((i) => tile[i] === TILE_FLOOR && nth(dfield, i) >= 2),
         seeds: number[] = [];
       for (let t = 0; t < 60 && seeds.length < 9; t++) {
         const c = pool[Math.floor(rand() * pool.length)];
@@ -1606,13 +1612,13 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         if (seeds.every((o) => Math.hypot((o % W) - (c % W), ((o / W) | 0) - ((c / W) | 0)) > 3.5)) seeds.push(c);
       }
       for (const s0 of seeds) {
-        const rad = R(0.8, 1.9),
+        const rad = randomRange(0.8, 1.9),
           sx = s0 % W,
           sy = (s0 / W) | 0,
-          cl = must(r.cells0).filter((i) => tile[i] === TF && Math.hypot((i % W) - sx, ((i / W) | 0) - sy) <= rad);
-        cl.forEach((i) => (tile[i] = TX));
+          cl = must(r.cells0).filter((i) => tile[i] === TILE_FLOOR && Math.hypot((i % W) - sx, ((i / W) | 0) - sy) <= rad);
+        cl.forEach((i) => (tile[i] = TILE_CRYSTAL));
         if (flood(startI) !== countTF()) {
-          cl.forEach((i) => (tile[i] = TF));
+          cl.forEach((i) => (tile[i] = TILE_FLOOR));
           continue;
         }
         const col = pick(pal);
@@ -1620,9 +1626,9 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         r.clusters.push({ c: s0, col });
       }
       for (const i of must(r.cells0)) {
-        if (tile[i] !== TF || dfield[i] !== 1 || rand() > 0.22) continue;
-        tile[i] = TX;
-        if (flood(startI) !== countTF()) tile[i] = TF;
+        if (tile[i] !== TILE_FLOOR || dfield[i] !== 1 || rand() > 0.22) continue;
+        tile[i] = TILE_CRYSTAL;
+        if (flood(startI) !== countTF()) tile[i] = TILE_FLOOR;
         else xtalCol.set(i, pick(pal));
       }
     }
@@ -1644,9 +1650,9 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       for (let py = r.y + 2; py < r.y + r.h - 2; py += 4)
         for (let px = r.x + 2; px < r.x + r.w - 2; px += 4) {
           const blk = [py * W + px, py * W + px + 1, (py + 1) * W + px, (py + 1) * W + px + 1];
-          if (!blk.every((i) => tile[i] === TF && roomOf[i] === rooms.indexOf(r) && nth(dfield, i) >= 3)) continue;
-          blk.forEach((i) => (tile[i] = TW));
-          if (flood(startI) !== countTF()) blk.forEach((i) => (tile[i] = TF));
+          if (!blk.every((i) => tile[i] === TILE_FLOOR && roomOf[i] === rooms.indexOf(r) && nth(dfield, i) >= 3)) continue;
+          blk.forEach((i) => (tile[i] = TILE_WALL));
+          if (flood(startI) !== countTF()) blk.forEach((i) => (tile[i] = TILE_FLOOR));
         }
     }
   });
@@ -1658,10 +1664,10 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       for (let px = r.x + 2; px < r.x + r.w - 2; px += 3) {
         if (px === r.cx || py === r.cy) continue;
         const i = py * W + px;
-        if (tile[i] !== TF) continue;
-        tile[i] = TP;
+        if (tile[i] !== TILE_FLOOR) continue;
+        tile[i] = TILE_PILLAR;
         const c = flood(startI);
-        if (c !== base - 1) tile[i] = TF;
+        if (c !== base - 1) tile[i] = TILE_FLOOR;
         else base = c;
       }
   });
@@ -1703,13 +1709,13 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     const k = lava ? 1.7 : 1.3,
       rx = r.w / 2 - k,
       ry = r.h / 2 - k,
-      ox = r.x + r.w / 2 + R(-0.8, 0.8),
-      oy = r.y + r.h / 2 + R(-0.6, 0.6);
+      ox = r.x + r.w / 2 + randomRange(-0.8, 0.8),
+      oy = r.y + r.h / 2 + randomRange(-0.6, 0.6);
     const pool = [];
     for (let yy = r.y; yy < r.y + r.h; yy++)
       for (let xx = r.x; xx < r.x + r.w; xx++) {
         const i = yy * W + xx;
-        if (roomOf[i] !== ri || tile[i] !== TF) continue;
+        if (roomOf[i] !== ri || tile[i] !== TILE_FLOOR) continue;
         const dx = (xx + 0.5 - ox) / rx,
           dy = (yy + 0.5 - oy) / ry;
         if (dx * dx + dy * dy < 1) pool.push(i);
@@ -1719,7 +1725,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     if (lava && flood(startI) !== countTF()) pool.forEach((i) => (liquid[i] = 0));
     if (wet && pool.length >= 14) {
       const ps = new Set(pool),
-        core = pool.filter((i) => D4.every((d) => ps.has(i + d[0] + d[1] * W)));
+        core = pool.filter((i) => CARDINAL_DIRECTIONS.every((d) => ps.has(i + d[0] + d[1] * W)));
       if (core.length >= 3) {
         core.forEach((i) => (liquid[i] = LQ_DEEP));
         if (flood(startI) !== countTF()) core.forEach((i) => (liquid[i] = LQ_WATER));
@@ -1730,9 +1736,9 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     const ri = nth(roomOf, i);
     if (ri < 0) continue;
     const R0 = nth(rooms, ri);
-    if (tile[i] === TC) R0.chasm.push(i);
-    else if (tile[i] === TX) R0.xtal.push(i);
-    else if (tile[i] === TF) {
+    if (tile[i] === TILE_CHASM) R0.chasm.push(i);
+    else if (tile[i] === TILE_CRYSTAL) R0.xtal.push(i);
+    else if (tile[i] === TILE_FLOOR) {
       const l = liquid[i];
       if (l === LQ_LAVA) R0.lava.push(i);
       else if (l === LQ_DEEP) R0.deep.push(i);
@@ -1759,13 +1765,13 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     }
     if (surface[i]) continue;
     const ri = nth(roomOf, i),
-      nearWall = D4.some((d) => tile[i + d[0] + d[1] * W] === TW),
+      nearWall = CARDINAL_DIRECTIONS.some((d) => tile[i + d[0] + d[1] * W] === TILE_WALL),
       k = ri >= 0 ? must(nth(rooms, ri).theme).k : '';
     const lum = k === 'emerald' || k === 'fungal' || k === 'towercap' || k === 'mossfield',
       shore =
         (k === 'lake' || stratum.k === 'cavern') &&
-        D4.some((d) => liquid[i + d[0] + d[1] * W] === LQ_WATER || liquid[i + d[0] + d[1] * W] === LQ_DEEP),
-      swamp = k === 'swamp' || D4.some((d) => liquid[i + d[0] + d[1] * W] === LQ_BOG);
+        CARDINAL_DIRECTIONS.some((d) => liquid[i + d[0] + d[1] * W] === LQ_WATER || liquid[i + d[0] + d[1] * W] === LQ_DEEP),
+      swamp = k === 'swamp' || CARDINAL_DIRECTIONS.some((d) => liquid[i + d[0] + d[1] * W] === LQ_BOG);
     const p = k === 'mossfield' ? 0.85 : lum ? 0.55 : swamp ? 0.42 : shore ? 0.35 : (nearWall ? 0.07 : 0.015) * prof.grass;
     if (rand() < p)
       surface[i] = swamp ? (rand() < 0.7 ? SF_DEAD : SF_GRASS) : lum || shore || rand() < prof.lumen * 0.2 ? SF_LUMEN : SF_GRASS;
@@ -1777,7 +1783,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     dist[startI] = 0;
     for (let h = 0; h < q.length; h++) {
       const i = nth(q, h);
-      for (const d of D4) {
+      for (const d of CARDINAL_DIRECTIONS) {
         const j = i + d[0] + d[1] * W;
         if (nth(dist, j) < 0 && walk(j)) {
           dist[j] = nth(dist, i) + 1;
@@ -1829,7 +1835,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     fixCell = new Map<number, CellMark>(),
     used = new Set<number>();
   const addFix = (type: string, ci: number, col: Color, y: number, int: number, rad: number, chr: string): void => {
-    if (lights.length >= NSL) return;
+    if (lights.length >= MAX_STATIC_LIGHTS) return;
     const x = ((ci % W) + 0.5) * CELL,
       z = (((ci / W) | 0) + 0.5) * CELL;
     lights.push({ x, y, z, col, int, rad, type, ph: rand() * 100, f: 1, vis: null });
@@ -1843,11 +1849,11 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     doorAt = new Int16Array(N).fill(-1);
   for (let i = 0; i < N; i++) {
     if (!walk(i) || nth(roomOf, i) >= 0 || used.has(i)) continue;
-    for (const d of D4) {
+    for (const d of CARDINAL_DIRECTIONS) {
       const j = i + d[0] + d[1] * W,
         rj = nth(roomOf, j);
       if (rj < 0 || nth(rooms, rj).cave || !walk(j)) continue;
-      if (tile[i - d[1] + d[0] * W] !== TW || tile[i + d[1] - d[0] * W] !== TW) continue;
+      if (tile[i - d[1] + d[0] * W] !== TILE_WALL || tile[i + d[1] - d[0] * W] !== TILE_WALL) continue;
       if (!walk(i - d[0] - d[1] * W)) continue;
       if (rand() > prof.door) break;
       let close = false;
@@ -1890,14 +1896,14 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     }
     return out;
   };
-  const nearWallC = (i: number): boolean => D4.some((d) => tile[i + d[0] + d[1] * W] === TW);
+  const nearWallC = (i: number): boolean => CARDINAL_DIRECTIONS.some((d) => tile[i + d[0] + d[1] * W] === TILE_WALL);
   rooms.forEach((r) => {
     const th = must(r.theme),
       area = r.cells.length;
     const ok = r.cells.filter((i) => !used.has(i) && cd(i, stI) > 4);
     const dry = ok.filter((i) => !liquid[i] && !bridge[i]);
     const edge = dry.filter(nearWallC);
-    const inner = ok.filter((i) => !D4.some((d) => tile[i + d[0] + d[1] * W] !== TF));
+    const inner = ok.filter((i) => !CARDINAL_DIRECTIONS.some((d) => tile[i + d[0] + d[1] * W] !== TILE_FLOOR));
     if (r.cave) {
       switch (th.k) {
         case 'lake': {
@@ -1911,7 +1917,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
                 [0.5, 0.68, 1.0],
                 [0.4, 1.0, 0.88],
               ]),
-              R(3.2, 4.6),
+              randomRange(3.2, 4.6),
               2.5,
               14,
               '*',
@@ -2087,9 +2093,9 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
   const solid = new Map<number, number>(),
     decoCell = new Map<number, CellMark>();
   const trySolid = (i: number, rad: number): boolean => {
-    tile[i] = TP;
+    tile[i] = TILE_PILLAR;
     const okc = flood(startI) === countTF();
-    tile[i] = TF;
+    tile[i] = TILE_FLOOR;
     if (okc) solid.set(i, rad);
     return okc;
   };
@@ -2124,7 +2130,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     const free = r.cells.filter((i) => !used.has(i) && !liquid[i] && cd(i, stI) > 2);
     // 洞窟の一角には壁が無いので、縁のマスを壁ぎわの代わりにする
     const edgeF = free.filter(r.nook ? (i) => Math.hypot((i % W) - r.cx, ((i / W) | 0) - r.cy) > NOOK_R - 1.1 : nearWallC),
-      innerF = free.filter((i) => !D4.some((d) => tile[i + d[0] + d[1] * W] !== TF));
+      innerF = free.filter((i) => !CARDINAL_DIRECTIONS.some((d) => tile[i + d[0] + d[1] * W] !== TILE_FLOOR));
     const one = (list: readonly number[]): number | undefined => {
       const o = spread(list, 1)[0];
       if (o !== undefined) used.add(o);
@@ -2156,7 +2162,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       for (const i of edgeF) {
         if (md.shelves.length >= 10) break;
         if (used.has(i)) continue;
-        const d = D4.find((d) => tile[i + d[0] + d[1] * W] === TW);
+        const d = CARDINAL_DIRECTIONS.find((d) => tile[i + d[0] + d[1] * W] === TILE_WALL);
         md.shelves.push({ i, dx: must(d)[0], dz: must(d)[1] });
         used.add(i);
         decoCell.set(i, { ch: '[', col: [0.75, 0.55, 0.35] });
@@ -2194,7 +2200,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     } else if (type === 'idyll') {
       const pool = innerF.length ? innerF : free;
       if (pool.length < 4) return;
-      md.ponds = spread(pool, RI(1, 2));
+      md.ponds = spread(pool, randomInt(1, 2));
       for (const c of md.ponds)
         for (const i of r.cells) {
           if (!used.has(i) && Math.hypot((i % W) - (c % W), ((i / W) | 0) - ((c / W) | 0)) <= 1.25) {
@@ -2269,7 +2275,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       // a spring behind a cracked wall: when you enter, water bursts out and spreads through the room (Brogue's flooded rooms)
       const src = one(edgeF.length ? edgeF : free);
       if (src === undefined) return;
-      const dW = D4.find((d) => tile[src + d[0] + d[1] * W] === TW) || [1, 0];
+      const dW = CARDINAL_DIRECTIONS.find((d) => tile[src + d[0] + d[1] * W] === TILE_WALL) || [1, 0];
       const before = fixtures.length;
       addFix('spring', src, [0.45, 0.75, 1.0], 1.2, 0.9, 7, '~');
       fixCell.delete(src);
@@ -2280,7 +2286,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       for (let h = 0; h < q.length && order.length < 80; h++) {
         const c = nth(q, h);
         order.push(c);
-        for (const dd of D4) {
+        for (const dd of CARDINAL_DIRECTIONS) {
           const j = c + dd[0] + dd[1] * W;
           if (seen.has(j) || !walk(j) || liquid[j] || solid.has(j) || j === stI) continue;
           if (nth(roomOf, j) >= 0 && roomOf[j] !== ri) continue;
@@ -2306,7 +2312,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         liquid[c] = 0;
         if (!okc && c !== src) continue;
         order.push(c);
-        for (const dd of D4) {
+        for (const dd of CARDINAL_DIRECTIONS) {
           const j = c + dd[0] + dd[1] * W;
           if (seen.has(j) || !walk(j) || liquid[j] || solid.has(j) || j === stI || roomOf[j] !== ri) continue;
           seen.add(j);
@@ -2325,9 +2331,9 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       const c0 = nth(pool, Math.floor(rand() * pool.length)),
         reg = pool.filter((i) => Math.hypot((i % W) - (c0 % W), ((i / W) | 0) - ((c0 / W) | 0)) <= 1.6);
       if (reg.length < 3) return;
-      reg.forEach((i) => (tile[i] = TC));
+      reg.forEach((i) => (tile[i] = TILE_CHASM));
       const okc = flood(startI) === countTF();
-      reg.forEach((i) => (tile[i] = TF));
+      reg.forEach((i) => (tile[i] = TILE_FLOOR));
       if (!okc) return;
       md.pit = reg;
       reg.forEach((i) => used.add(i));
@@ -2350,7 +2356,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     if (want > 0 && depth < FINAL_DEPTH) {
       const kinds = mlist.filter((k) => NOOK_KINDS.includes(k)),
         spots = shuffle(
-          Array.from({ length: N }, (_, i) => i).filter((i) => tile[i] === TF && !liquid[i]),
+          Array.from({ length: N }, (_, i) => i).filter((i) => tile[i] === TILE_FLOOR && !liquid[i]),
           rand,
         ),
         made: Room[] = [];
@@ -2368,7 +2374,8 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
           for (let x = cx - 3; x <= cx + 3; x++) {
             if (Math.hypot(x - cx, y - cy) > NOOK_R) continue;
             const i = y * W + x;
-            if (tile[i] === TF && !liquid[i] && !used.has(i) && !solid.has(i) && !bridge[i] && roomOf[i] === roomOf[c]) cells.push(i);
+            if (tile[i] === TILE_FLOOR && !liquid[i] && !used.has(i) && !solid.has(i) && !bridge[i] && roomOf[i] === roomOf[c])
+              cells.push(i);
             else blocked++;
           }
         if (blocked > (loose ? 10 : 2)) continue;
@@ -2406,7 +2413,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
   // the glow of the void, far below the fragments
   if (stratum.k === 'abyss') {
     const vo = [];
-    for (let i = 0; i < N; i++) if (tile[i] === TC && !bridge[i]) vo.push(i);
+    for (let i = 0; i < N; i++) if (tile[i] === TILE_CHASM && !bridge[i]) vo.push(i);
     for (const i of spread(vo, 9))
       addFix(
         'abyss',
@@ -2478,7 +2485,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
   });
   // wall-mounted torches: plentiful near the surface, rare in the depths
   const addTorch = (ci: number, d: Dir): void => {
-    if (lights.length >= NSL) return;
+    if (lights.length >= MAX_STATIC_LIGHTS) return;
     const cx = ci % W,
       cz = (ci / W) | 0,
       wx = (cx + 0.5 + d[0] * 0.5) * CELL,
@@ -2499,7 +2506,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     const ri = nth(roomOf, i);
     if (ri >= 0 && nth(rooms, ri).cave) continue;
     if (rand() > (ri >= 0 ? 0.05 : 0.03) * prof.torch * (stratum.torchMul || 1)) continue;
-    const fs = D4.filter((d) => tile[i + d[0] + d[1] * W] === TW);
+    const fs = CARDINAL_DIRECTIONS.filter((d) => tile[i + d[0] + d[1] * W] === TILE_WALL);
     if (!fs.length) continue;
     let near = false;
     for (const f of fixtures) {
@@ -2523,7 +2530,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         if (must(r.theme).fix === 'brazier') addFix('brazier', i, must(r.theme).col, 1.35, 2.2, 9, '*');
         else addFix('orb', i, must(r.theme).col, 1.65, 2.0, 10, 'o');
       } else if (ch === '&') {
-        tile[i] = TF;
+        tile[i] = TILE_FLOOR;
         solid.set(i, 0.5);
         used.add(i);
         r.vstat.push(i);
@@ -2533,7 +2540,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         r.vcarpet.push(i);
         decoCell.set(i, { ch: '.', col: [0.95, 0.35, 0.32], k: 'carpet' });
       } else if (ch === '_') {
-        tile[i] = TF;
+        tile[i] = TILE_FLOOR;
         solid.set(i, 0.6);
         used.add(i);
         r.valtar.push(i);
@@ -2651,7 +2658,9 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
           liquid[i] = LQ_WATER;
           surface[i] = 0;
         }
-        const core = r.cells.filter((i) => liquid[i] === LQ_WATER && D4.every((d) => liquid[i + d[0] + d[1] * W] === LQ_WATER));
+        const core = r.cells.filter(
+          (i) => liquid[i] === LQ_WATER && CARDINAL_DIRECTIONS.every((d) => liquid[i + d[0] + d[1] * W] === LQ_WATER),
+        );
         core.forEach((i) => (liquid[i] = LQ_DEEP));
         if (flood(startI) !== countTF()) core.forEach((i) => (liquid[i] = LQ_WATER));
       }
@@ -2766,7 +2775,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         liquid[c] = 0;
         if (!okc && c !== src) continue;
         order.push(c);
-        for (const dd of D4) {
+        for (const dd of CARDINAL_DIRECTIONS) {
           const j = c + dd[0] + dd[1] * W;
           if (seen.has(j) || !walk(j) || liquid[j] || solid.has(j) || j === stI || j === startI) continue;
           seen.add(j);
@@ -2788,7 +2797,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     for (let i = W; i < N - W; i++) {
       if (liquid[i] !== LQ_LAVA) continue;
       if (
-        D4.some((d) => {
+        CARDINAL_DIRECTIONS.some((d) => {
           const l = liquid[i + d[0] + d[1] * W];
           return l === LQ_WATER || l === LQ_DEEP;
         })
@@ -2811,14 +2820,14 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     }
     fc.sort((p, q) => nth(ceil, q) - nth(ceil, p));
     const topC = fc.slice(0, Math.max(4, Math.floor(fc.length * 0.25)));
-    const nF = stratum.k === 'cavern' ? RI(1, 2) : topC.length ? 1 : 0;
+    const nF = stratum.k === 'cavern' ? randomInt(1, 2) : topC.length ? 1 : 0;
     for (const i of spread(topC, nF)) addFix('fall', i, [0.5, 0.85, 1.0], Math.min(6, nth(ceil, i) * 0.45), 1.9, 12, '|');
   }
   // ore veins in the rock (gold near the surface, gems deeper)
   const vein = new Uint8Array(N);
   if (stratum.k !== 'abyss')
     for (let i = W; i < N - W; i++) {
-      if (tile[i] !== TW || !D4.some((d) => tile[i + d[0] + d[1] * W] !== TW)) continue;
+      if (tile[i] !== TILE_WALL || !CARDINAL_DIRECTIONS.some((d) => tile[i + d[0] + d[1] * W] !== TILE_WALL)) continue;
       const x = i % W,
         y = (i / W) | 0,
         v = vnoise(x * 0.33, 9.1, y * 0.33) * 0.75 + vnoise(x * 0.9, 2.2, y * 0.9) * 0.25;
@@ -2831,7 +2840,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     const vc: [number, number, Dir][] = [];
     for (let i = W; i < N - W; i++) {
       if (!vein[i]) continue;
-      for (const d of D4) {
+      for (const d of CARDINAL_DIRECTIONS) {
         const j = i - d[0] - d[1] * W;
         if (walk(j) && !liquid[j] && !used.has(j)) {
           vc.push([j, i, d]);
@@ -2839,7 +2848,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         }
       }
     }
-    const nV = Math.min(7, Math.max(0, NSL - lights.length - 8));
+    const nV = Math.min(7, Math.max(0, MAX_STATIC_LIGHTS - lights.length - 8));
     for (const j of spread(
       vc.map((x) => x[0]),
       nV,
@@ -2856,8 +2865,8 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
   // autogenerators (after Brogue's DF_SUNLIGHT / DF_DARKNESS / STEAM_VENT)
   const darkMul = new Float32Array(N).fill(1);
   if (depth <= 5)
-    for (let k = RI(1, 3); k > 0; k--) {
-      const r = normals[RI(1, Math.max(1, normals.length - 1))];
+    for (let k = randomInt(1, 3); k > 0; k--) {
+      const r = normals[randomInt(1, Math.max(1, normals.length - 1))];
       if (!r) continue;
       const c = spread(
         r.cells.filter((i) => !used.has(i) && !liquid[i]),
@@ -2868,8 +2877,8 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       fixCell.delete(c);
     }
   if (depth >= 2)
-    for (let k = RI(1, 2); k > 0; k--) {
-      const r = rooms[RI(1, rooms.length - 1)];
+    for (let k = randomInt(1, 2); k > 0; k--) {
+      const r = rooms[randomInt(1, rooms.length - 1)];
       const c = r && r.cells.length ? pick(r.cells) : undefined;
       if (c === undefined) continue;
       const cx = c % W,
@@ -2884,8 +2893,8 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         }
     }
   if (depth >= 5)
-    for (let k = RI(1, 3); k > 0; k--) {
-      const r = rooms[RI(1, rooms.length - 1)];
+    for (let k = randomInt(1, 3); k > 0; k--) {
+      const r = rooms[randomInt(1, rooms.length - 1)];
       const c = r
         ? spread(
             r.cells.filter((i) => !used.has(i) && !liquid[i]),
@@ -2913,7 +2922,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
           if (liquid[i] || used.has(i)) continue;
           for (let fi = 0; fi < 4; fi++) {
             const j = i + nth(FD, fi)[0] + nth(FD, fi)[1] * W;
-            if (tile[j] === TW && !fixCell.has(j)) cands.push(i * 4 + fi);
+            if (tile[j] === TILE_WALL && !fixCell.has(j)) cands.push(i * 4 + fi);
           }
         }
       }
@@ -2934,7 +2943,14 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       for (const o of tg) {
         const p = i + o,
           wj = p + nth(FD, fi)[0] + nth(FD, fi)[1] * W;
-        if (tile[p] === TF && !liquid[p] && roomOf[p] === roomOf[i] && tile[wj] === TW && !fixCell.has(wj) && !engr.has(p * 4 + fi)) {
+        if (
+          tile[p] === TILE_FLOOR &&
+          !liquid[p] &&
+          roomOf[p] === roomOf[i] &&
+          tile[wj] === TILE_WALL &&
+          !fixCell.has(wj) &&
+          !engr.has(p * 4 + fi)
+        ) {
           pi = p;
           break;
         }
@@ -2951,7 +2967,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     [0.45, 0.9, 0.95],
   ];
   for (let i = 0; i < N; i++) {
-    if (tile[i] !== TF || nth(roomOf, i) >= 0 || used.has(i) || rand() > (stratum.k === 'ruins' ? 0.085 : 0.05)) continue;
+    if (tile[i] !== TILE_FLOOR || nth(roomOf, i) >= 0 || used.has(i) || rand() > (stratum.k === 'ruins' ? 0.085 : 0.05)) continue;
     let near = false;
     for (const f of fixtures) {
       if (Math.hypot(f.x / CELL - ((i % W) + 0.5), f.z / CELL - (((i / W) | 0) + 0.5)) < 7) {
@@ -2969,12 +2985,12 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     cellLW.fill(0);
     for (let i = 0; i < N; i++) {
       let ref = i;
-      if (tile[i] === TW) {
+      if (tile[i] === TILE_WALL) {
         ref = -1;
-        for (const d of D4) {
+        for (const d of CARDINAL_DIRECTIONS) {
           const x = (i % W) + d[0],
             y = ((i / W) | 0) + d[1];
-          if (x >= 0 && y >= 0 && x < UW && y < UH && tile[y * W + x] !== TW) {
+          if (x >= 0 && y >= 0 && x < UW && y < UH && tile[y * W + x] !== TILE_WALL) {
             ref = y * W + x;
             break;
           }
@@ -2988,7 +3004,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
   bakeCellLights();
   // tall vegetation (after Brogue's foliage and fungus forests): blocks sight, hides whoever stands in it, flattens when walked through
   for (let i = W; i < N - W; i++) {
-    if (tile[i] !== TF || liquid[i] || i === startI || i === stI || vaultCell[i]) continue;
+    if (tile[i] !== TILE_FLOOR || liquid[i] || i === startI || i === stI || vaultCell[i]) continue;
     const sf = surface[i],
       x = i % W,
       y = (i / W) | 0,
@@ -3008,7 +3024,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
   // brimstone near lava: flares up when stepped on (after Brogue)
   if (depth >= 4 || (stratum.realm && realm && realm.key === 'volcano')) {
     for (let i = W; i < N - W; i++) {
-      if (tile[i] !== TF || liquid[i] || surface[i] === SF_FOLIAGE || i === startI) continue;
+      if (tile[i] !== TILE_FLOOR || liquid[i] || surface[i] === SF_FOLIAGE || i === startI) continue;
       let nearL = false;
       for (let dy = -3; dy <= 3 && !nearL; dy++)
         for (let dx = -3; dx <= 3; dx++) {
@@ -3062,7 +3078,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
   const avail: Horde[] = hordes
     ? HORDES.filter((H) => hordes.includes(H.lead))
     : HORDES.filter((H) => depth >= nth(H.d, 0) && depth <= nth(H.d, 1));
-  const areaK = clamp((UW * UH) / (MW * MH), 0.3, 1) * (trials.includes('fury') ? 1.25 : 1),
+  const areaK = clamp((UW * UH) / (MAP_WIDTH * MAP_HEIGHT), 0.3, 1) * (trials.includes('fury') ? 1.25 : 1),
     nH = Math.max(
       2,
       Math.round(
@@ -3085,8 +3101,8 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         break;
       }
     }
-    const room = rooms[RI(1, rooms.length - 1)],
-      i = room && room.cells.length && rand() < 0.85 ? pick(room.cells) : RI(0, N - 1);
+    const room = rooms[randomInt(1, rooms.length - 1)],
+      i = room && room.cells.length && rand() < 0.85 ? pick(room.cells) : randomInt(0, N - 1);
     if (!okCell(i)) continue;
     taken.add(i);
     spawns.push({ key: H.lead, cx: i % W, cz: (i / W) | 0, g: gid, lead: true });
@@ -3098,7 +3114,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         const c = nth(q, h),
           dd = must(seen.get(c));
         if (dd >= 4) continue;
-        for (const d of D4) {
+        for (const d of CARDINAL_DIRECTIONS) {
           const j = c + d[0] + d[1] * W;
           if (seen.has(j) || !walk(j)) continue;
           seen.set(j, dd + 1);
@@ -3108,7 +3124,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       }
     }
     for (const [fk, mn, mx] of H.fol) {
-      const n = RI(mn, mx);
+      const n = randomInt(mn, mx);
       for (let k = 0; k < n && nearC.length; k++) {
         const j = nth(nearC.splice(Math.floor(rand() * nearC.length), 1), 0);
         taken.add(j);
@@ -3120,20 +3136,20 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
   // schools of glowing fish in lakes and rivers
   {
     const wc: number[] = [];
-    for (let i = 0; i < N; i++) if (tile[i] === TF && (liquid[i] === LQ_WATER || liquid[i] === LQ_DEEP)) wc.push(i);
+    for (let i = 0; i < N; i++) if (tile[i] === TILE_FLOOR && (liquid[i] === LQ_WATER || liquid[i] === LQ_DEEP)) wc.push(i);
     if (wc.length >= 12)
       for (const c of spread(wc, Math.min(3, Math.floor(wc.length / 70) + 1))) {
         const q = [c],
           seen = new Set([c]);
         for (let h = 0; h < q.length && q.length < 12; h++)
-          for (const d of D4) {
+          for (const d of CARDINAL_DIRECTIONS) {
             const j = nth(q, h) + d[0] + d[1] * W;
-            if (!seen.has(j) && tile[j] === TF && (liquid[j] === LQ_WATER || liquid[j] === LQ_DEEP)) {
+            if (!seen.has(j) && tile[j] === TILE_FLOOR && (liquid[j] === LQ_WATER || liquid[j] === LQ_DEEP)) {
               seen.add(j);
               q.push(j);
             }
           }
-        for (let k = 0; k < RI(3, 5) && q.length; k++) {
+        for (let k = 0; k < randomInt(3, 5) && q.length; k++) {
           const j = nth(q.splice(Math.floor(rand() * q.length), 1), 0);
           spawns.push({ key: 'f', cx: j % W, cz: (j / W) | 0, g: -1, lead: true });
         }
@@ -3146,7 +3162,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     if (mc.length >= 10)
       for (const c of spread(mc, Math.min(3, Math.floor(mc.length / 35) + 1))) {
         const near = mc.filter((j) => Math.abs((j % W) - (c % W)) + Math.abs(((j / W) | 0) - ((c / W) | 0)) <= 3);
-        for (let k = 0; k < RI(3, 5) && near.length; k++) {
+        for (let k = 0; k < randomInt(3, 5) && near.length; k++) {
           const j = nth(near.splice(Math.floor(rand() * near.length), 1), 0);
           spawns.push({ key: 'h', cx: j % W, cz: (j / W) | 0, g: -1, lead: true });
         }
@@ -3154,7 +3170,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
   }
   // shriekers keep watch in dark corners, often beside a sleeping horde
   if (depth >= 2 || stratum.branch || stratum.realm) {
-    const nS = RI(2, 4);
+    const nS = randomInt(2, 4);
     for (let k = 0; k < nS; k++) {
       let c = -1;
       if (rand() < 0.5 && spawns.length) {
@@ -3170,7 +3186,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       }
       if (c < 0) {
         for (let t2 = 0; t2 < 40; t2++) {
-          const j = RI(0, N - 1);
+          const j = randomInt(0, N - 1);
           if (okCell(j) && !liquid[j] && nth(roomOf, j) >= 0) {
             c = j;
             break;
@@ -3191,10 +3207,10 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     for (let i = W; i < N - W; i++) {
       if (!walk(i) || liquid[i] || i === stI || nth(dist, i) < 10 || bridge[i]) continue;
       let n = 0;
-      for (const d of D4) if (walk(i + d[0] + d[1] * W)) n++;
+      for (const d of CARDINAL_DIRECTIONS) if (walk(i + d[0] + d[1] * W)) n++;
       if (n <= (dense ? 3 : 2)) narrow.push(i);
     }
-    for (const c of spread(narrow, dense ? RI(4, 6) : rand() < 0.5 ? 1 : 2)) {
+    for (const c of spread(narrow, dense ? randomInt(4, 6) : rand() < 0.5 ? 1 : 2)) {
       const g = gid++;
       const q = [c],
         seen = new Map([[c, 0]]);
@@ -3202,7 +3218,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         const x = nth(q, h),
           dd = must(seen.get(x));
         if (dd >= 6) continue;
-        for (const d of D4) {
+        for (const d of CARDINAL_DIRECTIONS) {
           const j = x + d[0] + d[1] * W;
           if (seen.has(j) || !walk(j)) continue;
           seen.set(j, dd + 1);
@@ -3216,12 +3232,12 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         let n = 0;
         const ew = walk(i + 1) && walk(i - 1),
           ns = walk(i + W) && walk(i - W);
-        for (const d of D4) if (walk(i + d[0] + d[1] * W)) n++;
+        for (const d of CARDINAL_DIRECTIONS) if (walk(i + d[0] + d[1] * W)) n++;
         if (n > 2 && !dense && rand() < 0.7) continue;
         webs.push({ i, ax: ew && !ns ? 0 : 1, gone: false });
         nW++;
       }
-      for (let k = 0; k < RI(1, 2); k++) {
+      for (let k = 0; k < randomInt(1, 2); k++) {
         const sc = cand.filter((i) => okCell(i) && !webs.some((w) => w.i === i));
         if (!sc.length) break;
         const j = nth(sc, Math.floor(rand() * sc.length));
@@ -3260,7 +3276,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
             return d >= r0 && d <= r1 && okCell(i) && !liquid[i];
           });
         const sit = ring(1, 2.3);
-        for (let k = 0; k < RI(3, 5) && sit.length; k++) {
+        for (let k = 0; k < randomInt(3, 5) && sit.length; k++) {
           const j = nth(sit.splice(Math.floor(rand() * sit.length), 1), 0);
           taken.add(j);
           spawns.push({ key: 's', cx: j % W, cz: (j / W) | 0, g, lead: k === 0, camp: c });
@@ -3270,7 +3286,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
             Math.atan2(((a / W) | 0) - ((c / W) | 0), (a % W) - (c % W)) - Math.atan2(((b / W) | 0) - ((c / W) | 0), (b % W) - (c % W)),
         );
         const route = loop.filter((_, k) => k % Math.max(1, Math.floor(loop.length / 8)) === 0);
-        for (let k = 0; k < RI(1, 2) && route.length > 2; k++) {
+        for (let k = 0; k < randomInt(1, 2) && route.length > 2; k++) {
           const j = route[Math.floor(rand() * route.length)];
           if (!okCell(j)) continue;
           taken.add(j);
@@ -3287,14 +3303,14 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
   // ancient machines keep the ruins tidy (after Cogmind)
   if (stratum.k === 'ruins' || stratum.k === 'fortress' || (stratum.realm && realm && realm.key === 'lab')) {
     const plan: [string, number][] = [
-      ['Rc', RI(1, 2)],
+      ['Rc', randomInt(1, 2)],
       ['Re', 1],
-      ['Rw', RI(1, 2)],
+      ['Rw', randomInt(1, 2)],
     ];
     for (const [key, n] of plan)
       for (let k = 0; k < n; k++) {
         for (let t2 = 0; t2 < 40; t2++) {
-          const j = RI(0, N - 1);
+          const j = randomInt(0, N - 1);
           if (okCell(j) && !liquid[j] && nth(roomOf, j) >= 0) {
             taken.add(j);
             spawns.push({ key, cx: j % W, cz: (j / W) | 0, g: key === 'Rw' ? gid++ : -1, lead: true });
@@ -3307,7 +3323,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
   {
     const cnt = (lq: number): number[] => {
       const a: number[] = [];
-      for (let i = 0; i < N; i++) if (tile[i] === TF && liquid[i] === lq && !taken.has(i)) a.push(i);
+      for (let i = 0; i < N; i++) if (tile[i] === TILE_FLOOR && liquid[i] === lq && !taken.has(i)) a.push(i);
       return a;
     };
     const put = (key: string, arr: readonly number[], n: number): void => {
@@ -3321,21 +3337,21 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       lava = cnt(LQ_LAVA);
     if (depth >= 2 && bog.length >= 15) put('B', bog, bog.length > 60 ? 2 : 1);
     if (depth >= 3 && deep.length >= 25 && rand() < 0.6) {
-      const shore = deep.filter((i) => D4.some((d) => walk(i + d[0] + d[1] * W) && !liquid[i + d[0] + d[1] * W]));
+      const shore = deep.filter((i) => CARDINAL_DIRECTIONS.some((d) => walk(i + d[0] + d[1] * W) && !liquid[i + d[0] + d[1] * W]));
       put('N', shore.length ? shore : deep, 1);
     }
     if (depth >= 5 && deep.length >= 60 && rand() < 0.5)
       put(
         'K',
-        deep.filter((i) => D4.every((d) => liquid[i + d[0] + d[1] * W] === LQ_DEEP)),
+        deep.filter((i) => CARDINAL_DIRECTIONS.every((d) => liquid[i + d[0] + d[1] * W] === LQ_DEEP)),
         1,
       );
     if (depth >= 4 && lava.length >= 20) put('l', lava, lava.length > 300 ? 2 : 1);
   }
   if ((stratum.k === 'ruins' || stratum.k === 'fortress') && depth >= 6) {
-    for (let k = 0; k < RI(1, 2); k++)
+    for (let k = 0; k < randomInt(1, 2); k++)
       for (let t2 = 0; t2 < 40; t2++) {
-        const j = RI(0, N - 1);
+        const j = randomInt(0, N - 1);
         if (okCell(j) && !liquid[j] && nth(roomOf, j) >= 0 && nth(rooms, nth(roomOf, j)).cells.length > 20) {
           taken.add(j);
           spawns.push({ key: 'Y', cx: j % W, cz: (j / W) | 0, g: gid++, lead: true });
@@ -3362,16 +3378,16 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       LORD = LORDS[bk];
     if (LORD) {
       lordType = {
-        ...lookup(MTYPES, LORD.base),
+        ...lookup(monsterTypes, LORD.base),
         sk: LORD.base,
         name: LORD.name,
         scale: LORD.scale,
         verb: LORD.verb,
         boss: true,
         solid: true,
-        col: LORD.base === 'L' ? [0.75, 0.9, 1.0] : lookup(MTYPES, LORD.base).col,
+        col: LORD.base === 'L' ? [0.75, 0.9, 1.0] : lookup(monsterTypes, LORD.base).col,
         // 元は ({ crypt: null, … } as …)[bk] || 元の生き物の look。表の値はどれも null なので、いつも元の生き物の look になる
-        look: lookup(MTYPES, LORD.base).look,
+        look: lookup(monsterTypes, LORD.base).look,
       };
       if (bk === 'lair') {
         lordType.form = 'olddragon';
@@ -3399,7 +3415,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         if (d < 36 || d > 144 || taken.has(i)) continue;
         const okL =
           LORD.base === 'K'
-            ? liquid[i] === LQ_DEEP && D4.every((dd) => liquid[i + dd[0] + dd[1] * W] === LQ_DEEP)
+            ? liquid[i] === LQ_DEEP && CARDINAL_DIRECTIONS.every((dd) => liquid[i + dd[0] + dd[1] * W] === LQ_DEEP)
             : walk(i) && !liquid[i] && !solid.has(i);
         if (okL) near.push(i);
       }
@@ -3512,11 +3528,11 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
   }
   let sy = 0,
     bl = -1;
-  for (const d of D4) {
+  for (const d of CARDINAL_DIRECTIONS) {
     let l = 0,
       x = nth(rooms, 0).cx,
       y = nth(rooms, 0).cy;
-    while (tile[(y + d[1]) * W + x + d[0]] === TF && l < 20) {
+    while (tile[(y + d[1]) * W + x + d[0]] === TILE_FLOOR && l < 20) {
       x += d[0];
       y += d[1];
       l++;
@@ -3527,7 +3543,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     }
   }
   let floorCount = 0;
-  for (let i = 0; i < N; i++) if (tile[i] === TF || tile[i] === TP) floorCount++;
+  for (let i = 0; i < N; i++) if (tile[i] === TILE_FLOOR || tile[i] === TILE_PILLAR) floorCount++;
   // a vault behind a portcullis, opened by a lever somewhere else on the level
   let gate: Gate | null = null;
   if (!stratum.special && !stratum.realm && stratum.k !== 'abyss' && stratum.k !== 'magma' && rand() < 0.55) {
@@ -3548,7 +3564,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       const set = new Set(r.cells),
         ent = new Set<number>();
       for (const i of r.cells)
-        for (const d of D4) {
+        for (const d of CARDINAL_DIRECTIONS) {
           const j = i + d[0] + d[1] * W;
           if (!set.has(j) && walk(j)) ent.add(j);
         }
@@ -3560,12 +3576,12 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       if (seal.some((j) => j === stI || j === startI || nth(doorAt, j) >= 0 || used.has(j))) continue;
       const inside = r.cells.filter((i) => walk(i)).length,
         sv = nth(tile, e);
-      for (const j of seal) tile[j] = TW;
-      tile[e] = TW;
+      for (const j of seal) tile[j] = TILE_WALL;
+      tile[e] = TILE_WALL;
       const ok = flood(startI) === countTF() - inside;
       tile[e] = sv;
       if (!ok) {
-        for (const j of seal) tile[j] = TF;
+        for (const j of seal) tile[j] = TILE_FLOOR;
         continue;
       }
       if (spawns.some((sp) => set.has(sp.cz * W + sp.cx)))
@@ -3573,7 +3589,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       const lc: [number, Dir][] = [];
       for (let i = W; i < N - W; i++) {
         if (!walk(i) || liquid[i] || set.has(i) || i === e || used.has(i) || cd(i, e) < 100) continue;
-        const d = D4.find((dd) => tile[i + dd[0] + dd[1] * W] === TW);
+        const d = CARDINAL_DIRECTIONS.find((dd) => tile[i + dd[0] + dd[1] * W] === TILE_WALL);
         if (d) lc.push([i, d]);
       }
       if (!lc.length) continue;
@@ -3598,16 +3614,16 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         if (walk(i) && !liquid[i] && !used.has(i) && i !== stI && i !== startI && cd(i, startI) > 49) all.push(i);
       for (let t2 = 0; t2 < 300 && !gate && all.length; t2++) {
         const f = nth(all, Math.floor(rand() * all.length)),
-          d = nth(D4, Math.floor(rand() * 4)),
+          d = nth(CARDINAL_DIRECTIONS, Math.floor(rand() * 4)),
           fx = f % W,
           fz = (f / W) | 0,
           cxN = fx + d[0] * 3,
           czN = fz + d[1] * 3;
         if (cxN < 3 || czN < 3 || cxN > UW - 4 || czN > UH - 4) continue;
-        let solidAll = tile[f + d[0] + d[1] * W] === TW;
+        let solidAll = tile[f + d[0] + d[1] * W] === TILE_WALL;
         for (let dz = -2; dz <= 2 && solidAll; dz++)
           for (let dx = -2; dx <= 2; dx++) {
-            if (tile[(czN + dz) * W + cxN + dx] !== TW) {
+            if (tile[(czN + dz) * W + cxN + dx] !== TILE_WALL) {
               solidAll = false;
               break;
             }
@@ -3615,13 +3631,13 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         if (!solidAll) continue;
         const e = f + d[0] + d[1] * W,
           cells: number[] = [];
-        tile[e] = TF;
-        ceil[e] = BASE_H;
+        tile[e] = TILE_FLOOR;
+        ceil[e] = CEILING_HEIGHT;
         for (let dz = -1; dz <= 1; dz++)
           for (let dx = -1; dx <= 1; dx++) {
             const j = (czN + dz) * W + cxN + dx;
-            tile[j] = TF;
-            ceil[j] = BASE_H;
+            tile[j] = TILE_FLOOR;
+            ceil[j] = CEILING_HEIGHT;
             cells.push(j);
           }
         const ri = rooms.length;
@@ -3637,11 +3653,11 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         const lc: [number, Dir][] = [];
         for (let i = W; i < N - W; i++) {
           if (!walk(i) || liquid[i] || cells.includes(i) || i === e || used.has(i) || cd(i, e) < 100) continue;
-          const dd = D4.find((q) => tile[i + q[0] + q[1] * W] === TW);
+          const dd = CARDINAL_DIRECTIONS.find((q) => tile[i + q[0] + q[1] * W] === TILE_WALL);
           if (dd) lc.push([i, dd]);
         }
         if (!lc.length) {
-          for (const j of cells.concat([e])) tile[j] = TW;
+          for (const j of cells.concat([e])) tile[j] = TILE_WALL;
           rooms.pop();
           continue;
         }
@@ -3659,16 +3675,16 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         if (walk(i) && !liquid[i] && !used.has(i) && i !== stI && i !== startI && cd(i, startI) > 49) all.push(i);
       for (let t2 = 0; t2 < 400 && !gate && all.length; t2++) {
         const f = nth(all, Math.floor(rand() * all.length)),
-          d = nth(D4, Math.floor(rand() * 4)),
+          d = nth(CARDINAL_DIRECTIONS, Math.floor(rand() * 4)),
           e = f + d[0] + d[1] * W,
           c = f + d[0] * 2 + d[1] * W * 2,
           ccx = c % W,
           ccz = (c / W) | 0;
-        if (ccx < 2 || ccz < 2 || ccx > UW - 3 || ccz > UH - 3 || tile[e] !== TW) continue;
+        if (ccx < 2 || ccz < 2 || ccx > UW - 3 || ccz > UH - 3 || tile[e] !== TILE_WALL) continue;
         let ok = true;
         for (let dz = -1; dz <= 1 && ok; dz++)
           for (let dx = -1; dx <= 1; dx++) {
-            if (tile[(ccz + dz) * W + ccx + dx] !== TW) {
+            if (tile[(ccz + dz) * W + ccx + dx] !== TILE_WALL) {
               ok = false;
               break;
             }
@@ -3677,13 +3693,13 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         const lc: [number, Dir][] = [];
         for (let i = W; i < N - W; i++) {
           if (!walk(i) || liquid[i] || i === e || used.has(i) || cd(i, e) < 100) continue;
-          const dd = D4.find((q) => tile[i + q[0] + q[1] * W] === TW);
+          const dd = CARDINAL_DIRECTIONS.find((q) => tile[i + q[0] + q[1] * W] === TILE_WALL);
           if (dd) lc.push([i, dd]);
         }
         if (!lc.length) continue;
-        tile[e] = TF;
-        tile[c] = TF;
-        ceil[e] = ceil[c] = BASE_H;
+        tile[e] = TILE_FLOOR;
+        tile[c] = TILE_FLOOR;
+        ceil[e] = ceil[c] = CEILING_HEIGHT;
         const ri = rooms.length;
         rooms.push(
           newRoom(ccx, ccz, 1, 1, 'rect', {
@@ -3706,7 +3722,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
   const traps: Trap[] = [];
   if (depth >= 2 && !stratum.special) {
     const types = ['alarm', 'net', 'methane', 'flood'].concat(stratum.k !== 'abyss' ? ['trapdoor'] : []),
-      nT = RI(2, 4) + (depth >= 6 ? 1 : 0),
+      nT = randomInt(2, 4) + (depth >= 6 ? 1 : 0),
       cand: number[] = [];
     for (let i = W; i < N - W; i++) {
       if (
@@ -3739,7 +3755,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         for (let h = 0; h < q.length && order.length < 40; h++) {
           const c = nth(q, h);
           order.push(c);
-          for (const d of D4) {
+          for (const d of CARDINAL_DIRECTIONS) {
             const j = c + d[0] + d[1] * W;
             if (seen.has(j) || !walk(j) || liquid[j] || solid.has(j) || j === stI) continue;
             seen.add(j);
@@ -3794,14 +3810,14 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
   // あふれる溶岩の順（部屋の裂け目と火口）から、道を切るマスを外す：選んだ後に置いた柱や置物も壁とみなし、全部が流れた後でも、
   // 残りの床がどこも歩いて行けるようにする（外したマスの先で、流れのつながらないマスも外す）。乱数は引かない
   {
-    const posts = [...solid.keys()].filter((i) => tile[i] === TF),
+    const posts = [...solid.keys()].filter((i) => tile[i] === TILE_FLOOR),
       lava: number[] = [];
-    for (const i of posts) tile[i] = TP;
+    for (const i of posts) tile[i] = TILE_PILLAR;
     let lost = countTF() - flood(startI);
     const trim = (src: number, order: number[]): number[] => {
       const kept = new Set<number>();
       for (const c of order) {
-        if (c !== src && !D4.some((d) => kept.has(c + d[0] + d[1] * W))) continue;
+        if (c !== src && !CARDINAL_DIRECTIONS.some((d) => kept.has(c + d[0] + d[1] * W))) continue;
         const was = nth(liquid, c);
         liquid[c] = LQ_LAVA;
         const now = countTF() - flood(startI);
@@ -3819,7 +3835,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       if (r.mdata?.type === 'lavaflow' && r.mdata.order && r.mdata.src !== undefined) r.mdata.order = trim(r.mdata.src, r.mdata.order);
     for (const e of erupts) e.order = trim(e.src, e.order);
     for (let k = lava.length - 2; k >= 0; k -= 2) liquid[nth(lava, k)] = nth(lava, k + 1);
-    for (const i of posts) tile[i] = TF;
+    for (const i of posts) tile[i] = TILE_FLOOR;
   }
   // the deepest place: a high vault over the bottom, so the last shadow stands under its own dark sky
   if (depth === FINAL_DEPTH && !branch && !realm) {
@@ -3893,5 +3909,5 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
 }
 /** 生成の結果（階・その階の主の種類・忘れられた獣） */
 export type GenResult = ReturnType<typeof generateLevel>;
-/** 生成した階（here.D に入る物） */
+
 export type Level = GenResult['level'];

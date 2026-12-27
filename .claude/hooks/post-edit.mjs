@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// PostToolUse（Edit / Write / MultiEdit）：編集した JS・TypeScript をその場で確かめる。
-// 構文エラー・型のエラー・lint のエラーがあれば exit 2 で Claude に返し、すぐ直させる。警告では止めない。
+// Claude Code に修正を促す終了コードは 2。警告だけなら編集を止めない。
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, extname } from 'node:path';

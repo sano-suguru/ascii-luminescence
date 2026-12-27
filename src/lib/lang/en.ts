@@ -1,4 +1,4 @@
-// 英語の文の表。鍵は日本語の文（src/lib/lang.ts の splitKey が、先頭の色付きの文字や枠を除いた物）、値は英語。
+// 英語の文の表。鍵は日本語の文（splitKey が、先頭の色付きの文字や枠を除いた物）、値は英語。
 // 差し込む所は {0}・{1}…（数は、日本語の文の中での順番。英語では、置く順番を変えてよい）。英語だけの印：
 //   {the 0}・{The 0}・{a 0}・{A 0}  冠詞を付ける（大文字で始まる物は固有の名前として、付けない）。{Cap 0}  初めの文字を大文字にする
 // 直訳しない。遊ぶ人が英語で初めから書かれたと感じる文にする。言葉の決まり：
@@ -9,13 +9,13 @@
 // 生き物と技の名前は小文字（文の中で冠詞が付く）、武器・ルーン・護符・場所の名前は大文字で始める。
 // 装備の枠は14マスなので、武器の名前は13文字まで、ルーンの短い名前（跳返・連鎖など）は、値と合わせて9文字ほどまで。
 export const EN: Readonly<Record<string, string>> = {
-  // acts.ts
+  // 敵の予兆
   '転がって{0}の{1}をかわした！': "You rolled clear of {the 0}'s {1}!",
   '{0}の{1}': "{0}'s {1}",
   '{0}の目の色が変わった。攻めが激しくなる！': "{The 0}'s eyes change. Its attacks grow fiercer!",
   '糸を伝った火に巻かれて、{0}がもがいている！': '{The 0} writhes as fire races along the threads!',
   '{0}は壁にぶつかり、目を回している！': '{The 0} slams into the wall and reels!',
-  // altars.ts
+  // 祭壇
   '{0}<b style="color:#ff9aa8">+</b> 体力 {1} → {2}': '{0}<b style="color:#ff9aa8">+</b> HP {1} → {2}',
   癒し: 'Heal',
   枠を開ける: 'Open slot',
@@ -52,17 +52,17 @@ export const EN: Readonly<Record<string, string>> = {
   右: 'right',
   '{0}手に宿った': 'It settles into your {0} hand',
   '{0}を手にした。{1}。': 'You took {0}. {1}.',
-  // bodies/auras.ts
+  // 敵の周囲の演出
   炎の息: 'fire breath',
   '黒い海から上がった、七つの首と十本の角の獣': 'A beast with seven heads and ten horns, risen from the black sea',
   '六枚の羽が裂け、六本の首になって伸びていく。王は、黒い海へ沈んだ。':
     'The six wings split and stretch into six necks. The king sinks into the black sea.',
   '{0}{1}の影が、七本目の首になって、海から上がった。': 'The shadow of {0} {1} rises from the sea as the seventh head.',
-  // bodies/build.ts
+  // 生き物の姿
   見張り: 'sentry',
   大蛇: 'serpent',
   竜: 'dragon',
-  // bodies/lastking.ts
+  // 王の影
   急降下の突き: 'plunging thrust',
   剣の薙ぎ: 'sword sweep',
   羽の雨: 'rain of feathers',
@@ -73,7 +73,7 @@ export const EN: Readonly<Record<string, string>> = {
   踏みつけ: 'stomp',
   突進: 'charge',
   続けて噛みつき: 'flurry of bites',
-  // bodies/lords.ts
+  // 主
   獣: 'beast',
   六本脚の: 'six-legged',
   燃える鱗の: 'burning-scaled',
@@ -85,7 +85,7 @@ export const EN: Readonly<Record<string, string>> = {
   翼なき: 'wingless',
   'その名は、年代記の隅にだけ記されている。': 'Its name survives only in a corner of the chronicle.',
   '洞窟の奥で、身じろぎもせずに眠っている': 'Asleep deep in the cave, perfectly still',
-  // combat.ts
+  // 戦闘
   '<b style="color:#ffe9a8">反応を見つけた：{0}</b>（{1}）。{2}': '<b style="color:#ffe9a8">Reaction found: {0}</b> ({1}). {2}',
   炎: 'flames',
   '{0}が崩れ落ちた。その胸の奥から、ひとつの光がこぼれ落ちた。': '{The 0} collapses. A single light spills from its chest.',
@@ -101,7 +101,7 @@ export const EN: Readonly<Record<string, string>> = {
   '{0}が崩れ落ちた。骨はまだ、かすかに震えている。': '{The 0} collapses. The bones are still trembling.',
   '{0}で {1} のダメージを受けた。': '{The 0} hit you for {1}.',
   '転がって{0}の攻撃をかわした！': "You rolled clear of {the 0}'s attack!",
-  // creatures.ts
+  // 生き物
   ネズミ: 'rat',
   物陰をちょろちょろと走り回っている: 'Scurrying from shadow to shadow',
   コボルト: 'kobold',
@@ -185,7 +185,7 @@ export const EN: Readonly<Record<string, string>> = {
   '光の輪をいただき、翼をゆっくりと打って宙に浮かんでいる': 'Hovering on slow wings beneath a ring of light',
   ファントム: 'phantom',
   '姿は見えず、空気だけが揺らいでいる': 'Nothing to see but a shimmer in the air',
-  // events.ts
+  // 部屋の出来事
   '彫像が崩れ、{0}の姿へと組み直された！': 'The statue crumbles, then rebuilds itself as {the 0}!',
   '足元で低い地鳴りが響く。床のひび割れが広がっていく……': 'A low rumble underfoot. The cracks in the floor are spreading…',
   '轟音とともに床が崩れ落ちた！ 穴の底に、下の階層の光が見える。':
@@ -209,17 +209,17 @@ export const EN: Readonly<Record<string, string>> = {
   '網から抜け出した。': 'You are free of the net.',
   '壁のレバーを引いた。どこか遠くで、鉄格子が軋みながら上がっていく音がした。':
     'You pull the lever. Somewhere far off, iron bars grind upward.',
-  // fixtures.ts
+  // 仕掛け
   'ブラッドワートの実が弾け、温かな赤い光の粒が舞い上がった。': 'The bloodwort bursts, and warm red motes of light drift up.',
   'クモの巣が、ぱちぱちと音を立てて燃え落ちた。': 'The web crackles and burns away.',
   '光る糸に絡まった！ 巣全体が震えている……。炎なら、糸を焼き払える。':
     'You are caught in glowing threads! The whole web is trembling… Fire would burn them away.',
-  // foeshots.ts
+  // 敵の飛び道具
   '刃で{0}の{1}を斬り返した！': "Your blade sent {the 0}'s {1} back at it!",
   光の矢: 'bolt of light',
   '{0}の光の矢が刺さった。撃つ前の光を見て、転がってかわせる。':
     "{The 0}'s bolt of light hit you. Watch for the glow before it fires, then roll clear.",
-  // gallery.ts
+  // 図鑑と試しの間
   王の影: 'the Shadow of the King',
   '六枚の羽を広げて宙に浮き、長い剣を下へ向けて、光の届かない底で待っている':
     'It hovers on six spread wings, sword pointed down, waiting where no light reaches',
@@ -247,7 +247,7 @@ export const EN: Readonly<Record<string, string>> = {
     '</b> to swap weapons, runes and charms freely (swaps are instant here).',
   '<span class="lab">的の人形は動かず、何度倒れても起き上がる。頭の上の数字は、直前に与えたダメージの合計。メニューからタイトルへ戻れる。':
     '<span class="lab">The dummies never move and always get back up. The number overhead is your recent total damage. Return to the title from the menu.',
-  // generate.ts
+  // 迷宮の生成
   '天井の高みまで、無数の灯が整然と並んでいる。': 'Countless lamps hang in perfect rows, all the way up to the heights of the ceiling.',
   '{0}の民が集った大広間の跡。柱だけが、いまも天井を支えている。':
     'The ruins of a great hall where the people of {0} once gathered. Only the pillars still hold up the roof.',
@@ -273,7 +273,7 @@ export const EN: Readonly<Record<string, string>> = {
     'A small vault behind iron bars. The heirloom of an ancient king glows quietly on its pedestal.',
   '鉄格子の奥の壁龕。古の王の遺品が、ひっそりと光っている。':
     'An alcove behind iron bars. The heirloom of an ancient king glows there, all but forgotten.',
-  // ground.ts
+  // 地形
   '{0}が甲高い叫び声を上げた！{1}': '{The 0} lets out a piercing shriek!{1}',
   '周りの獣たちが目を覚ます。': ' Beasts all around are waking.',
   '浮かんでいた巻物が脚を生やし、すばやく走り去った！ {0}だ。': 'The floating scroll sprouts legs and bolts! It was {a 0}.',
@@ -284,7 +284,7 @@ export const EN: Readonly<Record<string, string>> = {
   '氷が割れ、冷たい水に足が沈んだ。': 'The ice breaks, and your feet sink into freezing water.',
   '足元の硫黄が、ぼっと燃え上がった！ しばらくすると、また燃えるようになる。':
     'The brimstone underfoot flares up! After a while it will be ready to burn again.',
-  // guide.ts
+  // 初回の案内
   'が出たら、攻撃が来る合図。{0} で転がって、かわす': 'means an attack is coming. Roll clear with {0}',
   '<b>[回避]</b>': '<b>[Dodge]</b>',
   'を押し続けて溜め、照準が満ちたら離して放つ': ': hold to charge, then release when the reticle is full',
@@ -311,7 +311,7 @@ export const EN: Readonly<Record<string, string>> = {
     'The controls are in the <b>[Menu]</b>. Stand still to search for hidden things nearby',
   '操作の一覧は <b>{0}</b> の中にある。立ち止まると、辺りを調べて隠れた物に気づく':
     'The controls are in the <b>{0}</b> menu. Stand still to search for hidden things nearby',
-  // history.ts
+  // 年代記
   一: 'First',
   二: 'Second',
   三: 'Third',
@@ -349,15 +349,15 @@ export const EN: Readonly<Record<string, string>> = {
   '{0}の最期の夜、天井の星がすべて地に落ちた。': 'On the last night of {0}, every star in the ceiling fell.',
   '{0}は眠りについた。いつか目覚めると言い残して。': '{0} lay down to sleep, with a promise to wake one day.',
   '{0}{1}の戴冠を描いた彫刻。': 'A carving of the crowning of {0} {1}.',
-  // hotbar.ts
+  // 手元の操作
   '<span class="lab">付け替え</span> {0}<span class="dim">{1}': '<span class="lab">Swapping gear</span> {0}<span class="dim">{1}',
-  // hud.ts
+  // 状態表示
   暗がり: 'Darkness',
   薄明かり: 'Dim light',
   光の中: 'In the light',
-  // input.ts
+  // 入力
   'ビルド{0}': 'Build {0}',
-  // intro.ts
+  // タイトル
   恩恵: 'Boon',
   ビルド: 'Build',
   試練: 'Trial',
@@ -412,7 +412,7 @@ export const EN: Readonly<Record<string, string>> = {
   '<span class="lab">版 {0}</span>{1}': '<span class="lab">Version {0}</span>{1}',
   '<button class="sl" id="licB" type="button">[ ライセンス ]</button>': '<button class="sl" id="licB" type="button">[ Licenses ]</button>',
   '<button class="sl" id="quitB" type="button">[ 終了 ]</button>': '<button class="sl" id="quitB" type="button">[ Quit ]</button>',
-  // licence.ts・shell.ts
+  // ライセンスとアプリ
   '+-- ライセンス ---': '+-- Licenses ---',
   '<span class="lab">このゲームに入っている、ほかの人が作った物のライセンス。':
     '<span class="lab">Licenses of the fonts and code in this game.',
@@ -428,7 +428,7 @@ export const EN: Readonly<Record<string, string>> = {
   窓: 'Window',
   中断してゲームを終える: 'Save and quit',
   ゲームを終える: 'Quit game',
-  // inventory.ts
+  // 装備
   素手: 'Bare Hands',
   '×{0}（{1}%）': ' x{0} ({1}%)',
   '{0}と{1}を、交互に撃つ{2}': 'Alternates {0} and {1}: {2}',
@@ -463,7 +463,7 @@ export const EN: Readonly<Record<string, string>> = {
     'to pick, then choose a glowing slot   {0} to auto-fit   {1} to cancel/close',
   '<span class="lab">閉じると付け替えの詠唱（約1.5秒）。石碑のそばなら一瞬':
     '<span class="lab">Swapping takes about 1.5 s after you close this. Instant near a runestone',
-  // legend.ts
+  // 伝説の物
   '{0}王の燭台': "King {0}'s Candlestick",
   '{0}{1}が最後の夜にともした燭台。王国が闇に呑まれた時も、火だけは消えなかった。':
     'The candlestick {0} {1} lit on the last night. Its flame lived on, even when darkness took the kingdom.',
@@ -476,7 +476,7 @@ export const EN: Readonly<Record<string, string>> = {
   '{0}王の鏡': "King {0}'s Mirror",
   '{0}が、最後の光を映して封じた鏡。覗くと、今はない空が見える。':
     'A mirror in which the {0} sealed the last of the light. Look in, and you see a sky that is gone.',
-  // levels.ts
+  // 階の移動
   '底に着いた。光の届かない、静かな闇だ。手の中で、三つの光が震えている。':
     'You have reached the bottom, a still darkness no light can reach. In your hands, three lights are trembling.',
   '影が身をよじり、闇の中から亡霊を呼び出した。': 'The shadow twists, and calls wraiths out of the dark.',
@@ -514,7 +514,7 @@ export const EN: Readonly<Record<string, string>> = {
   落下の衝撃: 'fall',
   '+-- あ な た は 死 ん だ ---': '+-- Y O U   D I E D ---',
   '{0}の地に、またひとつ灯りが消えた。': 'In the land of {0}, one more light has gone out.',
-  // look.ts
+  // 視線の先の説明
   鍛えの祭壇: 'Forging altar',
   '今持っている武器を、ひとつ鍛えられる（特性を上げる、または足す）': 'Improves one weapon you are holding (raises a trait, or adds one)',
   先人の墓: 'Grave of a past explorer',
@@ -644,18 +644,18 @@ export const EN: Readonly<Record<string, string>> = {
   '乾いていて、よく燃える': 'Dry, and quick to burn',
   苔草: 'Moss and weeds',
   湿った床にまばらに生えている: 'Growing in patches on the damp floor',
-  // lookset.ts
+  // 視点設定
   とても遅い: 'Very slow',
   遅い: 'Slow',
   ふつう: 'Normal',
   速い: 'Fast',
   とても速い: 'Very fast',
-  // lost.ts
+  // 画面の復旧
   '[読み直す]': '[Reload]',
   '画面が途切れました。作り直しています…': 'The display was interrupted. Restoring it…',
   '画面を作り直せませんでした。ページを読み直してください。': 'The display could not be restored. Please reload the page. ',
   '探索は、この階の入り口から続けられます。': 'You can continue your run from the entrance of this level.',
-  // menu.ts
+  // メニュー
   '+-- 設定 ----------------------': '+-- Settings ----------------------',
   '<button class="row" data-k="back"><span class="mk"> </span>[戻る]</button>':
     '<button class="row" data-k="back"><span class="mk"> </span>[Back]</button>',
@@ -671,7 +671,7 @@ export const EN: Readonly<Record<string, string>> = {
   中断してタイトルへ: 'Save and quit to title',
   '本当にタイトルに戻る？（探索は終わる）': 'Really go back to the title? (the run will end)',
   '+-- メニュー --------------------': '+-- Menu --------------------',
-  // monsters.ts
+  // 敵の行動
   '{0}が炎から逃げ出した。': '{The 0} fled from the flames.',
   'どこかで{0}の群れが、あなたの匂いを嗅ぎつけた。': 'Somewhere, a pack of beasts has caught your scent: {0}.',
   '{0}が天を仰いで吠え、狼の姿に変わった！': '{The 0} howls at the sky and takes the shape of a wolf!',
@@ -693,7 +693,7 @@ export const EN: Readonly<Record<string, string>> = {
   '{0}が{1}。': 'You see {a 0}. {1}.',
   '眠っている。忍び寄って深い一撃を入れるか、そっと通り抜けるか': 'It is asleep. Creep up and strike deep, or slip past',
   '何かが、すぐ近くで空気を揺らしている……。': 'Something is stirring the air, very close by…',
-  // moves.ts
+  // 敵の技
   槍: 'spear',
   飛びかかり: 'pounce',
   霊剣: 'spectral blade',
@@ -724,7 +724,7 @@ export const EN: Readonly<Record<string, string>> = {
   毒の唾: 'poison spit',
   滑り込み: 'slither strike',
   毒の雨: 'poison rain',
-  // names.ts
+  // 名前
   火鉢: 'Brazier',
   '炎が揺れ、壁に火影を落としている': 'Its flames sway, throwing shadows on the walls',
   浮遊する水晶: 'Floating crystal',
@@ -829,7 +829,7 @@ export const EN: Readonly<Record<string, string>> = {
   '床に走る無数のひび割れから、下の階層のかすかな光が漏れている。':
     'Faint light from the level below leaks through countless cracks in the floor.',
   '石を刻んだ彫像たちが、部屋の中央を見つめている。': 'Statues carved in stone gaze at the middle of the room.',
-  // omens.ts
+  // 前兆
   '下から、湿った土と苔の匂いが上がってくる。遠くで、水の滴る音がする':
     'The smell of damp earth and moss rises from below. Water drips, far away',
   '下から、古い石の冷たい空気が流れてくる。遠くで、鐘のような響きがする':
@@ -850,7 +850,7 @@ export const EN: Readonly<Record<string, string>> = {
   '門の周りに、宙に浮かぶ文字の欠片と、魔法陣の光が漂っている': 'Fragments of writing and the light of magic circles float around the gate',
   '門の向こうから、灰と熱気が吹きつけてくる': 'Ash and hot air blow from beyond the gate',
   '階段を閉ざしていた封が、静かに解けた。': 'The seal on the stairs quietly comes undone.',
-  // padset.ts
+  // パッド設定
   まっすぐ: 'Linear',
   なめらか: 'Smooth',
   とてもなめらか: 'Very smooth',
@@ -861,7 +861,7 @@ export const EN: Readonly<Record<string, string>> = {
   強い: 'Strong',
   なし: 'None',
   あり: 'On',
-  // panels.ts
+  // 選択画面
   '恩恵（代償）': 'Boon (cost)',
   '{0}{1}<b class="rn" style="color:{2}">{3}</b> {4}{5}　<span class="lab">{6}':
     '{0}{1}<b class="rn" style="color:{2}">{3}</b> {4}{5}   <span class="lab">{6}',
@@ -883,7 +883,7 @@ export const EN: Readonly<Record<string, string>> = {
   'で決める　{0} でやめる': 'to choose   {0} to leave',
   '<span class="lab">ルーンは袋に入る。祭壇のそばでは、{0} の付け替えに詠唱はいらない':
     '<span class="lab">Runes go into your bag. Near an altar, swapping with {0} is instant',
-  // pickup.ts
+  // 拾得
   '石像の目に光が灯った。宝の番人たちが、目を覚ます。': "Light kindles in the statues' eyes. The guardians of the treasure are waking.",
   '天井が軋み、崩れ始めた。早く外へ。': 'The ceiling groans and starts to come down. Get out, quickly.',
   落石: 'falling rocks',
@@ -904,7 +904,7 @@ export const EN: Readonly<Record<string, string>> = {
   'を手にした。': 'is yours.',
   '三つの光が、手の中で同じ方へ震えている。ずっと下の、闇の底へ。':
     'The three lights in your hands all pull the same way: far down, to the darkness at the bottom.',
-  // player.ts
+  // プレイヤーの行動
   '背の高い茂みを踏み分けた。茂みは視線を遮る。獣との間に挟めば、身を隠す壁になる。踏み分けた跡は、しばらくすると元に戻る。':
     'You push into the tall thicket. It blocks the view, so keep it between you and a beast to stay hidden. Your trail will grow back before long.',
   '深い水に入った。足が届かない。ゆっくりと泳いで進む。': 'You are in deep water, out of your depth. You swim slowly on.',
@@ -914,7 +914,7 @@ export const EN: Readonly<Record<string, string>> = {
   '溶岩の熱が行く手を阻んでいる。これ以上は近づけない': "The heat of the lava stops you. You can't get any closer",
   '鉄格子が行く手を塞いでいる。どこかに開ける仕掛けがあるはずだ': 'Iron bars block the way. Something, somewhere, must open them',
   '結晶に行く手を塞がれている。光は通るが、体は通れない': "Crystals block the way. Light can pass, but you can't",
-  // progress.ts
+  // 伝承と解放
   隕鉄の小杖: 'Meteor Wand',
   '狙った所に、遅れて光の柱が降る小杖': 'A wand that calls down a pillar of light, a moment late',
   雨降らしの長弓: 'Rain Longbow',
@@ -964,10 +964,10 @@ export const EN: Readonly<Record<string, string>> = {
     'You deal {0}% more damage to burning enemies, but any that survive the burn regain 30% of their HP',
   捨て身: 'Reckless',
   '与えるダメージが {0}% 増えるが、受けるダメージも {1}% 増える': 'You deal {0}% more damage, but take {1}% more too',
-  // render.ts
+  // 描画
   'WebG Lを初期化できませんでした。ハードウェアアクセラレーションを有効にしてください。':
     'WebG L could not be started. Please turn on hardware acceleration in your browser.',
-  // results.ts
+  // 探索結果
   '深度{0}（{1}）': 'Depth {0} ({1})',
   '{0}（深度{1}）': '{0} (depth {1})',
   到達した深さ: 'Depth reached',
@@ -990,7 +990,7 @@ export const EN: Readonly<Record<string, string>> = {
   '+-- 光 は 戻 っ た ---': '+-- T H E   L I G H T   R E T U R N S ---',
   'Lv{0}　倒した敵 {1}　時間 {2}:{3}　シード {4}': 'Lv{0}   Kills {1}   Time {2}:{3}   Seed {4}',
   '{0}の地の底に、ひとつの灯りがともった。': 'Deep under the land of {0}, a single lamp is burning.',
-  // runes.ts
+  // ルーン
   '{0}が {1} つ増える': '{Cap 0}: {1} more',
   '敵を {0} 体貫く': 'Pierces {0} more',
   '壁で {0} 回跳ねる': 'Bounces off walls {0} more',
@@ -1179,13 +1179,13 @@ export const EN: Readonly<Record<string, string>> = {
   '<span class="lab">はめる所：手のルーンの枠（{0}）': '<span class="lab">Goes in: a hand\'s rune slot ({0})',
   発動は1つの手に1つまで: '1 trigger per hand',
   性質は1つの手に2種類まで: 'up to 2 elements per hand',
-  // runsave.ts
+  // 途中保存
   '{0}・Lv{1}': '{0}, Lv{1}',
-  // screens.ts
+  // 画面操作
   'マウスをドラッグして視点を動かせます。': 'Drag the mouse to look around.',
   '音量：{0}': 'Sound: {0}',
   '音楽：{0}': 'Music: {0}',
-  // settings.ts
+  // 設定
   音量: 'Sound',
   音楽: 'Music',
   画面の表示: 'On-screen display',
@@ -1202,11 +1202,11 @@ export const EN: Readonly<Record<string, string>> = {
   狙いの手助け: 'Aim assist',
   振動: 'Vibration',
   速度の表示: 'Performance info',
-  // sound.ts
+  // 音量
   大: 'High',
   中: 'Medium',
   小: 'Low',
-  // status.ts
+  // 探索中の表示
   '<span class="lab">見つかっている': '<span class="lab">Spotted',
   '<span class="lab">体力 {0}/{1}': '<span class="lab">HP {0}/{1}',
   '<span class="lab">{0} fps   文字 {1}万   描画 {2}万   生き物 {3}':
@@ -1254,7 +1254,7 @@ export const EN: Readonly<Record<string, string>> = {
   '立ち止まって辺りを見回した。{0}{1}': 'You stop and look around. {0}{1}',
   '隠された罠を{0}つ見つけた。': 'Hidden traps found: {0}. ',
   '浮かんでいた巻物が、ぴくりと動いた。': 'The floating scroll twitched.',
-  // strata.ts
+  // 層と特別な階
   石の迷宮: 'Stone Labyrinth',
   大洞窟: 'Great Caverns',
   '石の迷宮が途切れ、果てしない大洞窟が広がった。天井は遥か闇の彼方にある。':
@@ -1347,7 +1347,7 @@ export const EN: Readonly<Record<string, string>> = {
     'A goblin warren plastered with mud. It smells of hay and smoldering campfires.',
   '灼熱の大空洞に出た。溶岩の河がゆっくりと流れ、岩肌が赤く脈打っている。':
     'You come out into a huge, burning cavern. A river of lava flows slowly by, and the rock pulses red.',
-  // vaults.ts
+  // 宝物庫
   円形神殿: 'Round Temple',
   '円形の神殿に足を踏み入れた。中央の像が、静かにこちらを見下ろしている。':
     'You step into a round temple. The statue at its center looks quietly down at you.',
@@ -1390,7 +1390,7 @@ export const EN: Readonly<Record<string, string>> = {
   奈落の環: 'Ring of the Abyss',
   '円を描く裂け目に囲まれた小島。一本の道だけが、中心の灯へと続いている。':
     'A small island ringed by a circular chasm. A single path leads to the lamp at its center.',
-  // world.ts
+  // 迷宮
   '吹き抜けの遥か上から、青白い光が降り注いでいる。': 'Pale light pours down from far above, through the open shaft.',
   '広場の中央に、石を刻んだ巨像がそびえている。': 'A colossus carved in stone towers over the middle of the square.',
   '廃墟を呑み込むように、草木が生い茂っている。': 'Plants grow thick here, swallowing the ruins.',
@@ -1442,7 +1442,7 @@ export const EN: Readonly<Record<string, string>> = {
   '本道を外れて、脇道へと続く下り階段。{0}': 'Stairs down to a side path, away from the main way. {0}',
   '奥から、主の気配が濃く漂ってくる。{0}': 'The presence of a lord hangs heavy from below. {0}',
   '門の向こうに、{0}が揺らいで見える。{1}': 'Beyond the gate you glimpse {0}. {1}',
-  // wire.ts（書き置き。言葉は小文字にして文に入れる：src/lib/online.ts の noteText）
+  // 書き置き
   '{0}に気をつけろ': 'Beware of {0}',
   'この先、{0}': 'Ahead: {0}',
   '近くに{0}がある': 'Close by: {0}',
@@ -1475,7 +1475,7 @@ export const EN: Readonly<Record<string, string>> = {
   休むこと: 'a rest',
   勇気: 'courage',
   美しい眺め: 'a lovely view',
-  // echo.ts・online.ts と、「同じ世界」の画面
+  // 同じ世界
   '残り火が、手の中でふっと温かくなった。': 'The ember glows warm in your hands for a moment.',
   '残り火の仇、{0}が現れた。': "The ember's killer appears: {0}.",
   '遺された物を受け取った。': 'You take what was left behind.',

@@ -1,48 +1,45 @@
-// 早撃ちの連弩のばらつき（src/lib/combat.ts の castRapid）と、隕鉄の小杖のまわりの柱の位置（castStar）が、
-// 撃った回数の鍵の乱数（keyedRand）で決まるかの単体テスト：探索のシードと撃った回数（adv.shotN）が同じなら同じになり、
-// 見た目の乱数 mr() をいくつ引いていても変わらないこと。続けて撃つと違う並びになること
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { castRapid, castStar } from '../../src/lib/combat.ts';
 import { withVisualRand } from '../../src/lib/random.ts';
-import { adv, fight, gear, here, player } from '../../src/lib/state.ts';
-import { NCELL, TF } from '../../src/lib/world.ts';
+import { adventure, fight, gear, currentLocation, player } from '../../src/lib/state.ts';
+import { CELL_COUNT, TILE_FLOOR } from '../../src/lib/world.ts';
 
 const spec = (atk, count) => ({ h: 'R', atk, elem: null, aff: { count }, tr: {}, pow: 1 });
 const keep = {};
 beforeEach(() => {
   Object.assign(keep, {
-    D: here.D,
-    mons: here.monsters,
+    D: currentLocation.level,
+    mons: currentLocation.monsters,
     hands: gear.hands,
     player: { ...player },
-    seed: adv.runSeed,
-    shotN: adv.shotN,
-    dead: adv.dead,
+    seed: adventure.runSeed,
+    shotN: adventure.shotSequence,
+    dead: adventure.dead,
     marks: fight.marks.slice(),
     projs: fight.projs.slice(),
     laters: fight.laters.slice(),
   });
-  here.D = {
-    tile: new Uint8Array(NCELL).fill(TF),
-    ceil: new Float32Array(NCELL).fill(9),
-    doorAt: new Int16Array(NCELL).fill(-1),
+  currentLocation.level = {
+    tile: new Uint8Array(CELL_COUNT).fill(TILE_FLOOR),
+    ceil: new Float32Array(CELL_COUNT).fill(9),
+    doorAt: new Int16Array(CELL_COUNT).fill(-1),
     doors: [],
   };
-  here.monsters = [];
+  currentLocation.monsters = [];
   const hand = (w) => ({ atk: w, slots: [null, null], slotN: 2, turn: 0, elem: null, trig: null });
   gear.hands = { L: hand(null), R: hand({ uid: 1, type: 'rapid' }), B: { b0: null, b1: null } };
   Object.assign(player, { x: 50, z: 50, yaw: 0.4, pitch: 0, eye: 1.6 });
-  adv.runSeed = 12345;
-  adv.dead = false;
+  adventure.runSeed = 12345;
+  adventure.dead = false;
 });
 afterEach(() => {
-  here.D = keep.D;
-  here.monsters = keep.mons;
+  currentLocation.level = keep.D;
+  currentLocation.monsters = keep.mons;
   gear.hands = keep.hands;
   Object.assign(player, keep.player);
-  adv.runSeed = keep.seed;
-  adv.shotN = keep.shotN;
-  adv.dead = keep.dead;
+  adventure.runSeed = keep.seed;
+  adventure.shotSequence = keep.shotN;
+  adventure.dead = keep.dead;
   for (const k of ['marks', 'projs', 'laters']) {
     fight[k].length = 0;
     fight[k].push(...keep[k]);
@@ -51,7 +48,7 @@ afterEach(() => {
 
 /** shotN から連射し、遅れて撃つ矢を見た目の乱数 vis で全部撃って、矢の向きを返す */
 const rapidDirs = (shotN, vis) => {
-  adv.shotN = shotN;
+  adventure.shotSequence = shotN;
   fight.projs.length = 0;
   fight.laters.length = 0;
   withVisualRand(vis, () => {
@@ -62,7 +59,7 @@ const rapidDirs = (shotN, vis) => {
 };
 /** shotN から星を落とし、柱の位置を返す */
 const starPts = (shotN, vis) => {
-  adv.shotN = shotN;
+  adventure.shotSequence = shotN;
   fight.marks.length = 0;
   fight.laters.length = 0;
   withVisualRand(vis, () => castStar(spec('star', 3), 50, 50));
@@ -79,7 +76,7 @@ describe.each([
     expect(a).toHaveLength(n);
     expect(new Set(a.slice(1)).size).toBe(n - 1); // ばらつきが付いている（全部同じではない）
     expect(b).toEqual(a);
-    expect(adv.shotN).toBe(8);
+    expect(adventure.shotSequence).toBe(8);
     expect(run(8, () => 0.1)).not.toEqual(a);
   });
 });

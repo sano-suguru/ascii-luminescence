@@ -1,7 +1,3 @@
-// 詠唱と当たり・照準と線・術の中身・結果の画面・プレイヤーの動き・生き物の動き（src/lib/combat.ts・aim.ts・gear.ts・audio.ts・results.ts・player.ts・monsters.ts）の単体テスト。
-// 指紋は、fight-cases.mjs の場合の結果。動きを意図して変えた時は、変わり方を確かめてから作り直す（何が変わったかは、コミットと PR に書く）。
-// 階は Node で本物の迷宮を生成するので、迷宮の生成を変えると、この指紋も変わる（その時は generate.test.ts の指紋と一緒に作り直す）。
-// テストを .mjs で書くのは、偽の画面の部品・偽の Web Audio を、本物の型に合わせられないため。
 import { describe, expect, it } from 'vitest';
 import * as AIM from '../../src/lib/aim.ts';
 import * as AUDIO from '../../src/lib/audio.ts';

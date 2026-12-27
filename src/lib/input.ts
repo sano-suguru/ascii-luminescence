@@ -1,6 +1,3 @@
-// 入力：マウスを捕まえた・捕まえられなかった時の受け取りと指で遊ぶ時の土台を用意する initPointer、
-// マウスとキーの処理を用意する initInput（診断の記録もここで始める）、キーの処理 onKeyDown、次のビルドに持ち替える nextBuild（ホイールと、指の操作の [持ち替え]）、
-// 装備の画面とメニューを開け閉めする togglePack・toggleMenu（Tab・Esc とタッチのボタン）。
 import { thankNote } from './echo.ts';
 import { must, nth } from './array.ts';
 import { pressCast, releaseCast, startRoll } from './chant.ts';
@@ -18,7 +15,7 @@ import { renderMenu, returnToTitle, setMenu } from './menu.ts';
 import { closeAltar, renderAltar, renderLevelUp } from './panels.ts';
 import { saveGrave, startNewRun } from './results.ts';
 import { lockFailed, menuOnHide, menuOnUnlock, relockClick, stepSnd, tryLock, updateResume } from './screens.ts';
-import { adv, clock, gear, gfx, guide, here, keys, saved, ui } from './state.ts';
+import { adventure, clock, gear, graphics, guide, currentLocation, keys, saved, ui } from './state.ts';
 import { clearHint, cycleUi, flashHint, isPaused, renderChron, renderHelp, renderStatus, setHelp } from './status.ts';
 import { initShell } from './shell.ts';
 import { initTouch } from './touch.ts';
@@ -30,15 +27,12 @@ declare global {
     wheelT?: number;
   }
 }
-/** 描く画面（無ければ止まる） */
-const canvas = () => must(gfx.canvas, '描く画面 gfx.canvas');
+const canvas = () => must(graphics.canvas, '描く画面');
 
-/** マウスを捕まえた・捕まえられなかった時の受け取りと、指で遊ぶ時の土台を用意する */
 export function initPointer(): void {
-  // マウスを捕まえる tryLock・失敗した時 lockFailed・外れた時にメニューを開くか menuOnUnlock・「クリックで視点操作に戻る」の一言 updateResume は src/lib/screens.ts
   document.addEventListener('pointerlockchange', () => {
     const was = ui.locked;
-    ui.locked = document.pointerLockElement === gfx.canvas;
+    ui.locked = document.pointerLockElement === graphics.canvas;
     if (ui.locked) {
       ui.lockedOnce = true;
       ui.lockTries = 0;
@@ -48,7 +42,7 @@ export function initPointer(): void {
     updateResume();
   });
   document.addEventListener('pointerlockerror', lockFailed);
-  // 指で遊ぶ時の土台（src/lib/touch.ts）。指の後に出るマウスの事件を止めるので、ゲームのマウスの処理（initInput）より先に用意する
+  // 指で遊ぶ時の土台。指の後に出るマウスの事件を止めるので、ゲームのマウスの処理（initInput）より先に用意する
   initTouch({
     pack: togglePack,
     menu: toggleMenu,
@@ -70,16 +64,16 @@ function redrawKeys(): void {
   if (ui.lvlOpen) renderLevelUp();
   else if (ui.altarOpen) renderAltar();
   if (ui.helpOn) renderHelp();
-  if (adv.dead) ui.endDraw?.();
-  // 始めの案内は、消すと、次の一歩で今の書き方で出し直す（src/lib/guide.ts）
+  if (adventure.dead) ui.endDraw?.();
+  // 始めの案内は、消すと、次の一歩で今の書き方で出し直す
   if (guide.id) clearHint(guide.n);
 }
-// 次のビルドに持ち替える（ホイール・パッドの RB・指の操作の [持ち替え]。続けて回した時は 0.35 秒あける）。buildsHave は src/lib/hotbar.ts
+// ホイールを一度回しただけで複数のビルドを通り過ぎないようにする。
 export function nextBuild(): void {
   if (!ui.started || isPaused() || !gear.hands) return;
   const have = buildsHave();
-  if (!have.length || clock.time - (canvas().wheelT || -9) < 0.35) return;
-  canvas().wheelT = clock.time;
+  if (!have.length || clock.gameTimeSeconds - (canvas().wheelT || -9) < 0.35) return;
+  canvas().wheelT = clock.gameTimeSeconds;
   const pos = Math.max(0, have.indexOf(gear.buildIdx)),
     next = nth(have, (pos + 1) % have.length);
   const prev = snapHands();
@@ -117,7 +111,7 @@ function onKeyDown(e: KeyboardEvent): void {
   }
   if (e.code === 'F2') {
     e.preventDefault();
-    if (ui.started && !adv.dead && saved.DEVALL) {
+    if (ui.started && !adventure.dead && saved.unlockAll) {
       if (ui.menuOpen) setMenu(false);
       if (ui.invOpen) setInv(false);
       setDbg(!ui.dbgOpen);
@@ -144,7 +138,7 @@ function onKeyDown(e: KeyboardEvent): void {
       return;
     }
     if (ui.lvlOpen) return;
-    if (ui.started && !adv.dead && !ui.locked) {
+    if (ui.started && !adventure.dead && !ui.locked) {
       setMenu(!ui.menuOpen);
       return;
     }
@@ -156,7 +150,7 @@ function onKeyDown(e: KeyboardEvent): void {
   if (ui.started && e.code === 'KeyH') {
     cycleUi();
   }
-  if (adv.dead && (e.code === 'Enter' || e.code === 'KeyR')) {
+  if (adventure.dead && (e.code === 'Enter' || e.code === 'KeyR')) {
     startNewRun();
     return;
   }
@@ -185,10 +179,10 @@ function onKeyDown(e: KeyboardEvent): void {
 export function togglePack(): void {
   if (ui.altarOpen) {
     closeAltar(true);
-    if (ui.started && !adv.dead) setInv(true);
+    if (ui.started && !adventure.dead) setInv(true);
     return;
   }
-  if (ui.started && !adv.dead) {
+  if (ui.started && !adventure.dead) {
     if (ui.menuOpen) setMenu(false);
     setInv(!ui.invOpen);
   }
@@ -203,14 +197,13 @@ export function toggleMenu(): void {
     setInv(false);
     return;
   }
-  if (ui.lvlOpen || !ui.started || adv.dead) return;
+  if (ui.lvlOpen || !ui.started || adventure.dead) return;
   setMenu(!ui.menuOpen);
 }
-/** マウスとキーの処理を用意する（診断の記録もここで始める） */
 export function initInput(): void {
   // 結果の画面の［タイトルに戻る］（［新しい探索へ］は、結果の画面を出す所が受け取る）。新しい探索へ暗くなり始めた後は、受け取らない
   document.getElementById('death')?.addEventListener('click', (e) => {
-    if (!(e.target instanceof Element) || !e.target.closest('#toTitleB') || here.trans?.run) return;
+    if (!(e.target instanceof Element) || !e.target.closest('#toTitleB') || currentLocation.transition?.run) return;
     saveGrave();
     document.body.classList.remove('over');
     returnToTitle();
@@ -307,8 +300,8 @@ export function initInput(): void {
     }
     if (e.button === 0) pressCast('L');
     ui.dragging = true;
-    ui.lmx = e.clientX;
-    ui.lmy = e.clientY;
+    ui.lastMouseX = e.clientX;
+    ui.lastMouseY = e.clientY;
     if (!ui.locked) tryLock();
     canvas().focus();
     updateResume();
@@ -326,12 +319,12 @@ export function initInput(): void {
     if (ui.locked) {
       turnBy(e.movementX, e.movementY, mouseK(0.0022));
     } else if (ui.dragging) {
-      turnBy(e.clientX - ui.lmx, e.clientY - ui.lmy, mouseK(0.0045));
-      ui.lmx = e.clientX;
-      ui.lmy = e.clientY;
+      turnBy(e.clientX - ui.lastMouseX, e.clientY - ui.lastMouseY, mouseK(0.0045));
+      ui.lastMouseX = e.clientX;
+      ui.lastMouseY = e.clientY;
     }
   });
-  // 診断の記録（claude.ai の Artifact の中で、持ち主が開いた時だけ。src/lib/diag.ts）
+  // 診断の記録（claude.ai の Artifact の中で、持ち主が開いた時だけ）
   // 持ち主と分かったら、タイトルを描き直す（［開発用モード］と［自動で試す］を出す）
   void initDiag(() => redrawIntroLater());
   // Esc のキーを処理している間は、マウスを捕まえにいかない（ui.escKey。Esc のキーで掛けたロックは、ブラウザがすぐ外し、外れた事件でメニューが開いてしまうため）
@@ -352,7 +345,7 @@ export function initInput(): void {
     // 窓の外で離したボタンは伝わらないので、待っている手を忘れる（戻った時に、勝手に溜め始めないように）
     gear.want = [];
   });
-  // ページが隠れたら（アプリの切り替えなど）、押しているキーと指を離したことにし、溜めている詠唱を散らし、探索中ならメニューを開いて止める（src/lib/screens.ts の menuOnHide）。
+  // ページが隠れたら（アプリの切り替えなど）、押しているキーと指を離したことにし、溜めている詠唱を散らし、探索中ならメニューを開いて止める。
   // アプリ版は、隠れなくても、前面から外れただけで止める（別の画面で作業している間に、倒されないように）
   const away = (): void => {
     for (const k in keys) keys[k] = false;

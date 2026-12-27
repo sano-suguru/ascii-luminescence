@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 水の中（--floor なら床）に立つ何体かの敵の1体に雷を当て、ほかの敵へ伝わる・跳ぶところを、時間を追って写す（テスト版を組み立てて、テスト用モードで）。
-// 雷が水を伝わる見た目（src/lib/combat.ts の conductWater・chainLightning と、src/lib/fx.ts の描き方）を直す時に使う。
+// 雷が水を伝わる見た目（conductWater・chainLightning と、src/lib/fx.ts の描き方）を直す時に使う。
 //   pnpm zap                        既定（蛇の穴の水場、シード202。ゴブリンを4体）
 //   pnpm zap ゴブリン               生き物を図鑑の名前（表の鍵でもよい）で選ぶ
 //   --scene 4:202                   写す階（深さ:シード。URL の指定そのもの seed=202&branch=snake でもよい）
@@ -11,7 +11,7 @@
 //   --frames 18                     当たった後に写すフレームの数（1フレーム＝ゲームの1/30秒）
 //   --views eye,high,side           写す見え方（eye：目の高さ・high：真上に近い高い所・side：プレイヤーから見て横の、目の高さ。見え方ごとに自分のページで同じ場面を作る）
 //   --hud                           画面に重ねた表示（状態・ミニマップ・伝言・矢印など）も写す（ふだんは隠す）
-//   --hide particles,…              tick の段（src/lib/loop.ts の inPhase の名前）を止めて写す（何が光っているかの切り分けに。__test.skipPhase。稲妻の段 bolt は、遅れて当たる処理も止まる）
+//   --hide particles,…              tick の段（inPhase の名前）を止めて写す（何が光っているかの切り分けに。__test.skipPhase。稲妻の段 bolt は、遅れて当たる処理も止まる）
 //   --rev <版>                      前の版（git の版。例 origin/main）とも同じ場面・同じカメラで写し、6枚ごとに前（上）と今（下）を並べる（src/ と組み立てを前の版にした一時的な作業場所で。tools/field.mjs と同じ）
 //   --out <ディレクトリ>            置き場所（既定 tests/out/zap/）
 // 写す物：水のマス（--floor なら、水から離れた床のマス）が固まっている所を探し、当てる1体と、そのまわり 1.6〜4.5 のマスに残りを置いて止め（__test.hold）、3.5〜5.5 離れた床から照準を合わせる。
@@ -24,7 +24,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { withBrowser, newPage, openTest, advance, frames, aimAt, strike, waterScene, sceneCam, arg, OUT, ROOT } from '../tests/lib.mjs';
 import { cropRect, writeSheet } from './sheet.mjs';
-import { MTYPES } from '../src/lib/creatures.ts';
+import { MONSTER_TYPES } from '../src/lib/creatures.ts';
 
 const W = 960,
   H = 540,
@@ -62,7 +62,7 @@ const hide = opt('--hide')?.split(',').filter(Boolean) ?? [];
 const rev = opt('--rev');
 const VALUED = new Set(['--out', '--scene', '--n', '--weapon', '--frames', '--views', '--hide', '--rev']);
 const want = argv.find((a, i) => !a.startsWith('--') && !VALUED.has(argv[i - 1] ?? '')) ?? 'ゴブリン';
-const hit = Object.entries(MTYPES).filter(([k, t]) => !t.dummy && (k === want || t.name === want));
+const hit = Object.entries(MONSTER_TYPES).filter(([k, t]) => !t.dummy && (k === want || t.name === want));
 if (hit.length !== 1) usage(`表に無い名前：${want}`);
 const key = hit[0][0];
 mkdirSync(outDir, { recursive: true });

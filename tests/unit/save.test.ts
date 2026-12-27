@@ -1,4 +1,3 @@
-// src/lib/save.ts（記録を化かして書く・読む）の単体テスト
 import { describe, expect, it } from 'vitest';
 import { REC_PRE, decode, encode } from '../../src/lib/save.ts';
 

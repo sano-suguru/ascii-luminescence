@@ -1,22 +1,14 @@
-// 方向の矢印（arrowTargets・inPlainSight・drawArrows・ARROW_TILT・ARROW_TILT0）：手元の少し上の床に寝かせた文字盤から、
-// 行き先へ向けて矢印を広げる（まっすぐの向きだけで、道は教えない）。近い物は短く太く、遠い物は長く細く。階段はいつも分かる。支道の階段と門は見てから。
-// 祭壇・泉・宝物庫・番人のいる褒美・墓は 20m から（分かれ道では 1.5 倍）、後の4つは見るまで '?'。見通せる所にある物には矢印を出さない。
-// もう1つ、画面の外で溜めている敵の向きを、照準のまわりの赤い ! で知らせる（threats・drawThreats）。背中側から来る技の合図が、音だけにならないように。
-// 描くのは、ゲームの画面に重ねた 2D のキャンバス（#arrows）。キャンバスと描き手と下の HUD は、src/lib/boot.ts の boot が document から ui に入れる
-// （下の HUD の大きさの変わり目を見る ResizeObserver も、そこで作る）。
-// 状態の入れ物 ui・here・player・adv・gfx に頼る。呼ぶのは src/lib/loop.ts の tick（段 'runes'）。
+// 画面の外からの攻撃も、音を切ったままで気づけるようにする。
 import { textScale } from './textsize.ts';
 import { must, nth } from './array.ts';
 import { aimOrigin, losClear, viewDir } from './aim.ts';
 import { clamp } from './rng.ts';
-import { type Mob, adv, gfx, here, player, ui } from './state.ts';
+import { currentLevel, type Mob, adventure, graphics, currentLocation, player, ui } from './state.ts';
 import { isPaused } from './status.ts';
-import { CELL, MW, cpos } from './world.ts';
+import { CELL, MAP_WIDTH, cellCenter } from './world.ts';
 
-/** 今の階 */
-const level = () => must(here.D, '今の階 here.D');
 /** 矢印を描くキャンバス（描き手があれば、ある） */
-const arrowCanvas = () => must(ui.arrowCv, '矢印のキャンバス ui.arrowCv');
+const arrowCanvas = () => must(ui.arrowCanvas, '矢印のキャンバス ui.arrowCanvas');
 
 /** 矢印の行き先：場所・プレイヤーからの距離・先の印の文字と色 */
 export interface ArrowTarget {
@@ -30,26 +22,26 @@ export interface ArrowTarget {
 /** 矢印を出す行き先の一覧（探索中だけ。階段・支道の階段・門・祭壇・泉・墓・宝物庫・番人のいる褒美） */
 export function arrowTargets(): ArrowTarget[] {
   const out: ArrowTarget[] = [];
-  if (!here.D || !ui.started || adv.dead) return out;
-  const pc = ((player.z / CELL) | 0) * MW + ((player.x / CELL) | 0),
-    atHub = level().hub && level().roomOf[pc] === must(level().hub, '分かれ道 here.D.hub').ri,
+  if (!currentLocation.level || !ui.started || adventure.dead) return out;
+  const pc = ((player.z / CELL) | 0) * MAP_WIDTH + ((player.x / CELL) | 0),
+    atHub = currentLevel().hub && currentLevel().roomOf[pc] === must(currentLevel().hub, '分かれ道').ri,
     far = atHub ? 1.5 : 1;
   // standing at the crossroads, presences around are felt from farther off
   const P = (cell: number | null | undefined, ch: string, col: number[], range: number, seenOnly: boolean, vague?: boolean): void => {
     if (cell == null || cell < 0) return;
-    if (seenOnly && !here.explored[cell]) return;
-    const [x, z] = cpos(cell),
+    if (seenOnly && !currentLocation.explored[cell]) return;
+    const [x, z] = cellCenter(cell),
       d = Math.hypot(x - player.x, z - player.z);
     if (range && d > range * far) return;
     // a thing not yet seen is only a presence: a '?' in the colour of its light
-    if (vague && !here.explored[cell]) ch = '?';
+    if (vague && !currentLocation.explored[cell]) ch = '?';
     out.push({ x, z, d, ch, col });
   };
-  if (!level().finalVault && level().stairs >= 0) P(level().stairs, '>', [1.0, 0.85, 0.45], 0, false);
-  if (level().bstairs) P(must(level().bstairs, '支道の階段 here.D.bstairs').cell, '>', [0.75, 0.6, 1.0], 0, true);
-  if (level().portal) P(must(level().portal, '異界の門 here.D.portal').cell, '0', [1.0, 0.55, 0.9], 0, true);
+  if (!currentLevel().finalVault && currentLevel().stairs >= 0) P(currentLevel().stairs, '>', [1.0, 0.85, 0.45], 0, false);
+  if (currentLevel().bstairs) P(must(currentLevel().bstairs, '支道の階段').cell, '>', [0.75, 0.6, 1.0], 0, true);
+  if (currentLevel().portal) P(must(currentLevel().portal, '異界の門').cell, '0', [1.0, 0.55, 0.9], 0, true);
   const seenAltar = new Set();
-  for (const it of level().items || []) {
+  for (const it of currentLevel().items || []) {
     if (it.taken) continue;
     if (it.altar && !seenAltar.has(it.grp)) {
       seenAltar.add(it.grp);
@@ -57,7 +49,7 @@ export function arrowTargets(): ArrowTarget[] {
       else P(it.i, '_', [1.0, 0.8, 0.45], 20, false);
     } else if (it.kind === 'spring') P(it.i, '~', [0.5, 0.88, 1.0], 20, false, true);
     else if (it.kind === 'grave') P(it.i, '+', [0.78, 0.78, 0.9], 20, false, true);
-    else if (it.vault) P(level().gate ? must(level().gate, '宝物庫の門 here.D.gate').cell : it.i, '#', [1.0, 0.82, 0.3], 20, false, true);
+    else if (it.vault) P(currentLevel().gate ? must(currentLevel().gate, '宝物庫の門').cell : it.i, '#', [1.0, 0.82, 0.3], 20, false, true);
     else if (it.elitePrize) P(it.i, '*', [1.0, 0.42, 0.32], 20, false, true);
   }
   return out;
@@ -92,12 +84,12 @@ function nextHit(m: Mob): number {
 /** 画面の外（左右でも上下でも）にいて、こちらへの攻撃を溜めている敵：向いている方から見た向き th（右が正、真後ろは半回転）と、次の一撃までの秒 left */
 export function threats(): { th: number; left: number }[] {
   const out: { th: number; left: number }[] = [],
-    { position: eye, fov, aspect } = gfx.camera,
+    { position: eye, fov, aspect } = graphics.camera,
     tanV = Math.tan((fov * Math.PI) / 360) * 0.92,
     tanH = tanV * aspect,
     cp = Math.cos(player.pitch),
     sp = Math.sin(player.pitch);
-  for (const m of here.monsters) {
+  for (const m of currentLocation.monsters) {
     const left = nextHit(m),
       dx = m.x - player.x,
       dz = m.z - player.z;
@@ -146,18 +138,18 @@ function drawThreats(c: CanvasRenderingContext2D, W: number, H: number, ts: { th
   c.restore();
 }
 
-// 画面の大きさ（CSS の画素）と、それを読んだ時の描く画面の大きさ gfx.sizedAs。
-// 毎フレーム読むと、そのたびにブラウザが画面の並べ方を計算し直すので、大きさが変わった時（src/lib/loop.ts の applySize の後）だけ読む
+// 画面の大きさ（CSS の画素）と、それを読んだ時の描く画面の大きさ graphics.sizedAs。
+// 毎フレーム読むと、そのたびにブラウザが画面の並べ方を計算し直すので、大きさが変わった時（applySize の後）だけ読む
 let cssW = 0,
   cssH = 0,
   readAs = '';
 /** 方向の矢印を描く（毎フレーム。前のフレームに描いた物は消してから。止まっている間・図鑑・死んだ後は描かない） */
 export function drawArrows(): void {
   if (!ui.arrowCtx) return;
-  if (!cssW || readAs !== gfx.sizedAs) {
+  if (!cssW || readAs !== graphics.sizedAs) {
     cssW = arrowCanvas().clientWidth;
     cssH = arrowCanvas().clientHeight;
-    readAs = gfx.sizedAs;
+    readAs = graphics.sizedAs;
   }
   const W = Math.round(cssW * devicePixelRatio),
     H = Math.round(cssH * devicePixelRatio),
@@ -171,7 +163,7 @@ export function drawArrows(): void {
     c.clearRect(0, 0, W, H);
     ui.arrowsDrawn = false;
   }
-  if (!ui.started || adv.dead || isPaused() || ui.gallery) return;
+  if (!ui.started || adventure.dead || isPaused() || ui.gallery) return;
   const foes = threats();
   if (foes.length) {
     ui.arrowsDrawn = true;

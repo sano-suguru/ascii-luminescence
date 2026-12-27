@@ -1,4 +1,4 @@
-// D1（worker/ のデータベース）の代わり。Node の SQLite を、API が使う分だけ D1 と同じ形で呼べるようにする（単体テスト用。本物に近い確かめは tests/online.mjs の workerd）。
+// 単体テストでは Node の SQLite で D1 の必要な操作だけを再現する。実際の挙動は workerd で確かめる。
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';

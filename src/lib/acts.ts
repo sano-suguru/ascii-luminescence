@@ -1,29 +1,23 @@
-// 敵の技を進める（表は src/lib/moves.ts）：使える技を選んで溜め始め（startMove）、溜めの間は床に当たる所を文字で出し（drawActs）、
-// 溜め終わりに放って当て、隙の間は動かない（actStep）。
-// 当たる所は溜め始めに決まり、動かない。溜めている生き物が強い一撃で崩れると、技は消える（src/lib/combat.ts の hitReact が wind を 0 にする。主は崩れない）。
-// 状態の入れ物 here（生き物と階）・player・clock・blaze・fight（飛び道具）・vfx・adv に頼る。呼ぶのは src/lib/monsters.ts の updateMonster と src/lib/loop.ts の tick。
-// 乱数：進める処理は tick の段 'mob'（生き物ごと）の中で mr() だけを引く（見た目だけの粒は look で包む）。描く段 'acts draw' は乱数を引かない。
+// 溜めの合図を見て避けられるように、予告した範囲を敵の向きに追わせない。被弾時も中断しうる。
 import { must, nth } from './array.ts';
 import { aimOrigin, losClear } from './aim.ts';
 import { sBoom, sNoise, sOut, sRoar, sRumble, sSqueak, sTone, sWhoosh, sWindup, sWindupCut, sndReady } from './audio.ts';
 import { css } from './color.ts';
 import { hurtPlayer, monsterStrike, onDodged } from './combat.ts';
 import { handOf } from './foeshots.ts';
-import { G } from './glyphs.ts';
+import { glyphIndex } from './glyphs.ts';
 import { chillArea, ignite } from './ground.ts';
 import { jp, say } from './lang.ts';
 import { msg } from './log.ts';
 import { canStep, hostile, summon } from './monsters.ts';
 import { MOVES, type Move, inShape, outline } from './moves.ts';
-import { mname } from './names.ts';
-import { dyn, spawn } from './particles.ts';
-import { look, mpick, mr, roll } from './random.ts';
+import { monsterName } from './names.ts';
+import { addDynamicGlyph, spawn } from './particles.ts';
+import { look, pickVisual, visualRandom, roll } from './random.ts';
 import { clamp } from './rng.ts';
 import { sEnv } from './sound.ts';
-import { type Mob, SND, adv, blaze, clock, fight, here, player, vfx } from './state.ts';
-import { CELL, LQ_DEEP, LQ_WATER, MW, NCELL, TF, cpos } from './world.ts';
-
-const level = () => must(here.D, '今の階 here.D');
+import { currentLevel, type Mob, soundState, adventure, blaze, clock, fight, currentLocation, player, vfx } from './state.ts';
+import { CELL, LQ_DEEP, LQ_WATER, MAP_WIDTH, CELL_COUNT, TILE_FLOOR, cellCenter } from './world.ts';
 
 /** 当たる所1つ（元の点と向き、放つまでの残りの秒 left。負の delay は、まだ出ていない） */
 export interface Zone {
@@ -51,7 +45,7 @@ const RUSH_SPEED = 15;
 /** 技の傷の後、同じ生き物が次の技を始めるまでの短い間 */
 const BREATH = 0.25;
 
-/** 当たる所 zn に、点 (x, z) が入っているか。すぐ外（0.3 まで）も中と見る（自動で遊ぶ役の目 src/lib/eyes.ts が使う） */
+/** 自動操作では攻撃範囲の外側にも 0.3 の余裕を取る。 */
 export function zoneNear(mv: Move, zn: Zone, x: number, z: number): boolean {
   const sh = mv.shape,
     wet = playerWet();
@@ -82,22 +76,22 @@ function behind(m: Mob): [number, number] | null {
   ] as const) {
     const x = player.x + Math.sin(player.yaw + a) * r,
       z = player.z + Math.cos(player.yaw + a) * r,
-      i = Math.floor(z / CELL) * MW + Math.floor(x / CELL);
-    if (i >= 0 && i < NCELL && canStep(m, i) && losClear(x, 1, z, player.x, 1, player.z)) return [x, z];
+      i = Math.floor(z / CELL) * MAP_WIDTH + Math.floor(x / CELL);
+    if (i >= 0 && i < CELL_COUNT && canStep(m, i) && losClear(x, 1, z, player.x, 1, player.z)) return [x, z];
   }
   return null;
 }
 /** プレイヤーが水に入っているか（橋の上は除く） */
 const playerWet = (): boolean => {
-  const i = Math.floor(player.z / CELL) * MW + Math.floor(player.x / CELL),
-    lq = level().liquid[i];
-  return !level().bridge[i] && (lq === LQ_WATER || lq === LQ_DEEP);
+  const i = Math.floor(player.z / CELL) * MAP_WIDTH + Math.floor(player.x / CELL),
+    lq = currentLevel().liquid[i];
+  return !currentLevel().bridge[i] && (lq === LQ_WATER || lq === LQ_DEEP);
 };
 /** 技 mv を今使えるか */
 function usable(m: Mob, mv: Move, k: number, dp: number): boolean {
-  if (dp < mv.near || dp > mv.far || clock.time < (m.mvAt?.[k] ?? 0)) return false;
+  if (dp < mv.near || dp > mv.far || clock.gameTimeSeconds < (m.mvAt?.[k] ?? 0)) return false;
   if (mv.half && !m.enraged) return false;
-  if (mv.call && here.monsters.filter((o) => !o.dead && o.key === mv.call?.key).length >= mv.call.max) return false;
+  if (mv.call && currentLocation.monsters.filter((o) => !o.dead && o.key === mv.call?.key).length >= mv.call.max) return false;
   if (mv.shape?.t === 'wet' && !playerWet()) return false;
   if (mv.blink && !behind(m)) return false;
   return losClear(m.x, 1, m.z, player.x, 1, player.z);
@@ -113,9 +107,9 @@ function place(m: Mob, mv: Move, zn: Zone, q: number): void {
     zn.x = player.x;
     zn.z = player.z;
     if (sp && q > 0) {
-      const a = mr() * 6.28;
-      zn.x += Math.cos(a) * sp * (0.5 + mr() * 0.5);
-      zn.z += Math.sin(a) * sp * (0.5 + mr() * 0.5);
+      const a = visualRandom() * 6.28;
+      zn.x += Math.cos(a) * sp * (0.5 + visualRandom() * 0.5);
+      zn.z += Math.sin(a) * sp * (0.5 + visualRandom() * 0.5);
     }
   } else zn.yaw += sp * (q - (n - 1) / 2);
 }
@@ -131,7 +125,7 @@ export function startMove(m: Mob, mv: Move, k: number): void {
     m.cz = m.tz = Math.floor(m.z / CELL);
     puff(m, mv);
     if (sndReady()) {
-      const t = must(SND.ctx).currentTime;
+      const t = must(soundState.ctx).currentTime;
       sEnv(sTone(t, 'sine', 700, 180, 0.4, sOut(m.x, m.z, 0.35)), t, 0.02, 0.4);
     }
   }
@@ -145,18 +139,18 @@ export function startMove(m: Mob, mv: Move, k: number): void {
   const yaw = Math.atan2(player.x - m.x, player.z - m.z);
   m.act = { mv, phase: 'tell', left: mv.tell + ((mv.n ?? 1) - 1) * (mv.gap ?? 0), yaw, zones };
   m.wind = m.act.left;
-  (m.mvAt ??= [])[k] = clock.time + m.act.left + mv.rest + mv.cd * (m.enraged ? 0.6 : 1);
+  (m.mvAt ??= [])[k] = clock.gameTimeSeconds + m.act.left + mv.rest + mv.cd * (m.enraged ? 0.6 : 1);
   sWindup(m);
   if (mv.big) sRumble(0.2, mv.tell);
 }
 /** 技を選んで溜め始める（使える物が無ければ false） */
 function chooseMove(m: Mob, mvs: readonly Move[], dp: number): boolean {
-  if (clock.time < (m.actAt ?? 0)) return false;
+  if (clock.gameTimeSeconds < (m.actAt ?? 0)) return false;
   const can = mvs.map((mv, k) => ({ mv, k })).filter((o) => usable(m, o.mv, o.k, dp));
   if (!can.length) return false;
   // 前と同じ技は、ほかに使える物があれば選ばない
   const fresh = can.length > 1 ? can.filter((o) => o.k !== m.lastMv) : can,
-    c = nth(fresh, Math.floor(mr() * fresh.length));
+    c = nth(fresh, Math.floor(visualRandom() * fresh.length));
   m.lastMv = c.k;
   startMove(m, c.mv, c.k);
   return true;
@@ -165,16 +159,16 @@ function chooseMove(m: Mob, mvs: readonly Move[], dp: number): boolean {
 function puff(m: Mob, mv: Move): void {
   look(() => {
     for (let q = 0; q < 20; q++) {
-      const a = mr() * 6.28;
+      const a = visualRandom() * 6.28;
       spawn(
         m.x,
-        m.y + mr() * 1.6,
+        m.y + visualRandom() * 1.6,
         m.z,
         Math.cos(a) * 1.4,
-        0.2 + mr() * 0.6,
+        0.2 + visualRandom() * 0.6,
         Math.sin(a) * 1.4,
         0.6,
-        G(mpick([mv.ch, '.', "'"])),
+        glyphIndex(pickVisual([mv.ch, '.', "'"])),
         0.16,
         nth(mv.col, 0) * 1.4,
         nth(mv.col, 1) * 1.4,
@@ -188,9 +182,9 @@ function puff(m: Mob, mv: Move): void {
 function strike(m: Mob, mv: Move): boolean {
   if (player.roll) {
     onDodged(m);
-    if (clock.time - (monsterStrike.mt || -9) > 2) {
-      monsterStrike.mt = clock.time;
-      msg(say`<b style="color:#9fe0ff">~</b>転がって${mname(m)}の${mv.name}をかわした！`);
+    if (clock.gameTimeSeconds - (monsterStrike.mt || -9) > 2) {
+      monsterStrike.mt = clock.gameTimeSeconds;
+      msg(say`<b style="color:#9fe0ff">~</b>転がって${monsterName(m)}の${mv.name}をかわした！`);
     }
     return false;
   }
@@ -200,13 +194,13 @@ function strike(m: Mob, mv: Move): boolean {
 }
 /** マス i にクモの巣を張る（床で、液体が無く、まだ巣の無い所だけ） */
 export function layWeb(i: number): void {
-  const D = level();
-  if (D.tile[i] !== TF || D.liquid[i] || D.solid.has(i)) return;
-  const old = D.webAt?.get(i);
+  const level = currentLevel();
+  if (level.tile[i] !== TILE_FLOOR || level.liquid[i] || level.solid.has(i)) return;
+  const old = level.webAt?.get(i);
   if (old && !old.gone) return;
-  const w = { i, ax: mr() < 0.5 ? 0 : 1, gone: false };
-  D.webs.push(w);
-  (D.webAt ??= new Map()).set(i, w);
+  const w = { i, ax: visualRandom() < 0.5 ? 0 : 1, gone: false };
+  level.webs.push(w);
+  (level.webAt ??= new Map()).set(i, w);
   blaze.fuel[i] = Math.max(nth(blaze.fuel, i), 0.9);
 }
 /** 当たる所 zn を放つ：中のプレイヤーに当て、残す物を残し、粒を散らす */
@@ -223,7 +217,7 @@ function strikeZone(m: Mob, mv: Move, zn: Zone): void {
       vfx.shake = Math.max(vfx.shake, 0.35 * near);
       sBoom(0.5 * near);
     } else if (sndReady()) {
-      const t = must(SND.ctx).currentTime;
+      const t = must(soundState.ctx).currentTime;
       sEnv(sNoise(t, 0.3, 'bandpass', 900, 1.2, sOut(zn.x, zn.z, 0.4), 300), t, 0.01, 0.28);
     }
     // 残す物と粒は、形の中のマスごと
@@ -234,11 +228,11 @@ function strikeZone(m: Mob, mv: Move, zn: Zone): void {
     let fires = 0;
     for (let dz = -k; dz <= k; dz++)
       for (let dx = -k; dx <= k; dx++) {
-        const i = (c1 + dz) * MW + c0 + dx;
-        if (i < 0 || i >= NCELL || level().tile[i] !== TF) continue;
-        const [x, z] = cpos(i);
+        const i = (c1 + dz) * MAP_WIDTH + c0 + dx;
+        if (i < 0 || i >= CELL_COUNT || currentLevel().tile[i] !== TILE_FLOOR) continue;
+        const [x, z] = cellCenter(i);
         if (!inShape(s, zn.yaw, x - zn.x, z - zn.z, true) && !(s.t === 'disc' && dx === 0 && dz === 0)) continue;
-        if (mv.leave === 'fire' && fires < 12 && !level().liquid[i] && (fires === 0 || mr() < 0.6)) {
+        if (mv.leave === 'fire' && fires < 12 && !currentLevel().liquid[i] && (fires === 0 || visualRandom() < 0.6)) {
           fires++;
           blaze.fuel[i] = Math.max(nth(blaze.fuel, i), 0.25);
           ignite(i, 0.5, false);
@@ -246,16 +240,16 @@ function strikeZone(m: Mob, mv: Move, zn: Zone): void {
         if (mv.leave === 'web') layWeb(i);
         look(() => {
           for (let q = 0; q < 5; q++) {
-            const a = mr() * 6.28;
+            const a = visualRandom() * 6.28;
             spawn(
-              x + (mr() - 0.5) * CELL,
-              0.1 + mr() * 0.3,
-              z + (mr() - 0.5) * CELL,
+              x + (visualRandom() - 0.5) * CELL,
+              0.1 + visualRandom() * 0.3,
+              z + (visualRandom() - 0.5) * CELL,
               Math.cos(a) * 0.8,
-              1 + mr() * 2,
+              1 + visualRandom() * 2,
               Math.sin(a) * 0.8,
-              0.5 + mr() * 0.3,
-              G(mpick([mv.ch, '*', '.'])),
+              0.5 + visualRandom() * 0.3,
+              glyphIndex(pickVisual([mv.ch, '*', '.'])),
               0.2,
               nth(mv.col, 0) * 2.2,
               nth(mv.col, 1) * 2.2,
@@ -274,8 +268,8 @@ function lane(m: Mob, yaw: number, l: number): { x: number; z: number; d: number
     sz = Math.cos(yaw);
   let d = 0;
   for (let q = 0.25; q <= l; q += 0.25) {
-    const i = Math.floor((m.z + sz * (q + 0.5)) / CELL) * MW + Math.floor((m.x + sx * (q + 0.5)) / CELL);
-    if (i < 0 || i >= NCELL || !canStep(m, i)) return { x: m.x + sx * d, z: m.z + sz * d, d, wall: true };
+    const i = Math.floor((m.z + sz * (q + 0.5)) / CELL) * MAP_WIDTH + Math.floor((m.x + sx * (q + 0.5)) / CELL);
+    if (i < 0 || i >= CELL_COUNT || !canStep(m, i)) return { x: m.x + sx * d, z: m.z + sz * d, d, wall: true };
     d = q;
   }
   return { x: m.x + sx * d, z: m.z + sz * d, d, wall: false };
@@ -312,12 +306,13 @@ function letFly(m: Mob, a: Act): void {
   }
   if (mv.call) {
     const { key, n, max } = mv.call;
-    let left = Math.min(n, max - here.monsters.filter((o) => !o.dead && o.key === key).length);
+    let left = Math.min(n, max - currentLocation.monsters.filter((o) => !o.dead && o.key === key).length);
     for (let q = 0; q < 12 && left > 0; q++) {
-      const an = mr() * 6.28,
-        r = 2.5 + mr() * 2,
-        i = Math.floor((m.z + Math.sin(an) * r) / CELL) * MW + Math.floor((m.x + Math.cos(an) * r) / CELL);
-      if (i < 0 || i >= NCELL || level().tile[i] !== TF || level().liquid[i] || level().solid.has(i)) continue;
+      const an = visualRandom() * 6.28,
+        r = 2.5 + visualRandom() * 2,
+        i = Math.floor((m.z + Math.sin(an) * r) / CELL) * MAP_WIDTH + Math.floor((m.x + Math.cos(an) * r) / CELL);
+      if (i < 0 || i >= CELL_COUNT || currentLevel().tile[i] !== TILE_FLOOR || currentLevel().liquid[i] || currentLevel().solid.has(i))
+        continue;
       const s = summon(key, i);
       s.sleep = false;
       s.aware = 1.25;
@@ -337,26 +332,26 @@ function letFly(m: Mob, a: Act): void {
   a.phase = 'rest';
   a.left = mv.rest;
 }
-/** 主が、体力が半分を切って攻めを激しくする（half の技を使い始め、技の間が短くなる）。王の影は、代わりに姿を変える（src/lib/levels.ts の updateFinal） */
+/** 主が、体力が半分を切って攻めを激しくする（half の技を使い始め、技の間が短くなる）。王の影は、代わりに姿を変える */
 function rage(m: Mob): void {
   m.enraged = true;
   m.lastMv = -1;
   dropAct(m);
-  m.actAt = clock.time + 1.4;
+  m.actAt = clock.gameTimeSeconds + 1.4;
   vfx.shake = Math.max(vfx.shake, 0.5);
   sRoar();
   look(() => {
     for (let q = 0; q < 50; q++) {
-      const a = mr() * 6.28;
+      const a = visualRandom() * 6.28;
       spawn(
         m.x,
         m.y + 0.8 * m.ty.scale,
         m.z,
         Math.cos(a) * 4,
-        0.5 + mr() * 2.5,
+        0.5 + visualRandom() * 2.5,
         Math.sin(a) * 4,
         0.9,
-        G(mpick(['!', '*', m.ty.ch])),
+        glyphIndex(pickVisual(['!', '*', m.ty.ch])),
         0.22,
         nth(m.ty.col, 0) * 2.4,
         nth(m.ty.col, 1) * 2.4,
@@ -365,7 +360,7 @@ function rage(m: Mob): void {
       );
     }
   });
-  msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}の目の色が変わった。攻めが激しくなる！`);
+  msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${monsterName(m)}の目の色が変わった。攻めが激しくなる！`);
 }
 /** 生き物 m が sec 秒、技をやめて動かない（目を回している間と、王の影の変身の間） */
 export function standStill(m: Mob, sec: number): void {
@@ -379,19 +374,27 @@ export function standStill(m: Mob, sec: number): void {
     zones: [],
   };
 }
-/** 生き物 m が sec 秒、目を回す（技をやめて動かない。その間は、受ける傷が増える。src/lib/combat.ts の damageMonster） */
+/** 生き物 m が sec 秒、目を回す（技をやめて動かない。その間は、受ける傷が増える） */
 export function dizzy(m: Mob, sec: number, why: string): void {
   standStill(m, sec);
   m.dizzyT = sec;
   sSqueak(m.x, m.z);
   msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${why}`);
 }
-/** クモの巣が (x, z) で燃え落ちた：近くの蜘蛛の女王は、糸を伝う火で目を回す（一度回すと、9秒は効かない。src/lib/fixtures.ts の drawWebs） */
+/** クモの巣が (x, z) で燃え落ちた：近くの蜘蛛の女王は、糸を伝う火で目を回す（一度回すと、9秒は効かない） */
 export function webFell(x: number, z: number): void {
-  for (const m of here.monsters) {
-    if (m.dead || !m.noticed || !m.ty.boss || m.ty.sk !== 'S' || Math.hypot(m.x - x, m.z - z) > 9 || clock.time < (m.burnAt ?? 0)) continue;
-    m.burnAt = clock.time + 9;
-    dizzy(m, 3, say`糸を伝った火に巻かれて、${mname(m)}がもがいている！`);
+  for (const m of currentLocation.monsters) {
+    if (
+      m.dead ||
+      !m.noticed ||
+      !m.ty.boss ||
+      m.ty.sk !== 'S' ||
+      Math.hypot(m.x - x, m.z - z) > 9 ||
+      clock.gameTimeSeconds < (m.burnAt ?? 0)
+    )
+      continue;
+    m.burnAt = clock.gameTimeSeconds + 9;
+    dizzy(m, 3, say`糸を伝った火に巻かれて、${monsterName(m)}がもがいている！`);
   }
 }
 /** 技をやめる（崩された・相手がいなくなった） */
@@ -407,12 +410,12 @@ export function dropAct(m: Mob): void {
 export function actStep(m: Mob, dt: number, dp: number): boolean {
   const mvs = movesOf(m);
   if (!mvs) return false;
-  if (m.ty.boss && !m.enraged && m.noticed && !adv.dead && (m.hp ?? 0) < (m.maxHp ?? 0) / 2 && !m.ty.sk?.startsWith('final')) {
+  if (m.ty.boss && !m.enraged && m.noticed && !adventure.dead && (m.hp ?? 0) < (m.maxHp ?? 0) / 2 && !m.ty.sk?.startsWith('final')) {
     rage(m);
     return true;
   }
   if (!m.act) {
-    if (!hostile(m) || !m.noticed || m.sleep || adv.dead || m.down !== undefined) return false;
+    if (!hostile(m) || !m.noticed || m.sleep || adventure.dead || m.down !== undefined) return false;
     if ((m.ty.habitat === 'deep' || m.ty.habitat === 'bog') && (m.rise || 0) < 0.5) return true;
     if ((m.wind ?? 0) > 0) return false; // ふつうの攻撃を溜めている
     if ((m.atkCd ?? 0) > 0) m.atkCd = (m.atkCd ?? 0) - dt;
@@ -425,7 +428,7 @@ export function actStep(m: Mob, dt: number, dp: number): boolean {
     // 強い一撃で崩された（hitReact が wind を 0 にする）
     if (!((m.wind ?? 0) > 0)) {
       dropAct(m);
-      m.actAt = clock.time + 1;
+      m.actAt = clock.gameTimeSeconds + 1;
       return true;
     }
     a.left -= dt;
@@ -442,7 +445,7 @@ export function actStep(m: Mob, dt: number, dp: number): boolean {
       if (zn.left <= 0) strikeZone(m, a.mv, zn);
     } else if (zn.fade > 0) zn.fade -= dt;
   });
-  if (adv.dead) return true;
+  if (adventure.dead) return true;
   if (a.phase === 'tell') {
     if (a.left <= 0) {
       m.wind = 0;
@@ -474,7 +477,7 @@ export function actStep(m: Mob, dt: number, dp: number): boolean {
         m.dizzyT = a.mv.crash;
         vfx.shake = Math.max(vfx.shake, 0.3);
         sBoom(0.4);
-        msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}は壁にぶつかり、目を回している！`);
+        msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${monsterName(m)}は壁にぶつかり、目を回している！`);
       }
     }
     return true;
@@ -483,7 +486,7 @@ export function actStep(m: Mob, dt: number, dp: number): boolean {
   if ((m.dizzyT ?? 0) > 0) m.dizzyT = (m.dizzyT ?? 0) - dt;
   if (a.left <= 0) {
     m.act = undefined;
-    m.actAt = clock.time + BREATH;
+    m.actAt = clock.gameTimeSeconds + BREATH;
   }
   return true;
 }
@@ -498,13 +501,13 @@ export function nearLeg(px: number, pz: number, ax: number, az: number, bx: numb
 /** 技の当たる所を描く：縁に文字を並べ、放つ時が近いほど明るく。中を外へ広がる線が、縁に届いた時に放つ。目を回している敵の頭の上には、星が回る */
 export function drawActs(t: number): void {
   const [ex, , ez] = aimOrigin();
-  for (const m of here.monsters) {
+  for (const m of currentLocation.monsters) {
     const a = m.act;
     if (!a) continue;
     if ((m.dizzyT ?? 0) > 0)
       for (let q = 0; q < 4; q++) {
         const an = t * 5 + (q / 4) * Math.PI * 2;
-        dyn(m.x + Math.cos(an) * 0.5, m.y + 1.9 * m.ty.scale, m.z + Math.sin(an) * 0.5, G('*'), 0.22, 2.6, 2.3, 0.8);
+        addDynamicGlyph(m.x + Math.cos(an) * 0.5, m.y + 1.9 * m.ty.scale, m.z + Math.sin(an) * 0.5, glyphIndex('*'), 0.22, 2.6, 2.3, 0.8);
       }
     const s = a.mv.shape;
     if (!s) continue;
@@ -519,11 +522,11 @@ export function drawActs(t: number): void {
         put = (dx: number, dz: number, k: number, g: string, sz: number, y = 0.12): void => {
           const x = zn.x + dx,
             z = zn.z + dz,
-            i = Math.floor(z / CELL) * MW + Math.floor(x / CELL);
-          if (i < 0 || i >= NCELL || level().tile[i] !== TF) return;
+            i = Math.floor(z / CELL) * MAP_WIDTH + Math.floor(x / CELL);
+          if (i < 0 || i >= CELL_COUNT || currentLevel().tile[i] !== TILE_FLOOR) return;
           // 足元の字は大きく写って光がにじむので、近いほど抑える（白く飛ぶと、色で技を見分けられず、周りも見えない）
           const c = k * clamp((Math.hypot(x - ex, z - ez) + 0.5) / 3, 0.3, 1);
-          dyn(x, y, z, G(g), sz, nth(a.mv.col, 0) * c, nth(a.mv.col, 1) * c, nth(a.mv.col, 2) * c);
+          addDynamicGlyph(x, y, z, glyphIndex(g), sz, nth(a.mv.col, 0) * c, nth(a.mv.col, 1) * c, nth(a.mv.col, 2) * c);
         };
       for (const [dx, dz] of outline(s, zn.yaw, 0.42)) put(dx, dz, b, a.mv.ch, thin ? 0.44 : 0.3);
       // 足元の小さい円は、敵を見上げていると画面の外になるので、中にいる間は、縁の字を目の高さの近くにも立てる

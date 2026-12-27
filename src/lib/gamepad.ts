@@ -1,8 +1,4 @@
-// ゲームパッド：毎フレーム1回読み（padStep。src/lib/loop.ts の stepTick が、ゲームの一歩の前に呼ぶ）、探索中なら動きに、画面が出ていれば選ぶ操作（src/lib/padnav.ts）にする。
-// 探索中：左スティックで歩く（押し込むと、止まるまで走る）、右スティックで見回す、左右の引き金で左右の手（引いて溜め、離して放つ）、LB か A で転がる、RB で次のビルド、Y か SELECT で装備、START でメニュー。
-// 画面の中：十字キーか左スティックで選び、A で決定、B で戻る。右スティックで送る。装備の画面の X は、自動ではめる。
-// 標準の並び（Gamepad の mapping が standard）のパッドだけを読む。並びの分からないパッドは、どのボタンが何か決められないため（Steam を通せば、どのパッドも標準の並びになる）。
-// 溜めを離す瞬間は src/lib/padset.ts の trigStep。設定の段も padset.ts。
+// 並びが不明な機器のボタンを推測しない。Steam Input 経由では標準の並びを利用できる。
 import { thankNote } from './echo.ts';
 import { dropCast, pressCast, releaseCast, startRoll } from './chant.ts';
 import { sndInit } from './audio.ts';
@@ -11,7 +7,7 @@ import { turnBy } from './lookset.ts';
 import { backPick, clearPick, movePick, pressPick, quickEquip, screenNow, scrollPick, syncPick } from './padnav.ts';
 import { type Trig, padKind, padVal, shapeStick, trigStep } from './padset.ts';
 import { clamp } from './rng.ts';
-import { SND, adv, fight, gear, keys, player, thumb, ui, vfx } from './state.ts';
+import { soundState, adventure, fight, gear, keys, player, thumb, ui, vfx } from './state.ts';
 import { appShell } from './shell.ts';
 import { isPaused } from './status.ts';
 import { setInput } from './touch.ts';
@@ -36,7 +32,6 @@ const B = {
   RIGHT: 15,
 };
 
-/** 装備の画面とメニューの開け閉め・持ち替え（キーボードと同じ処理を、src/lib/input.ts が渡す） */
 export interface PadDo {
   pack: () => void;
   menu: () => void;
@@ -69,7 +64,7 @@ export function initGamepad(todo: PadDo): void {
     letGo();
     if (ui.pad) dropCast();
     // 戦いの途中に外れたら（電池切れなど）、止めて待つ
-    if (ui.pad && ui.started && !adv.dead && !isPaused()) act?.menu();
+    if (ui.pad && ui.started && !adventure.dead && !isPaused()) act?.menu();
   });
 }
 /** 押していた物を全部、離したことにする（歩き・走り・引き金） */
@@ -120,7 +115,7 @@ export function padStep(raw: number): void {
   const pulls = { L: trigStep(trig.L, val(B.LT)), R: trigStep(trig.R, val(B.RT)) };
   if (ui.pad && document.hasFocus()) {
     // 音は、ボタンを押すまで鳴らせないブラウザがある（鳴らせるようになるまで、押すたびに頼む）
-    if (SND.ctx?.state === 'suspended' && now.some((_, i) => hit(i))) sndInit();
+    if (soundState.ctx?.state === 'suspended' && now.some((_, i) => hit(i))) sndInit();
     const s = screenNow();
     if (s) {
       letGo();
@@ -129,7 +124,7 @@ export function padStep(raw: number): void {
     } else {
       clearPick();
       hold = null;
-      if (ui.started && !adv.dead && !isPaused()) inPlay(p, dt, hit, pulls);
+      if (ui.started && !adventure.dead && !isPaused()) inPlay(p, dt, hit, pulls);
       else letGo();
     }
   } else {
@@ -224,7 +219,7 @@ function inScreen(
   if (hit(B.A)) pressPick(s);
   else if (hit(B.B)) backPick(s);
   else if (hit(B.X)) quickEquip(s);
-  else if (ui.started && !adv.dead && !ui.lvlOpen && !ui.gallery?.m) {
+  else if (ui.started && !adventure.dead && !ui.lvlOpen && !ui.gallery?.m) {
     if (hit(B.Y) || hit(B.SELECT)) act?.pack();
     else if (hit(B.START)) act?.menu();
   }

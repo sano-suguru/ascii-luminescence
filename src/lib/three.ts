@@ -1,7 +1,4 @@
-// three.js と、画面の後処理の4つの部品（T）と、霧の色 fogCol。
-// ここで作ってよいのは、作る時に乱数を引かない物だけ（three.js の Object3D・Material などは、作る時に Math.random で uuid を作る。
-// このモジュールはテスト用モードの乱数の入れ替えより先に読まれるので、ここで作ると、その後の見た目の乱数がずれる）。場面 scene は src/lib/render.ts の initRenderer が作る（gfx.scene）
-// three.js は npm の three から組み立てに入れる（CDN からは読まない）。型は @types/three。
+// Object3D や Material は UUID に乱数を使う。テスト用の乱数を入れる前に生成しない。
 import {
   AdditiveBlending,
   Box3,
@@ -51,7 +48,7 @@ import { FOGS } from './world.ts';
 import { nth } from './array.ts';
 
 /** three.js の使う部品と、画面の後処理の部品（光のにじみなど）。使う物だけを並べる（丸ごと入れると、組み立てた物が約1MB大きくなる） */
-export const T = {
+export const THREE = {
   AdditiveBlending,
   Box3,
   BufferAttribute,
@@ -96,5 +93,5 @@ export const T = {
   WebGLRenderTarget,
   WebGLRenderer,
 };
-/** 霧の色（シェーダーと、画面を消す色に使う。src/lib/build.ts の setFog が階ごとに書き換える）。丸ごと入れ替えない */
-export const fogCol = new T.Vector3(...nth(FOGS, 0));
+/** 霧の色（シェーダーと、画面を消す色に使う。setFog が階ごとに書き換える）。丸ごと入れ替えない */
+export const fogCol = new THREE.Vector3(...nth(FOGS, 0));

@@ -1,4 +1,3 @@
-// 組み立ての単体テスト：ソースマップを読む道具（tools/sourcemap.mjs）と、Vite の組み立て（公開用と同じ設定）、src/ の書き方
 import { readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';

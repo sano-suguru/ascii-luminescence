@@ -1,11 +1,11 @@
 # RUNE & WICK
 
-ブラウザで遊ぶ、1人称3Dのローグライト。迷宮も敵も武器も、光る文字で描く。
+ブラウザとデスクトップで遊べる、1人称3Dのローグライト。迷宮も敵も武器も、光る文字で描く。
 毎回生成される迷宮を降りて、主が持つ伝説の物（燭台・鐘・鏡）を3つ集め、最深部の王の影を倒す。1回の探索は1時間前後。
 日本語と英語で遊べる（初めは端末の言葉に合わせ、設定で変えられる）。
 
 ## 遊び方
-タイトルの［迷宮に入る］で始まる。初めての探索では、要る時に、その場で一言ずつ操作を教える。迷宮の中では、`Esc` のメニュー（キーなら `?` でも）から、いつでも操作の案内を開ける。
+タイトルで［迷宮に入る］を選ぶ。初回は操作の案内が順に出る。操作案内は `Esc` のメニューか `?` でいつでも開ける。
 
 | マウスとキー | 指（スマホ・タブレット） | ゲームパッド | すること |
 |---|---|---|---|
@@ -27,23 +27,21 @@
 - 倒れても、探索で得た「伝承」が残り、新しい武器などを解放できる。
 - ［同じ世界］では、その週の、全員が同じ形の迷宮に挑む。つなぐと、同じ迷宮で倒れた人の残り火と書き置きが見える（つながなくても遊べる）。
 
-仕様の全体は [docs/DESIGN.md](docs/DESIGN.md)。
+難しさの目標や遊びを調整する時の考え方は [設計方針](docs/DESIGN.md) にまとめている。
 
-## 起動のしかた
-Node と pnpm の版は、`.node-version` と `package.json` の `packageManager` に書いてある。
-```
+## 手元で遊ぶ
+
+[.node-version](.node-version) の Node と [package.json](package.json) の `packageManager` にある pnpm を使う。
+
+```sh
 pnpm install --frozen-lockfile
-pnpm dev        # 開発用サーバー（http://localhost:5173/。src/ を変えると読み直す）
+pnpm dev
 ```
-Steam 用のアプリ（Electron）は `pnpm app`（組み立てて起動する。[docs/STEAM_APP.md](docs/STEAM_APP.md)）。
-公開用の組み立ては `pnpm build`（dist/ に出る）、それを手元で配信するのは `pnpm serve`。
 
-URL に `?dev=1` を付けると開発用モード（全部解放済み。F2 で開発用の命令）になる。
+表示された URL を開く。デスクトップ版は `pnpm app` で起動する。
 
-## さらに読む
-| 読む人 | 読む物 |
-|---|---|
-| 仕様を知る・変える | [docs/DESIGN.md](docs/DESIGN.md) |
-| コードを触る | [CLAUDE.md](CLAUDE.md)（判断の基準）、[docs/FILES.md](docs/FILES.md)（入口・用意の順番・保存データ） |
-| テストを書く・読む | [docs/TESTING.md](docs/TESTING.md) |
-| 公開する・依存を上げる | [docs/OPERATIONS.md](docs/OPERATIONS.md) |
+## 開発と公開
+
+- [開発の進め方](AGENTS.md) ・ [テスト](docs/TESTING.md) ・ [操作による確認](.claude/skills/verify/SKILL.md)
+- [Web 版の公開と依存管理](docs/OPERATIONS.md) ・ [オンラインの運用](docs/ONLINE.md)
+- [Steam 版の配布と実機確認](docs/STEAM_APP.md) ・ [ストア原稿と発売手続き](docs/STORE.md)

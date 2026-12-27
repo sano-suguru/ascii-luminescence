@@ -1,21 +1,10 @@
-// テストの道具：世界の中の手がかりと詠唱の見た目（src/lib/arrows.ts の arrowTargets・inPlainSight・drawArrows、camera.ts の updateSectionAir、
-// fixtures.ts の drawRunesWorld、chantfx.ts の simPath・drawCastFx・updateCross）を、たくさんの場合で呼び、結果を1つの文字列にまとめる。
-// F は関数をまとめた物。hints.test.mjs が、この文字列の指紋を確かめる。
-// 階は Node で本物の迷宮を生成する（gen-places.ts の全部の場所）ので、迷宮の生成を変えると、この指紋も変わる。
-// 1つの場合では、本物の階に、祭壇の組（ルーン・鍛え・癒し・枠を開ける・まだ中身の無い物・番人のいる物・主の物）・台・主の褒美・宝物庫の褒美（番人・崩れる・何も無い）・
-// 空の枠・泉・墓・石碑・分かれ道・階段までの距離・支道の階段・異界の門・宝物庫の門・光線・飛ぶ物（矢・玉・剣の波・突き）と、生き物（番人の群れ・見えている敵・
-// 穏やかな物・倒れた物）を足し、プレイヤーの位置・向き・見上げる角度、両手の武器と性質、溜め（どちらの手か・溜まり具合・溜めきった・音節が光る）、
-// 付け替えの途中、見たマス、矢印のキャンバスの大きさと画面の倍率・下の HUD の位置（隠れている・無い・大きさを見ていない）、照準の文字の要素 ui.crossEl（無い時も）を変えて、関数を続けて呼ぶ。
-// 記録するのは、返す値・置いた文字と出した粒子の配列の中身・見た目の乱数を引いた数・偽の描き手にした全部のこと・照準の文字の要素に書いた物・
-// 後処理の uniform に書いた物・状態の変わり方（ui と vfx の欄・祭壇の中身・宝物庫の褒美のまわりの床）。
-// テストを .mjs で書くのは、偽の描き手・キャンバス・画面の部品を、本物の型に合わせられないため。書き換えた状態と devicePixelRatio・Math.random は、終わったら元に戻す。
-import { MTYPES } from '../../src/lib/creatures.ts';
+import { MONSTER_TYPES } from '../../src/lib/creatures.ts';
 import { makeRune } from '../../src/lib/gear.ts';
-import { P, dCol, dPar, dPos } from '../../src/lib/particles.ts';
+import { particles, glyphColors, glyphParams, glyphPositions } from '../../src/lib/particles.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 import { RUNE_TYPES } from '../../src/lib/runes.ts';
-import { adv, buf, clock, fight, gear, gfx, here, player, ui, vfx } from '../../src/lib/state.ts';
-import { CELL, MW, NCELL, TF, cpos } from '../../src/lib/world.ts';
+import { adventure, renderCounts, clock, fight, gear, graphics, currentLocation, player, ui, vfx } from '../../src/lib/state.ts';
+import { CELL, MAP_WIDTH, CELL_COUNT, TILE_FLOOR, cellCenter } from '../../src/lib/world.ts';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
 import { swapGlobals } from './ui-cases.mjs';
 
@@ -87,7 +76,7 @@ const text = (v) =>
         : typeof x === 'function'
           ? 'fn'
           : x && typeof x === 'object' && 'ty' in x && 'key' in x
-            ? `mob${here.monsters.indexOf(x)}`
+            ? `mob${currentLocation.monsters.indexOf(x)}`
             : x,
   );
 /** 写しから元に戻す（写しに無い欄は消す） */
@@ -103,25 +92,25 @@ export async function hintsCases(F, seeds) {
   const env = await loadEnv(),
     out = [];
   const keep = {
-    here: { ...here },
-    adv: { ...adv },
+    currentLocation: { ...currentLocation },
+    adventure: { ...adventure },
     player: { ...player },
     ui: { ...ui },
     vfx: { ...vfx },
     fight: { ...fight },
     gear: { ...gear },
-    gfx: { ...gfx },
-    buf: { ...buf },
-    time: clock.time,
-    lord: MTYPES['lord'],
-    X: MTYPES['X'],
+    graphics: { ...graphics },
+    renderCounts: { ...renderCounts },
+    time: clock.gameTimeSeconds,
+    lord: MONSTER_TYPES['lord'],
+    X: MONSTER_TYPES['X'],
     random: Math.random,
   };
   const crossEl = { textContent: '', className: '', style: { color: '' } },
     win = { devicePixelRatio: 1 };
   const restoreGlobals = swapGlobals({
     devicePixelRatio: 1,
-    // 文字の大きさの倍率（src/lib/textsize.ts）が 1 になる画面
+    // 文字の大きさの倍率が 1 になる画面
     innerWidth: 1280,
     innerHeight: 800,
   });
@@ -143,15 +132,21 @@ export async function hintsCases(F, seeds) {
         items: L0.res.level.items.map((it) => ({ ...it })),
         rooms: [...L0.res.level.rooms],
       };
-      if (L0.res.lordType) MTYPES['lord'] = L0.res.lordType;
-      if (L0.res.beastType) MTYPES['X'] = L0.res.beastType;
-      Object.assign(here, { D, depth: place.depth, branch: place.branch ?? null, realm: place.realm ?? null, inter: place.inter ?? null });
-      adv.runSeed = (r() * 4294967296) >>> 0;
-      adv.dead = chance(0.05);
+      if (L0.res.lordType) MONSTER_TYPES['lord'] = L0.res.lordType;
+      if (L0.res.beastType) MONSTER_TYPES['X'] = L0.res.beastType;
+      Object.assign(currentLocation, {
+        level: D,
+        depth: place.depth,
+        branch: place.branch ?? null,
+        realm: place.realm ?? null,
+        inter: place.inter ?? null,
+      });
+      adventure.runSeed = (r() * 4294967296) >>> 0;
+      adventure.dead = chance(0.05);
       const floors = [];
-      for (let i = 0; i < NCELL; i++) if (D.tile[i] === TF) floors.push(i);
+      for (let i = 0; i < CELL_COUNT; i++) if (D.tile[i] === TILE_FLOOR) floors.push(i);
       const c0 = pick(floors),
-        [px, pz] = cpos(c0);
+        [px, pz] = cellCenter(c0);
       Object.assign(player, {
         x: px + (r() - 0.5) * 3,
         z: pz + (r() - 0.5) * 3,
@@ -163,12 +158,12 @@ export async function hintsCases(F, seeds) {
       const near = (rr) => {
         const cx = Math.floor((player.x + (r() - 0.5) * rr) / CELL),
           cz = Math.floor((player.z + (r() - 0.5) * rr) / CELL);
-        return Math.max(0, Math.min(NCELL - 1, cz * MW + cx));
+        return Math.max(0, Math.min(CELL_COUNT - 1, cz * MAP_WIDTH + cx));
       };
       const nearFloor = (rr) => {
         for (let k = 0; k < 20; k++) {
           const i = near(rr);
-          if (D.tile[i] === TF) return i;
+          if (D.tile[i] === TILE_FLOOR) return i;
         }
         return pick(floors);
       };
@@ -179,21 +174,21 @@ export async function hintsCases(F, seeds) {
             a = r() * 6.28,
             cx = Math.floor((player.x + Math.cos(a) * d) / CELL),
             cz = Math.floor((player.z + Math.sin(a) * d) / CELL);
-          return Math.max(0, Math.min(NCELL - 1, cz * MW + cx));
+          return Math.max(0, Math.min(CELL_COUNT - 1, cz * MAP_WIDTH + cx));
         },
         spot = (rr) => (chance(0.3) ? ring() : nearFloor(rr));
-      gfx.camera = { position: { x: player.x, y: player.eye, z: player.z } };
+      graphics.camera = { position: { x: player.x, y: player.eye, z: player.z } };
       // 見たマス（全部・何も・まだらに）
       const ex = r();
-      here.explored = new Uint8Array(NCELL);
-      for (let i = 0; i < NCELL; i++) here.explored[i] = ex < 0.2 ? 1 : ex < 0.3 ? 0 : r() < 0.6 ? 1 : 0;
+      currentLocation.explored = new Uint8Array(CELL_COUNT);
+      for (let i = 0; i < CELL_COUNT; i++) currentLocation.explored[i] = ex < 0.2 ? 1 : ex < 0.3 ? 0 : r() < 0.6 ? 1 : 0;
       // 分かれ道・階段までの距離
-      const pc = ((player.z / CELL) | 0) * MW + ((player.x / CELL) | 0),
+      const pc = ((player.z / CELL) | 0) * MAP_WIDTH + ((player.x / CELL) | 0),
         myRoom = D.roomOf[pc];
       D.hub = chance(0.45) ? { ri: chance(0.6) && myRoom >= 0 ? myRoom : Math.floor(r() * D.rooms.length), cx: 0, cz: 0 } : undefined;
       if (chance(0.7)) {
-        D.dS = new Int32Array(NCELL);
-        for (let i = 0; i < NCELL; i++) D.dS[i] = Math.floor(r() * 120);
+        D.dS = new Int32Array(CELL_COUNT);
+        for (let i = 0; i < CELL_COUNT; i++) D.dS[i] = Math.floor(r() * 120);
         D.pathL = pick([0, -1, 0.5, 1, 50, 100, 120, r() * 150]);
         // 境の 0.7 ちょうどの前後
         if (chance(0.2)) D.dS[pc] = Math.round(D.pathL * 0.7) + pick([-1, 0, 1]);
@@ -206,19 +201,19 @@ export async function hintsCases(F, seeds) {
       if (chance(0.1)) D.stairs = pick([-1, 0]);
       else if (chance(0.3)) D.stairs = spot(30);
       D.bstairs = chance(0.4) ? { key: 'crypt', cell: chance(0.15) ? pick([-1, 0]) : nearFloor(60) } : null;
-      if (chance(0.5)) here.explored[0] = 1;
+      if (chance(0.5)) currentLocation.explored[0] = 1;
       D.portal = chance(0.4) ? { key: 'abyss', cell: nearFloor(60) } : null;
       D.gate = chance(0.3) ? { cell: chance(0.2) ? pick([-1, 0]) : spot(30) } : null;
       // 生き物：番人の群れ（1・2）・見えている敵・穏やかな物・倒れた物
-      here.monsters = [];
-      const kinds = Object.keys(MTYPES).filter((k) => MTYPES[k].col && !MTYPES[k].dummy);
+      currentLocation.monsters = [];
+      const kinds = Object.keys(MONSTER_TYPES).filter((k) => MONSTER_TYPES[k].col && !MONSTER_TYPES[k].dummy);
       const mon = (extra = {}) => {
         const key = pick(kinds),
           i = nearFloor(chance(0.5) ? 8 : 24),
-          [x, z] = cpos(i);
+          [x, z] = cellCenter(i);
         const m = {
           key,
-          ty: MTYPES[key],
+          ty: MONSTER_TYPES[key],
           x: x + (r() - 0.5),
           z: z + (r() - 0.5),
           y: chance(0.3) ? r() * 2 : 0,
@@ -228,7 +223,7 @@ export async function hintsCases(F, seeds) {
           hidden: chance(0.05),
           ...extra,
         };
-        here.monsters.push(m);
+        currentLocation.monsters.push(m);
         return m;
       };
       for (let k = 0; k < 2 + Math.floor(r() * 6); k++) mon({ g: chance(0.4) ? pick([1, 2]) : -1 });
@@ -266,7 +261,10 @@ export async function hintsCases(F, seeds) {
       }
       const dryFloor = (f) =>
         D.liquid[f]
-          ? (floors.find((c) => !D.liquid[c] && Math.abs((c % MW) - (f % MW)) + Math.abs(((c / MW) | 0) - ((f / MW) | 0)) < 12) ?? f)
+          ? (floors.find(
+              (c) =>
+                !D.liquid[c] && Math.abs((c % MAP_WIDTH) - (f % MAP_WIDTH)) + Math.abs(((c / MAP_WIDTH) | 0) - ((f / MAP_WIDTH) | 0)) < 12,
+            ) ?? f)
           : f;
       for (let k = 0; k < 3; k++) {
         const kind = pick(['pedestal', 'elite', 'plain', 'slot', 'spring', 'grave', 'vault', 'nothing']),
@@ -283,13 +281,13 @@ export async function hintsCases(F, seeds) {
         // 宝物庫の褒美は、乾いた床に置く（まわりに乾いた床が1つも無いと、兆しを描く所が無く、新しい関数は nth で止まる。本物の階では起きない）
         if (kind === 'vault')
           items.push({
-            i: dryFloor(D.tile[i] === TF ? i : nearFloor(14)),
+            i: dryFloor(D.tile[i] === TILE_FLOOR ? i : nearFloor(14)),
             kind: 'rune',
             taken,
             vault: true,
             ev: pick(['guard', 'collapse', undefined]),
             rune: rune('elem'),
-            ...(chance(0.2) ? { area: { cells: [i, i + 1, i + MW] } } : {}),
+            ...(chance(0.2) ? { area: { cells: [i, i + 1, i + MAP_WIDTH] } } : {}),
           });
       }
       // 宝物庫の褒美の部屋を、境（6 マス）の前後の小ささにする（写した部屋の一覧の中だけ）
@@ -367,10 +365,10 @@ export async function hintsCases(F, seeds) {
               firing: false,
               tick: 0,
               beamT: 0,
-              ...(chance(0.6) ? { sylT: clock.time - pick([0, 0.1, 0.15, 0.17, 0.5]), syl: Math.floor(r() * 9) } : {}),
+              ...(chance(0.6) ? { sylT: clock.gameTimeSeconds - pick([0, 0.1, 0.15, 0.17, 0.5]), syl: Math.floor(r() * 9) } : {}),
             };
       gear.swapSt = chance(0.2) ? { t: r() * 1.2, dur: pick([1, 0.6, 1.5]), snap: null, last: 0 } : null;
-      clock.time = 30 + r() * 200;
+      clock.gameTimeSeconds = 30 + r() * 200;
       gear.castSt = castSt();
       // 画面の開け閉め
       ui.started = chance(0.9);
@@ -378,14 +376,14 @@ export async function hintsCases(F, seeds) {
       ui.invOpen = chance(0.05);
       ui.menuOpen = false;
       ui.portrait = false;
-      ui.crossMon = chance(0.3) && here.monsters.length ? pick(here.monsters) : null;
-      ui.aimT = clock.time - pick([0, 0.05, 0.2]);
+      ui.crossMon = chance(0.3) && currentLocation.monsters.length ? pick(currentLocation.monsters) : null;
+      ui.targetCheckedAtSeconds = clock.gameTimeSeconds - pick([0, 0.05, 0.2]);
       // 矢印のキャンバス・下の HUD・画面の倍率
       const fc = fakeArrowCanvas();
       fc.cv.clientWidth = pick([960, 750, 1280, 0]);
       fc.cv.clientHeight = pick([540, 312, 720, 450, 200]);
-      gfx.sizedAs = `${fc.cv.clientWidth}x${fc.cv.clientHeight}`; // 大きさが変わった印（矢印は、変わった時だけ大きさを読む）
-      ui.arrowCv = fc.cv;
+      graphics.sizedAs = `${fc.cv.clientWidth}x${fc.cv.clientHeight}`; // 大きさが変わった印（矢印は、変わった時だけ大きさを読む）
+      ui.arrowCanvas = fc.cv;
       ui.arrowCtx = chance(0.05) ? null : fc.ctx;
       const hb = pick(['shown', 'hidden', 'none']),
         hbTop = pick([fc.cv.clientHeight - 40, fc.cv.clientHeight * 0.5, 30, 0, 0.5]);
@@ -403,13 +401,13 @@ export async function hintsCases(F, seeds) {
       globalThis.devicePixelRatio = win.devicePixelRatio;
       // 分け合う値と後処理（書いた物を記録する）
       const uniLog = [];
-      gfx.U = { uAmb: { value: 1 } };
-      gfx.finalPass = {
+      graphics.uniforms = { uAmb: { value: 1 } };
+      graphics.finalPass = {
         uniforms: { uSlow: { value: 0 }, uTint: { value: { set: (...a) => void uniLog.push(`tint(${a.join(',')})`) } } },
       };
       vfx.ambK = pick([1, 1.25, 0.85, r() + 0.5]);
       vfx.slowFx = pick([0, 1, r()]);
-      buf.pN = chance(0.05) ? 9990 : 0;
+      renderCounts.particleCount = chance(0.05) ? 9990 : 0;
       // 呼ぶ関数
       const someTarget = () => {
         const ts = F.arrowTargets();
@@ -441,19 +439,19 @@ export async function hintsCases(F, seeds) {
         ['drawArrows', () => []],
         ['drawArrows', () => []],
         ['updateSectionAir', () => [pick([0, 0.016, 1 / 30, 0.5, 2])]],
-        ['drawRunesWorld', () => [clock.time]],
-        ['drawRunesWorld', () => [clock.time]],
+        ['drawRunesWorld', () => [clock.gameTimeSeconds]],
+        ['drawRunesWorld', () => [clock.gameTimeSeconds]],
         ['simPath', () => [someSpec()]],
         ['simPath', () => [someSpec()]],
-        ['drawCastFx', () => [clock.time]],
-        ['drawCastFx', () => [clock.time]],
+        ['drawCastFx', () => [clock.gameTimeSeconds]],
+        ['drawCastFx', () => [clock.gameTimeSeconds]],
         ['updateCross', () => [pick([0, 1 / 60, 1 / 30, 0.2, undefined])]],
         ['updateCross', () => [pick([0, 1 / 60, 1 / 30, 0.2, undefined])]],
       ];
       const calls = [];
       const run = (name, a) => {
-        buf.dn = 0;
-        const pN0 = buf.pN,
+        renderCounts.dynamicGlyphCount = 0;
+        const pN0 = renderCounts.particleCount,
           mr0 = mrN,
           cl0 = fc.log.length,
           sz0 = fc.sizes.length,
@@ -469,22 +467,28 @@ export async function hintsCases(F, seeds) {
           name,
           ret: text(ret),
           threw,
-          dn: buf.dn,
-          dyn: buf.dn ? [hashArr(dPos, 0, buf.dn * 3), hashArr(dCol, 0, buf.dn * 3), hashArr(dPar, 0, buf.dn * 4)] : [],
-          pN: buf.pN - pN0,
-          pts: buf.pN > pN0 ? Object.values(P).map((A) => hashArr(A, pN0, buf.pN)) : [],
+          dn: renderCounts.dynamicGlyphCount,
+          dyn: renderCounts.dynamicGlyphCount
+            ? [
+                hashArr(glyphPositions, 0, renderCounts.dynamicGlyphCount * 3),
+                hashArr(glyphColors, 0, renderCounts.dynamicGlyphCount * 3),
+                hashArr(glyphParams, 0, renderCounts.dynamicGlyphCount * 4),
+              ]
+            : [],
+          pN: renderCounts.particleCount - pN0,
+          pts: renderCounts.particleCount > pN0 ? Object.values(particles).map((A) => hashArr(A, pN0, renderCounts.particleCount)) : [],
           mr: mrN - mr0,
           canvas: fc.log.slice(cl0),
           sizes: fc.sizes.slice(sz0),
-          uni: [uniLog.slice(un0), gfx.U.uAmb.value, gfx.finalPass.uniforms.uSlow.value],
+          uni: [uniLog.slice(un0), graphics.uniforms.uAmb.value, graphics.finalPass.uniforms.uSlow.value],
           cross: [crossEl.textContent, crossEl.className, crossEl.style.color],
-          st: [ui.arrowsDrawn, ui.hotbarTop, ui.crossKey, ui.crossMon, ui.aimT, vfx.ambK, vfx.slowFx],
+          st: [ui.arrowsDrawn, ui.hotbarTop, ui.crossKey, ui.crossMon, ui.targetCheckedAtSeconds, vfx.ambK, vfx.slowFx],
         });
       };
       for (let n = 0; n < 12; n++) {
         if (chance(0.25)) {
           // 時刻・溜め・向きを少し変える
-          clock.time += r() * 0.5;
+          clock.gameTimeSeconds += r() * 0.5;
           if (chance(0.5)) gear.castSt = castSt();
           if (chance(0.3)) player.yaw += (r() - 0.5) * 1.5;
         }
@@ -502,20 +506,20 @@ export async function hintsCases(F, seeds) {
   } finally {
     restoreGlobals();
     Math.random = keep.random;
-    restore(here, keep.here);
-    restore(adv, keep.adv);
+    restore(currentLocation, keep.currentLocation);
+    restore(adventure, keep.adventure);
     restore(player, keep.player);
     restore(ui, keep.ui);
     restore(vfx, keep.vfx);
     restore(fight, keep.fight);
     restore(gear, keep.gear);
-    restore(gfx, keep.gfx);
-    restore(buf, keep.buf);
-    clock.time = keep.time;
-    if (keep.lord) MTYPES['lord'] = keep.lord;
-    else delete MTYPES['lord'];
-    if (keep.X) MTYPES['X'] = keep.X;
-    else delete MTYPES['X'];
+    restore(graphics, keep.graphics);
+    restore(renderCounts, keep.renderCounts);
+    clock.gameTimeSeconds = keep.time;
+    if (keep.lord) MONSTER_TYPES['lord'] = keep.lord;
+    else delete MONSTER_TYPES['lord'];
+    if (keep.X) MONSTER_TYPES['X'] = keep.X;
+    else delete MONSTER_TYPES['X'];
   }
   return out.join('\n');
 }

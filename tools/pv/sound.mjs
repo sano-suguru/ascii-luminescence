@@ -1,5 +1,5 @@
 // PV の音（tools/pv.mjs が使う）。ゲームの音の部品 AudioContext を OfflineAudioContext に替えて、撮り終わった後に、鳴らした音をまとめて波にする。
-// テスト用モードでは音の時計がゲームの時計なので（src/lib/testmode.ts）、1フレームずつゆっくり撮っても、音は絵とずれない。
+// テスト用モードでは音の時計がゲームの時計なので、1フレームずつゆっくり撮っても、音は絵とずれない。
 import { writeFileSync } from 'node:fs';
 
 const RATE = 44100;

@@ -1,7 +1,4 @@
-// pnpm check の中身：構文と lint・型・整形・単体テスト・使う文字・組み立て（公開用と Artifact 版）を、同時に走らせる。
-// どの段も、ほかの段の結果を使わず、書き出す所も別（dist/・.build/artifact/。単体テストの中の組み立ては .build/unit-<pid>/）。
-// 単体テストは長い1つのファイルが最後まで残り、その間ほかのコアが空くので、同時に走らせると全体が縮む。
-// 出力は段ごとにまとめ、終わった順に出す（通った段は1行、落ちた段は全部）。1つでも落ちれば、終わりのコードは 1。
+// 単体テストの長いファイルが終わるまで空くコアを使う。並べる段は互いの出力を読まず、書き出し先も分ける。
 import { spawn } from 'node:child_process';
 import { setPriority } from 'node:os';
 import { join } from 'node:path';
