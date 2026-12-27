@@ -1,5 +1,5 @@
 // ホーム画面とタブのアイコン（src/icons/icon-192.png・icon-512.png）と、SNS に貼った時の絵（ogp.jpg）を作る：node tools/icons.mjs [--q 'seed=11&depth=3']
-// タイトルのロゴ（src/index.html の #intro h1）と同じ、JetBrains Mono の太字の「A」を、暗い地に、ロゴと同じ紫の光り方で描く。
+// タイトルのロゴ（src/index.html の #intro h1）と同じ、JetBrains Mono の太字の「R」を、暗い地に、ロゴと同じ紫の光り方で描く。
 // 絵を変えたい時だけ走らせ、できた PNG を git に入れる（組み立てはこの PNG を出すだけ。tools/vite-plugins.mjs の homeScreen）
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,7 +20,7 @@ html,body{margin:0;width:100%;height:100%;background:radial-gradient(circle at 5
 body{display:flex;align-items:center;justify-content:center;}
 b{font-family:JB;font-weight:800;font-size:${132 * k}px;line-height:1;color:#f3efff;
   text-shadow:0 0 ${4 * k}px rgba(190,170,255,.85),0 0 ${18 * k}px rgba(120,90,255,.55),0 0 ${46 * k}px rgba(70,190,255,.25);}
-</style><b>A</b>`);
+</style><b>R</b>`);
   await pg.evaluate('document.fonts.ready');
   await pg.screenshot({ path: join(root, `src/icons/icon-${size}.png`) });
   await pg.close();

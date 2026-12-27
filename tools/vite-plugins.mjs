@@ -152,8 +152,8 @@ export const ABOUT =
 const siteUrl = (path) => (process.env.AL_SITE ? new URL(path, `${process.env.AL_SITE.replace(/\/$/, '')}/`).href : `./${path}`);
 export function homeScreen() {
   const manifest = {
-    name: 'ASCII LUMINESCENCE',
-    short_name: 'ASCII LUMI',
+    name: 'RUNE & WICK',
+    short_name: 'RUNE & WICK',
     lang: 'ja',
     start_url: './',
     scope: './',
@@ -174,8 +174,8 @@ export function homeScreen() {
           `<meta name="description" content="${ABOUT}">`,
           '<link rel="icon" type="image/png" href="./icon-192.png">',
           '<meta property="og:type" content="website">',
-          '<meta property="og:site_name" content="ASCII LUMINESCENCE">',
-          '<meta property="og:title" content="ASCII LUMINESCENCE">',
+          '<meta property="og:site_name" content="RUNE &amp; WICK">',
+          '<meta property="og:title" content="RUNE &amp; WICK">',
           `<meta property="og:description" content="${ABOUT}">`,
           '<meta property="og:locale" content="ja_JP">',
           ...(process.env.AL_SITE ? [`<meta property="og:url" content="${siteUrl('')}">`] : []),
@@ -189,7 +189,7 @@ export function homeScreen() {
           '<meta name="mobile-web-app-capable" content="yes">',
           '<meta name="apple-mobile-web-app-capable" content="yes">',
           '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
-          '<meta name="apple-mobile-web-app-title" content="ASCII LUMI">',
+          '<meta name="apple-mobile-web-app-title" content="RUNE &amp; WICK">',
         ];
         return html.replace('</title>\n', `</title>\n${head.join('\n')}\n`);
       },
@@ -305,7 +305,7 @@ export function licenses(app = false) {
       this.emitFile({
         type: 'asset',
         fileName: 'licenses.txt',
-        source: `\uFEFFASCII LUMINESCENCE が使っている、フォントとプログラムのライセンス\n\n${text.join('\n')}`,
+        source: `\uFEFFRUNE & WICK が使っている、フォントとプログラムのライセンス\n\n${text.join('\n')}`,
       });
     },
   };

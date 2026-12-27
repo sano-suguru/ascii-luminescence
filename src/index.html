@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ASCII LUMINESCENCE</title>
+<title>RUNE &amp; WICK</title>
 <style>
 :root{
   --void:#030209; --ink:#e6e0ff; --mist:#8c86bd; --shade:#3d3870; --cyan:#8fe9ff; --amber:#ffbf6a;
@@ -197,16 +197,15 @@ body.inv :is(#log,#hotbar){opacity:0!important;}
 /* 解放と設定の画面では、ロゴを隠して、枠を大きく出す */
 #intro.sub #title{display:none;}
 #intro.sub #intropanel{background:rgba(4,3,12,.88);}
-#logo.dots pre{margin:0;white-space:pre;line-height:.62;font-weight:800;letter-spacing:0;text-shadow:0 0 3px currentColor,0 0 12px rgba(150,120,255,.45);}
-#logo:not(.dots){position:relative;font-family:"JetBrains Mono","DejaVu Sans Mono",Menlo,Consolas,monospace!important;line-height:1;font-weight:400;}
-#logo:not(.dots) pre{margin:0;text-align:left;white-space:pre;font:inherit;line-height:1;letter-spacing:0;}
-#logo .lg-face{background:linear-gradient(100deg,#a98cff 0%,#c79bff 30%,#ff9fd0 55%,#ffc27a 78%,#ffe3a6 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 5px rgba(190,150,255,.55)) drop-shadow(0 0 18px rgba(255,170,110,.25));}
-#logo .lg-shade{position:absolute;inset:0;background:linear-gradient(100deg,#4d3f86 0%,#5f4688 30%,#7a4a6c 55%,#80603c 78%,#8a7350 100%);-webkit-background-clip:text;background-clip:text;color:transparent;}
+/* 1文字の幅は .6em。縦向きのスマホでも左右の余白（24px ずつ）と丸めの余裕を残す。 */
+#logo{position:relative;font-family:"JetBrains Mono",monospace;font-size:min(19px,calc(150vw / var(--cols)),calc((100vw - 52px) / (.6 * var(--cols))),2.85vh);line-height:.8;font-weight:800;}
+#intro #logo pre{margin:0;text-align:left;white-space:pre;font:inherit;font-variant-ligatures:none;letter-spacing:0;}
+#logo .lg-face{background:linear-gradient(#ff9d40,#fff7bd 24%,transparent 27%),linear-gradient(100deg,#a98cff 0%,#c79bff 30%,#ff9fd0 55%,#ffc27a 78%,#ffe3a6 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 5px rgba(190,150,255,.55)) drop-shadow(0 0 18px rgba(255,170,110,.25));}
+#logo .lg-pulse{position:absolute;inset:0;color:transparent;animation:lgpulse .56s ease-out;}
+@keyframes lgpulse{0%{color:transparent;}18%{color:#fff9df;text-shadow:0 0 .38em #ffe5a8;}100%{color:transparent;text-shadow:none;}}
 #logo .lg-shine{position:absolute;inset:0;background:linear-gradient(105deg,transparent 0%,transparent 44%,rgba(255,250,235,.95) 50%,transparent 56%,transparent 100%);background-size:280% 100%;background-position:120% 0;-webkit-background-clip:text;background-clip:text;color:transparent;animation:lgshine 7s ease-in-out infinite;}
 @keyframes lgshine{0%{background-position:130% 0;}55%{background-position:-30% 0;}100%{background-position:-30% 0;}}
-@media (prefers-reduced-motion: reduce){ #logo .lg-shine{display:none;} }
-#logo .px{transition:color .3s;}
-#logo .px.lit{color:#fff8e6!important;text-shadow:0 0 6px #fff,0 0 18px rgba(255,210,140,.9);}
+@media (prefers-reduced-motion: reduce){ #logo .lg-shine{display:none;} #logo .lg-pulse{display:none;} }
 #intropanel{margin:0;white-space:pre;font-size:13px;line-height:1.55;color:var(--mist);background:rgba(4,3,12,.62);padding:2px 6px;}
 #intropanel b{color:var(--ink);font-weight:600;}
 #intropanel .f{color:var(--shade);}
@@ -262,6 +261,7 @@ body:not(.started) #hud{opacity:0;}
   background:radial-gradient(ellipse at 50% 46%,rgba(3,2,9,.12) 0%,rgba(3,2,9,.55) 48%,rgba(3,2,9,.9) 100%);
   transition:opacity 1.1s ease;}
 #intro.gone{opacity:0;pointer-events:none;}
+#intro.gone #logo .lg-shine,#intro.gone #logo .lg-pulse{animation:none;}
 @media (max-height:520px){ #intro{justify-content:flex-start;gap:14px;} #intro p{font-size:12px;} }
 /* スマホの横向き（背が 312px から 360px ほど）：まわりの余白と間を詰めて、ホーム画面に置く案内と試練が出ても、［迷宮に入る］まで送らずに見えるようにする */
 @media (max-height:420px){ #intro{padding:8px 24px;gap:6px;} }
@@ -327,7 +327,7 @@ body:not(.started) #hud{opacity:0;}
 </div>
 
 <div id="intro">
-  <h1 id="title" aria-label="ASCII LUMINESCENCE"><div id="logo" aria-hidden="true"></div></h1>
+  <h1 id="title" aria-label="RUNE &amp; WICK"><div id="logo" aria-hidden="true"></div></h1>
   <pre id="intropanel"></pre>
   <div id="err"></div>
 </div>

@@ -21,12 +21,12 @@ if (!process.argv.includes('--art')) {
 const url = (file, type) => `data:image/${type};base64,${readFileSync(file).toString('base64')}`;
 // 大きさ・下地の絵と寄せる所（横・縦の %）・題名（幅の割合と、上からの位置の割合）・暗さ
 const SET = [
-  { file: 'header_capsule.png', w: 920, h: 430, bg: ['art-wide', 50, 34], logo: [0.86, 0.61] },
-  { file: 'small_capsule.png', w: 462, h: 174, bg: ['art-wide', 50, 26], logo: [0.96, 0.24], dim: 0.8 },
-  { file: 'main_capsule.png', w: 1232, h: 706, bg: ['art-wide', 50, 30], logo: [0.8, 0.68] },
-  { file: 'vertical_capsule.png', w: 748, h: 896, bg: ['art-tall', 50, 40], logo: [0.9, 0.73] },
-  { file: 'library_capsule.png', w: 600, h: 900, bg: ['art-tall', 50, 50], logo: [0.9, 0.76] },
-  { file: 'library_header.png', w: 920, h: 430, bg: ['art-wide', 50, 34], logo: [0.86, 0.61] },
+  { file: 'header_capsule.png', w: 920, h: 430, bg: ['art-wide', 50, 34], logo: [0.86, 0.63] },
+  { file: 'small_capsule.png', w: 462, h: 174, bg: ['art-wide', 50, 26], logo: [0.96, 0.28], dim: 0.8 },
+  { file: 'main_capsule.png', w: 1232, h: 706, bg: ['art-wide', 50, 30], logo: [0.8, 0.69] },
+  { file: 'vertical_capsule.png', w: 748, h: 896, bg: ['art-tall', 50, 40], logo: [0.9, 0.77] },
+  { file: 'library_capsule.png', w: 600, h: 900, bg: ['art-tall', 50, 50], logo: [0.9, 0.8] },
+  { file: 'library_header.png', w: 920, h: 430, bg: ['art-wide', 50, 34], logo: [0.86, 0.63] },
   { file: 'library_hero.png', w: 3840, h: 1240, bg: ['art-hero', 0, 50] },
   { file: 'page_background.jpg', w: 1438, h: 810, bg: ['art-hero', 100, 50], dim: 0.55 },
 ];
@@ -79,7 +79,7 @@ await withBrowser(async ({ browser, base }) => {
         // 明るい床の上でも題名が読めるように、題名の後ろだけを暗くする
         document.getElementById('shade').style.background =
           lw0 && dark
-            ? `radial-gradient(ellipse ${cw * 0.62}px ${r.height * k * 1.05}px at 50% ${top + (r.height * k) / 2}px,rgba(4,2,8,.8),rgba(4,2,8,.62) 45%,transparent)`
+            ? `radial-gradient(ellipse ${cw * 0.81}px ${r.height * k * 1.05}px at 50% ${top + (r.height * k) / 2}px,rgba(4,2,8,.9),rgba(4,2,8,.8) 63%,transparent)`
             : 'none';
         return r.height * k;
       },

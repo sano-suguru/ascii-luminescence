@@ -1,4 +1,4 @@
-# ASCII LUMINESCENCE — Codex の作業手順
+# RUNE & WICK — Codex の作業手順
 
 まず [CLAUDE.md](CLAUDE.md) を読み、共通の開発ルールに従う。返事は日本語で書く。
 Claude Code の hooks と権限設定は Codex では動かない。コミット前に自分で `pnpm check` を走らせ、
