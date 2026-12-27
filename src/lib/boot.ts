@@ -131,7 +131,9 @@ async function init(): Promise<void> {
         if(uCut>0.5){ vec3 seg=uCutP-uCamP; float L2=max(dot(seg,seg),1e-4); float tc=clamp(dot(vW-uCamP,seg)/L2,0.0,1.0); if(tc<0.97&&length(vW-(uCamP+seg*tc))<mix(2.6,0.9,tc)+0.15) discard; }
         float d=distance(cameraPosition,vW)*uFogDen;
         float haze=smoothstep(0.05,1.1,d)*(0.7+1.2/(1.0+0.3*abs(vW.y-1.0)));
-        gl_FragColor=vec4(uPick>0.5?vec3(0.0):uFogColor*(0.09+haze),1.0);
+        float fold=abs(fract(vW.y*0.64+(vW.x+vW.z)*0.14)-0.5);
+        float shadow=(0.12+fold*0.37)*smoothstep(-0.1,1.6,vW.y)*(1.0-smoothstep(0.04,0.52,d));
+        gl_FragColor=vec4(uPick>0.5?vec3(0.0):uFogColor*(0.09+haze+shadow),1.0);
       }`,
   });
   makeWater();
