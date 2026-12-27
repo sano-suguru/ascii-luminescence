@@ -52,9 +52,11 @@ describe('階のシード・生き物の強さ・墓のルーン', () => {
 
 describe('危ない床に重なった祭壇', () => {
   it.each([
-    [36, 7, 469],
-    [9, 5, 2060],
-  ])('探索シード %i で入口から祭壇を移し、組・選択肢の乱数・取得済みの記録を保つ', async (run, depth, from) => {
+    [36, 7, 469, true],
+    [9, 5, 2060, true],
+    [10, 2, 1376, false],
+    [49, 6, 539, false],
+  ] as const)('探索シード %i で入口から祭壇を移し、組・選択肢の乱数・取得済みの記録を保つ', async (run, depth, from, original) => {
     const env = await loadEnv(),
       keep = { depth: currentLocation.depth, level: currentLocation.level },
       { runSeed, runState } = adventure,
@@ -65,7 +67,7 @@ describe('危ない床に重なった祭壇', () => {
       adventure.runState = { ...runState, taken: new Set() };
       const seed = levelSeed();
       const enter = () => {
-        const level = gen(env, seed, { depth }, run).level;
+        const level = gen(env, seed, { depth }, run, original).level;
         currentLocation.level = level;
         AL.placeRunesForLevel();
         return level;
@@ -112,8 +114,8 @@ describe('指紋', () => {
       count(/"hub":\{/),
       count(/"stairGuard":\d/),
       count(/"taken":true/),
-    ]).toEqual([300, 232, 20, 27, 154, 46, 53, 6, 4, 139, 40, 57]);
+    ]).toEqual([300, 232, 20, 27, 156, 46, 50, 6, 4, 139, 35, 59]);
     caseOut('place-2', all);
-    expect([fnv(all), all.length]).toEqual(['cfd77712', 772881]);
+    expect([fnv(all), all.length]).toEqual(['731af7fc', 767680]);
   }, 60000);
 });

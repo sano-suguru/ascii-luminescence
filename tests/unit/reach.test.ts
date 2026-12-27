@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { GenEnv } from '../../src/lib/generate.ts';
+import { MAP_WIDTH as W, LQ_DEEP } from '../../src/lib/world.ts';
 import { reachProblems } from '../reach.mjs';
 import { PLACES, gen, isFinal, loadEnv } from './gen-places.ts';
 
@@ -22,6 +23,14 @@ describe('歩いて行けるか', () => {
     expect(reachProblems({ ...L, portal: { cell: 75 }, items: [] }, false)).toEqual(['異界の門 @5,1']);
     expect(reachProblems({ ...L, stairs: -1, items: [] }, false)).toEqual(['階段が無い']);
     expect(reachProblems({ ...L, stairs: -1, items: [] }, true)).toEqual([]);
+  });
+  it('水没神殿で主の池を掘っても、入口と帰りの階段は水に沈まず主の脇を歩ける', () => {
+    const { level } = gen(env, 1220498486, { depth: 7, branch: { key: 'sunken', lvl: 2, len: 2, ret: 8 } }, 8018);
+    const lord = level.spawns.find((o) => o.key === 'lord');
+    if (!lord) throw new Error('深みの主がいない');
+    expect(level.liquid[lord.cx + W * lord.cz]).toBe(LQ_DEEP);
+    expect(Math.hypot(lord.cx - (level.start % W), lord.cz - Math.floor(level.start / W))).toBeGreaterThanOrEqual(6);
+    expect(reachProblems(level, false)).toEqual([]);
   });
   // 編集ごとに試せるよう、ブラウザと同じ条件でシードを絞る。
   it('始まりの場所から、階段・入口・門・置かれた物まで歩いて行ける（5 シード）', () => {
@@ -73,11 +82,16 @@ describe('歩いて行けるか', () => {
     });
   });
   it.each([
-    [36, 2563095421, 'bstairs', 469],
-    [54, 4173008079, 'portal', 373],
-  ] as const)('探索シード %i の廃墟で、溶岩が広がっても入口に踏み込める', (run, seed, kind, cell) => {
-    const { level } = gen(env, seed, { depth: 7 }, run);
+    [36, 2563095421, 'bstairs', 469, true],
+    [54, 4173008079, 'portal', 373, true],
+    [4, 3755295069, 'bstairs', 411, false],
+    [4, 3755295069, 'portal', 1652, false],
+    [15, 3796403910, 'bstairs', 2841, false],
+    [21, 1568955420, 'portal', 589, false],
+  ] as const)('探索シード %i（階 %i）の廃墟で、溶岩が広がっても %s に踏み込める', (run, seed, kind, cell, original) => {
+    const { level } = gen(env, seed, { depth: 7 }, run, original);
     expect(level[kind]?.cell).toBe(cell);
+    if (!original) expect(level.byways?.length).toBeGreaterThan(0);
     const flow = level.rooms.flatMap((r) => (r.mdata?.type === 'lavaflow' ? (r.mdata.order ?? []) : []));
     expect(flow.length).toBeGreaterThan(0);
     const liquid = Uint8Array.from(level.liquid);
