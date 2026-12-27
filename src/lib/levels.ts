@@ -530,8 +530,12 @@ export function initEvents(): void {
       currentLocation.events.push({ type: 'oracle', cell: nth(r.valtar, 0), done: false });
     if (ri === 0) {
       for (const tp of currentLevel().teles || []) currentLocation.events.push({ type: 'tele', a: tp.a, b: tp.b, lock: -1 });
-      for (const e of currentLevel().erupts || [])
-        currentLocation.events.push({ type: 'erupt', src: e.src, order: e.order.slice(), state: 0, t: 8 + visualRandom() * 14, k: 0 });
+      // 初回は毎フレームの乱数の外で決める。描画用の識別子の数や、ほかの火口の有無で時刻をずらさない。
+      for (const e of currentLevel().erupts || []) {
+        visualRandom(); // 以前と同じく1回進め、直後の灰の初期化や、次の探索の乱数をずらさない。
+        const t = 8 + keyedRand('first eruption', levelSeed(), e.src)() * 14;
+        currentLocation.events.push({ type: 'erupt', src: e.src, order: e.order.slice(), state: 0, t, k: 0 });
+      }
     }
     const md = r.mdata;
     if (!md) return;

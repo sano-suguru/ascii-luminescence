@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { updateEvents } from '../../src/lib/events.ts';
 import { initFire } from '../../src/lib/ground.ts';
+import { initEvents } from '../../src/lib/levels.ts';
+import { withVisualRand } from '../../src/lib/random.ts';
 import { makeMonster } from '../../src/lib/monsters.ts';
 import { updateStatuses } from '../../src/lib/projs.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
@@ -56,6 +58,26 @@ beforeEach(async () => {
 afterEach(() => {
   restore?.();
   Math.random = keepRandom;
+});
+
+it('初回の噴火は演出の乱数や火口の順・数が変わっても同じ時刻に起き、後続の乱数も保つ', () => {
+  const craters = [at(9, 10), at(17, 13), at(24, 8)];
+  const times = (cells, seed = 1) => {
+    currentLocation.level.erupts = cells.map((src) => ({ src, order: [src, src + 1] }));
+    const visual = mulberry32(seed),
+      previous = mulberry32(seed);
+    withVisualRand(visual, initEvents);
+    for (let i = 0; i < cells.length; i++) previous();
+    expect(visual()).toBe(previous());
+    return new Map(currentLocation.events.filter((e) => e.type === 'erupt').map((e) => [e.src, e.t]));
+  };
+  const first = times(craters);
+  expect(first.size).toBe(3);
+  expect(new Set(first.values()).size).toBe(3);
+  for (const t of first.values()) expect(t >= 8 && t < 22).toBe(true);
+  expect(times(craters, 531)).toEqual(first);
+  expect(times(craters.toReversed())).toEqual(first);
+  expect(times([craters[2]]).get(craters[2])).toBe(first.get(craters[2]));
 });
 
 /** 種類 key の生き物を、マス (x, z) の真ん中（dx・dz でずらす）に、吹き飛びの速さ kx・kz で置く */

@@ -33,15 +33,18 @@ describe('階の組み立て', () => {
       const of = {};
       let glyphs = 0;
       for (const c of graphics.chunks) {
-        glyphs += c.count;
+        const count = c.mesh.geometry.attributes.position.count / 4;
+        expect(count).toBe(c.ends[2]);
+        glyphs += count;
         for (const [k, a] of Object.entries(c.mesh.geometry.attributes)) of[k] = hash(of[k] ?? 0x811c9dc5, a.array);
       }
       of.occ = hash(0x811c9dc5, must(graphics.occlusionMesh, '奥を隠す形').geometry.attributes.position.array);
+      expect(glyphs).toBeGreaterThan(0);
       lines.push(`深さ${depth} 文字の数 ${glyphs}`);
       for (const k of Object.keys(of).sort()) lines.push(`深さ${depth} ${k} ${of[k].toString(16)}`);
     }
     const all = lines.join('\n');
     caseOut('world', all);
-    expect([fnv(all), all.length]).toEqual(['9439707c', 822]);
+    expect([fnv(all), all.length]).toEqual(['80639293', 834]);
   }, 60000);
 });
