@@ -131,10 +131,10 @@ export function renderStatus(): void {
     '\n' +
     xpLine +
     `\n<span class="glow" style="color:#ffbf6a">&gt; ${placeLabel()}</span>\n${meter}  <span class="lab">${say(String(LIGHT_NAMES[lv]))}</span>` +
-    (ui.started ? '\n' + legendLine() : '') +
     (light
       ? '  <span style="color:#98e6dc">' + lights[light].rune + ' <span class="lab">' + say(lights[light].name) + '</span></span>'
       : '') +
+    (ui.started ? '\n' + legendLine() : '') +
     (l4 ? '\n' + l4 : '') +
     (ui.perfOn
       ? say`\n<span class="lab">${hudInfo.fps} fps   文字 ${(hudInfo.glyphCount / 10000).toFixed(1)}万   描画 ${(hudInfo.chunksDrawn / 10000).toFixed(1)}万   生き物 ${currentLocation.monsters.length}</span>` +
@@ -220,6 +220,7 @@ export function helpRows(): string[] {
   return [
     f(say('+-- 操作 ----------------------')),
     ...keysRows,
+    say`${f('|')} 方位の輪は上が正面。金の > は下り階段`,
     say`${f('|')} 立ち止まると、辺りを自動で調べる`,
     f('|'),
     say`${f('|')} 深度 ${currentLocation.depth}${currentLocation.branch || currentLocation.realm ? say`（${placeLabel()}）` : ''}    地図 ${hudInfo.explored}%`,
@@ -390,7 +391,7 @@ export function updateSearch(dt: number): void {
  * （すぐそばの敵の印が、画面の上を覆って白く飛ばないように）
  */
 export function drawMark(m: Monster, t: number, dp: number): void {
-  if (m.ty.peaceful || !m.visible || dp > 22) return;
+  if (m.ty.peaceful || m.hidden || !m.visible || dp > 22) return;
   m.mark = (m.mark ?? NaN) + 1 / 60;
   const y = (m.y ?? NaN) + markHeight(m.ty),
     near = clamp(dp / 5, 0.25, 1),

@@ -79,6 +79,41 @@ await withBrowser(async ({ browser, base }) => {
     );
   }
 
+  // 画面が低い時も、見ている物の2行の説明・最初の案内・最新の伝言を同時に読める。
+  for (const [width, height, ts] of [
+    [640, 360, 1],
+    [960, 540, 1.5],
+    [1280, 800, 1.5],
+  ]) {
+    await pg.setViewportSize({ width, height });
+    const bad = await pg.evaluate((ts) => {
+      const root = document.documentElement.style,
+        log = document.getElementById('log'),
+        hint = document.getElementById('hint'),
+        look = document.getElementById('look'),
+        keep = [root.getPropertyValue('--ts'), log.innerHTML, hint.innerHTML, look.innerHTML];
+      root.setProperty('--ts', ts);
+      log.innerHTML = '<div class="m">Two lanterns hum in unison. Touch one to borrow its light for this level.</div>';
+      hint.textContent = 'WASD to walk. Mouse to look around';
+      look.innerHTML = '<b>門番の灯</b>最初の6以上のダメージを4減らす<br><small>この階で借りられるのは、一つだけ。</small>';
+      const faults = [];
+      const boxes = ['#look', '#hint', '#log .m', '#hotbar'].map((id) => ({
+        id,
+        rect: document.querySelector(id).getBoundingClientRect(),
+      }));
+      for (const [i, { id, rect: r }] of boxes.entries()) {
+        if (!r.width || !r.height || r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth) faults.push(id);
+        for (const { id: s, rect: a } of boxes.slice(i + 1))
+          if (r.top < a.bottom && r.bottom > a.top && r.left < a.right && r.right > a.left) faults.push(id + ' と ' + s);
+      }
+      [log.innerHTML, hint.innerHTML, look.innerHTML] = keep.slice(1);
+      root.setProperty('--ts', keep[0]);
+      return faults;
+    }, ts);
+    if (bad.length) errs.push(`${width}×${height} 文字${ts}倍：案内の重なり・見切れ ${bad.join('、')}`);
+  }
+  await pg.setViewportSize({ width: 1280, height: 720 });
+
   // 1. 文字ごとの幅
   const bad = await pg.evaluate(async (chars) => {
     const box = document.createElement('pre');

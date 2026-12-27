@@ -83,18 +83,25 @@ body.touch #menu button.row::after{content:'';position:absolute;top:0;bottom:0;l
 #hud{position:fixed;inset:0;pointer-events:none;z-index:10;text-shadow:0 0 6px #000,0 0 2px #000;transition:opacity .4s ease;}
 .glow{text-shadow:0 0 8px currentColor,0 0 2px #000;}
 #status{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));left:calc(18px + env(safe-area-inset-left,0px));font-size:calc(13px*var(--ts,1));line-height:1.75;white-space:pre;}
-#status::before{content:'';position:absolute;inset:-.6em -3em -.6em -1.4em;z-index:-1;background:linear-gradient(90deg,rgba(4,3,12,.6),rgba(4,3,12,.45) 60%,rgba(4,3,12,0));}
-#status .dim{color:var(--shade);}
-#status .lab{color:var(--mist);}
+#status::before{content:'';position:absolute;inset:-.6em -3em -.6em -1.4em;z-index:-1;background:linear-gradient(90deg,rgba(4,3,12,.84),rgba(4,3,12,.67) 78%,rgba(4,3,12,0));}
+#status .dim{color:#716993;}
+#status .lab{color:#c6bfe9;}
+@media(max-height:520px){#status{top:calc(9px + env(safe-area-inset-top,0px));line-height:1.45;}}
+@media(max-width:730px){#status{left:calc(10px + env(safe-area-inset-left,0px));}}
+body.touch #status{line-height:1.42;}
 /* スマホの横向きでは、状態の表示が上の真ん中のボタンに重ならないように、少し小さく */
 body.touch #status .lab{font-size:11px;}
-#help{position:absolute;top:calc(98px*var(--ts,1) + env(safe-area-inset-top,0px));left:calc(8px + env(safe-area-inset-left,0px));margin:0;padding:6px 40px 6px 10px;background:linear-gradient(90deg,rgba(3,2,10,.6),rgba(3,2,10,.35) 70%,rgba(3,2,10,0));font:inherit;font-size:calc(13px*var(--ts,1));line-height:1.65;color:var(--mist);
-  white-space:pre;transition:opacity 1.2s ease;}
+#help{position:absolute;top:calc(14px + 138px*var(--ts,1) + env(safe-area-inset-top,0px));left:calc(8px + env(safe-area-inset-left,0px));margin:0;padding:6px 40px 6px 10px;background:linear-gradient(90deg,rgba(3,2,10,.6),rgba(3,2,10,.35) 70%,rgba(3,2,10,0));font:inherit;font-size:calc(13px*var(--ts,1));line-height:1.65;color:var(--mist);
+  white-space:pre;transition:opacity .16s ease;}
+#help:not(.off){transition:none;}
 #help b{color:var(--ink);font-weight:700;}
 #help .f{color:var(--shade);}
 #help.off{opacity:0;}
+@media(max-height:730px),(max-width:760px){
+#help{font-size:max(11px,min(13px*var(--ts,1),2.8vw,4vh));padding-right:10px;max-width:calc(100vw - 16px);box-sizing:border-box;top:calc(8px + env(safe-area-inset-top,0px));z-index:11;background:rgba(6,4,14,.92);max-height:calc(100vh - 16px);overflow-y:auto;line-height:1.38;}
+}
 #mapwrap{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:calc(12px + env(safe-area-inset-right,0px));}
-#map{display:block;width:min(294px*var(--ts,1),26vw);height:auto;
+#map{display:block;background:rgba(5,4,17,.42);width:min(294px*var(--ts,1),26vw);height:auto;
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent),linear-gradient(transparent,#000 9%,#000 91%,transparent);-webkit-mask-composite:source-in;
   mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent),linear-gradient(transparent,#000 9%,#000 91%,transparent);mask-composite:intersect;}
 /* 背の低い画面（スマホの横向きなど）では、ミニマップを高さでも抑える（横幅の 34% だと、縦に画面の半分を越える） */
@@ -103,8 +110,16 @@ body.touch #status .lab{font-size:11px;}
 /* 明るい壁や手の上に重なっても読めるように、1行ごとに暗い地を敷く（右の端は消えていく） */
 /* 下の真ん中の武器の表示（#hotbar）は、名前の長さで幅が変わる。長い伝言と触れないように、1行ぶん上に置く（指で遊ぶ時は、上の決まりで幅を狭めている） */
 body:not(.touch) #log{bottom:calc(16px + 1.7em + 6px + env(safe-area-inset-bottom,0px));}
-#log .m{transition:opacity 1.2s ease;width:fit-content;margin-left:-.5em;padding:0 1em 0 .5em;text-wrap:pretty;background:linear-gradient(90deg,rgba(4,3,12,.66),rgba(4,3,12,.5) 70%,rgba(4,3,12,0));}
+#log .m{transition:opacity 1.2s ease;width:fit-content;margin-left:-.5em;padding:0 1em 0 .5em;text-wrap:pretty;background:linear-gradient(90deg,rgba(4,3,12,.86),rgba(4,3,12,.76) 94%,rgba(4,3,12,0));}
 #log .m b{font-weight:800;}
+@media(max-height:740px){
+ #log{line-height:1.48;}
+ #log .m:nth-last-child(n+3){display:none;}
+}
+@media(max-height:475px){
+ #log .m:not(:last-child){display:none;}
+ body:not(.touch) #log{left:10px;bottom:calc(12px + 1.7em + env(safe-area-inset-bottom,0px));}
+}
 #log .m b:first-child{margin-right:.6em;}
 #cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-52%);white-space:pre;font-size:calc(15px*var(--ts,1));line-height:1;color:rgba(225,215,255,.6);text-shadow:0 0 6px rgba(0,0,0,.9),0 0 10px currentColor;pointer-events:none;}
 #cross.chant{text-shadow:0 0 6px rgba(0,0,0,.9),0 0 6px currentColor;}
@@ -120,14 +135,20 @@ body.paused #resume,body.over #resume,body:not(.started) #resume{display:none!im
 #look:not(:empty){padding:0 12px;background:rgba(6,4,14,.72);}
 #look:empty{display:none;}
 #look b{font-family:"JetBrains Mono","Noto Sans Runic","Segoe UI Historic",ui-monospace,monospace;font-weight:800;margin-right:.5em;font-size:1.08em;}
-#look span{color:#b7b1de;margin-left:.8em;}
+#look span{color:#d0cbee;margin-left:.8em;}
 #look:has(small){width:max-content;}
 #look small{font:inherit;color:#e6c887;}
 #hint{max-width:min(560px*var(--ts,1),86vw);font-size:calc(13px*var(--ts,1));line-height:1.5;text-align:center;color:#ffd9a8;padding:3px 12px;background:rgba(6,4,14,.72);}
 #hint:empty{display:none;}
 /* 案内の一言は、狙っている敵に重ならないように、両手の間まで下げる。左下の伝言が5行あっても届かない高さにする
    （指で遊ぶ時は、下に棒とボタンがあるので、十字のすぐ下のまま） */
-body:not(.touch) #hint{position:absolute;top:calc(24vh + 44px - 100px*var(--ts,1));left:50%;transform:translateX(-50%);width:max-content;}
+#focus{display:contents;}
+body:not(.touch) #focus{display:flex;flex-direction:column;align-items:center;gap:8px;min-height:calc(24vh + 36px - 100px*var(--ts,1));}
+body:not(.touch) #hint{width:max-content;}
+@media(max-height:475px) and (orientation:landscape){
+ body.touch #under{top:calc(50% + 14px);gap:4px;}
+ body.touch #hint,body.touch #look{line-height:1.35;max-width:min(300px,50vw - 24px);}
+}
 #stratum{position:absolute;left:50%;top:22%;transform:translateX(-50%);text-align:center;white-space:pre;font-size:calc(13px*var(--ts,1));line-height:1.6;color:var(--mist);letter-spacing:.2em;opacity:0;}
 #stratum b{display:inline-block;margin-top:8px;font-size:clamp(22px,3.4vw,40px);color:#f3efff;letter-spacing:.3em;font-weight:800;text-shadow:0 0 8px rgba(190,170,255,.9),0 0 30px rgba(120,90,255,.5);}
 #stratum .r{color:var(--shade);}
@@ -157,7 +178,8 @@ body.paused:not(.over)::after{content:'';position:fixed;inset:0;background:rgba(
 #hotbar{position:absolute;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);margin:0;white-space:pre;font:inherit;font-size:calc(13px*var(--ts,1));line-height:1.7;text-align:center;color:var(--mist);pointer-events:none;}
 /* 詠唱の溜めは溜めている手の名前の上、付け替えの進みは真ん中の上に浮かせる（名前の行は動かさない） */
 /* 明るい床（溶岩・光る水）の上でも読めるように、薄い下地を敷く */
-#hotbar:not(:empty){padding:0 10px;background:rgba(6,4,14,.5);}
+#hotbar:not(:empty){padding:0 10px;background:rgba(6,4,14,.78);color:#d1caef;}
+@media(max-height:475px){#hotbar{bottom:calc(7px + env(safe-area-inset-bottom,0px));}}
 #hotbar .hand{position:relative;}
 #hotbar .bar{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);}
 #hotbar .on{color:var(--ink);text-shadow:0 0 8px rgba(255,220,160,.6);}
@@ -236,10 +258,18 @@ body.inv :is(#log,#hotbar){opacity:0!important;}
 #pack button.rs.dimmed{opacity:.32;}
 @keyframes packcan{50%{color:#fff;text-shadow:0 0 8px rgba(255,210,140,.9);}}
 @media (prefers-reduced-motion: reduce){ #pack button.rs.can{animation:none;} }
+@media (max-height:480px){
+  body.touch #menu:has(> button[data-k="back"]:only-of-type){line-height:1.42;padding-block:5px;}
+  body.touch #menu > button[data-k="back"]:only-of-type{position:sticky;bottom:0;background:#0a0815;}
+}
 #menu button.row:hover .mk,#menu button.row:focus-visible .mk{visibility:hidden;}
 #menu button.row:hover::before,#menu button.row:focus-visible::before{content:'>';position:absolute;margin-left:-0.1ch;}
 .rn{display:inline-block;width:0.5em;text-align:center;overflow:visible;}
 #log{max-width:min(520px*var(--ts,1),38vw - 120px*(var(--ts,1) - 1))!important;}
+@media(max-height:650px){
+ body:not(.touch) #hud:has(#hint:not(:empty)) #log{max-width:min(92vw,480px*var(--ts,1))!important;}
+ body:not(.touch) #hud:has(#hint:not(:empty)) #log .m:not(:last-child){display:none;}
+}
 .rn{font-family:"Noto Sans Runic","Segoe UI Historic","Segoe UI Symbol",FreeMono,Unifont,serif;font-weight:500;}
 #pack button.rs.sel{outline:1px solid var(--cyan);outline-offset:1px;}
 #pack button.off{opacity:.35;pointer-events:none;}
@@ -253,11 +283,11 @@ body.inv :is(#log,#hotbar){opacity:0!important;}
 @keyframes strat{0%{opacity:0}14%{opacity:1}70%{opacity:1}100%{opacity:0}}
 @media (prefers-reduced-motion: reduce){ #stratum.show{animation:none;opacity:1;} }
 #hint b{color:#ff9f5a;}
-body.ui-min #mapwrap, body.ui-min #help{display:none;}
+body.ui-min #mapwrap{display:none;}
 body.ui-min #log .m:not(:last-child){display:none;}
 body.ui-none #hud{opacity:0;}
 body:not(.started) #hud{opacity:0;}
-@media (max-width:760px){ #log{font-size:11px;max-width:92vw;} #help{display:none;} }
+@media (max-width:760px){ #log{font-size:11px;max-width:92vw;} }
 #intro{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;justify-content:safe center;overflow-y:auto;padding:12px 0;box-sizing:border-box;gap:clamp(8px,2.2vh,22px);
   gap:24px;padding:24px;text-align:center;overflow-y:auto;
   background:radial-gradient(ellipse at 50% 46%,rgba(3,2,9,.12) 0%,rgba(3,2,9,.55) 48%,rgba(3,2,9,.9) 100%);
@@ -297,8 +327,10 @@ body:not(.started) #hud{opacity:0;}
   <div id="log" aria-live="polite"></div>
   <div id="cross"></div>
   <div id="under">
-    <div id="resume" data-say>[ クリックで視点操作に戻る ]</div>
-    <div id="look" aria-live="off"></div>
+    <div id="focus">
+      <div id="resume" data-say>[ クリックで視点操作に戻る ]</div>
+      <div id="look" aria-live="off"></div>
+    </div>
     <div id="hint" aria-live="polite"></div>
   </div>
   <div id="stratum" aria-live="polite"></div>

@@ -1,6 +1,6 @@
 // 画面の外からの攻撃も、音を切ったままで気づけるようにする。
 import { textScale } from './textsize.ts';
-import { must, nth } from './array.ts';
+import { must } from './array.ts';
 import { aimOrigin, losClear, viewDir } from './aim.ts';
 import { clamp } from './rng.ts';
 import { currentLevel, type Mob, adventure, graphics, currentLocation, player, ui } from './state.ts';
@@ -68,11 +68,6 @@ export function inPlainSight(t: ArrowTarget): boolean {
   return losClear(ox, oy, oz, t.x, 0.9, t.z);
 }
 
-// the dial lies on a floor in front of you, seen from above at a slant: what is ahead points away into the dial, what is behind comes toward you.
-// The slant follows the look up and down, but only between ARROW_TILT (radians above the floor), so the dial never leaves the screen or turns into a flat circle
-export const ARROW_TILT = [0.55, 1.15],
-  ARROW_TILT0 = 0.8;
-
 /** 敵 m の次の一撃までの秒（溜めていなければ 0）：技の続けて当たる分は、まだ当てていない一番早い物。技・ふつうの攻撃・撃つ前の溜めのどれも */
 function nextHit(m: Mob): number {
   if ((m.charge ?? 0) > 0) return m.charge ?? 0;
@@ -93,7 +88,7 @@ export function threats(): { th: number; left: number }[] {
     const left = nextHit(m),
       dx = m.x - player.x,
       dz = m.z - player.z;
-    if (m.dead || !(left > 0) || Math.hypot(dx, dz) > 12) continue;
+    if (m.dead || m.hidden || m.down !== undefined || !m.visible || !(left > 0) || Math.hypot(dx, dz) > 12) continue;
     const right = dx * Math.cos(player.yaw) - dz * Math.sin(player.yaw),
       ahead = -dx * Math.sin(player.yaw) - dz * Math.cos(player.yaw);
     // 体の真ん中か、頭の上の印が写っていれば、画面の中
@@ -172,130 +167,84 @@ export function drawArrows(): void {
   const ts = arrowTargets().filter((t) => !inPlainSight(t));
   if (!ts.length) return;
   ui.arrowsDrawn = true;
-  // on a short screen the whole dial is smaller, so what is behind you still fits above the bottom edge
-  const k = devicePixelRatio * clamp(cssH / 450, 0.6, 1) * textScale(),
-    ox = W / 2,
-    oy = H * 0.6,
-    r0 = 60 * k,
-    a0 = 34 * k,
-    ps = player.yaw,
-    fx = -Math.sin(ps),
-    fz = -Math.cos(ps),
-    rx = Math.cos(ps),
-    rz = -Math.sin(ps),
-    FONT = '"M PLUS 1 Code","BIZ UDGothic",monospace';
-  // a point (u to the right, v ahead) on the dial's floor, seen from Dv away at the slant e: its place on the screen
-  const e = clamp(ARROW_TILT0 - player.pitch, nth(ARROW_TILT, 0), nth(ARROW_TILT, 1)),
-    ce = Math.cos(e),
-    se = Math.sin(e),
-    Dv = 800 * k;
-  // the lowest a tip mark may reach: just above the line at the bottom (#hotbar), wherever it is now; the bottom of the screen when it is hidden
-  let top = ui.hotbarTop;
-  if (top === null) {
-    const hb = ui.hotbarEl ? ui.hotbarEl.getBoundingClientRect() : null;
-    top = hb && hb.height > 0 ? hb.top : -1;
-    if (ui.hotbarWatch) ui.hotbarTop = top;
-  }
-  const floorY = top < 0 ? H : top * devicePixelRatio - 6 * k;
-  const proj = (u: number, v: number): [number, number] => {
-    const dp = Dv / (Dv + v * ce);
-    return [ox + u * dp, oy - v * se * dp];
-  };
+  // 上が正面、下が背後。照準から手元までを空け、足元の罠も予兆も横切らない。
+  const k = devicePixelRatio * clamp(Math.min(cssH / 475, cssW / 740) * textScale(), 0.76, 1.55),
+    cx = W / 2,
+    cy = (ui.touch ? 46 * devicePixelRatio : 0) + 39 * k,
+    rx = Math.min(W * 0.118, 78 * k),
+    ry = 19 * k,
+    fx = -Math.sin(player.yaw),
+    fz = -Math.cos(player.yaw);
+  c.save();
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   c.lineJoin = 'round';
-  // a glyph lying on the dial at (u,v), its line of writing along (du,dv)
-  const glyph = (
-    ch: string,
-    u: number,
-    v: number,
-    du: number,
-    dv: number,
-    size: number,
-    rgb: string,
-    alpha: number,
-    bold: boolean,
-  ): void => {
-    const [x, y] = proj(u, v),
-      [ax, ay] = proj(u + du, v + dv),
-      [bx, by] = proj(u + dv, v - du);
-    c.save();
-    c.setTransform(ax - x, ay - y, bx - x, by - y, x, y);
-    c.font = `${bold ? 'bold ' : ''}${size}px ${FONT}`;
-    c.lineWidth = Math.max(2, size * 0.28);
-    c.strokeStyle = 'rgba(4,3,10,0.85)';
-    c.strokeText(ch, 0, 0);
-    c.shadowColor = `rgba(${rgb},${(alpha * 0.9).toFixed(2)})`;
-    c.shadowBlur = size * 0.6;
-    c.fillStyle = `rgba(${rgb},${alpha.toFixed(2)})`;
-    c.fillText(ch, 0, 0);
-    c.restore();
+  const label = (ch: string, x: number, y: number, size: number, color: string) => {
+    c.font = `bold ${size * k}px "M PLUS 1 Code","BIZ UDGothic",monospace`;
+    c.lineWidth = 3.5 * k;
+    c.strokeStyle = 'rgba(4,3,10,.85)';
+    c.strokeText(ch, x, y);
+    c.fillStyle = color;
+    c.fillText(ch, x, y);
   };
-  // a faint shadow on the floor under the dial (any darker and it is a smudge in the middle of a bright scene). No ring is drawn where the arrows start: a ring of dots just below the sight read as part of it, and as the ring where an orb will land
-  {
-    const [cx] = proj(0, 0),
-      [, ty] = proj(0, r0 * 2.2),
-      [, by] = proj(0, -r0 * 2.2),
-      [lx] = proj(-r0 * 2.2, 0);
-    c.save();
-    c.translate(cx, (ty + by) / 2);
-    c.scale(1, (by - ty) / 2 / (cx - lx));
-    const g = c.createRadialGradient(0, 0, 0, 0, 0, cx - lx);
-    g.addColorStop(0, 'rgba(4,3,10,0.3)');
-    g.addColorStop(1, 'rgba(4,3,10,0)');
-    c.fillStyle = g;
+  c.save();
+  c.translate(cx, cy);
+  c.scale(rx + 21 * k, ry + 18 * k);
+  const ground = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+  ground.addColorStop(0, 'rgba(4,3,15,.45)');
+  ground.addColorStop(0.72, 'rgba(4,3,15,.68)');
+  ground.addColorStop(1, 'rgba(4,3,15,0)');
+  c.fillStyle = ground;
+  c.beginPath();
+  c.arc(0, 0, 1, 0, 2 * Math.PI);
+  c.fill();
+  c.restore();
+  for (let i = 0; i < 24; i++) {
+    const a = (i * Math.PI) / 12;
     c.beginPath();
-    c.arc(0, 0, cx - lx, 0, Math.PI * 2);
+    c.arc(cx + rx * Math.sin(a), cy - ry * Math.cos(a), (i % 6 === 0 ? 2.3 : 1.16) * k, 0, Math.PI * 2);
+    c.strokeStyle = 'rgba(8,6,17,.65)';
+    c.lineWidth = 2 * k;
+    c.stroke();
+    c.fillStyle = 'rgba(208,202,255,.82)';
     c.fill();
-    c.restore();
   }
+  label('^', cx, cy + 4 * k, 21, '#f3edff');
+  const placed: { x: number; y: number }[] = [];
   for (const t of ts) {
     const dx = t.x - player.x,
       dz = t.z - player.z,
-      th = Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz),
-      su = Math.sin(th),
-      sv = Math.cos(th);
-    const near = clamp(1 - (t.d - 3) / 37, 0, 1),
-      len = (30 + 120 * (1 - near)) * k,
-      size = (18 + 10 * near) * k,
-      alpha = 0.62 + 0.35 * near,
-      rgb = t.col.map((v) => Math.round(v * 255)).join(',');
-    const step = size * 0.42,
-      thick = near > 0.5,
-      body = thick ? '=' : '-',
-      ms = (17 + 5 * near) * k,
-      tipR = (n: number): number => a0 + n * step + size * 0.85;
-    // what is behind comes toward you: an arrow too long for the room above the line at the bottom is cut shorter
-    // what is ahead goes up the screen, past the sight (the middle of the screen): the line leaves a gap around it, and the tip mark never sits on it
-    const nearSight = (r: number, pad: number): boolean => {
-      const [x, y] = proj(su * r, sv * r);
-      return Math.hypot(x - W / 2, y - H / 2) < pad + 14 * k;
-    };
-    let n = Math.max(1, Math.round(len / step));
-    while (n > 1 && (proj(su * tipR(n), sv * tipR(n))[1] > floorY - ms || nearSight(tipR(n), ms * 0.7))) n--;
-    for (let i = 0; i < n; i++) {
-      const r = a0 + i * step;
-      if (!nearSight(r, size * 0.5)) glyph(i === n - 1 ? '>' : body, su * r, sv * r, su, sv, size, rgb, alpha, thick);
+      angle = Math.atan2(dz * fx - dx * fz, dx * fx + dz * fz),
+      near = clamp(1 - (t.d - 3) / 37, 0, 1),
+      rgb = t.col.map((v) => Math.round(v * 255)).join(','),
+      radius = (10 + 2 * near) * k;
+    // 同じ方角の印を左右へ交互に送る。階段を優先して正しい向きに残す。
+    for (let n = 0; n < 24; n++) {
+      const a = angle + (n % 2 === 0 ? 1 : -1) * Math.ceil(n / 2) * 0.12,
+        x = cx + rx * Math.sin(a),
+        y = cy - ry * Math.cos(a);
+      if (placed.some((p) => Math.hypot(p.x - x, p.y - y) < radius * 1.85)) continue;
+      placed.push({ x, y });
+      // 印がずれても、針の先は実際にある方角を指す。
+      const sx = Math.sin(angle),
+        sy = -Math.cos(angle);
+      const tilt = Math.atan2(sy * ry, sx * rx);
+      const ca = Math.cos(tilt),
+        sa = Math.sin(tilt);
+      c.save();
+      c.setTransform(ca, sa, -sa, ca, cx + (rx + 14 * k) * sx, cy + (ry + 11 * k) * sy);
+      label('>', 0, 0, 13, `rgb(${rgb})`);
+      c.restore();
+      c.beginPath();
+      c.arc(x, y, radius, 0, Math.PI * 2);
+      c.fillStyle = 'rgba(6,4,14,.86)';
+      c.fill();
+      c.lineWidth = 1.1 * k;
+      c.strokeStyle = `rgba(${rgb},${0.46 + 0.45 * near})`;
+      c.stroke();
+      label(t.ch, x, y, 18 + near * 3, `rgb(${rgb})`);
+      break;
     }
-    // the mark at the tip: larger, standing up on a faint dark disc, the same size however far into the dial it is, to be read at a glance
-    const [mx, my] = proj(su * tipR(n), sv * tipR(n));
-    c.beginPath();
-    c.arc(mx, my, ms * 0.7, 0, Math.PI * 2);
-    c.fillStyle = 'rgba(6,4,14,0.55)';
-    c.fill();
-    c.lineWidth = 1.2 * k;
-    c.strokeStyle = `rgba(${rgb},${(alpha * 0.6).toFixed(2)})`;
-    c.stroke();
-    c.save();
-    c.translate(mx, my + ms * 0.02);
-    c.font = `bold ${ms}px ${FONT}`;
-    c.lineWidth = Math.max(2, ms * 0.28);
-    c.strokeStyle = 'rgba(4,3,10,0.85)';
-    c.strokeText(t.ch, 0, 0);
-    c.shadowColor = `rgba(${rgb},${(Math.min(1, alpha + 0.1) * 0.9).toFixed(2)})`;
-    c.shadowBlur = ms * 0.6;
-    c.fillStyle = `rgba(${rgb},${Math.min(1, alpha + 0.1).toFixed(2)})`;
-    c.fillText(t.ch, 0, 0);
-    c.restore();
   }
+  c.restore();
 }

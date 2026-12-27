@@ -298,13 +298,8 @@ export interface Ui {
   minimapContext: CanvasRenderingContext2D | null;
   arrowCanvas: HTMLCanvasElement | null;
   arrowCtx: CanvasRenderingContext2D | null;
-  hotbarEl: HTMLElement | null;
-  /** 監視できない端末では描画のたびに HUD の位置を取り直す。 */
-  hotbarWatch: boolean;
   /** 方向の矢印を前のフレームに描いたか（描いた時だけ消す） */
   arrowsDrawn: boolean;
-  /** 下の HUD の上の端（CSS の画素。-1 は隠れている。null はまだ読んでいない。下の HUD か窓の大きさが変わると null に戻す） */
-  hotbarTop: number | null;
   /** 同じ内容で DOM を再描画しないための鍵。 */
   crossKey: string;
   /** メニューの「タイトルへ」「新しい探索」の、もう一度押して確かめる待ちが終わる時刻（待っていなければ 0） */
@@ -403,10 +398,7 @@ export const ui: Ui = {
   minimapContext: null,
   arrowCanvas: null,
   arrowCtx: null,
-  hotbarEl: null,
-  hotbarWatch: false,
   arrowsDrawn: false,
-  hotbarTop: null,
   crossKey: '',
   titleArm: 0,
   newRunArm: 0,
