@@ -9,11 +9,13 @@
 //              主との戦いだけを、そこまで進んだ体（下の LORDS のレベルと体力。性質は火と氷）で始める。勝つか倒れるまで。lair・crypt・nest・sunken・snake・final も書ける
 //   --lang en  英語で遊ぶ（既定は ja。英語の無い文が出たら、エラーに数える）
 //   --jobs 4   同時に走らせる数        --max 150   1周の上限（遊ぶ人の時間の分）        --out 名前   記録の置き場 tests/out/play/<名前>.json
+//   --trace    1秒ごとの道筋と、一番長く何もなかった区間を残す。--shots 30,60-90:5 で指定した歩だけ描いて撮る
 // 慣れた人は全部の解放を済ませた保存、初めての人は保存の無い状態で始める。同じシード・腕前・武器なら、同じ周になる（--twice で確かめる）。
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { OUT, arg, newPage, openTest, withBrowser } from '../tests/lib.mjs';
 import { installBrain } from './play/brain.mjs';
+import { installTrace, shotFrames } from './play/trace.mjs';
 
 const WEAPONS = ['blade', 'dash', 'bolt', 'orb', 'beam', 'rapid', 'star', 'rain', 'gsword', 'mstaff'];
 /** 主との戦いだけを試す時の、始める所と、そこまで進んだ人のおよそのレベルと最大体力（通しの40周の記録から） */
@@ -40,6 +42,8 @@ const runs = Number(arg('--runs', '20')),
   name = arg('--out', 'play'),
   locale = arg('--lang', 'ja') === 'en' ? 'en-US' : 'ja-JP',
   twice = process.argv.includes('--twice'),
+  shots = shotFrames(arg('--shots', '')),
+  trace = process.argv.includes('--trace') || shots.length > 0,
   // 描くだけの段は飛ばして速くする（照準の段 cross は、照準の先を 0.1 秒ごとに探して覚えるので飛ばさない。飛ばしても遊びの中身が変わらない事は、--draw を付けた結果と比べて確かめる）
   draw = process.argv.includes('--draw');
 const SKIP = 'traps|swing|hands|omens|gallery|frozen|castfx|mob draw|debris|foeshots draw|particles|map|sound|seen|arrows'.split('|');
@@ -52,10 +56,12 @@ if (skills.some((s) => !['expert', 'novice'].includes(s)) || weapons.some((w) =>
 const SKILL_NAME = { expert: '慣れた人', novice: '初めての人' };
 
 /** 1周 */
-async function play(browser, base, opt) {
+async function play(browser, base, opt, repeat = false) {
+  const dir = join(OUT, 'play', name, [opt.skill, opt.seed, opt.lord, opt.weapon, repeat ? 'again' : null].filter(Boolean).join('-'));
+  const viewport = shots.length ? { width: 960, height: 540 } : { width: 480, height: 270 };
   const errs = [],
-    ctx = await browser.newContext({ locale, viewport: { width: 480, height: 270 } }),
-    pg = await newPage({ newPage: () => ctx.newPage() }, errs);
+    ctx = await browser.newContext({ locale, viewport }),
+    pg = await newPage({ newPage: () => ctx.newPage() }, errs, { still: shots.length > 0 });
   // 音は作らせない：テスト用モードでは音の時計が止まっていて、鳴り終わらない音が溜まり、長い周でメモリが足りなくなる（遊びの中身は変わらない）
   if (!draw)
     await ctx.addInitScript(() => {
@@ -85,8 +91,22 @@ async function play(browser, base, opt) {
       { opt, skip: draw ? [] : SKIP, L },
     );
     await pg.evaluate(installBrain, opt);
+    if (trace) {
+      mkdirSync(dir, { recursive: true });
+      await pg.evaluate(installTrace, { shots, skip: draw ? [] : SKIP });
+    }
     for (;;) {
-      const r = await pg.evaluate(() => window.__play.run(1500));
+      const { result: r, frame } = await pg.evaluate(
+        (record) => (record ? window.__play.record(1500) : { result: window.__play.run(1500) }),
+        trace,
+      );
+      if (frame) await pg.screenshot({ path: join(dir, String(frame).padStart(7, '0') + '.png'), timeout: 120000 });
+      if (trace && (r || errs.length)) {
+        const data = await pg.evaluate(() => window.__play.trace);
+        writeFileSync(join(dir, 'trace.json'), JSON.stringify({ opt, locale, viewport, ...data }));
+        if (data.longest) console.log(dir, '最長の静けさ', data.longest.first + '〜' + data.longest.last + '歩');
+        if (data.photos.length !== shots.length) console.warn(dir, '終わった後の歩は撮れません', shots.slice(data.photos.length));
+      }
       if (r) errs.push(...(await pg.evaluate(() => window.__test.missing())).map((t) => '英語が無い文：' + t));
       if (errs.length)
         return { ...(r ?? (await pg.evaluate(() => window.__play.rec))), result: 'エラー', cause: errs[0], errors: errs.length };
@@ -193,7 +213,7 @@ const all = await withBrowser(async ({ browser, base }) => {
           t0 = Date.now(),
           r = await play(browser, base, opt);
         if (twice) {
-          const b = await play(browser, base, opt);
+          const b = await play(browser, base, opt, true);
           console.log(JSON.stringify(r) === JSON.stringify(b) ? '  2回とも同じ' : '  ※ 2回の結果が違う');
         }
         out[n] = opt.lord ? { ...r, lord: opt.lord } : r;
