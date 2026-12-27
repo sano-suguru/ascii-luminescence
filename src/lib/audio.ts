@@ -1,4 +1,5 @@
 import { must, nth } from './array.ts';
+import type { Court } from './courts.ts';
 import { soundRandom } from './random.ts';
 import { clamp } from './rng.ts';
 import { CHANT_STEPS, SND_LV, VOWELS, sEnv } from './sound.ts';
@@ -265,6 +266,33 @@ export function sChime(x: number | undefined, z: number | undefined, vol: number
     o = sOut(x, z, vol);
   sEnv(sTone(t, 'sine', f, 0, 2.2, o), t, 0.005, 2.0, 0.6);
   sEnv(sTone(t, 'sine', f * 2.76, 0, 1.2, o), t, 0.003, 1.0, 0.15);
+}
+/** 初めて中庭に足を踏み入れた時、部屋の中央から返る音。 */
+export function sCourt(kind: Court['kind'], x: number, z: number): void {
+  if (!sndReady()) return;
+  const t = actx().currentTime,
+    o = sOut(x, z, 0.19, 0.28);
+  if (kind === 'bell') {
+    for (const [hz, vol, d] of [
+      [176, 0.45, 2.6],
+      [438, 0.55, 2.15],
+      [451, 0.14, 1.76],
+      [802, 0.22, 0.86],
+      [1490, 0.07, 0.33],
+    ] as const)
+      sEnv(sTone(t, 'sine', hz, 0, d, o), t, 0.006, d, vol);
+  } else if (kind === 'loom') {
+    sEnv(sNoise(t, 0.62, 'bandpass', 4800, 3, o, 970), t, 0.04, 0.57, 0.59);
+    for (const hz of [713, 719, 2401]) sEnv(sTone(t, 'sine', hz, hz * 1.05, 0.84, o), t, 0.06, 0.78, 0.19);
+  } else if (kind === 'kiln') {
+    sEnv(sNoise(t, 1.21, 'bandpass', 230, 1.2, o, 2830), t, 0.093, 1.1, 0.82);
+    sEnv(sTone(t, 'triangle', 761, 490, 0.46, o), t, 0.017, 0.41, 0.28);
+  } else {
+    for (const u of [t, t + 0.16]) {
+      sEnv(sNoise(u, 0.23, 'bandpass', 3200, 1.5, o, 810), u, 0.002, 0.21, 0.81);
+      sEnv(sTone(u, 'triangle', 619, 540, 0.2, o), u, 0.001, 0.17, 0.42);
+    }
+  }
 }
 /** 爆発 */
 export function sBoom(vol: number): void {

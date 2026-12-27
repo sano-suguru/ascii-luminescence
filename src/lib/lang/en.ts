@@ -303,6 +303,13 @@ export const EN: Readonly<Record<string, string>> = {
     '<span class="lab">The dummies never move and always get back up. The number overhead is your recent total damage. Return to the title from the menu.',
   // 迷宮の生成
   '天井の高みまで、無数の灯が整然と並んでいる。': 'Countless lamps hang in perfect rows, all the way up to the heights of the ceiling.',
+  '鐘の下で四本の橋が出会う。縁を回れば、狭い橋を渡らずに済む。':
+    'Four bridges meet under the bell. The long way round keeps you off the narrow spans.',
+  '水路の上に星を織る機がある。浅瀬を駆け抜けるか、飛び石を伝うか。':
+    'A loom weaves starlight over the canals. Wade through the shallows or take the stepping stones.',
+  '誰もいない見張り台。柱の間を縫えば、向こうからは狙いにくい。': 'The watchtowers stand empty. Weave between the pillars for cover.',
+  '鋳物場の鎖はまだ熱い。溶岩を挟めば、追っ手の足が止まる。':
+    'The foundry chains are still hot. Put the lava between you and your pursuers.',
   '{0}の民が集った大広間の跡。柱だけが、いまも天井を支えている。':
     'The ruins of a great hall where the people of {0} once gathered. Only the pillars still hold up the roof.',
   '広場の中央に、{0}{1}の巨像がそびえている。': 'A colossus of {0} {1} towers over the middle of the square.',

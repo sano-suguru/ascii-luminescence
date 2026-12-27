@@ -110,23 +110,30 @@ export function lanternSites(l: Level & LevelExtra, region: string, seed: number
     const d = points.reduce((d, i) => Math.min(d, near(i, c)), 50);
     const feature = Math.max(0, 7 - Math.abs(2 - d)) + (ends.some((i) => near(i, c) <= 2) ? 4 : 0);
     const space = steps.every((s) => !occupied.has(c + s)) ? 3 : 0;
+    // 中庭は街路に通り抜けられる広間。最初の灯は目印の下で、足場の端には置かない。
+    const room = l.rooms[nth(l.roomOf, c)];
+    const court = room?.court ? Math.max(0, 34 - 5 * near(room.cy * W + room.cx, c)) : 0;
     const arrival = region === 'town' ? Math.max(0, 14 - Math.abs(a - 12)) : 0;
     candidates.push({
       i: c,
-      score: arrival + feature + space + Math.min(extra, 8) - Math.max(0, extra - 16) * 0.48 - Math.max(0, a - 45) * 0.15 + rnd() * 4,
+      inside: !!room?.court,
+      score:
+        court + arrival + feature + space + Math.min(extra, 8) - Math.max(0, extra - 16) * 0.48 - Math.max(0, a - 45) * 0.15 + rnd() * 4,
     });
   }
   const stands: Stand[] = [];
   const [native, left, right] = deck.pool;
   const first = !left || !right || rnd() < 0.7 ? native : rnd() < 0.5 ? left : right;
   const second = first === native ? (rnd() < 0.5 ? left : right) : native;
-  const pair = second && candidates.length >= 32 && rnd() < 0.66;
+  // 中庭に入る価値を街路から選べるように、もう一方は中庭の外に残す。
+  const hasCourt = candidates.some((c) => c.inside);
+  const pair = second && candidates.length >= 32 && (hasCourt || rnd() < 0.66);
   for (const light of pair ? [first, second] : [first]) {
     if (!light) continue;
     let best;
     for (const c of candidates) {
-      if (stands.length && near(nth(stands, 0).i, c.i) < 9) continue;
-      if (!best || c.score > best.score) best = c;
+      if (stands.length && (c.inside || near(nth(stands, 0).i, c.i) < 9)) continue;
+      if (!best || (c.inside !== best.inside ? c.inside : c.score > best.score)) best = c;
     }
     if (best) stands.push({ i: best.i, light });
   }

@@ -1,6 +1,14 @@
 import { lookup } from '../../src/lib/array.ts';
 import { MONSTER_TYPES } from '../../src/lib/creatures.ts';
-import { type BranchPlace, type GenEnv, type GenResult, type InterPlace, type RealmPlace, generateLevel } from '../../src/lib/generate.ts';
+import {
+  type BranchPlace,
+  type GenEnv,
+  type GenInput,
+  type GenResult,
+  type InterPlace,
+  type RealmPlace,
+  generateLevel,
+} from '../../src/lib/generate.ts';
 import { makeHistory } from '../../src/lib/history.ts';
 import { RUNE_TYPES, rollTraits } from '../../src/lib/runes.ts';
 import { makeRune } from '../../src/lib/gear.ts';
@@ -38,7 +46,7 @@ const historyOf = (runSeed: number): ReturnType<typeof makeHistory> => {
   return lastHistory.h;
 };
 /** 場所 place を、階のシード seed・探索のシード runSeed で生成する */
-export const gen = (env: GenEnv, seed: number, place: Place, runSeed = 42, originalLayout = false): GenResult =>
+export const gen = (env: GenEnv, seed: number, place: Place, runSeed = 42, layout?: GenInput['layout']): GenResult =>
   generateLevel(
     seed,
     place.depth,
@@ -48,7 +56,7 @@ export const gen = (env: GenEnv, seed: number, place: Place, runSeed = 42, origi
       realm: place.realm ?? null,
       inter: place.inter ?? null,
       showroom: false,
-      originalLayout,
+      ...(layout !== undefined ? { layout } : {}),
       hist: historyOf(runSeed),
       trials: [],
       weapons: RUNE_TYPES.atk.slice(),

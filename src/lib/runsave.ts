@@ -19,7 +19,7 @@ const AUTOSAVE_INTERVAL_SECONDS = 15;
 export interface RunSave {
   v: number;
   /** 途中保存にはマップ自体が無い。省略されている古い探索は、以前と同じ通路・敵・品の順で組み立てる。 */
-  layout?: 1;
+  layout?: 1 | 2;
   /** 遊ぶ人の番号・探索の番号 */
   pid: string;
   rid: string;
@@ -90,7 +90,7 @@ export function snapRun(pid = ''): RunSave {
   if (!saved.runId) saved.runId = newId(String(adventure.runSeed));
   return {
     v: RUN_VER,
-    ...(rs.originalLayout ? {} : { layout: 1 as const }),
+    ...(rs.layout === 0 ? {} : { layout: rs.layout ?? 2 }),
     pid,
     rid: saved.runId,
     seed: adventure.runSeed,
@@ -152,6 +152,7 @@ export function isRunSave(x: unknown): x is RunSave {
     rs = x['rs'],
     h = x['hands'];
   return (
+    (x['layout'] === undefined || x['layout'] === 1 || x['layout'] === 2) &&
     isObj(p) &&
     typeof p['depth'] === 'number' &&
     isObj(l) &&
@@ -241,7 +242,7 @@ export function applyRun(s: RunSave): void {
     beastsNew: s.stats.beastsNew,
   };
   adventure.runState = {
-    originalLayout: s.layout !== 1,
+    layout: s.layout ?? 0,
     startChosen: s.rs.startChosen,
     altar1: s.rs.altar1,
     ...(s.rs.lanterns ? { lanterns: s.rs.lanterns } : {}),

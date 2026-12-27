@@ -82,16 +82,20 @@ describe('歩いて行けるか', () => {
     });
   });
   it.each([
-    [36, 2563095421, 'bstairs', 469, true],
-    [54, 4173008079, 'portal', 373, true],
-    [4, 3755295069, 'bstairs', 411, false],
-    [4, 3755295069, 'portal', 1652, false],
-    [15, 3796403910, 'bstairs', 2841, false],
-    [21, 1568955420, 'portal', 589, false],
-  ] as const)('探索シード %i（階 %i）の廃墟で、溶岩が広がっても %s に踏み込める', (run, seed, kind, cell, original) => {
-    const { level } = gen(env, seed, { depth: 7 }, run, original);
+    [36, 2563095421, 'bstairs', 469, 0],
+    [54, 4173008079, 'portal', 373, 0],
+    [4, 3755295069, 'bstairs', 411, 1],
+    [4, 3755295069, 'portal', 1652, 1],
+    [15, 3796403910, 'bstairs', 2841, 1],
+    [21, 1568955420, 'portal', 589, 1],
+    [3, 2108607114, 'bstairs', 401, 2],
+    [28, 3910789317, 'bstairs', 1528, 2],
+    [28, 3910789317, 'portal', 1525, 2],
+  ] as const)('探索シード %i（階 %i）の廃墟で、溶岩が広がっても %s に踏み込める', (run, seed, kind, cell, layout) => {
+    const { level } = gen(env, seed, { depth: 7 }, run, layout);
     expect(level[kind]?.cell).toBe(cell);
-    if (!original) expect(level.byways?.length).toBeGreaterThan(0);
+    if (layout >= 1) expect(level.byways?.length).toBeGreaterThan(0);
+    if (layout >= 2) expect(level.rooms.some((r) => r.court)).toBe(true);
     const flow = level.rooms.flatMap((r) => (r.mdata?.type === 'lavaflow' ? (r.mdata.order ?? []) : []));
     expect(flow.length).toBeGreaterThan(0);
     const liquid = Uint8Array.from(level.liquid);

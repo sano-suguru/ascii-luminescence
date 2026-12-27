@@ -887,6 +887,11 @@ export function initTestApi(): void {
         const l = currentLevel();
         return {
           landmark: landmarks(l, levelSeed()),
+          court: l.rooms.flatMap((r) =>
+            r.court
+              ? [{ cell: r.cy * MAP_WIDTH + r.cx, kind: r.court.kind, height: r.court.height, yaw: r.w >= r.h ? Math.PI / 2 : 0 }]
+              : [],
+          ),
           lamp: l.lanterns?.stands.map((s) => ({ cell: s.i, light: s.light })) ?? [],
           path: (l.byways ?? []).map((p) => ({ cell: p.a, end: p.b, kind: p.kind })),
           circle: l.teles.map((t) => ({ cell: t.a, end: t.b })),

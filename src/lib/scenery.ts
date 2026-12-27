@@ -1,3 +1,4 @@
+import { courtArt } from './court-art.ts';
 import type { LevelExtra } from './state.ts';
 import type { Level } from './generate.ts';
 import { crucible, stacks, crown } from './sanctums.ts';
@@ -318,6 +319,7 @@ function jambs(l: Level, seed: number, put: Inscribe, shafts: Shaft[]): void {
 export function buildScenery(l: Level & LevelExtra, region: string, seed: number, put: Inscribe): Shaft[] {
   const shafts: Shaft[] = [];
   jambs(l, seed, put, shafts);
+  courtArt(l, seed, put, shafts);
   for (const site of landmarks(l, seed)) {
     const f = landscapeFrame(l, site, seed, put, shafts);
     if (region === 'ruins') armillary(f);
