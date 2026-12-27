@@ -1,0 +1,93 @@
+// 実際のキーを何歩押すか。区間の最後の1歩だけ描くので、撮影で余計に進まない。
+const keys = {
+  W: 'KeyW',
+  A: 'KeyA',
+  S: 'KeyS',
+  D: 'KeyD',
+  Shift: 'ShiftLeft',
+  Space: 'Space',
+  Left: 'ArrowLeft',
+  Right: 'ArrowRight',
+  Up: 'ArrowUp',
+  Down: 'ArrowDown',
+  L: 'left',
+  R: 'right',
+};
+export function stepsOf(spec) {
+  if (spec == null) return [];
+  const parts = spec.split(',');
+  if (parts.length > 120) throw Error('区間は120個まで');
+  return parts.map((part) => {
+    const m = /^([A-Za-z+]+|-):(\d+)$/.exec(part);
+    if (!m || !(Number(m[2]) >= 1 && Number(m[2]) <= 1800)) throw Error('入力は W:30,Right:20,W+Shift:10,-:5 の形で1〜1800歩ずつ');
+    const input =
+      m[1] === '-'
+        ? []
+        : m[1].split('+').map((k) => {
+            if (!Object.hasOwn(keys, k)) throw Error('入力は ' + Object.keys(keys).join('・') + ' または休止の -');
+            return keys[k];
+          });
+    if (new Set(input).size !== input.length) throw Error('同じキーが重複しています');
+    return { input, frames: Number(m[2]) };
+  });
+}
+
+export function poseOf(spec) {
+  if (spec == null) return null;
+  const nums = spec.split(',');
+  if (nums.length !== 5 || nums.some((s) => !s.trim() || !Number.isFinite(Number(s))))
+    throw Error('--at は足元 x,z と見る点 x,y,z の5つの数');
+  return nums.map(Number);
+}
+
+// ランドマークは正面から離れて全景を、灯籠と転移陣は歩いて触れられる所から、通り道は端から向こうを写す。
+export function approach(what, site, w, h, cell) {
+  const at = site.cell,
+    tx = at % w,
+    tz = Math.floor(at / w);
+  const target = cell(at);
+  if (what === 'path') {
+    const end = cell(site.end);
+    return [target.x, target.z, end.x, 1.3, end.z];
+  }
+  const far = what === 'landmark',
+    yaw = site.yaw ?? 0,
+    y = far ? Math.min(3.5, Math.max(target.tall ? 3 : 1.3, site.height * 0.36)) : what === 'foe' ? Math.min(3, site.height * 0.75) : 0.95;
+  let best,
+    min = Infinity;
+  for (let dz = -7; dz <= 7; dz++)
+    for (let dx = -7; dx <= 7; dx++) {
+      const d = Math.hypot(dx, dz);
+      if (d < 1 || tx + dx < 0 || tx + dx >= w || tz + dz < 0 || tz + dz >= h) continue;
+      const stand = cell(at + dx + dz * w);
+      if (!stand.floor || stand.lava || stand.thin || stand.fire || stand.tall || stand.door) continue;
+      const score =
+        Math.abs(d - (far ? 5 : what === 'foe' ? 3 : 2)) + (far ? 2 * (1 - Math.abs((dx * Math.sin(yaw) + dz * Math.cos(yaw)) / d)) : 0);
+      if (score >= min) continue;
+      let clear = true;
+      for (let s = 0.25; s < d; s += 0.25) {
+        const c = cell(at + Math.round((dx * s) / d) + w * Math.round((dz * s) / d));
+        // 高い天蓋は草の上にある。手前の草と閉じた扉は避け、対岸は水越しに見る。
+        const sightY = y + ((1.5 - y) * s) / d;
+        if ((!c.floor && !c.chasm && !c.lava && !c.water) || c.door || (c.tall && (!far || sightY < 2.5))) {
+          clear = false;
+          break;
+        }
+      }
+      if (!clear) continue;
+      min = score;
+      best = [stand.x, stand.z, target.x, y, target.z];
+    }
+  return best;
+}
+
+export async function walkFrame(pg, previous, step) {
+  const press = (code, method) => (code === 'left' || code === 'right' ? pg.mouse[method]({ button: code }) : pg.keyboard[method](code));
+  for (const code of previous) if (!step.input.includes(code)) await press(code, 'up');
+  for (const code of step.input) if (!previous.includes(code)) await press(code, 'down');
+  await pg.evaluate((n) => {
+    const game = globalThis.__test;
+    if (n > 1) game.advance((n - 1) * game.step);
+    return game.frames(1);
+  }, step.frames);
+}

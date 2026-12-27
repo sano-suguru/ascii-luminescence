@@ -7,6 +7,7 @@
 //   node tools/bench.mjs                    全部の場面（組み立ててから。1280x800）
 //   node tools/bench.mjs --only final,crowd 場面を選ぶ     --sec 8 測るゲームの秒     --out 名前 記録の名前（tests/out/bench/<名前>.json。既定 now）
 //   node tools/bench.mjs --vs 前の名前       前に残した記録と並べて出す                 --prof final その場面の、時間のかかった関数を出す
+//   pnpm bench --detail --frames 24 --only cave,final2   1枚ごとの描画・回収後のメモリ・生成の時間も測る。--low は低画質
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { OUT, arg, frames, newPage, openTest, withBrowser } from '../tests/lib.mjs';
@@ -26,7 +27,14 @@ const only = arg('--only', '').split(',').filter(Boolean),
   sec = Number(arg('--sec', '6')),
   prof = arg('--prof', ''),
   vs = arg('--vs', ''),
+  detail = process.argv.includes('--detail'),
+  low = process.argv.includes('--low'),
+  frameCount = Number(arg('--frames', detail ? '24' : '4')),
   dir = join(OUT, 'bench');
+if (!Number.isSafeInteger(frameCount) || frameCount < 1 || !Number.isFinite(sec) || sec < 1 / 30) {
+  console.error('--frames は1以上の整数、--sec は1歩（1/30秒）以上');
+  process.exit(2);
+}
 for (const k of [...only, ...(prof ? [prof] : [])])
   if (!SCENES[k]) {
     console.error(`場面は ${Object.keys(SCENES).join('・')}`);
@@ -143,6 +151,7 @@ await withBrowser(async ({ browser, base }) => {
     const pg = await newPage(browser, errs, { width: 1280, height: 800 });
     await pg.addInitScript(hook);
     await openTest(pg, base, `${S.query}&god=1`);
+    if (low) await pg.evaluate(() => __test.quality({ pr: 0.75, bloom: false }));
     await pg.evaluate(() => __test.advance(2));
     const why = await pg.evaluate(setUp, S.set ?? '');
     if (why) {
@@ -208,28 +217,67 @@ await withBrowser(async ({ browser, base }) => {
       );
     }
     await frames(pg, 1);
-    const g = await pg.evaluate(async () => {
-      Object.assign(window.__gl, { calls: 0, verts: 0, bytes: 0 });
-      const t = window.__now(),
-        px = new Uint8Array(4),
+    const g = await pg.evaluate(async (count) => {
+      const px = new Uint8Array(4),
         gl = document.getElementById('gl').getContext('webgl2');
-      for (let i = 0; i < 4; i++) {
+      // 初めて使うシェーダーと直前の1枚が描き終わってから、連続したフレームだけを測る。
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      Object.assign(window.__gl, { calls: 0, verts: 0, bytes: 0 });
+      const times = [],
+        t = window.__now();
+      for (let i = 0; i < count; i++) {
+        const begin = window.__now();
         await __test.frames(1);
         gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        times.push(window.__now() - begin);
       }
-      return { ...window.__gl, t: window.__now() - t };
-    });
+      if (gl.isContextLost()) throw Error('計測中に WebGL のコンテキストが失われた');
+      return { ...window.__gl, t: window.__now() - t, times };
+    }, frameCount);
     await pg.screenshot({ path: join(dir, `${key}.png`), timeout: 90000 });
     rows[key] = {
       name: S.name,
       mid: pct(ms, 0.5),
       p95: pct(ms, 0.95),
       max: Math.max(...ms),
-      calls: g.calls / 4,
-      kverts: g.verts / 4000,
-      kb: g.bytes / 4096,
-      draw: g.t / 4,
+      calls: g.calls / frameCount,
+      kverts: g.verts / (1000 * frameCount),
+      kb: g.bytes / (1024 * frameCount),
+      draw: g.t / frameCount,
+      frameCount,
+      low,
+      sec,
     };
+    if (detail) {
+      const trace = cdp ?? (await pg.context().newCDPSession(pg));
+      await trace.send('HeapProfiler.collectGarbage');
+      const heap = await trace.send('Runtime.getHeapUsage');
+      // gen は進行用の乱数を使う。同じ場所の連続シードは、測定も画面記録も済ませてから生成する。
+      const samples = await pg.evaluate(() => {
+        const { seed, depth, branch, realm, inter } = dbg.info();
+        const place = { depth, branch: branch?.key, lvl: branch?.lvl, realm: realm?.key, inter };
+        const result = [];
+        for (let n = 0; n < 32; n++) {
+          const start = window.__now();
+          const floor = __test.gen(seed + n, place);
+          result.push({ seed: seed + n, ms: window.__now() - start, start: floor.start, stairs: floor.stairs });
+        }
+        return result;
+      });
+      const generation = samples.map((s) => s.ms);
+      Object.assign(rows[key], {
+        heapMiB: heap.usedSize / 1048576,
+        buffersMiB: heap.backingStorageSize / 1048576,
+        frameMid: pct(g.times, 0.5),
+        frameP95: pct(g.times, 0.95),
+        frameMax: Math.max(...g.times),
+        genMid: pct(generation, 0.5),
+        genP95: pct(generation, 0.95),
+        generation: samples,
+        frames: g.times,
+        steps: ms,
+      });
+    }
     console.log(`${S.name} 済み`);
     await pg.close();
   }
@@ -243,10 +291,27 @@ const COLS = [
   ['kverts', '頂点（千）', 0],
   ['kb', '送る量KB', 0],
   ['draw', '描く', 0],
+  ...(detail
+    ? [
+        ['frameMid', '描画 p50', 1],
+        ['frameP95', '描画 p95', 1],
+        ['frameMax', '描画 最大', 1],
+        ['genMid', '生成 p50', 2],
+        ['genP95', '生成 p95', 2],
+        ['heapMiB', 'JS MiB', 1],
+        ['buffersMiB', '外部 MiB', 1],
+      ]
+    : []),
 ];
 console.log(`\n| 場面 | ${COLS.map((c) => c[1]).join(' | ')} |\n|---|${COLS.map(() => '---|').join('')}`);
-for (const [k, r] of Object.entries(rows))
-  console.log(`| ${r.name} | ${COLS.map(([c, , d]) => `${old[k] ? `${old[k][c].toFixed(d)} → ` : ''}${r[c].toFixed(d)}`).join(' | ')} |`);
+for (const [k, r] of Object.entries(rows)) {
+  const before = old[k];
+  const same = before && (before.low ?? false) === low && (before.frameCount ?? 4) === frameCount && (before.sec ?? 6) === sec;
+  if (before && !same) console.warn(`${r.name}：時間・描画枚数・画質が異なるため単独で表示`);
+  console.log(
+    `| ${r.name} | ${COLS.map(([c, , d]) => `${same && Number.isFinite(before[c]) ? `${before[c].toFixed(d)} → ` : ''}${r[c].toFixed(d)}`).join(' | ')} |`,
+  );
+}
 writeFileSync(join(dir, `${arg('--out', 'now')}.json`), JSON.stringify(rows, null, 1));
 console.log('page errors:', errs.length ? errs : 'none');
 process.exit(errs.length ? 1 : 0);

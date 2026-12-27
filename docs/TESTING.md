@@ -17,6 +17,17 @@
 - `pnpm scene entry --scene depth=3,inter=town,branch=snake:2,realm=ice --seed 6 --walk 1 --low --rev origin/main` は、各入口で2秒待ってから1秒前進し、画素比0.75・にじみなしで比べる。`tests/out/scene/entry/sheet.png` は左が前、右が今。`summary.json` に位置・向き・体力と起動・撮影にかかった時間を残す。生成を変えた場合は同じシードでも位置や視界が違いうる。
 - `pnpm scene river,light --scene depth=3 --views eye --hands --hud --mobs --rev origin/main` は、今の版で川・灯りがよく見える角度を探し、前の版でも同じ場所から写す。入口とは違い無敵で視点を固定する。詳しい指定は [scene](../tools/scene.mjs) を参照。
 
+### 同じ足場と入力で撮る
+
+1. `pnpm scene entry --scene depth=1 --seed 202 --site lamp --steps W:18,W:18,Right:30,R:24,-:6` で、灯籠の手前に立って歩き、振り向き、詠唱して放す。最初の1枚と区間の終わりだけ描く。区間を細かく区切って連写できる。手元・敵・HUDを残す。直接移動は到達可能性の証明には使わない。
+2. `--site` はその階に実在する `landmark`（見せ場）、`path`（抜け道）、`lamp`（灯籠）、`circle`（転移陣）、`foe`（敵）。`--site foe:2` は2体目。立てる場所の候補を床から選ぶ。狙いが違う場合や版をまたいで再現するときは `summary.json` の `rows[].at` の順に、足元の x,z と見る点の x,y,z を `--at 35,33,35,0.95,37` で指定する。
+3. `--warm 0.5` は最初の撮影まで0.5秒（既定2秒）。`--equip blade,orb:fire` は左手に刃、右手に火の玉。入力は `W A S D Shift Space Left Right Up Down L R` と休止 `-`。L と R は左右のマウスボタン。同時押しは `W+Shift:9`。数は秒の30分の1単位で、隣の区間で同じ入力が続けば押したままになる。
+4. `--rev origin/main` を加えて比べる。今の階から選んだ位置を両版で使う。前の版で立てなければ止まる。目の位置・向き・階がずれた写真は `sameView: false` と記録する。移動中のすべてのフレームを描く時と粒子の残り方が違う場合がある。階をまたぐ実際の進行は `pnpm play --trace` または通常操作で確かめる。
+
+### 時間とメモリ
+
+`pnpm bench --detail --only cave,crowd,final2 --frames 24 --out before` を変更前に、同じ条件で `--out after --vs before` を変更後に実行する。`--low` は画素比0.75・にじみなし。1280×800で描画の完了を1枚ごとに待ち、準備の1枚を除いた所要時間を残す。回収後のJSヒープと外部バッファはChromiumの値で、GPUメモリや機器全体の使用量を含まない。描画後に同地域を連続32シードで生成する。`tests/out/bench/` のJSONには各回の時間も残る。ソフトウェア描画の結果から実機のfpsは判断しない。
+
 ## 再現性
 
 見た目や音を変えても、同じ入力なら迷宮・戦闘・選択肢が変わらないこと。通信の到着順にも依存させない。
