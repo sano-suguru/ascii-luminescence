@@ -2,6 +2,8 @@
 // 迷宮の見た目を確かめるために、見る物（水・溶岩・灯りなど）を、本物の階で、物にふさがれずによく見える角度から写す（テスト版を組み立てて、テスト用モードで）。
 // 見た目を直す時に、前の版と同じ場所・同じ角度で並べて比べる。CI には入れない。
 //   pnpm scene 水                  見る物を名前で（水・深い水・川・溶岩・沼・氷・茂み・灯り。water・deep・river・lava・bog・ice・tall・light でもよい。, で幾つでも）
+//   pnpm scene entry --scene all   全ての場所の入口を、通常の視点・手元・表示・敵のまま写す（無敵にしない）
+//   pnpm scene entry --scene depth=3,inter=town --walk 1 --low   1秒前進して写す。--low は画素の比0.75・にじみなし
 //   --scene depth=3,branch=snake:2  写す階（URL の指定。, で区切る。既定は見る物ごとの表 PLACES）
 //   --seed 202                     シード（既定 202）
 //   --views eye,across,high        見え方（eye：岸から目の高さで見る・across：岸から向こうを水平に近く見渡す・high：岸の上の高い所から見下ろす。tests/lib.mjs の pickView）
@@ -21,7 +23,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync,
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PNG } from 'pngjs';
-import { withBrowser, newPage, openTest, advance, frames, pickView, setView, arg, OUT, ROOT } from '../tests/lib.mjs';
+import { withBrowser, newPage, openTest, advance, frames, measureView, pickView, setView, arg, OUT, ROOT } from '../tests/lib.mjs';
 import { writeSheet } from './sheet.mjs';
 
 const W = 960,
@@ -42,7 +44,7 @@ const VIEWS = ['eye', 'across', 'high'];
 const argv = process.argv.slice(2);
 const usage = (why) => {
   console.log(
-    `${why}\n使い方：pnpm scene <見る物,…> [--scene depth=3,…] [--seed 202] [--views eye,across,high] [--max-hidden 0.2] [--min-cover 0.02] [--hud] [--hands] [--mobs] [--rev <版>] [--out <ディレクトリ>]\n見る物：${Object.entries(
+    `${why}\n使い方：pnpm scene entry [--scene all | depth=3,branch=crypt:1,realm=ice,inter=town] [--seed 202] [--walk 秒] [--low] [--rev <版>] [--out <ディレクトリ>]\n        pnpm scene <見る物,…> [--scene depth=3,…] [--seed 202] [--views eye,across,high] [--max-hidden 0.2] [--min-cover 0.02] [--hud] [--hands] [--mobs] [--rev <版>] [--out <ディレクトリ>]\n見る物：${Object.entries(
       KINDS,
     )
       .map(([k, v]) => `${v.name}（${k}）`)
@@ -50,7 +52,7 @@ const usage = (why) => {
   );
   process.exit(1);
 };
-const VALUED = new Set(['--scene', '--seed', '--views', '--max-hidden', '--min-cover', '--rev', '--out']);
+const VALUED = new Set(['--scene', '--seed', '--views', '--max-hidden', '--min-cover', '--rev', '--out', '--walk']);
 const opt = (k) => {
   const v = arg(k, null);
   if (argv.includes(k) && (!v || v.startsWith('--'))) usage(`${k} の後に値を書いてください`);
@@ -58,13 +60,21 @@ const opt = (k) => {
 };
 const want = argv.find((a, i) => !a.startsWith('--') && !VALUED.has(argv[i - 1] ?? ''));
 if (!want) usage('見る物を書いてください');
-const kinds = want.split(',').map((w) => {
-  const k = Object.keys(KINDS).find((k) => k === w || KINDS[k].name === w);
-  if (!k) usage(`知らない見る物：${w}`);
-  return k;
-});
+const entry = want === 'entry' || want === '入口';
+const kinds = entry
+  ? []
+  : want.split(',').map((w) => {
+      const k = Object.keys(KINDS).find((k) => k === w || KINDS[k].name === w);
+      if (!k) usage(`知らない見る物：${w}`);
+      return k;
+    });
 const seed = Number(opt('--seed') ?? 202);
 const sceneOpt = opt('--scene')?.split(',').filter(Boolean);
+const walk = Number(opt('--walk') ?? 0),
+  low = argv.includes('--low');
+if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) usage('シードは0〜4294967295の整数');
+if (!Number.isFinite(walk) || walk < 0 || walk > 60) usage('--walk は0〜60秒');
+if (!entry && (argv.includes('--walk') || low || sceneOpt?.includes('all'))) usage('--walk・--low・--scene all は入口の撮影用');
 const views = (opt('--views') ?? VIEWS.join(',')).split(',');
 if (!views.every((v) => VIEWS.includes(v))) usage(`--views は ${VIEWS.join('・')} から`);
 const maxHidden = Number(opt('--max-hidden') ?? 0.2),
@@ -89,27 +99,25 @@ async function openPlace(browser, base, place, showHud) {
 }
 
 /** 今の版で、階ごとに、見る物のまとまりと、見え方ごとの角度を選ぶ */
-async function choose(kind) {
+async function choose({ browser, base }, kind) {
   const got = [];
-  await withBrowser(async ({ browser, base }) => {
-    for (const place of sceneOpt ?? KINDS[kind].places) {
-      const { pg, pageErrs } = await openPlace(browser, base, place, false);
-      const f = await pg.evaluate((k) => __test.find(k, 1), kind);
-      if (typeof f === 'string') throw new Error(f);
-      const patch = f.patches[0];
-      const row = { place, parts: f.parts, patch: patch ? { size: patch.size, center: patch.center } : null, views: {} };
-      if (patch)
-        for (const view of views) {
-          const r = await pickView(pg, patch, f.parts, view, { ...limitsOf(kind), lookY: f.lookY });
-          row.views[view] = { ...r, cells: undefined };
-          if (r.ok) row.views[view].cells = patch.cells;
-        }
-      else errs.push(`${place}：${KINDS[kind].name}が無い`);
-      for (const e of pageErrs) errs.push(`${place}：${e}`);
-      got.push(row);
-      await pg.close();
-    }
-  });
+  for (const place of sceneOpt ?? KINDS[kind].places) {
+    const { pg, pageErrs } = await openPlace(browser, base, place, false);
+    const f = await pg.evaluate((k) => __test.find(k, 1), kind);
+    if (typeof f === 'string') throw new Error(f);
+    const patch = f.patches[0];
+    const row = { place, parts: f.parts, patch: patch ? { size: patch.size, center: patch.center } : null, views: {} };
+    if (patch)
+      for (const view of views) {
+        const r = await pickView(pg, patch, f.parts, view, { ...limitsOf(kind), lookY: f.lookY });
+        row.views[view] = { ...r, cells: undefined };
+        if (r.ok) row.views[view].cells = patch.cells;
+      }
+    else errs.push(`${place}：${KINDS[kind].name}が無い`);
+    for (const e of pageErrs) errs.push(`${place}：${e}`);
+    got.push(row);
+    await pg.close();
+  }
   return got;
 }
 
@@ -130,42 +138,36 @@ function brightness(file, m) {
   return n ? +(sum / n).toFixed(3) : null;
 }
 
-/** 作業場所 root で組み立てたゲームで、選んだ角度ごとに写す（suffix は写真の名前の後ろ。前の版は '-old'。測る描画が無い前の版では withMeasure を false に） */
-async function shoot(root, kind, rows, suffix, withMeasure) {
+/** 選んだ角度ごとに写す。前の版（-old）には測る描画が無いことがある。 */
+async function shoot({ browser, base }, kind, rows, suffix) {
   const dir = join(outRoot, kind);
-  await withBrowser(
-    async ({ browser, base }) => {
-      for (const row of rows) {
-        const ok = views.filter((v) => row.views[v]?.ok);
-        if (!ok.length) continue;
-        const { pg, pageErrs } = await openPlace(browser, base, row.place, hud);
-        const tag = row.place.replace(/[^\w:=-]+/g, '_').replace(/[:=]/g, '');
-        // 先に全部写してから測る（測る描画は three.js の部品を作り、その時に乱数を引くので、前の版と同じ順番で写すため）
-        for (const v of ok) {
-          const why = await setView(pg, row.views[v].setup);
-          if (why) throw new Error(`${row.place} ${v}：${why}`);
-          await advance(pg, 1.5);
-          await frames(pg, 1);
-          const file = join(dir, `${tag}-${v}${suffix}.png`);
-          await pg.screenshot({ path: file, timeout: 90000 });
-          row.views[v][`file${suffix}`] = file;
-        }
-        if (withMeasure)
-          for (const v of ok) {
-            await setView(pg, row.views[v].setup);
-            await frames(pg, 1);
-            const m = await pg.evaluate(([cells, parts]) => __test.measure({ cells, parts }), [row.views[v].cells, row.parts]);
-            if (typeof m === 'string') throw new Error(`${row.place} ${v}：__test.measure：${m}`);
-            Object.assign(row.views[v], {
-              final: { cover: m.cover, hidden: m.hidden, bright: brightness(row.views[v][`file${suffix}`], m), unknown: m.unknown },
-            });
-          }
-        for (const e of pageErrs) errs.push(`${row.place}${suffix}：${e}`);
-        await pg.close();
+  for (const row of rows) {
+    const ok = views.filter((v) => row.views[v]?.ok);
+    if (!ok.length) continue;
+    const { pg, pageErrs } = await openPlace(browser, base, row.place, hud);
+    const tag = row.place.replace(/[^\w:=-]+/g, '_').replace(/[:=]/g, '');
+    // 先に全部写してから測る（測る描画は three.js の部品を作り、その時に乱数を引くので、前の版と同じ順番で写すため）
+    for (const v of ok) {
+      const why = await setView(pg, row.views[v].setup);
+      if (why) throw new Error(`${row.place} ${v}：${why}`);
+      await advance(pg, 1.5);
+      await frames(pg, 1);
+      const file = join(dir, `${tag}-${v}${suffix}.png`);
+      await pg.screenshot({ path: file, timeout: 90000 });
+      row.views[v][`file${suffix}`] = file;
+    }
+    if (!suffix)
+      for (const v of ok) {
+        await setView(pg, row.views[v].setup);
+        const m = await measureView(pg, row.views[v].cells, row.parts);
+        if (typeof m === 'string') throw new Error(`${row.place} ${v}：__test.measure：${m}`);
+        Object.assign(row.views[v], {
+          final: { cover: m.cover, hidden: m.hidden, bright: brightness(row.views[v][`file${suffix}`], m), unknown: m.unknown },
+        });
       }
-    },
-    { root },
-  );
+    for (const e of pageErrs) errs.push(`${row.place}${suffix}：${e}`);
+    await pg.close();
+  }
 }
 
 /** 前の版（--rev）の作業場所を作って fn を呼び、片付ける（tools/zap.mjs と同じ） */
@@ -190,20 +192,100 @@ async function withOld(fn) {
   }
 }
 
+/** 入口は「よく見える角度」を探さない。対象の階に入ってから同じ秒数・入力で、見えない例もそのまま残す。 */
+function placeName({ depth, branch, lvl, realm, inter }) {
+  if (inter) return 'inter=' + inter;
+  if (branch) return 'branch=' + branch + ':' + lvl;
+  if (realm) return 'realm=' + realm;
+  return 'depth=' + depth;
+}
+const entryRows = [],
+  entryDir = join(outRoot, 'entry');
+async function entries({ browser, base }, suffix) {
+  mkdirSync(entryDir, { recursive: true });
+  if (!suffix) {
+    const menu = await newPage(browser, errs);
+    await openTest(menu, base, `seed=${seed}`);
+    const places = await menu.evaluate(() => __test.places());
+    await menu.close();
+    const lookup = new Map(places.map((p) => [placeName(p), p]));
+    const selection = sceneOpt ?? ['depth=1', 'depth=3', 'depth=6', 'depth=9', 'depth=12'];
+    for (const place of selection.length === 1 && selection[0] === 'all' ? lookup.keys() : selection) {
+      const p = lookup.get(place);
+      if (!p) throw new Error('知らない場所：' + place + '（' + [...lookup.keys()].join(',') + '）');
+      entryRows.push({ place, query: p.inter ? '' : p.realm ? place + '&depth=' + p.depth : place });
+    }
+    if (!entryRows.length) throw new Error('写す場所を指定してください');
+  }
+  for (const row of entryRows) {
+    const { place, query } = row,
+      pg = await newPage(browser, errs, { width: W, height: H, still: true });
+    const start = performance.now();
+    await openTest(pg, base, `seed=${seed}&${query}`);
+    if (!query) await pg.evaluate((key) => dbg.inter(key), place.slice(6));
+    if (low) await pg.evaluate(() => __test.quality({ pr: 0.75, bloom: false }));
+    const ready = performance.now();
+    await advance(pg, 2);
+    if (walk) {
+      await pg.keyboard.down('KeyW');
+      await advance(pg, walk);
+      await pg.keyboard.up('KeyW');
+    }
+    await frames(pg, 1);
+    await pg.evaluate('document.fonts.ready');
+    const { location, ...state } = await pg.evaluate(() => {
+      const { pos, yaw, time, hp, started } = __test.state();
+      const { depth, branch, realm, inter, god, seed } = dbg.info();
+      const { pitch, placed } = __test.cam();
+      if (placed) throw new Error('入口をプレイヤーの目で見ていません');
+      return {
+        pos,
+        yaw,
+        pitch,
+        time,
+        hp,
+        started,
+        god,
+        seed,
+        quality: __test.quality(),
+        location: { depth, branch: branch?.key, lvl: branch?.lvl, realm: realm?.key, inter },
+      };
+    });
+    state.place = placeName(location);
+    if (!state.started || state.god || state.seed !== seed || state.place !== place)
+      throw new Error(`${place} に入れません（${JSON.stringify(state)}）`);
+    const file = join(entryDir, place.replace(/[:=]/g, '-') + suffix + '.png');
+    await pg.screenshot({ path: file, timeout: 90000 });
+    row['shot' + suffix] = { ...state, file, bootMs: Math.round(ready - start), shotMs: Math.round(performance.now() - ready) };
+    console.log(place + suffix, state.pos, file);
+    await pg.close();
+  }
+}
+
 const pct = (v) => (v === null || v === undefined ? '  ―' : `${Math.round(v * 100)}%`.padStart(4));
 const all = {};
 for (const kind of kinds) {
   const dir = join(outRoot, kind);
   mkdirSync(dir, { recursive: true });
   for (const f of readdirSync(dir)) if (f.endsWith('.png') || f.endsWith('.json')) rmSync(join(dir, f));
-  all[kind] = await choose(kind);
 }
-for (const kind of kinds) await shoot(ROOT, kind, all[kind], '', true);
-if (rev)
-  await withOld(async (tmp) => {
-    for (const kind of kinds) await shoot(tmp, kind, all[kind], '-old', false);
-  });
+// 組み立てとブラウザの起動は版ごとに1回。ページとその中の乱数・時計は引き続き撮影ごとに分ける。
+async function run(ctx, suffix) {
+  if (entry) return entries(ctx, suffix);
+  for (const kind of kinds) {
+    if (!suffix) all[kind] = await choose(ctx, kind);
+    await shoot(ctx, kind, all[kind], suffix);
+  }
+}
+await withBrowser((ctx) => run(ctx, ''));
+if (rev) await withOld((root) => withBrowser((ctx) => run(ctx, '-old'), { root }));
 
+if (entry) {
+  const rect = { x: 0, y: 0, w: W, h: H };
+  const rows = entryRows.map((row) => (rev ? [row['shot-old'], row.shot] : [row.shot]).map((s) => ({ file: s.file, rect })));
+  writeSheet(rows, join(entryDir, 'sheet.png'), W / 2, H / 2);
+  writeFileSync(join(entryDir, 'summary.json'), JSON.stringify({ seed, walk, low, rev, rows: entryRows }, null, 1));
+}
 for (const kind of kinds) {
   const dir = join(outRoot, kind),
     rows = all[kind],
@@ -235,6 +317,7 @@ for (const kind of kinds) {
   writeFileSync(join(dir, 'summary.json'), JSON.stringify({ kind, seed, rev, limits: limitsOf(kind), rows }, null, 1));
 }
 if (errs.length) {
+  if (entry) process.exitCode = 1;
   console.log('\n気になること：');
   for (const e of errs) console.log('  ' + e);
 }
