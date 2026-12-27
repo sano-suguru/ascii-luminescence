@@ -78,7 +78,8 @@ import { hurtPlayer } from './combat.ts';
 import { initDust, spawn } from './particles.ts';
 import { makeMonster } from './monsters.ts';
 import { placeRunesForLevel } from './altars.ts';
-import { sCourt, sDenied, sFall, sHeal, sPortal, sRumble, sStairs } from './audio.ts';
+import { rubbingAt, carvings, reveal, sigil, lastMark } from './rubbings.ts';
+import { sCourt, sRubbing, sDenied, sFall, sHeal, sPortal, sRumble, sStairs } from './audio.ts';
 import { stairsGuarded } from './omens.ts';
 import { updatePlayer } from './player.ts';
 import { css } from './color.ts';
@@ -608,6 +609,25 @@ export function checkEvents(first?: boolean): void {
     currentLocation.stairsSeen = true;
     msg(say('<b style="color:#ffcf7a">&gt;</b>金色に輝く下り階段を見つけた。踏み込めば、さらに深い階層へ。'));
   }
+  if (ui.started && !adventure.dead && !ui.gallery && !player.fall && !currentLocation.transition) {
+    const level = currentLevel(),
+      k = rubbingAt(level, pc);
+    if (k && !adventure.runState.rubbings?.includes(k)) {
+      const seen = (adventure.runState.rubbings ??= []);
+      seen.push(k);
+      const whole = reveal(k, seen);
+      // 戦闘の伝言に流されても、地名の隣で読み取れるようにする。
+      level.rubbing = { key: k, paired: !!whole, until: clock.gameTimeSeconds + 5 };
+      renderStatus();
+      sRubbing(player.x, player.z, !!whole);
+      const stamp = '<b style="color:#ffcf7a">[' + sigil(k) + ']</b> ';
+      msg(stamp + say`${say(carvings[k].name)}の拓本を年代記に挟んだ。`);
+      msg(whole ? stamp + say('印がつながった。伝承 +1') + ' ' + whole : stamp + say(carvings[k].note));
+    } else if (level.rubbing && level.rubbing.until <= clock.gameTimeSeconds) {
+      delete level.rubbing;
+      renderStatus();
+    }
+  }
   if (currentLocation.lockCell >= 0) {
     const lx = ((currentLocation.lockCell % MAP_WIDTH) + 0.5) * CELL,
       lz = (((currentLocation.lockCell / MAP_WIDTH) | 0) + 0.5) * CELL;
@@ -953,6 +973,7 @@ export function die(cause: string): void {
         say`${f('|')}    <span class="lab">${resultPlace()}　Lv${adventure.progress.n}　倒した敵 ${adventure.runStats.kills}　時間 ${mm}:${ss}</span>`,
         f('|'),
         ...loreRows(R, f),
+        ...lastMark(adventure.runState.rubbings, f('|')),
         f('|'),
         say`${f('|')}  <b>次の探索へ</b>`,
         ...unlockRows(f),

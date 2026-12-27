@@ -455,6 +455,7 @@ export interface RunStats {
 export interface RunState {
   /** 取得済みの物と倒した敵の番号を保つ。0 は寄り道の追加前、1 は中庭の追加前、2 は入り江の追加前。未指定は新しく始めた探索。 */
   layout?: 0 | 1 | 2 | 3;
+  rubbings?: import('./rubbings.ts').Rubbing[];
   lanterns?: Record<string, import('./lanterns.ts').Lanterns>;
   startChosen: boolean;
   altar1: boolean;
@@ -1011,6 +1012,7 @@ export interface LevelTransition {
 }
 /** 今の階に、生成の後から足す欄 */
 export interface LevelExtra {
+  rubbing?: { key: import('./rubbings.ts').Rubbing; paired: boolean; until: number };
   lanterns?: import('./lanterns.ts').Lanterns;
   finalVault?: boolean;
   /**

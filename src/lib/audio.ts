@@ -294,6 +294,16 @@ export function sCourt(kind: Court['kind'], x: number, z: number): void {
     }
   }
 }
+/** 紙をこする二度の音。対がそろった時は、同じ印を打ち返す澄んだ余韻。 */
+export function sRubbing(x: number, z: number, paired: boolean): void {
+  if (!sndReady()) return;
+  const t = actx().currentTime,
+    o = sOut(x, z, 0.21);
+  for (const u of [t, t + 0.18]) sEnv(sNoise(u, 0.18, 'bandpass', 2800, 2.1, o, 920), u, 0.025, 0.15, 0.57);
+  if (paired) {
+    for (const hz of [934, 940, 2273]) sEnv(sTone(t + 0.29, 'sine', hz, 0, 1.53, o), t + 0.29, 0.005, 1.48, hz > 2000 ? 0.09 : 0.39);
+  }
+}
 /** 爆発 */
 export function sBoom(vol: number): void {
   if (!sndReady()) return;

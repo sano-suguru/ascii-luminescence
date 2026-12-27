@@ -2,6 +2,7 @@ import { lookup, must, nth } from './array.ts';
 import { sChime, sRumble } from './audio.ts';
 import { css } from './color.ts';
 import { say, sayTitle } from './lang.ts';
+import { lastMark, matched } from './rubbings.ts';
 import { getLegend } from './legend.ts';
 import { LEGEND_KINDS, LEGEND_ORDER } from './names.ts';
 import { padKey } from './padset.ts';
@@ -52,6 +53,8 @@ export function runLore(victory: boolean): LoreResult {
   add(say('新しく記した反応'), say`${nb}つ`, nb * 3);
   const nbe = (adventure.runStats && adventure.runStats.beastsNew) || 0;
   add(say('初めて出会った忘れられた獣'), say`${nbe}体`, nbe * 4);
+  const pairs = matched(adventure.runState.rubbings ?? []);
+  add(say('対になった拓本'), String(pairs), pairs);
   const base = parts.reduce((a, p) => a + p[2], 0),
     mult = 1 + 0.25 * adventure.runTrials.length;
   return { parts, base, mult, total: Math.round(base * mult) };
@@ -196,6 +199,7 @@ export function victory(): void {
       say`${f('|')}  Lv${adventure.progress.n}　倒した敵 ${adventure.runStats.kills}　時間 ${mm}:${ss}　シード ${adventure.runSeed}`,
       f('|'),
       ...loreRows(R, f),
+      ...lastMark(adventure.runState.rubbings, f('|')),
       ...unlockRows(f),
       f('|'),
       say`${f('|')}  ${must(adventure.history).civ.name}の地の底に、ひとつの灯りがともった。`,

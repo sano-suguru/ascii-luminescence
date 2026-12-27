@@ -1,4 +1,5 @@
 import { burning, lights, lanternStory, marketSigns } from './lanterns.ts';
+import { carvings, rubbingRows, sigil } from './rubbings.ts';
 import { lookup, nth } from './array.ts';
 import { sAlarm, sAlert, sChime, sHowl, sRoar, soundStats } from './audio.ts';
 import { cssOf } from './color.ts';
@@ -117,6 +118,14 @@ export function renderStatus(): void {
   let l4 = '';
   if (stealth.seen) l4 += say('<span class="glow" style="color:#ff6a4a">!</span> <span class="lab">見つかっている</span>');
   const light = burning(currentLocation.level.lanterns);
+  const place = placeLabel(),
+    rubbing = currentLocation.level.rubbing;
+  let sign = '';
+  if (rubbing) {
+    const mark = '  [' + sigil(rubbing.key) + ']' + (rubbing.paired ? ' +1' : '');
+    const long = mark + ' ' + say(carvings[rubbing.key].name);
+    sign = ' <span style="color:#98e6dc">' + (visW(place + long) <= 32 ? long : mark) + '</span>';
+  }
   const hp = player.hp || 0,
     hpR = clamp(hp / adventure.maxHp, 0, 1),
     hpN = Math.round(hpR * 20),
@@ -129,7 +138,7 @@ export function renderStatus(): void {
     hpLine +
     '\n' +
     xpLine +
-    `\n<span class="glow" style="color:#ffbf6a">&gt; ${placeLabel()}</span>\n${meter}  <span class="lab">${say(String(LIGHT_NAMES[lv]))}</span>` +
+    `\n<span class="glow" style="color:#ffbf6a">&gt; ${place}</span>${sign}\n${meter}  <span class="lab">${say(String(LIGHT_NAMES[lv]))}</span>` +
     (light
       ? '  <span style="color:#98e6dc">' + lights[light].rune + ' <span class="lab">' + say(lights[light].name) + '</span></span>'
       : '') +
@@ -149,10 +158,11 @@ function sndLine(): string {
 }
 const f = (t: string): string => `<span class="f">${t}</span>`;
 /** 年代記の枠の行（この探索の文明と、王たちの出来事。年代記が無ければ空）。案内の欄 #help と、メニューの中に出す */
-export function chronRows(): string[] {
+export function chronRows(compact = false): string[] {
   const H = adventure.history;
   if (!H) return [];
   const lines = [f(say`+-- 年代記 ── ${H.civ.name}（${H.civ.ep}）`)];
+  if (adventure.runState.rubbings?.length) lines.push(...rubbingRows(adventure.runState.rubbings, f('|'), compact), f('|'));
   H.events.forEach((e) => {
     const r = nth(H.rulers, e.ruler);
     lines.push(`${f('|')} <b>${say`${r.title} ${r.name}`}</b>`);
@@ -173,7 +183,7 @@ export function chronRows(): string[] {
 export function renderChron(): void {
   const el = document.getElementById('help');
   if (!el || !adventure.history) return;
-  el.innerHTML = boxText(chronRows());
+  el.innerHTML = boxText(chronRows(true));
 }
 /**
  * 操作の案内の枠の行（操作と、今の深さ・場所・見たマスの割合・シード）。案内の欄 #help と、メニューの中に出す。

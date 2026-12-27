@@ -47,6 +47,19 @@ beforeEach(() => {
 });
 
 describe('探索の途中の保存', () => {
+  it('拓本は文字列でなく場所の鍵で残し、同じ印を二度数える保存は受け取らない', () => {
+    adventure.runState.rubbings = ['pier', 'wreck'];
+    const a = snapRun();
+    adventure.runState.rubbings.push('well');
+    expect(a.rs.rubbings).toEqual(['pier', 'wreck']);
+    const restored = decode(encode(a));
+    if (!isRunSave(restored)) throw new Error('拓本を保存できない');
+    applyRun(restored);
+    expect(adventure.runState.rubbings).toEqual(['pier', 'wreck']);
+    for (const rubbings of [null, {}, 'well', ['x'], ['constructor'], ['pier', 'pier'], [12]]) {
+      expect(isRunSave({ ...a, rs: { ...a.rs, rubbings } })).toBe(false);
+    }
+  });
   it('以前の保存は、再開後にもう一度保存しても以前の地形のまま。新しい探索は新しい道を含む', () => {
     const current = snapRun();
     expect(current.layout).toBe(3);
