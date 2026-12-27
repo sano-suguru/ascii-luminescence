@@ -188,7 +188,7 @@ export const withTestCam = <T>(fn: () => T): T => {
 export function tickPhases(): ReadonlySet<string> {
   const src = [tick, updateMonsters, updateVisibilityAndMap].map((f) => f.toString()).join('\n');
   const matches = src.matchAll(/in(?:Mob)?Phase[$\w]*\(\s*["'`]([^"'`]+)["'`]/g);
-  return new Set(Array.from(matches, (m) => nth(m, 1)));
+  return new Set([...Array.from(matches, (m) => nth(m, 1)), 'fixture art']);
 }
 
 export function tick(realDeltaSeconds: number, draw: boolean): void {
@@ -228,7 +228,7 @@ export function tick(realDeltaSeconds: number, draw: boolean): void {
     updateSectionAir(dt);
   });
   renderCounts.dynamicGlyphCount = 0;
-  inPhase('fixtures', () => drawFixtures(t, dt));
+  inPhase('fixtures', () => drawFixtures(t, dt, skipPhases.has('fixture art')));
   inPhase('doors', () => drawDoors(t, dt));
   inPhase('fire', () => drawFire(t, dt));
   inPhase('webs', () => drawWebs(t));

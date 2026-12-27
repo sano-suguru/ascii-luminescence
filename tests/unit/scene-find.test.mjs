@@ -1,0 +1,62 @@
+import { expect, it } from 'vitest';
+import { testPlaces } from '../../src/lib/test-places.ts';
+import { branchAtDepth } from '../../src/lib/strata.ts';
+import { searchJourney } from '../../tools/scene-find.mjs';
+import { siteOf } from '../../tools/scene-path.mjs';
+
+const findScene = (seed, p, site, depth) => Array.from(searchJourney(seed)(p, site, depth)).find((row) => row.hit);
+it('同じ被写体を名前と順番で選ぶ。存在しない種類を隣の物で補わない', () => {
+  const sites = { foe: [{ key: 'g' }, { key: 'lord' }], court: [{ kind: 'bell' }], lamp: [{ light: 'ash' }] };
+  expect(siteOf(sites, 'foe:2')).toBe(siteOf(sites, 'foe:lord'));
+  expect(siteOf(sites, 'court:bell')).toBe(sites.court[0]);
+  expect(siteOf(sites, 'lamp:ash')).toBe(sites.lamp[0]);
+  for (const name of ['lamp:0', 'foe:3', 'court:loom', 'path', 'toString']) expect(siteOf(sites, name)).toBeUndefined();
+});
+
+it('支道はその探索の入口の深さを使い、入り直しても同じ場所を返す', () => {
+  const p = testPlaces().find((p) => p.branch === 'sunken' && p.lvl === 2);
+  const hits = new Set();
+  for (let seed = 641; seed < 653; seed++) {
+    const site = findScene(seed, p, 'court') ?? findScene(seed, p, 'refuge');
+    if (!site) continue;
+    const kind = site.hit.kind;
+    hits.add(site.depth);
+    expect(branchAtDepth(site.depth, seed)).toBe('sunken');
+    const name = ['bell', 'loom'].includes(kind) ? 'court' : 'refuge';
+    expect(findScene(seed, p, name + ':' + kind, site.depth)).toEqual(site);
+  }
+  expect(hits.size).toBeGreaterThan(1);
+});
+
+it('洞窟の片岸の森と船着き場を区別する', () => {
+  const p = { depth: 3 };
+  const spec = findScene(6, p, 'refuge');
+  expect(spec.hit.kind).toBe('grove');
+  expect(findScene(6, p, 'refuge:pier')).toBeUndefined();
+  expect(findScene(6, p, 'refuge:grove')).toEqual(spec);
+});
+
+it('同じ探索の異界の門だけを列挙する。入り口がない場合も、再現用の深さは指定できる', async () => {
+  const { generate, levelSeed } = await import('../../src/lib/levels.ts');
+  const { adventure, currentLocation } = await import('../../src/lib/state.ts');
+  const { FINAL_DEPTH } = await import('../../src/lib/world.ts');
+  const seed = 6,
+    scan = searchJourney(seed);
+  const expected = [];
+  adventure.runSeed = seed;
+  for (let depth = 2; depth < FINAL_DEPTH; depth++) {
+    Object.assign(currentLocation, { depth, branch: null, inter: null, realm: null });
+    const p = generate(levelSeed(), depth).portal;
+    if (p) expected.push([depth, p.key]);
+  }
+  expect(expected.length).toBeGreaterThan(0);
+  const listed = [];
+  for (const realm of ['ice', 'lab', 'volcano']) {
+    for (const row of scan({ realm }, 'refuge')) {
+      listed.push([row.depth, realm]);
+      expect(Array.from(scan({ realm }, 'refuge', row.depth))).toEqual([row]);
+    }
+    expect(Array.from(scan({ realm }, 'refuge', 6))).toHaveLength(1);
+  }
+  expect(listed.sort((a, b) => a[0] - b[0])).toEqual(expected);
+});

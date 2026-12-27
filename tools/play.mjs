@@ -8,12 +8,14 @@
 //   node tools/play.mjs --lord all --weapon all --runs 2 --skill expert
 //              主との戦いだけを、そこまで進んだ体（下の LORDS のレベルと体力。性質は火と氷）で始める。勝つか倒れるまで。lair・crypt・nest・sunken・snake・final も書ける
 //   --lang en  英語で遊ぶ（既定は ja。英語の無い文が出たら、エラーに数える）
+//   --resume   同じ組み立て・条件で勝敗まで記録済みの周を再利用（--twice は常に遊び直す）
 //   --jobs 4   同時に走らせる数        --max 150   1周の上限（遊ぶ人の時間の分）        --out 名前   記録の置き場 tests/out/play/<名前>.json
 //   --trace    1秒ごとの道筋と、一番長く何もなかった区間を残す。--shots 30,60-90:5 で指定した歩だけ描いて撮る
 // 慣れた人は全部の解放を済ませた保存、初めての人は保存の無い状態で始める。同じシード・腕前・武器なら、同じ周になる（--twice で確かめる）。
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { OUT, arg, newPage, openTest, withBrowser } from '../tests/lib.mjs';
+import { playRecord, playVersion } from './play/record.mjs';
+import { ROOT, OUT, arg, newPage, openTest, withBrowser } from '../tests/lib.mjs';
 import { installBrain } from './play/brain.mjs';
 import { installTrace, shotFrames } from './play/trace.mjs';
 
@@ -42,6 +44,7 @@ const runs = Number(arg('--runs', '20')),
   name = arg('--out', 'play'),
   locale = arg('--lang', 'ja') === 'en' ? 'en-US' : 'ja-JP',
   twice = process.argv.includes('--twice'),
+  resume = process.argv.includes('--resume'),
   shots = shotFrames(arg('--shots', '')),
   trace = process.argv.includes('--trace') || shots.length > 0,
   // 描くだけの段は飛ばして速くする（照準の段 cross は、照準の先を 0.1 秒ごとに探して覚えるので飛ばさない。飛ばしても遊びの中身が変わらない事は、--draw を付けた結果と比べて確かめる）
@@ -49,6 +52,7 @@ const runs = Number(arg('--runs', '20')),
 const SKIP = 'traps|swing|hands|omens|gallery|frozen|castfx|mob draw|debris|foeshots draw|particles|map|sound|seen|arrows|shades'.split(
   '|',
 );
+if (!shots.length) SKIP.push('fixture art');
 const skills = skillArg === 'both' ? ['expert', 'novice'] : [skillArg],
   weapons = weaponArg === 'all' ? WEAPONS : [weaponArg || null];
 if (skills.some((s) => !['expert', 'novice'].includes(s)) || weapons.some((w) => w && !WEAPONS.includes(w))) {
@@ -57,9 +61,12 @@ if (skills.some((s) => !['expert', 'novice'].includes(s)) || weapons.some((w) =>
 }
 const SKILL_NAME = { expert: '慣れた人', novice: '初めての人' };
 
+const runDir = (opt, repeat = false) =>
+  join(OUT, 'play', name, [opt.skill, opt.seed, opt.lord, opt.weapon, repeat ? 'again' : null].filter((v) => v != null).join('-'));
+
 /** 1周 */
 async function play(browser, base, opt, repeat = false) {
-  const dir = join(OUT, 'play', name, [opt.skill, opt.seed, opt.lord, opt.weapon, repeat ? 'again' : null].filter(Boolean).join('-'));
+  const dir = runDir(opt, repeat);
   const viewport = shots.length ? { width: 960, height: 540 } : { width: 480, height: 270 };
   const errs = [],
     ctx = await browser.newContext({ locale, viewport }),
@@ -205,7 +212,8 @@ for (const skill of skills)
     for (const weapon of weapons)
       for (let k = 0; k < runs; k++) todo.push({ seed: seed0 + k, skill, weapon, maxMin, ...(lord ? { lord } : {}) });
 const all = await withBrowser(async ({ browser, base }) => {
-  const out = [];
+  const out = [],
+    version = playVersion(ROOT, browser.version());
   let next = 0;
   await Promise.all(
     Array.from({ length: Math.min(jobs, todo.length) }, async () => {
@@ -213,14 +221,20 @@ const all = await withBrowser(async ({ browser, base }) => {
         const n = next++,
           opt = todo[n],
           t0 = Date.now(),
-          r = await play(browser, base, opt);
+          record = playRecord(runDir(opt), { version, opt, draw, trace, shots, locale }),
+          saved = resume && !twice ? record.load() : null;
+        if (!saved) record.start();
+        const r = saved ?? (await play(browser, base, opt));
         if (twice) {
           const b = await play(browser, base, opt, true);
-          console.log(JSON.stringify(r) === JSON.stringify(b) ? '  2回とも同じ' : '  ※ 2回の結果が違う');
-        }
+          const same = JSON.stringify(r) === JSON.stringify(b);
+          console.log(same ? '  2回とも同じ' : '  ※ 2回の結果が違う');
+          if (same) record.save(r);
+          else process.exitCode = 1;
+        } else if (!saved) record.save(r);
         out[n] = opt.lord ? { ...r, lord: opt.lord } : r;
         console.log(
-          `${SKILL_NAME[opt.skill]} ${opt.seed}${opt.lord ? ' ' + opt.lord : ''}${opt.weapon ? ' ' + opt.weapon : ''}：${r.result} ${r.place ?? ''} ${r.cause ?? ''}｜Lv${r.lvl} ${Math.round((r.realSec ?? 0) / 60)}分 倒した${r.kills} 秘宝${r.legends ?? 0} 静か${r.quiet.sec}秒(${r.quiet.place ?? ''}) 動けない${r.stuck.length}｜${Math.round((Date.now() - t0) / 1000)}秒`,
+          `${saved ? '記録から ' : ''}${SKILL_NAME[opt.skill]} ${opt.seed}${opt.lord ? ' ' + opt.lord : ''}${opt.weapon ? ' ' + opt.weapon : ''}：${r.result} ${r.place ?? ''} ${r.cause ?? ''}｜Lv${r.lvl} ${Math.round((r.realSec ?? 0) / 60)}分 倒した${r.kills} 秘宝${r.legends ?? 0} 静か${r.quiet.sec}秒(${r.quiet.place ?? ''}) 動けない${r.stuck.length}｜${Math.round((Date.now() - t0) / 1000)}秒`,
         );
       }
     }),

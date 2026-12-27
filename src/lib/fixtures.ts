@@ -23,8 +23,12 @@ import { makeNoise } from './status.ts';
 import { CELL, CHASM_DEPTH, LQ_LAVA, MAP_WIDTH, CELL_COUNT, cellCenter } from './world.ts';
 
 /** 灯りの備品を描く（46 より遠い物は描かない）。備品の種類ごとの姿と、出す粒子。ブラッドワートは近づくと弾け、噴気孔はときどき噴き出す */
-export function drawFixtures(t: number, dt: number): void {
+export function drawFixtures(t: number, dt: number, onlyLight = false): void {
+  // 撮影しない通しの計測でも、ブラッドワートの明滅で発見判定が変わる。
+  // 噴気孔は同じ段の乱数で時刻を決めるので、ある階では他の備品も順番どおりに進める。
+  const lightOnly = onlyLight && !currentLocation.fixtures.some((f) => f.type === 'vent');
   for (const f of currentLocation.fixtures) {
+    if (lightOnly && f.type !== 'bloodwort') continue;
     const ddx = f.x - player.x,
       ddz = f.z - player.z,
       d2 = ddx * ddx + ddz * ddz;

@@ -40,6 +40,14 @@ export function poseOf(spec) {
   return nums.map(Number);
 }
 
+// 序数は1から。名前なら同じ種別で最初のもの。見つからない場合に別の被写体を代用しない。
+export function siteOf(sites, spec) {
+  const [what, value = '1'] = spec.split(':');
+  if (!Object.hasOwn(sites, what)) return;
+  const list = sites[what];
+  return /^\d+$/.test(value) ? list[Number(value) - 1] : list.find((s) => (s.kind ?? s.key ?? s.light) === value);
+}
+
 // ランドマークは正面から離れて全景を、灯籠と転移陣は歩いて触れられる所から、通り道は端から向こうを写す。
 export function approach(what, site, w, h, cell, avoid = new Set()) {
   const at = site.cell,

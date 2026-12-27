@@ -9,6 +9,8 @@
 //   --steps W:18,Right:30,-:6      2秒後の写真に続き、1/30秒単位で前進・右旋回・休止。区間ごとに1枚、同じボタンは押したまま
 //   --site foe:2 --warm 0.1 --equip blade,orb:fire    2体目の敵を見て0.1秒後から。左に刃、右に火の玉
 //   --scene depth=3,branch=snake:2  写す階（URL の指定。, で区切る。既定は見る物ごとの表 PLACES）
+//   pnpm scene find --scene depth=3 --site refuge:grove --seed 6 --span 20  6から25までを生成し、該当する寄り道の撮影コマンドを出す
+//   --from-depth 7   支道・異界の入り口がある深さ。指定しないと entry は従来の比較用の深さ、find の支道はその探索で開く階
 //   --seed 202                     シード（既定 202）
 //   --views eye,across,high        見え方（eye：岸から目の高さで見る・across：岸から向こうを水平に近く見渡す・high：岸の上の高い所から見下ろす。tests/lib.mjs の pickView）
 //   --max-hidden 0.2 --min-cover 0.02   角度を捨てる目安（隠された割合がこれより大きい・画面に占める割合がこれより小さい。灯りの既定は 0.003）
@@ -29,7 +31,8 @@ import { join, resolve } from 'node:path';
 import { PNG } from 'pngjs';
 import { withBrowser, newPage, openTest, advance, frames, measureView, pickView, setView, arg, OUT, ROOT } from '../tests/lib.mjs';
 import { testPlaces } from '../src/lib/test-places.ts';
-import { approach, poseOf, stepsOf, walkFrame } from './scene-path.mjs';
+import { FINAL_DEPTH } from '../src/lib/world.ts';
+import { approach, poseOf, siteOf, stepsOf, walkFrame } from './scene-path.mjs';
 import { writeSheet } from './sheet.mjs';
 
 const W = 960,
@@ -50,7 +53,7 @@ const VIEWS = ['eye', 'across', 'high'];
 const argv = process.argv.slice(2);
 const usage = (why) => {
   console.log(
-    `${why}\n使い方：pnpm scene entry [--scene all | depth=3,branch=crypt:1,realm=ice,inter=town] [--seed 202] [--walk 秒] [--at x,z,x,y,z | --site lamp] [--warm 秒] [--equip blade,bolt] [--steps W:30,R:18,-:6] [--low] [--rev <版>] [--out <ディレクトリ>]\n        pnpm scene <見る物,…> [--scene depth=3,…] [--seed 202] [--views eye,across,high] [--max-hidden 0.2] [--min-cover 0.02] [--hud] [--hands] [--mobs] [--rev <版>] [--out <ディレクトリ>]\n見る物：${Object.entries(
+    `${why}\n使い方：pnpm scene find --scene depth=3 --site refuge:grove [--seed 6] [--span 20]\n        pnpm scene entry [--scene all | depth=3,branch=crypt:1,realm=ice,inter=town] [--seed 202] [--from-depth 深さ] [--walk 秒] [--at x,z,x,y,z | --site lamp] [--warm 秒] [--equip blade,bolt] [--steps W:30,R:18,-:6] [--low] [--rev <版>] [--out <ディレクトリ>]\n        pnpm scene <見る物,…> [--scene depth=3,…] [--seed 202] [--views eye,across,high] [--max-hidden 0.2] [--min-cover 0.02] [--hud] [--hands] [--mobs] [--rev <版>] [--out <ディレクトリ>]\n見る物：${Object.entries(
       KINDS,
     )
       .map(([k, v]) => `${v.name}（${k}）`)
@@ -60,6 +63,8 @@ const usage = (why) => {
 };
 const VALUED = new Set([
   '--scene',
+  '--span',
+  '--from-depth',
   '--seed',
   '--views',
   '--max-hidden',
@@ -81,20 +86,26 @@ const opt = (k) => {
 const want = argv.find((a, i) => !a.startsWith('--') && !VALUED.has(argv[i - 1] ?? ''));
 if (!want) usage('見る物を書いてください');
 const entry = want === 'entry' || want === '入口';
-const kinds = entry
-  ? []
-  : want.split(',').map((w) => {
-      const k = Object.keys(KINDS).find((k) => k === w || KINDS[k].name === w);
-      if (!k) usage(`知らない見る物：${w}`);
-      return k;
-    });
+const find = want === 'find';
+const fromDepth = argv.includes('--from-depth') ? Number(opt('--from-depth')) : undefined;
+if (fromDepth !== undefined && (!Number.isInteger(fromDepth) || fromDepth < 1 || fromDepth >= FINAL_DEPTH || (!entry && !find)))
+  usage('--from-depth は支道・異界に入る深さ');
+if (!find && argv.includes('--span')) usage('--span は find のみ');
+const kinds =
+  entry || find
+    ? []
+    : want.split(',').map((w) => {
+        const k = Object.keys(KINDS).find((k) => k === w || KINDS[k].name === w);
+        if (!k) usage(`知らない見る物：${w}`);
+        return k;
+      });
 const seed = Number(opt('--seed') ?? 202);
 const sceneOpt = opt('--scene')?.split(',').filter(Boolean);
 const walk = Number(opt('--walk') ?? 0),
   low = argv.includes('--low');
 if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) usage('シードは0〜4294967295の整数');
 if (!Number.isFinite(walk) || walk < 0 || walk > 60) usage('--walk は0〜60秒');
-if (!entry && (argv.includes('--walk') || low || sceneOpt?.includes('all'))) usage('--walk・--low・--scene all は入口の撮影用');
+if (!entry && (argv.includes('--walk') || low || (!find && sceneOpt?.includes('all')))) usage('--walk・--low・--scene all は入口の撮影用');
 const site = opt('--site'),
   at = poseOf(opt('--at')),
   warm = Number(opt('--warm') ?? 2),
@@ -102,10 +113,10 @@ const site = opt('--site'),
   steps = stepsOf(opt('--steps'));
 if (!Number.isFinite(warm) || warm < 0 || warm > 60) usage('--warm は0〜60秒');
 if (equip && !/^[a-z]+(:[a-z]+)?,[a-z]+(:[a-z]+)?$/.test(equip)) usage('--equip は左手,右手 の形。例 blade,orb:fire');
-if (site && !/^(landmark|court|refuge|lamp|path|circle|foe)(:[1-9]\d*)?$/.test(site))
-  usage('--site は landmark・court・refuge・lamp・path・circle・foe のいずれか（例 lamp:2）');
+if (site && !/^(landmark|court|refuge|lamp|path|circle|foe)(:[1-9]\d*|:[a-zA-Z][a-zA-Z0-9]*)?$/.test(site))
+  usage('--site は landmark・court・refuge・lamp・path・circle・foe のいずれか（例 lamp:2・refuge:grove・foe:lord）');
 if (site && at) usage('--site と --at の両方は指定できません');
-if ((site || at || steps.length || equip || argv.includes('--warm')) && (!entry || argv.includes('--walk')))
+if (((site && !find) || at || steps.length || equip || argv.includes('--warm')) && (!entry || argv.includes('--walk')))
   usage('--site・--at・--steps・--equip・--warm は entry のみ。--walk の代わりに --steps W:30 の形で指定してください');
 const views = (opt('--views') ?? VIEWS.join(',')).split(',');
 if (!views.every((v) => VIEWS.includes(v))) usage(`--views は ${VIEWS.join('・')} から`);
@@ -231,18 +242,56 @@ function placeName({ depth, branch, lvl, realm, inter }) {
   if (realm) return 'realm=' + realm;
   return 'depth=' + depth;
 }
+function selectedPlaces() {
+  const places = testPlaces();
+  const lookup = new Map(places.map((p) => [placeName(p), p]));
+  const selection = sceneOpt ?? ['depth=1', 'depth=3', 'depth=6', 'depth=9', 'depth=12'];
+  const names = selection.length === 1 && selection[0] === 'all' ? [...lookup.keys()] : selection;
+  if (!names.length) usage('調べる場所を指定してください');
+  return names.map((place) => {
+    const p = lookup.get(place);
+    if (!p) throw new Error('知らない場所：' + place + '（' + [...lookup.keys()].join(',') + '）');
+    if (fromDepth !== undefined && !p.branch && !p.realm) throw Error('--from-depth は支道か異界を指定してください');
+    return { place, p };
+  });
+}
+
+async function search() {
+  if (!site || !/^(court|refuge|path|circle|landmark)(:|$)/.test(site))
+    usage('find --site は court・refuge・path・circle・landmark のいずれか');
+  if (rev) usage('--rev は撮影のときに指定してください');
+  const span = Number(opt('--span') ?? 10);
+  if (!Number.isInteger(span) || span < 1 || span > 1000 || seed + span - 1 > 0xffffffff)
+    usage('--span は1〜1000、最後のシードは4294967295まで');
+  const { searchJourney } = await import('./scene-find.mjs');
+  const targets = selectedPlaces();
+  const results = [];
+  let checked = 0;
+  for (let n = seed; n < seed + span; n++) {
+    const search = searchJourney(n);
+    for (const { place, p } of targets)
+      for (const row of search(p, site, fromDepth)) {
+        checked++;
+        if (!row.hit) continue;
+        const depth = p.branch || p.realm ? ' --from-depth ' + row.depth : '';
+        const command = `pnpm scene entry --scene ${place}${depth} --seed ${n} --site ${site}`;
+        console.log(command, ' #', row.hit.kind ?? site, '@', row.hit.cell);
+        results.push({ ...row, place, command });
+      }
+  }
+  console.log(`${checked}階を検査、${results.length}階に候補。視線と足場は entry で確認してください。`);
+  mkdirSync(outRoot, { recursive: true });
+  writeFileSync(join(outRoot, 'find.json'), JSON.stringify({ seed, span, site, checked, results }, null, 2));
+}
+
 const entryRows = [],
   entryDir = join(outRoot, 'entry');
 async function entries({ browser, base }, suffix) {
   mkdirSync(entryDir, { recursive: true });
   if (!suffix) {
-    const places = testPlaces();
-    const lookup = new Map(places.map((p) => [placeName(p), p]));
-    const selection = sceneOpt ?? ['depth=1', 'depth=3', 'depth=6', 'depth=9', 'depth=12'];
-    for (const place of selection.length === 1 && selection[0] === 'all' ? lookup.keys() : selection) {
-      const p = lookup.get(place);
-      if (!p) throw new Error('知らない場所：' + place + '（' + [...lookup.keys()].join(',') + '）');
-      entryRows.push({ place, ...(at ? { at } : {}), query: p.inter ? '' : p.realm ? place + '&depth=' + p.depth : place });
+    for (const { place, p } of selectedPlaces()) {
+      const depth = fromDepth ?? (p.realm ? p.depth : undefined);
+      entryRows.push({ place, ...(at ? { at } : {}), query: p.inter ? '' : depth ? place + '&depth=' + depth : place });
     }
     if (!entryRows.length) throw new Error('写す場所を指定してください');
   }
@@ -270,8 +319,8 @@ async function entries({ browser, base }, suffix) {
     }
     if (!suffix && site) {
       const sites = await pg.evaluate(() => __test.sites());
-      const [what, index] = site.split(':');
-      const chosen = sites[what]?.[Number(index ?? 1) - 1];
+      const [what] = site.split(':');
+      const chosen = siteOf(sites, site);
       if (!chosen) throw Error(`${place} に ${site} がありません。${JSON.stringify(sites)}`);
       const { w, h, cells } = await pg.evaluate(() => {
         const { w, h } = __test.size(),
@@ -341,6 +390,9 @@ async function entries({ browser, base }, suffix) {
         };
       });
       state.place = placeName(location);
+      state.depth = location.depth;
+      if (!tag && fromDepth !== undefined && location.depth !== fromDepth)
+        throw Error(`${place}${suffix} は深さ${location.depth}。この版は指定の深さ${fromDepth}で比較できません`);
       if (!state.started || state.god || state.seed !== seed || (!tag && state.place !== place))
         throw new Error(`${place} に入れません（${JSON.stringify(state)}）`);
       const file = join(entryDir, place.replace(/[:=]/g, '-') + tag + suffix + '.png');
@@ -378,7 +430,8 @@ async function run(ctx, suffix) {
     await shoot(ctx, kind, all[kind], suffix);
   }
 }
-await withBrowser((ctx) => run(ctx, ''));
+if (find) await search();
+else await withBrowser((ctx) => run(ctx, ''));
 if (rev) await withOld((root) => withBrowser((ctx) => run(ctx, '-old'), { root }));
 
 if (entry) {
@@ -390,6 +443,7 @@ if (entry) {
       if (before) {
         const same =
           before.place === s.place &&
+          before.depth === s.depth &&
           before.heading === s.heading &&
           before.pitch === s.pitch &&
           before.eye.every((x, j) => x === s.eye[j]);

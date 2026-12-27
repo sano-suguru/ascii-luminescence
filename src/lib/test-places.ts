@@ -1,5 +1,30 @@
+import { nth } from './array.ts';
+import type { Level } from './generate.ts';
+import { landmarks } from './landmarks.ts';
 import { SPECIALS } from './strata.ts';
-import { BRANCHES, FINAL_DEPTH, REALMS } from './world.ts';
+import { BRANCHES, FINAL_DEPTH, MAP_WIDTH, REALMS } from './world.ts';
+
+/** Node で探した場所を、同じ番号・向き・高さでブラウザから見られるようにする。 */
+export function sceneSites(l: Level, seed: number) {
+  return {
+    landmark: landmarks(l, seed),
+    refuge: l.refuge
+      ? [
+          {
+            cell: l.refuge.center,
+            kind: l.refuge.kind,
+            height: nth(l.ceil, l.refuge.center),
+            yaw: Math.abs(l.refuge.inward) === 1 ? Math.PI / 2 : 0,
+          },
+        ]
+      : [],
+    court: l.rooms.flatMap((r) =>
+      r.court ? [{ cell: r.cy * MAP_WIDTH + r.cx, kind: r.court.kind, height: r.court.height, yaw: r.w >= r.h ? Math.PI / 2 : 0 }] : [],
+    ),
+    path: (l.byways ?? []).map((p) => ({ cell: p.a, end: p.b, kind: p.kind })),
+    circle: l.teles.map((t) => ({ cell: t.a, end: t.b })),
+  };
+}
 
 /** scene で入口を選ぶときも、実際にテストで生成するときと同じ場所と深さを使う。 */
 export function testPlaces() {
