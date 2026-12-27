@@ -1,7 +1,7 @@
 import { MAP_WIDTH, TILE_FLOOR, LQ_DEEP, LQ_LAVA } from '../src/lib/world.ts';
 
-// 柱や台に置かれた物は、隣のマスまで到達できればよい。
-export function reachProblems(level, isFinalFloor) {
+// 柱や台に置かれた物は、隣のマスまで到達できればよい。階段と門はそのマスに踏み込む必要がある。
+export function reachProblems(level, isFinalFloor, avoid) {
   const cellCount = level.tile.length,
     walkable = (i) => i >= 0 && i < cellCount && level.tile[i] === TILE_FLOOR && level.liquid[i] !== LQ_DEEP && level.liquid[i] !== LQ_LAVA;
   // 上下左右の隣（左右は行の端で回り込まない）
@@ -15,7 +15,7 @@ export function reachProblems(level, isFinalFloor) {
   for (let head = 0; head < queue.length; head++) {
     const c = queue[head];
     for (const j of neighbors(c)) {
-      if (walkable(j) && distance[j] < 0) {
+      if (walkable(j) && !avoid?.has(j) && distance[j] < 0) {
         distance[j] = distance[c] + 1;
         queue.push(j);
       }
@@ -27,8 +27,10 @@ export function reachProblems(level, isFinalFloor) {
   if (level.bstairs) goals.push(['支道の入口', level.bstairs.cell]);
   if (level.portal) goals.push(['異界の門', level.portal.cell]);
   if (level.upstairs >= 0) goals.push(['戻りの階段', level.upstairs]);
-  for (const it of level.items) goals.push([`物（${it.kind}）`, it.i]);
-  const missing = goals.filter(([, i]) => !reach(i)).map(([k, i]) => `${k} @${i % MAP_WIDTH},${(i / MAP_WIDTH) | 0}`);
+  // 踏まずに先へ進む検査でも、避けた入口までは来られて、踏めば入れる必要がある。
+  const blocked = goals.filter(([, i]) => !walkable(i) || (avoid?.has(i) ? !reach(i) : distance[i] < 0));
+  for (const it of level.items) if (!reach(it.i)) blocked.push([`物（${it.kind}）`, it.i]);
+  const missing = blocked.map(([k, i]) => `${k} @${i % MAP_WIDTH},${(i / MAP_WIDTH) | 0}`);
   if (!walkable(level.start)) missing.unshift('スタートが歩けないマス');
   if (level.stairs < 0 && !isFinalFloor && !level.bstairs) missing.push('階段が無い');
   return missing;

@@ -10,7 +10,7 @@ export interface ReachLevel {
   items: readonly { kind: string; i: number }[];
 }
 /** 行けない物の説明の配列を返す（final：最深部か。階段が無くてよい） */
-export function reachProblems(L: ReachLevel, final: boolean): string[];
+export function reachProblems(L: ReachLevel, final: boolean, avoid?: ReadonlySet<number>): string[];
 /** ブラウザから Node へ渡す形に詰める */
 export function reachPart(L: ReachLevel): Omit<ReachLevel, 'tile' | 'liquid'> & { tile: string; liquid: string };
 /** reachPart で詰めた物を戻す */

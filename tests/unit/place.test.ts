@@ -5,9 +5,10 @@ import { MSTAT, MONSTER_TYPES } from '../../src/lib/creatures.ts';
 import { graveRune } from '../../src/lib/gear.ts';
 import { levelSeed } from '../../src/lib/levels.ts';
 import { statOf } from '../../src/lib/monsters.ts';
-import { adventure, currentLocation } from '../../src/lib/state.ts';
+import { adventure, currentLocation, gear } from '../../src/lib/state.ts';
 import { trialOn } from '../../src/lib/unlocks.ts';
 import { placeCases, smallCases } from './place-cases.ts';
+import { gen, loadEnv } from './gen-places.ts';
 import { caseOut } from './case-out.mjs';
 
 const fnv = (s: string): string => {
@@ -49,6 +50,44 @@ describe('階のシード・生き物の強さ・墓のルーン', () => {
   });
 });
 
+describe('危ない床に重なった祭壇', () => {
+  it.each([
+    [36, 7, 469],
+    [9, 5, 2060],
+  ])('探索シード %i で入口から祭壇を移し、組・選択肢の乱数・取得済みの記録を保つ', async (run, depth, from) => {
+    const env = await loadEnv(),
+      keep = { depth: currentLocation.depth, level: currentLocation.level },
+      { runSeed, runState } = adventure,
+      uid = gear.runeUid;
+    try {
+      currentLocation.depth = depth;
+      adventure.runSeed = run;
+      adventure.runState = { ...runState, taken: new Set() };
+      const seed = levelSeed();
+      const enter = () => {
+        const level = gen(env, seed, { depth }, run).level;
+        currentLocation.level = level;
+        AL.placeRunesForLevel();
+        return level;
+      };
+      const first = enter(),
+        group = first.items.filter((it) => it.altarSeedCell === from);
+      expect([first.bstairs?.cell, first.portal?.cell]).toContain(from);
+      expect(group.map((it) => it.slot)).toEqual([0, 1, 2]);
+      const destination = group[0]?.i;
+      expect(destination).not.toBe(from);
+      expect(group.every((it) => it.i === destination && !it.taken)).toBe(true);
+      for (const it of group) adventure.runState.taken.add(seed + ':' + first.items.indexOf(it) + ':' + it.kind);
+      const again = enter();
+      expect(again.items.filter((it) => it.taken).map((it) => it.i)).toEqual([destination, destination, destination]);
+    } finally {
+      Object.assign(currentLocation, keep);
+      Object.assign(adventure, { runSeed, runState });
+      gear.runeUid = uid;
+    }
+  });
+});
+
 describe('指紋', () => {
   it('階のシード・試練・墓のルーン（400の場合）と、生き物の強さ（全部の種類、試練のあり・なし）の指紋', () => {
     const all = smallCases(F, 400);
@@ -75,6 +114,6 @@ describe('指紋', () => {
       count(/"taken":true/),
     ]).toEqual([300, 232, 20, 27, 154, 46, 53, 6, 4, 139, 40, 57]);
     caseOut('place-2', all);
-    expect([fnv(all), all.length]).toEqual(['9235f5c8', 772758]);
+    expect([fnv(all), all.length]).toEqual(['cfd77712', 772881]);
   }, 60000);
 });
