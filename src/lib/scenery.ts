@@ -1,3 +1,4 @@
+import { refugeArt } from './refuge-art.ts';
 import { courtArt } from './court-art.ts';
 import type { LevelExtra } from './state.ts';
 import type { Level } from './generate.ts';
@@ -320,6 +321,7 @@ export function buildScenery(l: Level & LevelExtra, region: string, seed: number
   const shafts: Shaft[] = [];
   jambs(l, seed, put, shafts);
   courtArt(l, seed, put, shafts);
+  refugeArt(l, seed, put, shafts);
   for (const site of landmarks(l, seed)) {
     const f = landscapeFrame(l, site, seed, put, shafts);
     if (region === 'ruins') armillary(f);

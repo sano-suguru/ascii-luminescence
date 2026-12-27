@@ -241,7 +241,7 @@ export function generate(seed: number, depth: number): Level {
       realm: currentLocation.realm,
       inter: currentLocation.inter,
       showroom: currentLocation.showroomGen,
-      layout: adventure.runState.layout ?? 2,
+      layout: adventure.runState.layout ?? 3,
       hist: must(adventure.history),
       trials: adventure.runTrials,
       weapons: weaponPool(),

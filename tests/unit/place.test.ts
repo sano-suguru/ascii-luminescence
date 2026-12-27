@@ -114,8 +114,8 @@ describe('指紋', () => {
       count(/"hub":\{/),
       count(/"stairGuard":\d/),
       count(/"taken":true/),
-    ]).toEqual([300, 232, 20, 27, 156, 46, 54, 6, 4, 140, 39, 59]);
+    ]).toEqual([300, 232, 21, 27, 159, 46, 52, 6, 4, 139, 35, 60]);
     caseOut('place-2', all);
-    expect([fnv(all), all.length]).toEqual(['7da8a688', 768738]);
+    expect([fnv(all), all.length]).toEqual(['6efef0a2', 768800]);
   }, 60000);
 });

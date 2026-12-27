@@ -1348,7 +1348,8 @@ export function buildWorld(): void {
         for (let a = 0; a < 2; a++)
           for (let bb = 0; bb < 2; bb++) {
             if (rand() < 0.35) continue;
-            const c = must(th).col;
+            // 岸をまたぐ橋は部屋の外にも架かる。そこでは通路と同じ色を使う。
+            const c = th?.col ?? tint;
             push(
               (cx + (a + 0.5) / 2) * CELL + randomRange(-0.3, 0.3),
               -CHASM_DEPTH + 0.05,

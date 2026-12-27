@@ -41,16 +41,18 @@ export function poseOf(spec) {
 }
 
 // ランドマークは正面から離れて全景を、灯籠と転移陣は歩いて触れられる所から、通り道は端から向こうを写す。
-export function approach(what, site, w, h, cell) {
+export function approach(what, site, w, h, cell, avoid = new Set()) {
   const at = site.cell,
     tx = at % w,
     tz = Math.floor(at / w);
   const target = cell(at);
   if (what === 'path') {
     const end = cell(site.end);
-    return [target.x, target.z, end.x, 1.3, end.z];
+    if (!avoid.has(at)) return [target.x, target.z, end.x, 1.3, end.z];
+    if (!avoid.has(site.end)) return [end.x, end.z, target.x, 1.3, target.z];
+    return;
   }
-  const far = what === 'landmark' || what === 'court',
+  const far = what === 'landmark' || what === 'court' || what === 'refuge',
     yaw = site.yaw ?? 0,
     y = far ? Math.min(3.5, Math.max(target.tall ? 3 : 1.3, site.height * 0.36)) : what === 'foe' ? Math.min(3, site.height * 0.75) : 0.95;
   let best,
@@ -59,7 +61,9 @@ export function approach(what, site, w, h, cell) {
     for (let dx = -7; dx <= 7; dx++) {
       const d = Math.hypot(dx, dz);
       if (d < 1 || tx + dx < 0 || tx + dx >= w || tz + dz < 0 || tz + dz >= h) continue;
-      const stand = cell(at + dx + dz * w);
+      const i = at + dx + dz * w;
+      if (avoid.has(i)) continue;
+      const stand = cell(i);
       if (!stand.floor || stand.lava || stand.thin || stand.fire || stand.tall || stand.door) continue;
       const score =
         Math.abs(d - (far ? 5 : what === 'foe' ? 3 : 2)) + (far ? 2 * (1 - Math.abs((dx * Math.sin(yaw) + dz * Math.cos(yaw)) / d)) : 0);
