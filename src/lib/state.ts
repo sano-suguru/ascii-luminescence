@@ -461,6 +461,8 @@ export interface RunStats {
   loreRes?: LoreResult;
 }
 export interface RunState {
+  /** 追加の道が無かった版で始めた探索。取得済みの物と倒した敵の番号を保つ。 */
+  originalLayout?: boolean;
   startChosen: boolean;
   altar1: boolean;
   taken: Set<string>;

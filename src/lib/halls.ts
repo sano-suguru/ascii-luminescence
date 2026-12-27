@@ -160,7 +160,7 @@ function streets(l: Level, seed: number, put: Inscribe, shafts: Shaft[]): void {
     const rng = keyedRand('city', seed, cell),
       temple = vault.k === 'townTemple',
       col = temple ? ice : vault.k === 'shop' ? bone : amber;
-    const floors = temple ? 3 : 1 + Math.floor(rng() * 2.45);
+    const floors = temple ? 5 : 1 + Math.floor(rng() ** 1.7 * 4.65);
     const center = Math.floor((front + back) / 2) * W + Math.floor((left + right) / 2);
     const [x, z] = cellCenter(center);
     const dx = ((right - left) * CELL) / 2 - 0.25,
@@ -206,9 +206,84 @@ function streets(l: Level, seed: number, put: Inscribe, shafts: Shaft[]): void {
   }
 }
 
+// 地下の町の人が、天井を穿って水を引いた時計塔。井桁の下に落ちる水は深い水面の上に限る。
+function waterClock(l: Level, seed: number, put: Inscribe, shafts: Shaft[]): void {
+  const r = nth(l.rooms, 1),
+    cell = r.cy * W + r.cx,
+    top = nth(l.ceil, cell) - 0.4;
+  if (!l.liquid[cell]) return;
+  const { mark, haze, rng } = landscapeFrame(l, { cell, span: 5, height: top, yaw: 0, variant: 0 }, seed, put, shafts);
+  for (let i = 0; i < 8; i++) {
+    const a = (i * PI) / 4,
+      s = sin(a),
+      c = cos(a);
+    for (let j = 0; j < 22; j++) {
+      const y = 0.12 + j * 0.22;
+      mark(c * 0.87, y, s * 0.73, j % 6 === 0 ? '=' : 'I', 0.4, j % 6 === 0 ? bone : stone, 0.87, PI / 2 - a);
+      const t = j / 22;
+      const x = (1 - t) ** 0.5;
+      mark((1.1 + x * 1.77) * c, y, (0.5 + x * 0.36) * s, j % 3 === 0 ? '~' : ':', 0.35, ice, 0.71 + rng() * 0.71, a * 1.3);
+    }
+    for (let j = 0; j < 13; j++) {
+      const t = j / 12;
+      mark(c * (2.5 - 1.88 * t), 5.28 + t * 2.14, s * (2.5 - 1.88 * t), '#', 0.39, stone, 0.82, PI / 2 - a);
+      mark(c * (2.5 - 1.88 * t), 5.02 + t * 2.14, s * (2.5 - 1.88 * t), '=', 0.27, bone, 1.64, PI / 2 - a);
+    }
+    for (let j = 0; j < 12; j++) {
+      const t = j / 12;
+      mark(c * 2.46, 5.24 - t * 0.84, s * 2.46, j === 11 ? 'ᛜ' : ':', j === 11 ? 0.38 : 0.23, amber, j === 11 ? 2.33 : 1.23, PI / 2 - a);
+    }
+    for (let j = 0; j < 7; j++) {
+      const t = j / 7;
+      const b = a + (PI / 4) * t;
+      mark(cos(b) * 2.52, 5.25, sin(b) * 2.52, j % 2 ? 'O' : '=', 0.45, bone, 1.06, PI / 2 - b);
+      if (i % 2 === 0) mark(0.41 * c, 7.2 + t * (top - 7.2), 0.41 * s, j % 2 ? 'H' : '|', 0.46, ice, 1.6, PI / 2 - a);
+    }
+  }
+  for (const east of [-1, 1]) {
+    mark(1.03 * east, 3.35, 0, 'ᛞ', 1.12, ice, 2.3, PI / 2);
+    mark(0, 3.35, 0.85 * east, 'ᛞ', 1.12, ice, 2.3);
+    haze(2.25 * east, 1.4, 0, 4.7, 6, ice, 0.15);
+  }
+  haze(0, 5.55, 0, 12, 9, amber, 0.088);
+  haze(0, 8.2, 0, 6, top * 1.18, ice, 0.17, 0.17);
+}
+
+// 大通りの両側の屋根をつなぐ灯り。途中で角を曲がっても、灯りの弧から広場への方角が分かる。
+function marketLights(l: Level, seed: number, put: Inscribe, shafts: Shaft[]): void {
+  const r = nth(l.rooms, 1),
+    z = Math.floor(l.start / W);
+  for (let x = r.x + 3; x < r.x + r.w - 2; x += 6) {
+    if (Math.abs(x - r.cx) < 6) continue;
+    const site = z * W + x;
+    const { mark, haze, rng } = landscapeFrame(l, { cell: site, span: 6, height: 9, yaw: -PI / 2, variant: 0 }, seed, put, shafts);
+    const rise = 3.65 + rng() * 1.5;
+    for (let j = -21; j <= 21; j++) {
+      const t = j / 21,
+        u = t * 7.5,
+        h = rise + 2.4 * t * t;
+      mark(u, h, 0, j % 3 ? '~' : 'o', 0.32, stone, 0.98);
+      if (j % 10 !== 0 || Math.abs(j) > 10) continue;
+      for (let k = 0; k < 3; k++) {
+        mark(u, h - 0.23 * k, 0, k === 2 ? 'O' : '|', 0.27, bone, 1.15);
+      }
+      for (const s of [-1, 1]) {
+        mark(u + s * 0.14, h - 0.74, 0, s === 1 ? ']' : '[', 0.37, amber, 1.5);
+        mark(u, h - 0.74, s * 0.12, s === 1 ? ']' : '[', 0.37, amber, 1.5, PI / 2);
+      }
+      mark(u, h - 0.73, 0, '*', 0.32, bone, 2);
+      mark(u, h - 0.99, 0, 'v', 0.23, ember, 1.2);
+      haze(u, h - 0.77, 0, 2.4, 2.6, amber, 0.125);
+    }
+  }
+}
+
 export function hall(l: Level, town: boolean, seed: number, put: Inscribe, shafts: Shaft[]): void {
-  if (town) streets(l, seed, put, shafts);
-  else {
+  if (town) {
+    streets(l, seed, put, shafts);
+    marketLights(l, seed, put, shafts);
+    waterClock(l, seed, put, shafts);
+  } else {
     // 中央を横切る背の高い梁。柱の下に入るたびに、その次の旗が見えてくる。
     const r = nth(l.rooms, 1);
     for (let x = r.x + 5; x < r.x + r.w - 2; x += 6) {

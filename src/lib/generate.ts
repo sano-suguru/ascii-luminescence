@@ -1,5 +1,6 @@
 // 階は再開時にも同じ入力から生成し直す。生成の途中で画面や通信の状態を参照しない。
 import { lookup, must, nth } from './array.ts';
+import { colonnade, cutByways } from './byways.ts';
 import type { Color } from './color.ts';
 import { jp } from './lang.ts';
 import { type Light, computeVis, topLights } from './light.ts';
@@ -93,6 +94,7 @@ export interface GenInput {
   inter: InterPlace | null;
   /** 図鑑の見本の階か */
   showroom: boolean;
+  originalLayout?: boolean;
   hist: History;
   /** 選んだ試練 */
   trials: readonly string[];
@@ -407,6 +409,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         ? lookup<Stratum>(SPECIALS, inter.key)
         : stratumOf(depth);
   const [UW, UH] = levelDims(stratum, depth, { showroom, realm, branch });
+  const newPaths = !showroom && !input.originalLayout;
   let caves: Room[] = [],
     normals: Room[] = [],
     rooms: Room[];
@@ -525,7 +528,8 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
   } else if (stratum.k === 'bigroom' || stratum.k === 'town') {
     // ---- one enormous hall between two small chambers (NetHack's Big Room; the town is built inside such a hall)
     const town = stratum.k === 'town',
-      cyM = UH >> 1;
+      // 町の玄関を家列の間の通りにそろえ、正面が民家の裏壁にならないようにする。
+      cyM = (UH >> 1) - (town && newPaths ? 2 : 0);
     normals = [
       { x: 2, y: cyM - 3, w: 7, h: 7 },
       { x: 12, y: 3, w: UW - 24, h: UH - 6 },
@@ -536,7 +540,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     rooms = normals;
     caves = [];
     rooms.forEach((r, ri) => {
-      const rh = ri === 1 ? (town ? 8 : 10.4) : 3.6;
+      const rh = ri === 1 ? (town ? (newPaths ? 11.4 : 8) : 10.4) : 3.6;
       for (let yy = r.y; yy < r.y + r.h; yy++)
         for (let xx = r.x; xx < r.x + r.w; xx++) {
           const i = yy * W + xx;
@@ -549,6 +553,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       [9, 11],
       [UW - 12, UW - 10],
     ];
+    if (!town && newPaths) colonnade(tile, nth(rooms, 1), seed);
     for (const [x0, x1] of doors)
       for (let x = x0; x <= x1; x++)
         for (const y of [cyM, cyM + 1]) {
@@ -1734,6 +1739,16 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       }
     }
   });
+  const byways =
+    newPaths && stratum.k !== 'town' && stratum.k !== 'bigroom'
+      ? cutByways(
+          { tile, liquid, bridge, bridgeDir, vaultCell, surface, roomOf, ceil, dfield },
+          startI,
+          stratum.k,
+          seed,
+          depth === 1 || branch || realm ? 1 : 2,
+        )
+      : [];
   for (let i = 0; i < N; i++) {
     const ri = nth(roomOf, i);
     if (ri < 0) continue;
@@ -1805,13 +1820,14 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     }
   });
   // a level of one great cave has no other room: the stairs go to the farthest dry floor from the start
+  const crossings = new Set(byways.flatMap(({ a, b, cells }) => [a, ...cells, b]));
   let stI: number;
   const sroom = rooms[best] && best !== 0 ? nth(rooms, best) : null;
   if (!sroom) {
     let far = -1;
     stI = startI;
     for (let i = 0; i < N; i++) {
-      if (nth(dist, i) > far && !liquid[i] && walk(i)) {
+      if (nth(dist, i) > far && !liquid[i] && walk(i) && !crossings.has(i)) {
         far = nth(dist, i);
         stI = i;
       }
@@ -1821,7 +1837,8 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     let sbd = 1e9;
     for (const i of sroom.cells) {
       if (liquid[i]) continue;
-      const d = ((i % W) - sroom.cx) ** 2 + (((i / W) | 0) - sroom.cy) ** 2;
+      // 橋を渡っただけで次の階に降りてしまわないよう、同じ部屋に他の床があればそちらを優先する。
+      const d = ((i % W) - sroom.cx) ** 2 + (((i / W) | 0) - sroom.cy) ** 2 + (crossings.has(i) ? N * N : 0);
       if (d < sbd) {
         sbd = d;
         stI = i;
@@ -1846,6 +1863,8 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     used.add(ci);
   };
   addFix('stairs', stI, [1.0, 0.76, 0.36], 1.7, 2.0, 8.5, '>');
+  // 目印のある道は、両岸まで一続きで通れるようにする。
+  for (const c of crossings) used.add(c);
   // doors where a corridor meets an ordinary room
   const doors: Door[] = [],
     doorAt = new Int16Array(N).fill(-1);
@@ -2095,9 +2114,14 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
   const solid = new Map<number, number>(),
     decoCell = new Map<number, CellMark>();
   const trySolid = (i: number, rad: number): boolean => {
+    // 墓石を一つずつ試すだけでは、二つ目で別の道をふさいでしまう。先に置いた物もまとめて壁とみなす。
+    if (newPaths && (i === startI || i === stI || !walk(i) || crossings.has(i))) return false;
+    const posts = newPaths ? [...solid.keys()].filter((j) => tile[j] === TILE_FLOOR) : [];
+    for (const j of posts) tile[j] = TILE_PILLAR;
     tile[i] = TILE_PILLAR;
     const okc = flood(startI) === countTF();
     tile[i] = TILE_FLOOR;
+    for (const j of posts) tile[j] = TILE_FLOOR;
     if (okc) solid.set(i, rad);
     return okc;
   };
@@ -2573,7 +2597,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     for (let y = big.y + 7; y < big.y + big.h - 2; y += 8)
       for (let x = big.x + 8; x < big.x + big.w - 3; x += 9) {
         const i = y * W + x;
-        if (!used.has(i) && !liquid[i])
+        if (!used.has(i) && !liquid[i] && (!newPaths || tile[i] === TILE_FLOOR))
           addFix(
             'lamp',
             i,
@@ -2590,7 +2614,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     for (let y = big.y + 3; y < big.y + big.h - 2; y += 8)
       for (let x = big.x + 4; x < big.x + big.w - 3; x += 9) {
         const i = y * W + x;
-        if (used.has(i) || liquid[i]) continue;
+        if (used.has(i) || liquid[i] || (newPaths && tile[i] !== TILE_FLOOR)) continue;
         const t2 = k2++ % 3;
         addFix(
           t2 === 0 ? 'brazier' : t2 === 1 ? 'crystal' : 'rune',
@@ -3414,7 +3438,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       const near: number[] = [];
       for (let i = 0; i < N; i++) {
         const d = cd(i, stI);
-        if (d < 36 || d > 144 || taken.has(i)) continue;
+        if (d < 36 || d > 144 || taken.has(i) || (newPaths && cd(i, startI) < 36)) continue;
         const okL =
           LORD.base === 'K'
             ? liquid[i] === LQ_DEEP && CARDINAL_DIRECTIONS.every((dd) => liquid[i + dd[0] + dd[1] * W] === LQ_DEEP)
@@ -3423,15 +3447,44 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       }
       if (!near.length && LORD.base === 'K') {
         const dw: number[] = [];
-        for (let i = 0; i < N; i++) if (liquid[i] === LQ_DEEP && cd(i, stI) >= 36 && !taken.has(i)) dw.push(i);
+        for (let i = 0; i < N; i++)
+          if (liquid[i] === LQ_DEEP && cd(i, stI) >= 36 && !taken.has(i) && (!newPaths || cd(i, startI) >= 36)) dw.push(i);
         dw.sort((a, b) => cd(a, stI) - cd(b, stI));
         near.push(...dw.slice(0, 8));
+      }
+      // 階段から一番遠い所は入口の真下になりやすい。深みの主の池は、両階段を避けて周囲を歩ける所に掘る。
+      if (!near.length && newPaths && LORD.base === 'K') {
+        const posts = [...solid.keys()].filter((i) => tile[i] === TILE_FLOOR);
+        for (const i of posts) tile[i] = TILE_PILLAR;
+        const clear = (i: number) =>
+          walk(i) && !used.has(i) && !bridge[i] && !taken.has(i) && !vaultCell[i] && !glyph[i] && nth(doorAt, i) < 0;
+        const floor = Array.from({ length: N }, (_, i) => i).filter((i) => clear(i) && cd(i, startI) >= 36 && cd(i, stI) >= 16);
+        floor.sort((a, b) => Math.abs(cd(a, stI) - 81) - Math.abs(cd(b, stI) - 81));
+        const lost = countTF() - flood(startI);
+        for (const radius of [2.6, 1.5, 0]) {
+          const offsets = [];
+          for (let z = -2; z <= 2; z++) for (let x = -2; x <= 2; x++) if (Math.hypot(x, z) <= radius) offsets.push(z * W + x);
+          for (const center of floor) {
+            if (!offsets.every((delta) => clear(center + delta))) continue;
+            const pool = offsets.map((delta) => center + delta);
+            const old = pool.map((i) => nth(liquid, i));
+            for (const i of pool) liquid[i] = LQ_DEEP;
+            if (countTF() - flood(startI) === lost) {
+              near.push(center);
+              break;
+            }
+            for (const [k, i] of pool.entries()) liquid[i] = nth(old, k);
+          }
+          if (near.length) break;
+        }
+        for (const i of posts) tile[i] = TILE_FLOOR;
       }
       // a lord must always be there (it may hold a legendary thing): with no deep water, a pool is dug for the Lord of the Depths; any other lord takes the farthest open floor
       if (!near.length) {
         let best = -1,
           bd = -1;
         const open2 = (i: number): boolean => {
+          if (newPaths && (cd(i, startI) < 36 || used.has(i))) return false;
           const x = i % W,
             z = (i / W) | 0;
           if (x < 3 || z < 3 || x > UW - 4 || z > UH - 4) return false;
@@ -3452,7 +3505,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         }
         if (best < 0)
           for (let i = 0; i < N; i++) {
-            if (!walk(i) || liquid[i] || solid.has(i) || taken.has(i)) continue;
+            if (!walk(i) || liquid[i] || solid.has(i) || taken.has(i) || (newPaths && (cd(i, startI) < 36 || used.has(i)))) continue;
             const d = cd(i, stI);
             if (d > bd) {
               bd = d;
@@ -3460,7 +3513,8 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
             }
           }
         if (best >= 0) {
-          if (LORD.base === 'K') {
+          if (newPaths && LORD.base === 'K') liquid[best] = LQ_DEEP;
+          else if (LORD.base === 'K') {
             for (let dz = -2; dz <= 2; dz++)
               for (let dx = -2; dx <= 2; dx++) {
                 const j = best + dz * W + dx;
@@ -3821,7 +3875,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     const trim = (src: number, order: number[]): number[] => {
       const kept = new Set<number>();
       for (const c of order) {
-        if (exits.some((i) => i === c || (c !== src && cd(c, i) <= 1))) continue;
+        if (crossings.has(c) || exits.some((i) => i === c || (c !== src && cd(c, i) <= 1))) continue;
         if (c !== src && !CARDINAL_DIRECTIONS.some((d) => kept.has(c + d[0] + d[1] * W))) continue;
         const was = nth(liquid, c);
         liquid[c] = LQ_LAVA;
@@ -3862,6 +3916,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     bakeCellLights();
   }
   const level = {
+    ...(byways.length ? { byways } : {}),
     items,
     traps,
     glyph,

@@ -6,6 +6,7 @@ import { blaze, currentLocation, player, ui } from '../../src/lib/state.ts';
 import { CELL, MAP_HEIGHT, MAP_WIDTH, CELL_COUNT, SF_DEAD, TILE_FLOOR } from '../../src/lib/world.ts';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
 import { fakeCanvas, minimapCases, readBars } from './minimap-cases.mjs';
+import { caseOut } from './case-out.mjs';
 
 const fnv = (s) => {
   let h = 0x811c9dc5;
@@ -20,7 +21,8 @@ describe('指紋', () => {
     const fake = fakeCanvas();
     Object.assign(ui, { minimapCanvas: fake.canvas, minimapContext: fake.ctx });
     const body = await minimapCases(MM, fake, 120);
-    expect([fnv(body), body.length]).toEqual(['7ce16b59', 19350992]);
+    caseOut('minimap', body);
+    expect([fnv(body), body.length]).toEqual(['20787b26', 19353042]);
     // 場合が中身を通っているか：マスの分かれ道と、上に重ねる物の文字が全部出る
     const drawn = new Set([...body.matchAll(/^fillText\((.),/gm)].map((m) => m[1]));
     expect('#0:=~,"*^\'+.$%?@/'.split('').filter((ch) => !drawn.has(ch))).toEqual([]);

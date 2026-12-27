@@ -259,8 +259,51 @@ function alcoves(l: Level, put: Inscribe) {
   }
 }
 
+// 同じ道の両側に同じ組み目を彫る。横から見た岸、渡って振り向いた岸のどちらにも残す。
+function jambs(l: Level, seed: number, put: Inscribe, shafts: Shaft[]): void {
+  for (const [n, { a, b, cells, kind }] of (l.byways ?? []).entries()) {
+    const vault = kind === 'arcade' || kind === 'tunnel';
+    const tint = kind === 'basalt' ? ice : kind === 'ford' ? leaf : kind === 'chain' ? bone : kind === 'arcade' ? violet : amber;
+    const crest = n === 0 ? 'ᛞ' : 'ᚺ';
+    for (const end of [0, 1]) {
+      const cell = nth(cells, end === 0 ? 0 : cells.length - 1);
+      const yaw = (b - a > W ? PI : -PI / 2) + end * PI;
+      const top = Math.min(kind === 'arcade' ? 4.1 : 3.06, nth(l.ceil, cell) - 0.22);
+      const { mark, haze } = landscapeFrame(l, { cell, span: 2, height: top, yaw, variant: n }, seed, put, shafts);
+      for (const side of [-1, 1]) {
+        if (vault) {
+          for (let j = 0; j < 12; j++) {
+            const y = (top * (j + 0.5)) / 12;
+            mark(0.87 * side, y, -0.86, j % 4 === 0 ? '=' : 'I', 0.35, j % 4 === 0 ? tint : stone, j % 4 === 0 ? 1.3 : 0.9);
+          }
+          for (let j = 1; j < 5; j++) {
+            const t = j / 5;
+            mark(0.91 * t * side, top - 0.5 * t * t, -0.87, kind === 'arcade' ? '#' : '=', 0.29, bone, 0.84);
+          }
+        } else {
+          for (let j = 0; j < 5; j++)
+            mark(
+              0.86 * side,
+              j * 0.18 + 0.19,
+              -0.67,
+              j === 4 ? crest : 'I',
+              j === 4 ? 0.35 : 0.26,
+              j === 4 ? tint : stone,
+              j === 4 ? 1.65 : 0.8,
+            );
+        }
+      }
+      if (vault) {
+        mark(0, top - 0.17, -0.9, crest, 0.52, tint, 2.15);
+        haze(0, top - 0.18, -1.17, 3.6, 3, tint, 0.112);
+      }
+    }
+  }
+}
+
 export function buildScenery(l: Level & LevelExtra, region: string, seed: number, put: Inscribe): Shaft[] {
   const shafts: Shaft[] = [];
+  jambs(l, seed, put, shafts);
   for (const site of landmarks(l, seed)) {
     const f = landscapeFrame(l, site, seed, put, shafts);
     if (region === 'ruins') armillary(f);

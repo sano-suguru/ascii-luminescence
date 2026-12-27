@@ -23,6 +23,6 @@ describe('指紋', () => {
     expect(new Set(st.map((s) => s.gfx[0])).size).toBeGreaterThan(3);
     expect(calls.filter((c) => c.log.includes('"render"')).length).toBeGreaterThan(100);
     caseOut('loop', all);
-    expect([fnv(all), all.length]).toEqual(['db65cd7c', 26529890]);
+    expect([fnv(all), all.length]).toEqual(['bdba1f6f', 26031789]);
   }, 180000);
 });

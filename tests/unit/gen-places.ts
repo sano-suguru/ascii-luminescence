@@ -38,7 +38,7 @@ const historyOf = (runSeed: number): ReturnType<typeof makeHistory> => {
   return lastHistory.h;
 };
 /** 場所 place を、階のシード seed・探索のシード runSeed で生成する */
-export const gen = (env: GenEnv, seed: number, place: Place, runSeed = 42): GenResult =>
+export const gen = (env: GenEnv, seed: number, place: Place, runSeed = 42, originalLayout = false): GenResult =>
   generateLevel(
     seed,
     place.depth,
@@ -48,6 +48,7 @@ export const gen = (env: GenEnv, seed: number, place: Place, runSeed = 42): GenR
       realm: place.realm ?? null,
       inter: place.inter ?? null,
       showroom: false,
+      originalLayout,
       hist: historyOf(runSeed),
       trials: [],
       weapons: RUNE_TYPES.atk.slice(),

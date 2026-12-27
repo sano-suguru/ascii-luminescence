@@ -1022,31 +1022,36 @@ async function sceneToolChecks(pg, base) {
     if (turn > 0.05) errs.push(`19：止めたトロルが、言った向き 1.2 を向かない（${m1.yaw}）`);
     if (!(hp2 < hp1 || Math.hypot(m2.x - m1.x, m2.z - m1.z) > 0.1)) errs.push(`19：放したトロルが、動きも攻撃もしない`);
   }
-  // カメラ：トロルを 5 マスほど先に置いて止め、目からトロルの体の真ん中を見る（dbg.look）。目と同じ所に置いたカメラで同じ点を見ると、同じに写る。
-  // 3 後ろへ下げると、真ん中は同じ所のまま小さく写る。null で目に戻ると、置く前と同じに写る
+  // 放したトロルに倒されても、次の検査では十分な見通しの取れる大洞窟で生きた状態から始める。
+  await openTest(pg, base, 'seed=202&depth=3');
+  await advance(pg, 2);
+  // カメラ：トロルを 10 ほど先に置いて止め、目からトロルの体の真ん中を見る（dbg.look）。目と同じ所に置いたカメラで同じ点を見ると、同じに写る。
+  // 2 前へ出すと、真ん中は同じ所のまま大きく写る。null で目に戻ると、置く前と同じに写る
   const cam = await pg.evaluate(() => {
     __test.clearAll();
+    __test.fov();
     const s = __test.state(),
       { w, h } = __test.size();
     let best = null;
     for (let i = 0; i < w * h; i++) {
       const c = __test.cell(i);
       if (!c.floor || !c.seen) continue;
-      // 5 より遠い所から選ぶ（近い所だと、2 前へ出した時に画面からはみ出して、写る範囲を比べられない）
-      const d = Math.abs(Math.hypot(c.x - s.pos[0], c.z - s.pos[1]) - 5.5);
+      // 2 前へ出しても体の手前と奥の拡大率が違いすぎない距離をとる。
+      const d = Math.abs(Math.hypot(c.x - s.pos[0], c.z - s.pos[1]) - 10);
       if (!best || d < best[0]) best = [d, i];
     }
     if (!best) return null;
     __test.summon('T', best[1]);
-    // 向きを決めて止め、気づき終わるまで進める（気づく度合いで明るさが変わるので）
-    __test.hold(0, { yaw: 0.5 });
+    // 選んだ床が変わっても体の奥行きの影響を比べられるよう、毎回正面を向かせる。
+    const t = __test.mob(0);
+    __test.hold(0, { yaw: Math.atan2(s.pos[0] - t.x, s.pos[1] - t.z) });
     __test.advance(4);
     const m = __test.mob(0);
     dbg.look(m.x, 1.2, m.z);
     return true;
   });
   if (!cam) {
-    errs.push('19：トロルを 5 マス先に置く床が無い（テストの前提が崩れた）');
+    errs.push('19：トロルを 10 ほど先に置く床が無い（テストの前提が崩れた）');
     return;
   }
   await frames(pg, 2);
