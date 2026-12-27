@@ -30,16 +30,13 @@ export const partOf = (list, spec = arg('--part', '1/1')) => {
 };
 
 // ヘッドレスの Chromium はソフトウェアGL（swiftshader）で描く。とても遅い（960x540 で1秒に1フレームほど）。
-const GL_ARGS = [
+export const GL_ARGS = [
   '--use-gl=angle',
   '--use-angle=swiftshader',
   '--enable-unsafe-swiftshader',
   '--ignore-gpu-blocklist',
   '--font-render-hinting=none',
 ];
-
-// Playwright 用のブラウザを取得できない環境だけ、実行ファイルを指定する。
-export const launchChromium = (options = {}) => chromium.launch({ executablePath: process.env.AL_CHROMIUM, args: GL_ARGS, ...options });
 
 // ゲームの文言を含む全部の文のファイル（src/index.html と src/lib/ の .ts）と、それをつないだ文（index.html は、コメントを除いた本文。
 // CSS の content なども描かれうるので残す）。文字を調べるテスト（使う文字・文字の幅）が使う
@@ -100,7 +97,7 @@ export async function withBrowser(fn, { prod = false, root = ROOT } = {}) {
   // システムのフォントを見せない（tests/fonts.conf）。テスト版は日本語も同梱のフォントで描くので、どのマシンでも同じ文字になる。
   // 公開用の版（prod）は、JetBrains Mono を指定した所の日本語をシステムのフォントで描くので、FONTCONFIG_FILE を替えない（システムのフォントも見せる）。
   const env = prod ? process.env : { ...process.env, FONTCONFIG_FILE: join(ROOT, 'tests/fonts.conf') };
-  const browser = await launchChromium({ env });
+  const browser = await chromium.launch({ args: GL_ARGS, env });
   try {
     return await fn({ browser, base: `http://127.0.0.1:${srv.port}/index.html` });
   } finally {

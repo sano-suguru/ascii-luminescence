@@ -56,7 +56,6 @@ else
   mkdir -p .build
   env_file=.build/cloud-env.sh
   : > "$env_file"
-  echo 'unset AL_CHROMIUM' >> "$env_file"
 fi
 if [ -n "$env_file" ]; then
   for b in "${BINS[@]}"; do printf 'export PATH=%q:$PATH\n' "$b" >> "$env_file"; done
@@ -70,11 +69,7 @@ if [ ! -x node_modules/.bin/vitest ] || ! sha256sum --check --status "$hashes" 2
   sha256sum tools/cloud-setup.sh .node-version package.json pnpm-lock.yaml pnpm-workspace.yaml > "$hashes" || rm -f "$hashes"
 fi
 
-# Claude Code Cloud では用意済みのブラウザを使う。Codex Cloud では CI と同じ物を優先する。
+# Claude Code Cloud では用意済みのブラウザを使う。Codex Cloud では CI と同じ物を入れる。
 if [ "${1:-}" != --claude ]; then
-  if ! pnpm exec playwright install --only-shell chromium; then
-    browser="$(command -v chromium)" || exit 1
-    echo "Playwright 指定版を取得できないため、$browser を使う。画面写真の基準は更新しないこと。" >&2
-    printf 'export AL_CHROMIUM=%q\n' "$browser" >> "$env_file"
-  fi
+  pnpm exec playwright install --only-shell chromium
 fi

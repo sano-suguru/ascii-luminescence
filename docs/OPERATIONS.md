@@ -60,8 +60,7 @@ claude.ai はリンクに付けた指定をゲームのページに渡さない�
 Node と pnpm の用意と依存のインストールは両方とも `tools/cloud-setup.sh` が行う。ゲームの開発とテストに公開用の秘密鍵は要らない。
 
 - **Codex Cloud**：セットアップコマンドはリポジトリのルートで `bash tools/cloud-setup.sh`。新しいシェルでは
-  `source .build/cloud-env.sh` を実行する。CI と同じ Chromium を取得できない時は、環境にある Chromium を `AL_CHROMIUM` で指定する。
-  版によって描画に差が出るので、この場合は画面写真の基準を更新しない。通信設定を変えたらセットアップと `source` をやり直す。
+  `source .build/cloud-env.sh` を実行する。セットアップ時に CI と同じ Chromium を Playwright で取得するため、配布元への通信が必要。
 - **Claude Code Cloud**：下の開始時の hook が呼び出し、`CLAUDE_ENV_FILE` に PATH を書く。ブラウザは用意済みの物を使う。
 
 ## Claude Code の hooks と権限
