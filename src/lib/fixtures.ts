@@ -8,6 +8,7 @@ import { drawWave, drawZones } from './fx.ts';
 import { allRunes } from './gear.ts';
 import { say } from './lang.ts';
 import { ceilAt, cellLight, litScale } from './lightmap.ts';
+import { sstep } from './math.ts';
 import { msg } from './log.ts';
 import { addDynamicGlyph, spawn } from './particles.ts';
 import { clamp, mulberry32 } from './rng.ts';
@@ -135,7 +136,11 @@ export function drawFixtures(t: number, dt: number): void {
         break;
       }
       case 'crystal': {
-        const cy = ly + Math.sin(t * 0.9 + f.ph) * 0.1,
+        // 光源の真下も通れる。近い時だけ結晶を頭上へ逃がし、目に重なる軌道の字を小さくする。
+        const d = Math.sqrt(d2),
+          lift = (1 - sstep(0.68, 2.38, d)) * Math.max(0, Math.min(3.24, (ceilAt(x, z) ?? 3.2) - 0.78) - ly),
+          cy = ly + lift + Math.sin(t * 0.9 + f.ph) * 0.1,
+          scale = 0.42 + 0.58 * sstep(0.28, 1.62, d),
           rot = t * 0.45 + f.ph,
           cr = Math.cos(rot),
           sr = Math.sin(rot);
@@ -176,7 +181,7 @@ export function drawFixtures(t: number, dt: number): void {
               cy + lyy,
               z - lx * sr + lz * cr,
               glyphIndex(s === 2 ? '+' : ':'),
-              0.2,
+              0.2 * scale,
               c0 * br,
               c1 * br,
               c2 * br,
@@ -189,7 +194,7 @@ export function drawFixtures(t: number, dt: number): void {
             cy + v[1],
             z - v[0] * sr + v[2] * cr,
             glyphIndex('*'),
-            0.26,
+            0.26 * scale,
             c0 * 2.8 * fl,
             c1 * 2.8 * fl,
             c2 * 2.8 * fl,
@@ -200,7 +205,7 @@ export function drawFixtures(t: number, dt: number): void {
           cy,
           z,
           glyphIndex('*'),
-          0.7 + 0.06 * Math.sin(t * 1.7 + f.ph),
+          (0.7 + 0.06 * Math.sin(t * 1.7 + f.ph)) * scale,
           c0 * cb + 0.5 * near,
           c1 * cb + 0.5 * near,
           c2 * cb + 0.5 * near,
@@ -212,7 +217,7 @@ export function drawFixtures(t: number, dt: number): void {
             cy + Math.sin(t * 1.1 + k * 2) * 0.35,
             z + Math.sin(a) * 1.0,
             glyphIndex(k % 3 ? '.' : '+'),
-            0.2,
+            0.2 * scale,
             c0 * 1.6,
             c1 * 1.6,
             c2 * 1.6,

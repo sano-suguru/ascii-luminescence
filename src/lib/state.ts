@@ -1689,6 +1689,7 @@ export interface GraphicsState {
   testCamera: { pos: [number, number, number]; at: [number, number, number]; level: Level | null } | null;
   chunks: Chunk[];
   occlusionMesh: Mesh | null;
+  shafts: Mesh | null;
   /** 水面の深さ・流れ・湖・藻と、映り込む灯りの番号と重み。 */
   waterTexture: DataTexture | null;
   waterLightTexture: DataTexture | null;
@@ -1776,6 +1777,7 @@ export const graphics: GraphicsState = {
   testCamera: null,
   chunks: [],
   occlusionMesh: null,
+  shafts: null,
   waterTexture: null,
   waterLightTexture: null,
   fogBase: 0.05,

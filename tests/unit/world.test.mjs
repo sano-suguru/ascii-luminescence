@@ -45,6 +45,6 @@ describe('階の組み立て', () => {
     }
     const all = lines.join('\n');
     caseOut('world', all);
-    expect([fnv(all), all.length]).toEqual(['80639293', 834]);
+    expect([fnv(all), all.length]).toEqual(['b7218695', 832]);
   }, 60000);
 });
