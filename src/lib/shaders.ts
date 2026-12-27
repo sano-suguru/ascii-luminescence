@@ -55,7 +55,7 @@ export const PICK_STATIC = 1,
 export const STATIC_VS = `
 #define NSL ${MAX_STATIC_LIGHTS}
 #define NDL ${MAX_DYNAMIC_LIGHTS}
-attribute vec4 iRot; attribute vec4 iLight; attribute vec4 iCol; attribute vec2 iEmit; attribute vec4 iId; attribute vec4 iKind;
+attribute vec4 iRot; attribute vec4 iLight; attribute vec4 iCol; attribute vec2 iEmit; attribute vec4 iId; attribute vec2 iKind;
 uniform vec4 uSh[${MAX_BODY_SHADOWS * 3}]; uniform int uShN; uniform vec4 uFoot[${MAX_FOOT_SHADOWS}]; uniform int uFootN;
 uniform float uTime; uniform vec3 uSL[NSL]; uniform vec4 uDLP[NDL]; uniform vec3 uDLC[NDL]; uniform float uFogDen; uniform float uRamp[16]; uniform float uAmb; uniform sampler2D uCell; uniform float uCollT; uniform vec4 uDay; uniform vec3 uCamP; uniform vec3 uCutP; uniform float uCut;
 varying vec2 vUv; varying vec3 vCol; varying float vFog; varying float vPick;

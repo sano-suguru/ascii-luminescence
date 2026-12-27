@@ -12,7 +12,7 @@ import { Props, castMap, openTo } from './shadecast.ts';
 import { flowW, sstep } from './math.ts';
 import { setNoiseSeed, vnoise } from './noise.ts';
 import { randomRange, randomInt, keyedRand, pick, rand, randAt, withRandAt, withVisualRand } from './random.ts';
-import { noBounds } from './render.ts';
+import { GLYPHS_PER_SECTION, noBounds } from './render.ts';
 import { clamp } from './rng.ts';
 import { FINE_SIZE, PACK } from './shaders.ts';
 import { currentLevel, graphics, currentLocation, hudInfo, staticLightPositions } from './state.ts';
@@ -2951,7 +2951,13 @@ export function buildWorld(): void {
     fill = start.slice(0, NK);
   // oxlint-disable-next-line typescript/consistent-type-assertions -- 上と同じ
   for (let k = 0; k < n; k++) order[(fill[keyOf(k)] as number)++] = k;
+  // 全区切りで四角を同じ順に描く。最大の区切り用の頂点番号を階に一つだけ持ち、範囲だけ変える。
+  let largest = 0;
+  for (let i = 0; i < NK; i += RANKS) largest = Math.max(largest, nth(start, i + RANKS) - nth(start, i));
+  const indices = sentAttr(quadIndex(largest), 1);
   const inRefs = new Int16Array(CELL_COUNT).fill(-1);
+  const part = new THREE.Box3(),
+    center = new THREE.Vector3();
   for (let c = 0; c < CHUNK_COLUMNS * CHUNK_ROWS; c++) {
     const from = nth(start, c * RANKS),
       cnt = nth(start, (c + 1) * RANKS) - from;
@@ -2964,10 +2970,12 @@ export function buildWorld(): void {
       co = new Uint16Array(nv * 4),
       em = new Uint16Array(nv * 2),
       id = new Uint8Array(nv * 4),
-      kd = new Uint8Array(nv * 4),
+      kd = new Uint8Array(nv * 2),
+      bounds = new Float32Array(Math.ceil(cnt / GLYPHS_PER_SECTION) * 6),
       refs: number[] = [],
       box = new THREE.Box3();
-    let big = 0;
+    let big = 0,
+      margin = 0;
     for (let a = 0; a < cnt; a++) {
       const k = nth(order, from + a),
         k3 = k * 3,
@@ -2994,15 +3002,28 @@ export function buildWorld(): void {
       id[o4] = GL[k] ?? 0;
       em[o2] = u16(EM[k4] ?? 0, PACK.emis);
       em[o2 + 1] = u16(EM[k4 + 3] ?? 0, 1);
-      kd[o4] = EM[k4 + 2] ?? 0;
-      kd[o4 + 1] = RK[k] ?? 0;
+      const kind = EM[k4 + 2] ?? 0;
+      kd[o2] = kind;
+      kd[o2 + 1] = RK[k] ?? 0;
       toQuad(pos, a, 3);
       toQuad(rot, a, 4);
       toQuad(lw, a, 4);
       toQuad(co, a, 4);
       toQuad(em, a, 2);
       toQuad(id, a, 4);
-      toQuad(kd, a, 4);
+      toQuad(kd, a, 2);
+      part.expandByPoint(center.set(x, y, z));
+      // STATIC_VS で揺れる草、倒れる木、浮き沈みする水面も収める。
+      if (kind === 13) part.expandByPoint(center.set(x, y * 0.16, z));
+      margin = Math.max(margin, size * 0.84 + 0.07 + (kind === 13 ? 0.035 * Math.abs(y) : 0));
+      if ((a + 1) % GLYPHS_PER_SECTION === 0 || a === cnt - 1) {
+        const at = Math.floor(a / GLYPHS_PER_SECTION) * 6;
+        part.expandByScalar(margin);
+        part.min.toArray(bounds, at);
+        part.max.toArray(bounds, at + 3);
+        part.makeEmpty();
+        margin = 0;
+      }
       if (x < box.min.x) box.min.x = x;
       if (y < box.min.y) box.min.y = y;
       if (z < box.min.z) box.min.z = z;
@@ -3024,14 +3045,15 @@ export function buildWorld(): void {
     geo.setAttribute('iCol', sentAttr(co, 4, true));
     geo.setAttribute('iEmit', sentAttr(em, 2, true));
     geo.setAttribute('iId', sentAttr(id, 4));
-    geo.setAttribute('iKind', sentAttr(kd, 4));
-    geo.setIndex(sentAttr(quadIndex(cnt), 1));
+    geo.setAttribute('iKind', sentAttr(kd, 2));
+    geo.setIndex(indices);
+    geo.setDrawRange(0, cnt * 6);
     const mesh = new THREE.Mesh(geo, graphics.staticMaterial);
     mesh.frustumCulled = false;
     must(graphics.scene).add(mesh);
     geo.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); // three.js は、これで近い区切りから描く
     const upTo = (r: number): number => nth(start, c * RANKS + r + 1) - from;
-    graphics.chunks.push({ mesh, box, ends: [upTo(KEEP), upTo(BACK), upTo(FINE)], refs: Int16Array.from(refs), seen: true });
+    graphics.chunks.push({ mesh, box, bounds, ends: [upTo(KEEP), upTo(BACK), upTo(FINE)], refs: Int16Array.from(refs), seen: true });
   }
   const og = new THREE.BufferGeometry();
   og.setAttribute('position', new THREE.Float32BufferAttribute(occ, 3));

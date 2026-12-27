@@ -1707,6 +1707,7 @@ export interface Chunk {
   mesh: Mesh;
   box: Box3;
   ends: [number, number, number];
+  bounds: Float32Array;
   refs: Int16Array;
   seen: boolean;
 }

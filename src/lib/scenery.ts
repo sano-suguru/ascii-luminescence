@@ -265,6 +265,20 @@ function jambs(l: Level, seed: number, put: Inscribe, shafts: Shaft[]): void {
     const vault = kind === 'arcade' || kind === 'tunnel';
     const tint = kind === 'basalt' ? ice : kind === 'ford' ? leaf : kind === 'chain' ? bone : kind === 'arcade' ? violet : amber;
     const crest = n === 0 ? 'ᛞ' : 'ᚺ';
+    // 溶岩の照り返しで黒曜石の端が消える。両岸から同じ間隔で読める低い縁石を置く。
+    if (kind === 'basalt') {
+      const yaw = b - a > W ? PI : -PI / 2;
+      for (const cell of cells) {
+        const { mark } = landscapeFrame(l, { cell, span: 2, height: 1, yaw, variant: n }, seed, put, shafts);
+        for (const side of [-1, 1]) {
+          for (let j = -2; j <= 2; j++) {
+            const x = 0.88 * side;
+            mark(x, 0.12, j * 0.4, '#', 0.34, stone, 0.86, PI / 2);
+            mark(x, 0.21, j * 0.4, j === 0 ? 'ᛜ' : '=', j === 0 ? 0.34 : 0.24, ice, j === 0 ? 1.8 : 1.14);
+          }
+        }
+      }
+    }
     for (const end of [0, 1]) {
       const cell = nth(cells, end === 0 ? 0 : cells.length - 1);
       const yaw = (b - a > W ? PI : -PI / 2) + end * PI;
@@ -317,9 +331,10 @@ export function buildScenery(l: Level & LevelExtra, region: string, seed: number
   }
   if (region === 'lab') stacks(l, seed, put, shafts);
   if (region === 'crypt') alcoves(l, put);
-  if (l.finalVault) crown(l, throneCell(l), seed, put, shafts);
+  const seat = l.finalVault ? throneCell(l) : null;
+  if (seat !== null) crown(l, seat, seed, put, shafts);
   if (region === 'town' || region === 'bigroom') hall(l, region === 'town', seed, put, shafts);
-  chasms(l, seed, put, shafts);
+  chasms(l, seed, put, shafts, seat);
   waterways(l, region, seed, put, shafts);
   return shafts;
 }
