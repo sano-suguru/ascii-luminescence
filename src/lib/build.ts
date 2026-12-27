@@ -262,6 +262,8 @@ function lightGlyphs(w: GlyphWork, n: number): void {
   for (let k = 0; k < n; k++) if (isProp(nth(EM, k * 4 + 2))) props.add(nth(PO, k * 3), nth(PO, k * 3 + 1), nth(PO, k * 3 + 2));
   const maps = lights.map((L) => castMap(L, tile, props));
   // マスごとの、照らすかもしれない灯りの一覧（同じマスの文字は、面ごとに分かれて何度も出てくる）
+  const direct: number[][] = [];
+  const visibleAt = (i: number): number[] => (direct[i] ??= litAt(lights, i));
   const lits = new Map<number, readonly number[]>();
   const litOf = (ref: number): readonly number[] => {
     let lit = lits.get(ref);
@@ -269,7 +271,7 @@ function lightGlyphs(w: GlyphWork, n: number): void {
       const near = [ref, ref - 1, ref + 1, ref - MAP_WIDTH, ref + MAP_WIDTH].filter(
         (i, j) => !j || (i >= 0 && i < CELL_COUNT && tile[i] !== TILE_WALL),
       );
-      lit = near.length > 1 ? [...new Set(near.flatMap((i) => litAt(lights, i)))].sort((a, b) => a - b) : litAt(lights, ref);
+      lit = near.length > 1 ? [...new Set(near.flatMap(visibleAt))].sort((a, b) => a - b) : visibleAt(ref);
       lits.set(ref, lit);
     }
     return lit;
