@@ -324,10 +324,20 @@ export const sceneCam = (pg, s, view) =>
     [s, view],
   );
 
+// advance でも撮影と同じ順に動く文字を置く。全画面の合成は省き、測る描画だけを行う。
+export const measureView = (pg, cells, parts) =>
+  pg.evaluate(
+    ([cells, parts]) => {
+      __test.advance(__test.step);
+      return __test.measure({ cells, parts });
+    },
+    [cells, parts],
+  );
+
 // まとまり patch（__test.find の1つ）の部品 parts を、見え方 view で、一番よく見える角度を探す。見る点の高さは lookY（__test.find が返す）。
 // view：eye（岸に立ち、目の高さから見たい物を見る）・across（岸に立ち、見たい物の向こうを水平に近く見渡す）・high（岸の上の高い所から見下ろす）。
 // 立つ所は、まとまりのまわりの歩ける床（patch.shore）から、見る点（まとまりの真ん中に一番近いマス。大きなまとまりでは、立つ所から 5 入ったマス）を囲む8つの向きごとに1つずつ選ぶ（2.5〜14 の、5 に近い所）。
-// 角度ごとに、プレイヤーをそこに立たせて向かせ、__test.cam でカメラを置き、1フレーム描いてから __test.measure で測る。
+// 角度ごとに、プレイヤーを立たせてカメラを置く。動く文字も1歩進め、小さな測定用の絵だけを描く。
 // 隠された割合が maxHidden 以下で、画面に占める割合が minCover 以上の角度のうち、画面に占める割合が一番大きい物を選ぶ（high は一番高い物の中で）。
 // {ok, setup（立つ所 stand・カメラ pos・見る点 at。setView で置き直せる）, m（測った結果。mask は外す）, tried（試した角度ごとの結果と、捨てたわけ）} を返す。選べなければ ok は false
 export async function pickView(pg, patch, parts, view, { maxHidden = 0.2, minCover = 0.02, lookY = 0 } = {}) {
@@ -376,8 +386,7 @@ export async function pickView(pg, patch, parts, view, { maxHidden = 0.2, minCov
       tried.push({ ...c, why });
       continue;
     }
-    await frames(pg, 1);
-    const m = await pg.evaluate(([cells, parts]) => __test.measure({ cells, parts }), [patch.cells, parts]);
+    const m = await measureView(pg, patch.cells, parts);
     if (typeof m === 'string') throw new Error(`__test.measure：${m}`);
     delete m.mask;
     const why2 = m.hidden === null ? '写らない' : m.hidden > maxHidden ? '隠された' : m.cover < minCover ? '小さい' : null;

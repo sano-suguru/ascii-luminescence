@@ -11,6 +11,12 @@
 
 タイトルの操作と音のテストは、背景の描画負荷がロゴの動作確認に影響しないよう WebGL の描画を省く。背景を含めた比較には `node tests/visual.mjs --only title`、公開版の撮影には `node tests/title.mjs --prod` を使う。
 
+### 入口と道中の見え方を比べる
+
+- `pnpm scene entry --scene all --seed 202` で `__test.places()` の全地点を写す。手元・表示・生き物を残し、無敵やカメラの移動は使わない。階を直接開くので、持ち物や直前の戦いを含めた確認には実際の操作を使う。
+- `pnpm scene entry --scene depth=3,inter=town,branch=snake:2,realm=ice --seed 6 --walk 1 --low --rev origin/main` は、各入口で2秒待ってから1秒前進し、画素比0.75・にじみなしで比べる。`tests/out/scene/entry/sheet.png` は左が前、右が今。`summary.json` に位置・向き・体力と起動・撮影にかかった時間を残す。生成を変えた場合は同じシードでも位置や視界が違いうる。
+- `pnpm scene river,light --scene depth=3 --views eye --hands --hud --mobs --rev origin/main` は、今の版で川・灯りがよく見える角度を探し、前の版でも同じ場所から写す。入口とは違い無敵で視点を固定する。詳しい指定は [scene](../tools/scene.mjs) を参照。
+
 ## 再現性
 
 見た目や音を変えても、同じ入力なら迷宮・戦闘・選択肢が変わらないこと。通信の到着順にも依存させない。

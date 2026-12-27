@@ -333,7 +333,7 @@ export function initTestApi(): void {
         return { pos: graphics.testCamera.pos, at: graphics.testCamera.at, clear };
       },
       // 測る描画：見たい物（マス cells の上の、部品 parts。'static'・'water'・'dyn'）が、今のカメラで画面に占める割合と、手前の物に隠された割合。
-      // 置いた文字は最後に描いたフレームの物なので、frames で描いてから呼ぶ。w は測る絵の横の画素
+      // カメラを変えたら advance(step) か frames(1) で動く文字を置いてから呼ぶ。w は測る絵の横の画素
       measure(o: { cells: number[]; parts: PickPart[]; w?: number }) {
         if (!Array.isArray(o?.cells) || !Array.isArray(o.parts)) return 'cells and parts must be arrays';
         const bad = o.parts.filter((p) => !Object.hasOwn(PICK_PARTS, p));
