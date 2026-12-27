@@ -54,8 +54,7 @@ import {
   vfx,
 } from './state.ts';
 import { isPaused, placeLabel, renderStatus } from './status.ts';
-import { testPlaces } from './test-places.ts';
-import { landmarks } from './landmarks.ts';
+import { sceneSites, testPlaces } from './test-places.ts';
 import { visW } from './text.ts';
 import { THREE } from './three.ts';
 import { TUNE } from './touchpad.ts';
@@ -899,25 +898,8 @@ export function initTestApi(): void {
             ...l.teles.flatMap((t) => [t.a, t.b]),
             ...l.traps.map((t) => t.i),
           ].filter((i) => i >= 0),
-          landmark: landmarks(l, levelSeed()),
-          refuge: l.refuge
-            ? [
-                {
-                  cell: l.refuge.center,
-                  kind: l.refuge.kind,
-                  height: nth(l.ceil, l.refuge.center),
-                  yaw: Math.abs(l.refuge.inward) === 1 ? Math.PI / 2 : 0,
-                },
-              ]
-            : [],
-          court: l.rooms.flatMap((r) =>
-            r.court
-              ? [{ cell: r.cy * MAP_WIDTH + r.cx, kind: r.court.kind, height: r.court.height, yaw: r.w >= r.h ? Math.PI / 2 : 0 }]
-              : [],
-          ),
+          ...sceneSites(l, levelSeed()),
           lamp: l.lanterns?.stands.map((s) => ({ cell: s.i, light: s.light })) ?? [],
-          path: (l.byways ?? []).map((p) => ({ cell: p.a, end: p.b, kind: p.kind })),
-          circle: l.teles.map((t) => ({ cell: t.a, end: t.b })),
           foe: currentLocation.monsters
             .filter((m) => !m.dead && !m.hidden && !m.ty.peaceful && !m.ty.critter)
             .map((m) => ({ cell: m.cz * MAP_WIDTH + m.cx, key: m.key, height: m.ty.scale })),
@@ -939,7 +921,7 @@ export function initTestApi(): void {
           currentLocation.inter = null;
           if (pl.branch) {
             const B = lookup(BRANCHES, pl.branch);
-            currentLocation.depth = nth(B.at, 0);
+            currentLocation.depth = pl.depth ?? nth(B.at, 0);
             currentLocation.branch = { key: B.key, lvl: pl.lvl || 1, len: B.len, ret: currentLocation.depth + 1 };
           } else if (pl.inter) {
             currentLocation.depth = must(interAt(pl.inter), '特別な階の場所');

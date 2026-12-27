@@ -140,12 +140,12 @@ export const dbg = {
     dbgEnter();
     return dbg.info();
   },
-  branch(key: string, lvl?: number) {
+  branch(key: string, lvl?: number, fromDepth?: number) {
     const B = BRANCHES[key];
     if (!B) return 'no such branch: ' + Object.keys(BRANCHES).join(',');
     currentLocation.realm = null;
     currentLocation.inter = null;
-    const at = nth(B.at, 0);
+    const at = fromDepth && Number.isInteger(fromDepth) && fromDepth > 0 && fromDepth < FINAL_DEPTH ? fromDepth : nth(B.at, 0);
     currentLocation.branch = { key, lvl: clamp(lvl || 1, 1, B.len), len: B.len, ret: at + 1 };
     currentLocation.depth = at;
     dbgEnter();
@@ -511,7 +511,7 @@ export function dbgUrl(): void {
   if (br) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- 「支道:階」の形（階が無ければ undefined のまま）
     const [k, l] = br.split(':') as [string, string];
-    dbg.branch(k, +l || 1);
+    dbg.branch(k, +l || 1, dp ? +dp : undefined);
   } else if (re) {
     if (dp) currentLocation.depth = +dp;
     dbg.realm(re);

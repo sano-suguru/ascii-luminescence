@@ -17,6 +17,12 @@
 - `pnpm scene entry --scene depth=3,inter=town,branch=snake:2,realm=ice --seed 6 --walk 1 --low --rev origin/main` は、各入口で2秒待ってから1秒前進し、画素比0.75・にじみなしで比べる。`tests/out/scene/entry/sheet.png` は左が前、右が今。`summary.json` に位置・向き・体力と起動・撮影にかかった時間を残す。生成を変えた場合は同じシードでも位置や視界が違いうる。
 - `pnpm scene river,light --scene depth=3 --views eye --hands --hud --mobs --rev origin/main` は、今の版で川・灯りがよく見える角度を探し、前の版でも同じ場所から写す。入口とは違い無敵で視点を固定する。詳しい指定は [scene](../tools/scene.mjs) を参照。
 
+### 撮る場所を探す
+
+- `pnpm scene find --scene depth=3 --site refuge:grove --seed 6 --span 20` は、6から25までを Node で生成し、片岸の森がある階の撮影コマンドを出す。候補とマス番号は `tests/out/scene/find.json`。対象は `landmark`・`court`・`refuge`・`path`・`circle`。例は `court:loom`、`path:chain`、`landmark:2`。見通しと立てる位置は撮影時に確認する。
+- `pnpm scene find --scene branch=sunken:2 --site court --seed 641 --span 12` は探索ごとの支道の入口を調べ、`--from-depth` も付けて出す。支道・異界で入口の深さが分かる場合は `entry`・`find` で直接指定できる。`find` は異界も本道に実際に門が開く深さをすべて調べる。門がなければ候補から外す。指定なしの `entry` と、深さを指定した場合は、門の有無にかかわらず再現用の階を使う。
+- `pnpm scene entry --scene branch=sunken:2 --from-depth 6 --seed 25459 --site foe:lord` のように、敵と灯籠も撮影時には名前で選べる。名前の一致した最初の1件を使う。指定がなければ従来通り1件目。
+
 ### 同じ足場と入力で撮る
 
 1. `pnpm scene entry --scene depth=1 --seed 202 --site lamp --steps W:18,W:18,Right:30,R:24,-:6` で、灯籠の手前に立って歩き、振り向き、詠唱して放す。最初の1枚と区間の終わりだけ描く。区間を細かく区切って連写できる。手元・敵・HUDを残す。直接移動は到達可能性の証明には使わない。
@@ -45,6 +51,10 @@
 3. 画像は `tests/out/visual/` の差分と変更前後の原寸を確認する。意図した差だけなら `node tests/visual.mjs --update` で基準画像を更新し、コードと分けてコミットする。Playwright 更新時も同様。
 
 ## 通しプレイの特定の歩を見る
+
+写真を撮らない計測では、発見や明るさに関わる実や噴気孔を残して、備品の文字の組み立てを省く。`--draw` で絵作りの段も含めて同じ結果か確かめる。
+
+長い計測が中断したら、同じ `--out` に `--resume` を付けて再実行する。例は `pnpm play --seed 641 --runs 40 --out route40 --resume`。組み立てたゲーム・ブラウザの版・操作の処理・周ごとの条件・必要な写真と経路が同じで、勝敗まで記録できた周だけを読み直す。周や並列数は増減できる。`--twice` と通常の実行は毎回遊び直す。
 
 道に迷った区間を探す時は `pnpm play --skill expert --runs 1 --seed 659 --trace --out route`。端末に出た歩番号と、`tests/out/play/route/expert-659/trace.json` の `longest` を見る。`samples` は最初の歩、階が変わった時、30歩ごと、撮影する歩の、操作を決めた時の位置・向き・見えていた脅威・目標・押しているキーなど。
 
