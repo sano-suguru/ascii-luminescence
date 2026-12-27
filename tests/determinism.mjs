@@ -132,6 +132,12 @@ const [runs, looks, noise] = await withBrowser(async ({ browser, base }) => {
   for (const seed of [202, 202, 203]) {
     const pg = await newPage(browser, errs, { width: 320, height: 180 });
     await openTest(pg, base, `seed=${seed}&depth=4&god=1`);
+    const phases = await pg.evaluate(() => {
+      const stopped = __test.skipPhase(['map', 'mob', 'fov', 'hands', 'typo']);
+      return [stopped, __test.skipPhase([])];
+    });
+    if (phases[0].join() !== 'map,mob,fov,hands' || phases[1].length)
+      errs.push('別の関数にある段も指定・解除できること：' + JSON.stringify(phases));
     out.push(await steps(pg));
     await pg.close();
   }

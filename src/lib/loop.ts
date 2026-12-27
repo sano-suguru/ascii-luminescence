@@ -2,7 +2,7 @@ import { stepLogo } from './title.ts';
 import { stepDawn } from './dawn.ts';
 import { drawEnding, drawRise, updateEnding } from './ending.ts';
 import { padStep } from './gamepad.ts';
-import { must } from './array.ts';
+import { must, nth } from './array.ts';
 import { drawSwing } from './aim.ts';
 import { drawArrows } from './arrows.ts';
 import { sndUpdate } from './audio.ts';
@@ -184,6 +184,13 @@ export const withTestCam = <T>(fn: () => T): T => {
     c.updateMatrixWorld();
   }
 };
+// テストで省ける段は、実際の呼び出しから拾う。組み立て後は inPhase$1 などになる場合がある。
+export function tickPhases(): ReadonlySet<string> {
+  const src = [tick, updateMonsters, updateVisibilityAndMap].map((f) => f.toString()).join('\n');
+  const matches = src.matchAll(/in(?:Mob)?Phase[$\w]*\(\s*["'`]([^"'`]+)["'`]/g);
+  return new Set(Array.from(matches, (m) => nth(m, 1)));
+}
+
 export function tick(realDeltaSeconds: number, draw: boolean): void {
   if (isPaused() && ui.started) {
     // 停止中も次の小節を予約しないと持続音だけが残る。

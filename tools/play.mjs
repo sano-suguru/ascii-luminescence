@@ -78,7 +78,9 @@ async function play(browser, base, opt) {
           window.__test.elem('R', 'ice');
           window.__test.grow(L.lvl, L.max);
         }
-        window.__test.skipPhase(skip);
+        const stopped = window.__test.skipPhase(skip);
+        const missing = skip.filter((s) => !stopped.includes(s));
+        if (missing.length) throw new Error('省けなかった描画の段：' + missing.join('・'));
       },
       { opt, skip: draw ? [] : SKIP, L },
     );

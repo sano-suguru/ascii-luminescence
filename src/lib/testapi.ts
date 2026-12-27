@@ -17,7 +17,7 @@ import { chillArea, ignite, tallAt } from './ground.ts';
 import { renderHotbar } from './hotbar.ts';
 import { computeFOV, generate, interAfter, interAt, levelSeed } from './levels.ts';
 import { ceilAt } from './lightmap.ts';
-import { applySize, testTick, tick, withTestCam } from './loop.ts';
+import { applySize, testTick, tickPhases, withTestCam } from './loop.ts';
 import { jagged } from './math.ts';
 import { findPatches, measure, PATCH_KINDS, PICK_PARTS, type PickPart } from './measure.ts';
 import { makeMonster, summon } from './monsters.ts';
@@ -164,11 +164,9 @@ export function initTestApi(): void {
         tickNoise.extraDraws = Math.max(0, n | 0);
         return tickNoise.extraDraws;
       },
-      // skip the phases of tick with these names (inPhase('hands',…), the creatures' drawing inMobPhase('mob draw',…)); [] brings them all back.
-      // Returns the names skipped now. A name tick does not have is not taken (so a typo shows: the list comes back without it)
-      // (the names are read from tick's own source, so the list does not need to be kept by hand; the build may rename inPhase to inPhase$1 and so on)
+      // 止めた段を返す。空の配列で全て再開。知らない名前は返さないので、指定し間違えた時に分かる。
       skipPhase(names?: string[]) {
-        const known = new Set([...tick.toString().matchAll(/in(?:Mob)?Phase[$\w]*\(\s*["'`]([^"'`]+)["'`]/g)].map((x) => x[1]));
+        const known = tickPhases();
         skipPhases.clear();
         for (const n of names || []) if (known.has(n)) skipPhases.add(n);
         return [...skipPhases];
