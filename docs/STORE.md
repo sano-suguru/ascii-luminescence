@@ -69,7 +69,7 @@ Steam の書式（`[h2]`・`[list]`）で、そのまま貼れる形。
 **日本語**
 ```
 [h2]暗闇に光る、文字の迷宮[/h2]
-壁は # で、水は ~ で、竜は何百もの文字でできている。ASCII LUMINESCENCE は、昔ながらの文字だけのローグライクの世界を、1人称視点で歩いて戦うアクションローグライトです。
+壁は # で、水は ~ で、竜は何百もの文字でできている。RUNE & WICK は、昔ながらの文字だけのローグライクの世界を、1人称視点で歩いて戦うアクションローグライトです。
 
 [h2]溜めて、放つ[/h2]
 左右の手に、それぞれ武器を持てます。押して詠唱し、満ちたら離して放つ。敵の「!」を見たら、転がってかわす。受けた傷の一部は、すぐに打ち返せば取り戻せます。
@@ -107,7 +107,7 @@ Steam の書式（`[h2]`・`[list]`）で、そのまま貼れる形。
 **English**
 ```
 [h2]A dungeon of text, glowing in the dark[/h2]
-Walls are made of #. Water is made of ~. A dragon is made of hundreds of letters. ASCII LUMINESCENCE takes the world of classic text roguelikes and lets you walk into it, in a first-person action roguelite.
+Walls are made of #. Water is made of ~. A dragon is made of hundreds of letters. RUNE & WICK takes the world of classic text roguelikes and lets you walk into it, in a first-person action roguelite.
 
 [h2]Charge. Release. Dodge.[/h2]
 Hold a weapon in each hand. Press to charge, and let go when it is ready. When a "!" appears, roll out of the way. Strike back quickly and you win back part of the health you just lost.

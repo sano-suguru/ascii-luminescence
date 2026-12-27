@@ -1,4 +1,4 @@
-# ASCII LUMINESCENCE — Claude Code と Codex の作業メモ
+# RUNE & WICK — Claude Code と Codex の作業メモ
 
 ブラウザで動く、1人称3DのASCIIローグライト（UIは日本語と英語）。遊び方と起動のしかたは README.md。
 ここには、どの作業にも効く判断の基準だけを書く。ほかは、用事に合わせて次を読む。

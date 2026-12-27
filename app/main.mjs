@@ -9,14 +9,15 @@ import { pathToFileURL } from 'node:url';
 import { BrowserWindow, Menu, app, dialog, ipcMain, net, protocol, screen, session } from 'electron';
 import { okData, readSave, writeSave } from './savefile.mjs';
 
-const NAME = 'ASCII LUMINESCENCE',
+const NAME = 'RUNE & WICK',
   /** この窓だけの置き場（persist: が付かないので、ディスクには残らない。残る保存はファイルだけ） */
   PART = 'game',
   WEB = join(import.meta.dirname, app.isPackaged ? 'web' : '../.build/app'),
   DECK = process.env['SteamDeck'] === '1';
 
 app.setName(NAME);
-app.setPath('userData', process.env['AL_DATA'] || join(app.getPath('appData'), NAME));
+// 改題前のセーブと Steam Cloud の同期先を引き続き使う。
+app.setPath('userData', process.env['AL_DATA'] || join(app.getPath('appData'), 'ASCII LUMINESCENCE'));
 const DATA = app.getPath('userData'),
   SAVE = join(DATA, 'save', 'save.json'),
   WIN = join(DATA, 'window.json');

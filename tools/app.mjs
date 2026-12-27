@@ -39,10 +39,10 @@ export async function pack(os) {
     join(PACK, 'package.json'),
     JSON.stringify({
       name: 'ascii-luminescence',
-      productName: 'ASCII LUMINESCENCE',
+      productName: 'RUNE & WICK',
       version: store.version,
-      description: 'ASCII LUMINESCENCE',
-      author: 'ASCII LUMINESCENCE',
+      description: 'RUNE & WICK',
+      author: 'RUNE & WICK',
       type: 'module',
       main: 'main.mjs',
     }),
@@ -54,7 +54,7 @@ export async function pack(os) {
     publish: 'never',
     config: {
       appId: 'game.ascii-luminescence',
-      productName: 'ASCII LUMINESCENCE',
+      productName: 'RUNE & WICK',
       electronVersion: json('node_modules/electron/package.json').version,
       directories: { app: PACK, output: RELEASE },
       // electron-builder は、依存が無いと、上のフォルダーの依存まで集めるので外す（要る物は、組み立てた web/ に入っている）

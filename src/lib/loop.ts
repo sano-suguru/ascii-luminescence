@@ -1,6 +1,7 @@
 // 大きさとメインループ。
 // 画面の大きさに合わせる applySize、毎フレームの frame、テスト用モードの1歩 testTick、ゲームの一歩 stepTick・tick と、tick の段ごとの見た目の乱数
 // （keyedPhase・tickRandOn・inPhase・inMobPhase）、テスト用モードの __test.cam で置いたカメラ（placeTestCam・withTestCam）、画質を変える setQuality。
+import { stepLogo } from './title.ts';
 import { stepDawn } from './dawn.ts';
 import { drawEnding, drawRise, updateEnding } from './ending.ts';
 import { padStep } from './gamepad.ts';
@@ -107,6 +108,7 @@ export function frame(nowMs: number): void {
     }
     return;
   }
+  if (!ui.started && ui.introMode === 'main' && !document.hidden) stepLogo(nowMs);
   const now = nowMs / 1000;
   let raw = clock.last ? now - clock.last : 0.016;
   clock.last = now;

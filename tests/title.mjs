@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // タイトルの画面のテスト（どれもテスト用モードでない時のページ）：タイトルの画面が出るか（遊ぶ人には開発用の物を出さない）、開発用モードのまま読み直した時・保存が使えない時（持ち主として開く）のタイトル、
 // 自動再生を許さないブラウザで、音の部品がタイトルでは動かず、迷宮に入ると動き出すか（診断の記録で見る）。
-// テスト用モードではないので、ゲームを止めて進められない。待つのは、タイトルが出るまでと、背景の迷宮を描いたフレームが2つ進むまでだけ。ページのエラーを確かめ、画面写真を tests/out/ に保存。
+// テスト用モードではないので、ゲームを止めて進められない。ロゴの変化と、動きを減らす設定に応じて元に戻ることも確かめる。ページのエラーを確かめ、画面写真を tests/out/ に保存。
 //   node tests/title.mjs          テスト版（.build/test/。既定）
 //   node tests/title.mjs --prod   公開用の版（dist/）。JetBrains Mono を指定した所の日本語は、システムのフォントで描く
+import { TITLE_LINES } from '../src/lib/title.ts';
 import { join } from 'node:path';
 import { withBrowser, newPage, OUT } from './lib.mjs';
 import { fakeClaude, readDiag, strictAudio } from './page-fakes.mjs';
@@ -12,18 +13,26 @@ const errs = [];
 await withBrowser(
   async ({ browser, base }) => {
     const pg = await newPage(browser, errs);
+    await pg.emulateMedia({ reducedMotion: 'no-preference' });
     // 1. テスト用モードでない時：タイトルの画面が出るまで
     await pg.goto(base, { waitUntil: 'commit', timeout: 120000 });
     await pg.waitForSelector('#enter', { timeout: 90000 });
     await pg.waitForFunction(() => document.fonts.status === 'loaded', null, { timeout: 90000 });
-    // メインループが背景の迷宮を描くまで（テスト用モードでないので、描いたフレームが2つ進むのを待つ）
-    await pg.evaluate(
-      () =>
-        new Promise((ok) => {
-          let n = 0;
-          const f = () => (++n >= 2 ? ok() : requestAnimationFrame(f));
-          requestAnimationFrame(f);
-        }),
+    if ((await pg.title()) !== 'RUNE & WICK' || (await pg.getAttribute('#title', 'aria-label')) !== 'RUNE & WICK')
+      errs.push('ページと読み上げ用の題名が RUNE & WICK になっていない');
+    // 4組がそろった時の絵。太い線だけが変わり、横切る光の形も追いつく。
+    const original = TITLE_LINES.join('\n');
+    await pg.waitForFunction(() => document.querySelectorAll('#logo .lg-pulse').length === 4);
+    const [face, shine] = await pg.evaluate(() => ['.lg-face', '.lg-shine'].map((s) => document.querySelector(s).textContent));
+    const changed = original.split('').filter((c, i) => face[i] !== c);
+    const ratio = changed.length / original.replace(/\s/g, '').length;
+    if (face !== shine || face.length !== original.length || changed.some((c) => !'#@%'.includes(c)) || ratio < 0.05 || ratio > 0.1)
+      errs.push('タイトルの記号の位置か、変化する割合がおかしい');
+    await pg.waitForFunction((prev) => document.querySelector('.lg-face').textContent !== prev, face);
+    await pg.emulateMedia({ reducedMotion: 'reduce' });
+    await pg.waitForFunction(
+      (art) => !document.querySelector('.lg-pulse') && document.querySelector('.lg-face').textContent === art,
+      original,
     );
     await pg.screenshot({ path: join(OUT, 'title.png'), timeout: 90000 });
     // 遊ぶ人（開発用モードがオフで、Artifact の持ち主でない）には、開発用の物を出さない
@@ -94,6 +103,8 @@ await withBrowser(
     if (!tk('start') || tk('sndInit')?.early !== true)
       errs.push(`音の部品：かかった時間の記録が無い（${JSON.stringify(after?.took ?? null).slice(0, 300)}）`);
     else console.log(`迷宮に入る：${tk('start').ms}ms（音を鳴らし始める ${tk('sndInit').ms}ms）`);
+    if (await snd.evaluate(() => document.getElementById('logo').getAnimations({ subtree: true }).length))
+      errs.push('迷宮に入った後もロゴの光が動いている');
     await snd.close();
   },
   { prod: process.argv.includes('--prod') },
