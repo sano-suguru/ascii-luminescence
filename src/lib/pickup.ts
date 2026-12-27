@@ -1,6 +1,7 @@
 import { lookup, must, nth } from './array.ts';
 import { guardedNow, placeChosen, takeRune, vaultArea, healed } from './altars.ts';
 import { sChime, sChoose, sHeal, sPickup, sRumble } from './audio.ts';
+import { lights, chooseLight, lanternStory, marketSigns } from './lanterns.ts';
 import { css } from './color.ts';
 import { damageMonster, hurtPlayer } from './combat.ts';
 import { MONSTER_TYPES } from './creatures.ts';
@@ -149,11 +150,70 @@ export function updateRockfall(dt: number): void {
   if (R.t >= R.dur && !R.rocks.length) fight.rockfall = null;
 }
 
+function takeLight(): void {
+  const lamps = currentLocation.level?.lanterns;
+  if (!lamps || !ui.started || adventure.dead || currentLocation.transition) return;
+  if (lamps.region === 'town' && !lamps.read && lamps.sign !== undefined) {
+    const [x, z] = cellCenter(lamps.sign);
+    if (Math.hypot(player.x - x, player.z - z) < 1.72 && currentLocation.visibleCellStamps[lamps.sign] === currentLocation.fovStamp) {
+      lamps.read = true;
+      sChime(x, z, 0.6);
+      msg(say('石に二本の道が刻まれている。年代記に書き写した。'));
+      for (const s of marketSigns(adventure.runSeed)) msg(s);
+    }
+  }
+  if (lamps.chosen) return;
+  for (const { i } of lamps.stands) {
+    const [x, z] = cellCenter(i),
+      d = Math.hypot(x - player.x, z - player.z);
+    if (d < 8 && !lamps.heard && currentLocation.visibleCellStamps[i] === currentLocation.fovStamp) {
+      lamps.heard = true;
+      sChime(x, z, 0.28);
+      if (!Object.values(adventure.runState.lanterns ?? {}).some((s) => s.chosen)) {
+        msg(
+          lamps.stands.length > 1
+            ? say('二つの灯籠が共鳴している。触れて借りられるのは、この階で一つだけ。')
+            : say('灯籠が鳴っている。触れると、この階で力を借りられる。'),
+        );
+      }
+    }
+    if (d >= 0.86) continue;
+    const power = chooseLight(lamps, i);
+    if (!power) continue;
+    const { rune, color, name, hint } = lights[power];
+    if (power === 'thread') player.netT = 0;
+    sChime(x, z, 0.53);
+    msg(say(lanternStory(lamps.region)));
+    msg('<b style="color:' + css(color) + '">' + rune + ' ' + say(name) + '</b>　' + say(hint));
+    renderStatus();
+    for (let j = 0; j < 14; j++) {
+      const a = (j * 2 * Math.PI) / 14;
+      spawn(
+        x,
+        0.5,
+        z,
+        Math.cos(a) * 1.7,
+        0.6 + Math.sin(a * 2) * 0.35,
+        Math.sin(a) * 1.7,
+        0.95,
+        glyphIndex(j % 2 ? '*' : rune),
+        0.13,
+        color[0] * 1.25,
+        color[1] * 1.25,
+        color[2] * 1.25,
+        0,
+      );
+    }
+    break;
+  }
+}
+
 /**
  * 足元の物を拾う（毎フレーム）。番人が倒れた祭壇に光を灯し、伝説の物・墓・泉・枠は近づくと拾い、ルーンは祭壇の物のほかを拾う
  * （祭壇の物は祭壇の画面で選ぶ）
  */
 export function pickupItems(): void {
+  takeLight();
   for (let k = 0; k < (currentLevel().items || []).length; k++) {
     const it = nth(currentLevel().items, k);
     if (it.taken) continue;

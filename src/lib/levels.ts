@@ -1,5 +1,6 @@
 import { lookup, must, nth } from './array.ts';
 import { banner, bannerTop } from './banner.ts';
+import { lanternSites, type Lanterns } from './lanterns.ts';
 import { startDawn } from './dawn.ts';
 import { MONSTER_TYPES } from './creatures.ts';
 import { makeRune, applyOpen, resetRunes } from './gear.ts';
@@ -520,7 +521,7 @@ export function initEvents(): void {
     if (!md) return;
     if (md.type === 'statues')
       for (const c of md.awaken || []) currentLocation.events.push({ type: 'statue', cell: c, done: false, active: false, t: 0 });
-    if (md.type === 'collapse') currentLocation.events.push({ type: 'collapse', cells: md.pit, ri, state: 0, t: 0 });
+    if (md.type === 'collapse' && md.pit?.length) currentLocation.events.push({ type: 'collapse', cells: md.pit, ri, state: 0, t: 0 });
     if ((md.type === 'flood' || md.type === 'lavaflow') && md.order)
       currentLocation.events.push({ type: md.type, ri, order: md.order.slice(), src: md.src, state: 0, t: 0, k: 0 });
     if (md.type === 'crypt' && must(md.tombs).length)
@@ -685,6 +686,31 @@ export function checkEvents(first?: boolean): void {
     if (ui.helpOn) renderHelp();
   }
 }
+// タイトル裏の階も、同じ時点（文字の組み立てやイベントの初期化より前）で候補を決める。
+// 開発用の階指定では背景の差し替えより早くシードと深さが変わるため、書き込むときに鍵を照合する。
+const plans = new WeakMap<Level, { key: string; lamps: Lanterns }>();
+function planLanterns(): void {
+  if (adventure.runState.originalLayout || ui.gallery) return;
+  const region = isFinal()
+    ? 'throne'
+    : (currentLocation.branch?.key ?? currentLocation.realm?.key ?? currentLocation.inter?.key ?? currentLevel().stratum.k);
+  const key = memKey(),
+    lamps = adventure.runState.lanterns?.[key] ?? lanternSites(currentLevel(), region, levelSeed());
+  if (!lamps) return;
+  plans.set(currentLevel(), { key, lamps });
+  if (ui.started) placeLanterns();
+}
+
+export function placeLanterns(): void {
+  const l = currentLocation.level;
+  if (!l || l.lanterns || adventure.runState.originalLayout || ui.gallery) return;
+  const plan = plans.get(l);
+  if (!plan || plan.key !== memKey()) return;
+  // 再訪では周囲の祭壇や落とし物が変わっても、最初に見た位置と選択肢を保つ。
+  const memory = (adventure.runState.lanterns ??= {});
+  l.lanterns = memory[plan.key] ??= plan.lamps;
+}
+
 /**
  * 新しい階に入る（seedOverride があればそのシードで作る）：階を作り、祭壇とルーンを置き、世界を組み立て、生き物を作り（眠る物は階のシードから）、
  * 見えた所の覚えを戻し、体を少し休め、着いた所（階段・門）のそばに立ち、火と出来事と霧と塵を用意して、見えるマスと出来事を調べる。
@@ -715,6 +741,7 @@ export function newLevel(seedOverride?: number): void {
   placeRunesForLevel();
   currentLocation.initialItemCount = currentLevel().items.length;
   unstashExtra();
+  planLanterns();
   fight.projs = [];
   fight.beamSegs = [];
   fight.clouds = [];

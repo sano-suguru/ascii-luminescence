@@ -1601,6 +1601,37 @@ async function angelChecks(pg, base) {
 }
 
 // 場合ごとにページを開き直すので分割実行できる。
+// 研究所の転移陣。泥の上で横切れる速さでも止まらなければ移らない。
+async function circleChecks(pg, base) {
+  await openTest(pg, base, 'seed=659&depth=4&realm=lab');
+  await pg.evaluate(() => __test.clearAll());
+  const walk = async (sec) => {
+    await pg.evaluate(() => {
+      dbg.step(60, 27);
+      __test.advance(1 / 30);
+      dbg.look(65, 1, 27);
+    });
+    await advance(pg, 0.3);
+    await pg.keyboard.down('KeyW');
+    await advance(pg, sec);
+    await pg.keyboard.up('KeyW');
+  };
+  const pos = () => pg.evaluate(() => __test.state().pos);
+  await walk(2.85);
+  await advance(pg, 0.7);
+  const [x, z] = await pos();
+  if (x < 66 || Math.abs(z - 27) > 0.1) errs.push('研究所：転移陣を歩いて横切れない');
+  await walk(2.128);
+  await advance(pg, 0.45);
+  const waiting = await pg.evaluate(() => document.getElementById('look').textContent);
+  if (!waiting.includes('動くと中断')) errs.push('研究所：動いて中断する案内がない');
+  await advance(pg, 0.5);
+  const to = await pos();
+  await advance(pg, 1.5);
+  const held = await pos();
+  if (Math.hypot(to[0] - 29, to[1] - 15) > 0.2 || Math.hypot(held[0] - 29, held[1] - 15) > 0.2) errs.push('研究所：対の陣で止まらない');
+}
+
 const CHECKS = [
   doorChecks,
   traceChecks,
@@ -1625,6 +1656,7 @@ const CHECKS = [
   armorChecks,
   wereChecks,
   angelChecks,
+  circleChecks,
 ];
 await withBrowser(async ({ browser, base }) => {
   const pg = await newPage(browser, errs);

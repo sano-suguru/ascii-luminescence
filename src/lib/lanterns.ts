@@ -1,0 +1,223 @@
+import { nth } from './array.ts';
+import { ice, leaf, bone, amber, violet, silk } from './landscape.ts';
+import { keyedRand } from './random.ts';
+import type { Level } from './generate.ts';
+import type { LevelExtra } from './state.ts';
+import { VAULTS } from './vaults.ts';
+import { branchAtDepth } from './strata.ts';
+import { BRANCHES, FINAL_DEPTH } from './world.ts';
+import { say } from './lang.ts';
+import { landmarks } from './landmarks.ts';
+import { distances, steps, unsafeFloor } from './routes.ts';
+import { CELL_COUNT, MAP_WIDTH as W, SF_BRIM } from './world.ts';
+
+export const lights = {
+  way: { rune: '+', name: '道案内の灯', hint: '道しるべや神託の座、階段に導く', color: leaf, shape: 'boat' },
+  stone: { rune: 'ᛞ', name: '門番の灯', hint: '最初の6以上のダメージを4減らす', color: bone, shape: 'arch' },
+  current: { rune: 'ᛊ', name: '渡し守の灯', hint: '水や泥の中でも足が軽くなる', color: ice, shape: 'boat' },
+  mirror: { rune: 'ᛜ', name: '鏡の灯', hint: '敵の飛び道具を一度だけ打ち消す', color: violet, shape: 'ring' },
+  ash: { rune: 'ᚲ', name: '火床の灯', hint: '床の火で焼けず、爆発の傷も半分になる', color: amber, shape: 'arch' },
+  wind: { rune: 'ᚱ', name: '風読みの灯', hint: '走る速さが2割上がる', color: ice, shape: 'vane' },
+  hush: { rune: 'ᚦ', name: '狩人の灯', hint: '忍び足でも歩く速さを保つ', color: leaf, shape: 'vane' },
+  thread: { rune: 'ᚺ', name: '糸切りの灯', hint: 'クモの巣や網に足を取られない', color: silk, shape: 'ring' },
+  grip: { rune: 'ᛁ', name: '氷渡りの灯', hint: '氷で滑らず、薄氷を踏み抜かない', color: ice, shape: 'arch' },
+  rally: { rune: 'ᚾ', name: '弔いの灯', hint: '反撃で取り戻せる体力がゆっくり減る', color: silk, shape: 'boat' },
+  step: { rune: 'ᛏ', name: '踊り子の灯', hint: '次に転がれるまでの時間が2割短くなる', color: violet, shape: 'vane' },
+} as const;
+export type Light = keyof typeof lights;
+export type Stand = { i: number; light: Light };
+export interface Lanterns {
+  stands: Stand[];
+  region: string;
+  chosen?: Light;
+  spent: boolean;
+  heard?: boolean;
+  sign?: number;
+  read?: boolean;
+}
+const regions: Readonly<Record<string, { story: string; pool: readonly [Light, Light, Light] | readonly [Light] }>> = {
+  maze: { story: '石工たちは、迷わぬよう角ごとに火を残した。', pool: ['stone', 'hush', 'wind'] },
+  cavern: { story: '天井の星は、舟に揺れる灯の映りだという。', pool: ['current', 'wind', 'step'] },
+  ruins: { story: '環が欠けた夜も、暦は一日進んだ。', pool: ['mirror', 'rally', 'step'] },
+  magma: { story: '溶岩の向こうから、槌を打ち返す音がした。', pool: ['ash', 'stone', 'wind'] },
+  abyss: { story: '最後の橋を架けたのは、向こう岸の人だった。', pool: ['mirror', 'step', 'stone'] },
+  crypt: { story: '名を削られた墓にも、一つずつ灯がある。', pool: ['rally', 'hush', 'stone'] },
+  lair: { story: '狩人と獣の足跡が、ここから先は重なっている。', pool: ['hush', 'step', 'stone'] },
+  sunken: { story: '祈りの鐘は、水の底でも時を告げる。', pool: ['current', 'mirror', 'rally'] },
+  nest: { story: '巣の端には、風を集める小さな織機があった。', pool: ['thread', 'hush', 'step'] },
+  snake: { story: '鱗の裏に、古い抜け道が彫られている。', pool: ['wind', 'rally', 'hush'] },
+  ice: { story: '氷の中の足跡は、こちらへ向かっている。', pool: ['grip', 'mirror', 'step'] },
+  lab: { story: '対の文字を結ぶ線が、書きかけの地図に残る。', pool: ['step', 'mirror', 'rally'] },
+  volcano: { story: '冷えた灰を払うと、火の鳥の羽が現れた。', pool: ['ash', 'step', 'wind'] },
+  town: { story: '水時計が一周するたび、窓に明かりが一つ戻る。', pool: ['way'] },
+  bigroom: { story: '旗が鳴るたび、誰もいない席から拍手が湧く。', pool: ['stone', 'step', 'mirror'] },
+  oracle: { story: '予言の末尾には、まだ文字が刻まれていない。', pool: ['way'] },
+  fortress: { story: '城門の蝶番には、内側から打った楔が残る。', pool: ['mirror', 'stone', 'hush'] },
+  throne: { story: '王を待っていた火が、あなたの影を照らした。', pool: ['stone', 'step', 'rally'] },
+};
+export const lanternStory = (region: string): string => regions[region]?.story ?? '';
+const near = (a: number, b: number) => Math.abs((a % W) - (b % W)) + Math.abs(Math.floor(a / W) - Math.floor(b / W));
+
+// 実際の道の長さを測って脇へ誘う。吹き抜け・天球儀の足元と、別の道に入る所を好む。
+export function lanternSites(l: Level & LevelExtra, region: string, seed: number): Lanterns | undefined {
+  const deck = regions[region];
+  if (!deck) return;
+  const blocked = unsafeFloor(l);
+  if (l.gate) blocked.add(l.gate.cell);
+  const start = distances(l, l.start, blocked),
+    end = distances(l, l.stairs, blocked),
+    len = start[l.stairs] ?? -1;
+  const occupied = new Set([
+    l.start,
+    l.stairs,
+    l.upstairs,
+    l.portal?.cell,
+    l.bstairs?.cell,
+    l.gate?.lever,
+    ...l.items.map((o) => o.i),
+    ...(l.steles ?? []).map((s) => s.i),
+    ...l.traps.map((t) => t.i),
+    ...l.webs.map((w) => w.i),
+    ...l.teles.flatMap((t) => [t.a, t.b]),
+    ...l.doors.flatMap((d) => [d.i, d.j]),
+    ...l.spawns.map((s) => s.cz * W + s.cx),
+  ]);
+  const points = landmarks(l, seed).map((s) => s.cell);
+  const ends = (l.byways ?? []).flatMap((b) => [b.a, b.b]);
+  const rnd = keyedRand('lamps', seed);
+  const candidates = [];
+  for (let c = 0; c < CELL_COUNT; c++) {
+    const a = nth(start, c),
+      b = nth(end, c);
+    if (
+      a < 5 ||
+      (b >= 0 && b < 4) ||
+      l.liquid[c] ||
+      l.bridge[c] ||
+      l.thin[c] ||
+      l.surface[c] === SF_BRIM ||
+      l.vaultCell[c] ||
+      occupied.has(c) ||
+      l.fixCell.has(c) ||
+      l.decoCell.has(c) ||
+      blocked.has(c)
+    )
+      continue;
+    let exits = 0;
+    for (const s of steps) if (nth(start, c + s) >= 0) exits++;
+    if (exits < 2) continue;
+    const extra = len > 0 && b >= 0 ? a + b - len : 0;
+    const d = points.reduce((d, i) => Math.min(d, near(i, c)), 50);
+    const feature = Math.max(0, 7 - Math.abs(2 - d)) + (ends.some((i) => near(i, c) <= 2) ? 4 : 0);
+    const space = steps.every((s) => !occupied.has(c + s)) ? 3 : 0;
+    const arrival = region === 'town' ? Math.max(0, 14 - Math.abs(a - 12)) : 0;
+    candidates.push({
+      i: c,
+      score: arrival + feature + space + Math.min(extra, 8) - Math.max(0, extra - 16) * 0.48 - Math.max(0, a - 45) * 0.15 + rnd() * 4,
+    });
+  }
+  const stands: Stand[] = [];
+  const [native, left, right] = deck.pool;
+  const first = !left || !right || rnd() < 0.7 ? native : rnd() < 0.5 ? left : right;
+  const second = first === native ? (rnd() < 0.5 ? left : right) : native;
+  const pair = second && candidates.length >= 32 && rnd() < 0.66;
+  for (const light of pair ? [first, second] : [first]) {
+    if (!light) continue;
+    let best;
+    for (const c of candidates) {
+      if (stands.length && near(nth(stands, 0).i, c.i) < 9) continue;
+      if (!best || c.score > best.score) best = c;
+    }
+    if (best) stands.push({ i: best.i, light });
+  }
+  if (!stands.length) return;
+  const lamps: Lanterns = { stands, region, spent: false };
+  if (region === 'town' || region === 'oracle') {
+    const sign = guidepost(l, start, region === 'town');
+    if (sign !== undefined) lamps.sign = sign;
+  }
+  return lamps;
+}
+
+// 祭壇の中心は固体。立てる側を選ぶ。神殿のない町なら店、次いで泉の広場へ。
+function guidepost(l: Level, start: Int16Array, town: boolean): number | undefined {
+  const around = town ? steps : [...steps, -W - 1, -W + 1, W - 1, W + 1];
+  const nearDais = l.rooms.flatMap((r) => (r.valtar ?? []).flatMap((i) => around.map((s) => s + i))).filter((c) => nth(start, c) > 0);
+  const free = (c: number) => !l.liquid[c] && !l.fixCell.has(c) && !l.decoCell.has(c) && !l.items.some((o) => o.i === c);
+  const foot = nearDais.find(free) ?? nearDais.find((c) => !l.liquid[c]) ?? nearDais[0];
+  if (foot !== undefined || !town) return foot;
+  for (const k of ['shop', 'townFountain']) {
+    const n = VAULTS.findIndex((v) => v.k === k) + 1;
+    for (let c = 0; c < CELL_COUNT; c++) if (l.vaultCell[c] === n && nth(start, c) > 0 && free(c)) return c;
+  }
+  return;
+}
+
+export function marketSigns(runSeed: number): string[] {
+  const names: string[] = [];
+  for (let d = 3; d < FINAL_DEPTH && names.length < 2; d++) {
+    const k = branchAtDepth(d, runSeed);
+    if (k && BRANCHES[k]) names.push(say`深度${d}の支道　${BRANCHES[k].name}`);
+  }
+  return names;
+}
+
+export function chooseLight(lamps: Lanterns, at: number): Light | undefined {
+  const stand = lamps.stands.find((s) => s.i === at);
+  if (lamps.chosen || !stand) return;
+  lamps.chosen = stand.light;
+  return stand.light;
+}
+
+export const burning = (lamps: Lanterns | undefined): Light | undefined => (lamps?.spent ? undefined : lamps?.chosen);
+
+/** 町と神託所の灯。未訪の目的地が尽きたら階段へ導く。 */
+export function trail(l: Level, from: number, targets: readonly number[]): number[] {
+  const blocked = unsafeFloor(l);
+  if (l.gate) blocked.add(l.gate.cell);
+  const dist = distances(l, from, blocked);
+  let goal = l.stairs,
+    best = Infinity;
+  for (const c of targets)
+    if (nth(dist, c) >= 0 && nth(dist, c) < best) {
+      best = nth(dist, c);
+      goal = c;
+    }
+  const path = [goal];
+  if (goal < 0 || nth(dist, goal) < 0) return [];
+  while (goal !== from) {
+    const offset = steps.find((s) => dist[goal + s] === nth(dist, goal) - 1);
+    if (!offset) return [];
+    goal += offset;
+    path.push(goal);
+  }
+  return path.reverse().slice(0, 9);
+}
+export function spendLight(lamps: Lanterns | undefined, type: Light): boolean {
+  if (!lamps || burning(lamps) !== type) return false;
+  lamps.spent = true;
+  return true;
+}
+
+export function isLanterns(x: unknown): x is Lanterns {
+  if (!x || typeof x !== 'object' || !('region' in x) || !('stands' in x) || !('spent' in x)) return false;
+  const { region, stands, spent } = x,
+    chosen = 'chosen' in x ? x.chosen : undefined,
+    sign = 'sign' in x ? x.sign : undefined,
+    heard = 'heard' in x ? x.heard : undefined;
+  return (
+    typeof region === 'string' &&
+    Object.hasOwn(regions, region) &&
+    Array.isArray(stands) &&
+    stands.length > 0 &&
+    stands.length <= 2 &&
+    stands.every(
+      (s) => s && Number.isInteger(s.i) && s.i >= 0 && s.i < CELL_COUNT && typeof s.light === 'string' && Object.hasOwn(lights, s.light),
+    ) &&
+    (chosen === undefined || stands.some((s) => s.light === chosen)) &&
+    (!('read' in x) || typeof x.read === 'boolean') &&
+    (sign === undefined || (typeof sign === 'number' && Number.isInteger(sign) && sign >= 0 && sign < CELL_COUNT)) &&
+    (heard === undefined || typeof heard === 'boolean') &&
+    typeof spent === 'boolean'
+  );
+}

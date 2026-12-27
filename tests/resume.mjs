@@ -110,6 +110,7 @@ await withBrowser(async ({ browser, base }) => {
   const p5 = await newPage(browser, errs);
   await openTest(p5, base, 'save=1&seed=202&depth=1');
   await advance(p5, 2);
+  const fromUrl = Object.values((await runOf(p5))?.rs?.lanterns ?? {}).find((o) => o.region === 'maze');
   // 伝説の物を持つ主の支道を探す（どの支道に伝説の物があるかは、探索のシードで決まる）。倒して、空の枠を拾う
   const br = await p5.evaluate(() => {
     for (const k of ['crypt', 'lair', 'sunken', 'nest', 'snake']) {
@@ -241,6 +242,51 @@ await withBrowser(async ({ browser, base }) => {
       errs.push(`7：空の枠を2つ拾い、どちらも選ばずに離れても、枠が2つ開かない（${open7} → ${await opened(p7)}）`);
   }
   await p7.close();
+
+  // 8. タイトルの裏で先に用意した地形から普通に出発する。灯籠を選び、1回限りの加護を使う。
+  const p8 = await newPage(browser, errs, { width: 640, height: 360, locale: 'en-US' });
+  await openTest(p8, base, 'save=1&seed=202');
+  await click(p8, 'enter');
+  await advance(p8, 1);
+  const floor = async () => Object.values((await runOf(p8))?.rs?.lanterns ?? {}).find((o) => o.region === 'maze');
+  const original = await floor(),
+    warden = original?.stands.find((o) => o.light === 'stone');
+  if (JSON.stringify(fromUrl?.stands) !== JSON.stringify(original?.stands))
+    errs.push('8：同じシードでも階指定と通常開始で灯籠の場所や加護が違う');
+  if (!warden || original.stands.length !== 2) errs.push('8：石の迷宮の灯籠が2つない');
+  else {
+    const touch = async (i) => {
+      await p8.evaluate((i) => {
+        const c = __test.cell(i);
+        dbg.step(c.x, c.z);
+      }, i);
+      await advance(p8, 0.2);
+    };
+    await p8.evaluate(() => __test.clearAll());
+    await touch(warden.i);
+    const chosen = await floor();
+    const shown = await p8.evaluate(() => document.getElementById('status').textContent);
+    if (chosen.chosen !== 'stone' || chosen.spent || !shown.includes('Warden')) errs.push('8：選んだ灯を保存し、英語で表示できていない');
+    const hp = (await st(p8)).hp;
+    await p8.evaluate(() => dbg.hurt(8));
+    await advance(p8, 0.1);
+    if ((await st(p8)).hp !== hp - 4 || !(await floor()).spent) errs.push('8：最初の8の傷が4にならない');
+    await p8.keyboard.press('Escape');
+    await advance(p8, 0.1);
+    await p8.evaluate(() => document.querySelector('#menu button[data-k="title"]').click());
+    await openTest(p8, base, Q);
+    await click(p8, 'cont');
+    await advance(p8, 0.8);
+    await p8.evaluate(() => __test.clearAll());
+    await touch(original.stands.find((o) => o !== warden).i);
+    const after = await floor();
+    if (!after?.spent || after.chosen !== 'stone' || JSON.stringify(after.stands) !== JSON.stringify(original.stands))
+      errs.push('8：再開後に選んだ灯や場所が変わった');
+    await p8.evaluate(() => dbg.hurt(8));
+    await advance(p8, 0.1);
+    if ((await st(p8)).hp !== hp - 12) errs.push('8：使った加護が復活した');
+  }
+  await p8.close();
 });
 
 if (errs.length) {

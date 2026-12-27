@@ -1,3 +1,4 @@
+import { lights } from './lanterns.ts';
 import { lookup, must, nth } from './array.ts';
 import { css } from './color.ts';
 import { MINIMAP_CELL_HEIGHT, MINIMAP_CELL_WIDTH, MINIMAP_COLUMNS, MINIMAP_ROWS, MINIMAP_PADDING, tone } from './hud.ts';
@@ -311,6 +312,19 @@ export function drawMap(): void {
       else context.fillText(ch, mx, my);
     }
   context.shadowBlur = 8;
+  if (level.lanterns)
+    for (const { i, light } of level.lanterns.stands) {
+      if (!currentLocation.explored[i] || (level.lanterns.chosen && level.lanterns.chosen !== light)) continue;
+      const c = (i % MAP_WIDTH) - ox,
+        r = Math.floor(i / MAP_WIDTH) - oy;
+      if (c < 0 || r < 0 || c >= MINIMAP_COLUMNS || r >= MINIMAP_ROWS) continue;
+      context.fillStyle = context.shadowColor = css(lights[light].color);
+      context.fillText(
+        level.lanterns.chosen ? 'o' : lights[light].rune,
+        MINIMAP_PADDING + (c + 0.5) * MINIMAP_CELL_WIDTH,
+        MINIMAP_PADDING + (r + 0.5) * MINIMAP_CELL_HEIGHT,
+      );
+    }
   for (const it of level.items || []) {
     if (it.taken || !currentLocation.explored[it.i]) continue;
     if (!it.rune) continue;

@@ -1,3 +1,4 @@
+import { unsafeFloor } from './routes.ts';
 import { lookup, must, nth } from './array.ts';
 import { css, cssOf } from './color.ts';
 import { MONSTER_TYPES } from './creatures.ts';
@@ -637,15 +638,11 @@ export function mainPathAltars(r: () => number, free: (c: number) => boolean): v
 function moveOffHazards(first: number, free: (i: number) => boolean): void {
   const level = currentLevel(),
     exits = [level.start, level.stairs, level.upstairs, level.bstairs?.cell ?? -1, level.portal?.cell ?? -1].filter((c) => c >= 0),
-    unsafe = new Set(exits);
+    unsafe = unsafeFloor(level);
+  for (const i of exits) unsafe.add(i);
   for (const t of level.teles) {
     unsafe.add(t.a);
     unsafe.add(t.b);
-  }
-  for (const e of level.erupts) for (const c of e.order) unsafe.add(c);
-  for (const { mdata: m } of level.rooms) {
-    if (m?.type === 'lavaflow') for (const c of m.order ?? []) unsafe.add(c);
-    if (m?.type === 'collapse') for (const c of m.pit ?? []) unsafe.add(c);
   }
   const steps = [-MAP_WIDTH, -1, 1, MAP_WIDTH],
     approaches = new Set(exits.flatMap((i) => steps.map((step) => i + step)));

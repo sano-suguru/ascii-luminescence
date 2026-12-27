@@ -142,6 +142,8 @@ export interface MachineData {
   bones2?: number[];
   src?: number;
   pit?: number[];
+  /** ひびの一部が崩れずに残る場合の、もとの範囲。 */
+  cracks?: number[];
 }
 /** 部屋（ふつうの部屋・宝物庫・洞窟・廃墟の広間） */
 export interface Room {
@@ -3893,6 +3895,32 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     for (const r of rooms)
       if (r.mdata?.type === 'lavaflow' && r.mdata.order && r.mdata.src !== undefined) r.mdata.order = trim(r.mdata.src, r.mdata.order);
     for (const e of erupts) e.order = trim(e.src, e.order);
+    // 崩れる部屋を選んだ後にも柱・祭壇を置く。溶岩も柱も残したまま、最後の一本を切る床を支える。
+    if (newPaths) {
+      const fallen: number[] = [];
+      for (const r of rooms) {
+        const m = r.mdata;
+        if (m?.type !== 'collapse' || !m.pit) continue;
+        const cracks = m.pit;
+        const pit = cracks.filter((i) => {
+          if (i === startI || exits.includes(i) || crossings.has(i) || !walk(i)) return false;
+          tile[i] = TILE_CHASM;
+          const now = countTF() - flood(startI);
+          if (now > lost) {
+            tile[i] = TILE_FLOOR;
+            return false;
+          }
+          lost = now;
+          fallen.push(i);
+          return true;
+        });
+        if (pit.length < cracks.length) {
+          m.cracks = cracks;
+          m.pit = pit;
+        }
+      }
+      for (const c of fallen) tile[c] = TILE_FLOOR;
+    }
     for (let k = lava.length - 2; k >= 0; k -= 2) liquid[nth(lava, k)] = nth(lava, k + 1);
     for (const i of posts) tile[i] = TILE_FLOOR;
   }

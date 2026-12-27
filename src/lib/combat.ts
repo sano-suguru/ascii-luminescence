@@ -1,3 +1,4 @@
+import { burning, spendLight } from './lanterns.ts';
 import { lookup, must, nth } from './array.ts';
 import {
   bowShotPoint,
@@ -479,7 +480,7 @@ export function updateLife(dt: number): void {
   player.burnT = (blaze.fire[pc] ?? NaN) > 0.1 ? (player.burnT ?? 0) + dt : 0;
   if (player.burnT > 0.5) {
     player.burnT = 0;
-    hurtPlayer(1, '炎');
+    if (burning(currentLevel().lanterns) !== 'ash') hurtPlayer(1, '炎');
   }
   player.fireT = (player.fireT || 0) + dt;
   if (player.fireT > 0.5) {
@@ -1373,7 +1374,7 @@ export function boom(i: number): void {
     const n = Math.round(12 * (1 - dd / 3.6)) + 2 - (boom.took ?? 0);
     if (n > 0) {
       boom.took = (boom.took ?? 0) + n;
-      hurtPlayer(n, '爆発', { x, z });
+      hurtPlayer(burning(currentLevel().lanterns) === 'ash' ? n * 0.5 : n, '爆発', { x, z });
     }
   }
   for (const m of currentLocation.monsters) {
@@ -1646,7 +1647,8 @@ export function react(kind: string, m: Mob, sp: Spec, base: number): void {
     addBurst([cx, cy, cz], 2.6 * areaK, [1, 0.55, 0.12], '*#');
     burstFire(m.cz * MAP_WIDTH + m.cx, 1.3 * areaK, 1.0);
     around(2.6 * areaK, (o) => damageMonster(o, roll(5, 9), 'fire'));
-    if (Math.hypot(player.x - cx, player.z - cz) < 2.0 * areaK) hurtPlayer(roll(1, 3), '爆炎', { x: cx, z: cz });
+    if (Math.hypot(player.x - cx, player.z - cz) < 2.0 * areaK)
+      hurtPlayer(roll(1, 3) * (burning(currentLevel().lanterns) === 'ash' ? 0.5 : 1), '爆炎', { x: cx, z: cz });
     sBoom(0.4);
     vfx.flash = Math.max(vfx.flash, 0.35);
     vfx.shake = Math.max(vfx.shake, 0.25);
@@ -2030,12 +2032,17 @@ export function hurtPlayer(n: number, cause: string, from?: { x: number; z: numb
   // 王の影を倒した後は、傷を受けない（結果の画面が出るまでの間に、残った火などで倒れないように）
   if (adventure.dead || adventure.won || !ui.started || ui.gallery || n <= 0) return;
   n = Math.round(wardTake(n) * 10) / 10;
+  if (n >= 6 && spendLight(currentLocation.level?.lanterns, 'stone')) {
+    n -= 4;
+    msg(say('<b style="color:#ffd990">ᛞ</b>灯火が砕け、傷を軽くした。'));
+  }
   player.hp -= n;
   player.lastHurt = clock.gameTimeSeconds;
   {
     const mn = equippedCharmCount('mend');
     player.rally = Math.min(Math.max(0, adventure.maxHp - player.hp), (player.rally || 0) + n * 0.6);
-    player.rallyRate = player.rally / Math.max(1, 4 * (1 + 0.5 * mn) - 0.6);
+    player.rallyRate =
+      player.rally / Math.max(1, 4 * (1 + 0.5 * mn) - 0.6 + (burning(currentLocation.level?.lanterns) === 'rally' ? 1.6 : 0));
   }
   vfx.hurtX = vfx.hurtY = 0;
   if (from) {
