@@ -10,6 +10,7 @@ import { spawn } from './particles.ts';
 import { pickVisual, visualRandom } from './random.ts';
 import { RUNE_DEF, TRAIT_VALUES, elementColor } from './runes.ts';
 import { adventure, clock, fight, gear, currentLocation, player, ui } from './state.ts';
+import { burning } from './lanterns.ts';
 import { isPaused } from './status.ts';
 import { steer } from './steer.ts';
 
@@ -223,7 +224,7 @@ export function startRoll(): void {
     iz /= l;
   }
   player.roll = { t: 0, dx: ix, dz: iz };
-  player.rollCd = 1.0;
+  player.rollCd = burning(currentLocation.level?.lanterns) === 'step' ? 0.8 : 1.0;
   sWhoosh();
   if (gear.swapSt) {
     restoreHands(gear.swapSt.snap);

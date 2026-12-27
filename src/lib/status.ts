@@ -1,3 +1,4 @@
+import { burning, lights, lanternStory, marketSigns } from './lanterns.ts';
 import { lookup, nth } from './array.ts';
 import { sAlarm, sAlert, sChime, sHowl, sRoar, soundStats } from './audio.ts';
 import { cssOf } from './color.ts';
@@ -116,6 +117,7 @@ export function renderStatus(): void {
     .join(' ');
   let l4 = '';
   if (stealth.seen) l4 += say('<span class="glow" style="color:#ff6a4a">!</span> <span class="lab">見つかっている</span>');
+  const light = burning(currentLocation.level.lanterns);
   const hp = player.hp || 0,
     hpR = clamp(hp / adventure.maxHp, 0, 1),
     hpN = Math.round(hpR * 20),
@@ -130,6 +132,9 @@ export function renderStatus(): void {
     xpLine +
     `\n<span class="glow" style="color:#ffbf6a">&gt; ${placeLabel()}</span>\n${meter}  <span class="lab">${say(String(LIGHT_NAMES[lv]))}</span>` +
     (ui.started ? '\n' + legendLine() : '') +
+    (light
+      ? '  <span style="color:#98e6dc">' + lights[light].rune + ' <span class="lab">' + say(lights[light].name) + '</span></span>'
+      : '') +
     (l4 ? '\n' + l4 : '') +
     (ui.perfOn
       ? say`\n<span class="lab">${hudInfo.fps} fps   文字 ${(hudInfo.glyphCount / 10000).toFixed(1)}万   描画 ${(hudInfo.chunksDrawn / 10000).toFixed(1)}万   生き物 ${currentLocation.monsters.length}</span>` +
@@ -154,6 +159,14 @@ export function chronRows(): string[] {
     lines.push(`${f('|')} <b>${say`${r.title} ${r.name}`}</b>`);
     lines.push(`${f('|')}   ${say(e.text)}`);
   });
+  const count = Object.values(adventure.runState.lanterns ?? {}).filter((v) => v.chosen).length;
+  if (count) lines.push(f('|') + ' ' + say('火を宿した灯籠') + '  ' + count);
+  const lamps = currentLocation.level?.lanterns;
+  if (lamps?.chosen) lines.push(f('|') + ' ' + say(lanternStory(lamps.region)));
+  if (Object.values(adventure.runState.lanterns ?? {}).some((s) => s.region === 'town' && s.read))
+    for (const s of marketSigns(adventure.runSeed)) lines.push(f('|') + ' ' + s);
+  const light = burning(lamps);
+  if (light) lines.push(f('|') + ' ' + say(lights[light].name) + '  ' + say(lights[light].hint));
   lines.push(f('+------------------------------'));
   return lines;
 }

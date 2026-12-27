@@ -4,6 +4,7 @@ import { steer } from './steer.ts';
 import { must } from './array.ts';
 import { sFall, sRumble, sSplash, sStep } from './audio.ts';
 import { dashCuts } from './combat.ts';
+import { burning } from './lanterns.ts';
 import { webTouch } from './fixtures.ts';
 import { addWake } from './fx.ts';
 import { chargeRun, rollBump } from './charms.ts';
@@ -122,11 +123,22 @@ export function updatePlayer(dt: number): void {
     const sy = Math.sin(player.yaw),
       cy = Math.cos(player.yaw);
     const pci = Math.floor(player.z / CELL) * MAP_WIDTH + Math.floor(player.x / CELL),
+      power = burning(currentLevel().lanterns),
       lq = currentLevel().liquid[pci],
       wade =
-        (currentLevel().bridge[pci] ? 1 : lq === LQ_DEEP ? 0.45 : lq === LQ_BOG ? 0.55 : lq === LQ_WATER ? 0.8 : 1) *
-        (webTouch(pci) ? 0.35 : 1) *
-        (currentLevel().surface[pci] === SF_MUD && !lq ? 0.72 : 1) *
+        (currentLevel().bridge[pci]
+          ? 1
+          : power === 'current' && lq
+            ? 0.92
+            : lq === LQ_DEEP
+              ? 0.45
+              : lq === LQ_BOG
+                ? 0.55
+                : lq === LQ_WATER
+                  ? 0.8
+                  : 1) *
+        (webTouch(pci) && power !== 'thread' ? 0.35 : 1) *
+        (currentLevel().surface[pci] === SF_MUD && !lq && power !== 'current' ? 0.72 : 1) *
         ((player.numbT ?? 0) > 0 ? 0.6 : 1) *
         ((player.netT ?? NaN) > 0 ? 0 : 1);
     if ((player.numbT ?? 0) > 0) player.numbT = (player.numbT ?? 0) - dt;
@@ -146,14 +158,23 @@ export function updatePlayer(dt: number): void {
       }
     }
     if (!lq) blaze.scent[pci] = clock.gameTimeSeconds;
-    if (lq === LQ_DEEP && !currentLevel().swimMsg) {
+    if (lq === LQ_DEEP && !currentLevel().swimMsg && power !== 'current') {
       currentLevel().swimMsg = true;
       msg(say('<b style="color:#5aa0ff">~</b>深い水に入った。足が届かない。ゆっくりと泳いで進む。'));
     }
     const ix = -sy * fw + cy * st,
       iz = -cy * fw - sy * st,
       len = Math.hypot(ix, iz),
-      sp = ((k['ShiftLeft'] || k['ShiftRight']) && !stealth.sneak ? 5.6 : stealth.sneak ? 2.3 : 3.2) * wade * (sk ? Math.min(1, len) : 1);
+      sp =
+        ((k['ShiftLeft'] || k['ShiftRight']) && !stealth.sneak
+          ? power === 'wind'
+            ? 6.72
+            : 5.6
+          : stealth.sneak && power !== 'hush'
+            ? 2.3
+            : 3.2) *
+        wade *
+        (sk ? Math.min(1, len) : 1);
     if (wade < 1 && len) {
       player.splash = (player.splash || 0) + dt * Math.hypot(player.vx, player.vz) * 1.4;
       while (player.splash > 1) {
@@ -182,12 +203,12 @@ export function updatePlayer(dt: number): void {
         }
       }
     }
-    const onIce = currentLevel().surface[pci] === SF_ICE && !currentLevel().liquid[pci] && !currentLevel().bridge[pci];
+    const onIce = power !== 'grip' && currentLevel().surface[pci] === SF_ICE && !currentLevel().liquid[pci] && !currentLevel().bridge[pci];
     if (onIce && !currentLevel().iceMsg) {
       currentLevel().iceMsg = true;
       msg(say('<b style="color:#b8e4ff">=</b>氷の上だ。足が滑る。止まるにも、曲がるにも時間がかかる。'));
     }
-    if (currentLevel().thin[pci] && !currentLevel().liquid[pci]) crackIce(pci, dt);
+    if (power !== 'grip' && currentLevel().thin[pci] && !currentLevel().liquid[pci]) crackIce(pci, dt);
     const BSP = 1 + 0.15 * equippedCharmCount('swift'),
       tx = len ? (ix / len) * sp * BSP : 0,
       tz = len ? (iz / len) * sp * BSP : 0,

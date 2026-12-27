@@ -1,3 +1,4 @@
+import { burning } from './lanterns.ts';
 import { lampSlow } from './charms.ts';
 import { lookup, must, nth } from './array.ts';
 import { doorBlock, hittable, losClear, reflectDir } from './aim.ts';
@@ -714,7 +715,8 @@ export function cloudsMeetFire(): void {
       if (!losClear(c.x, 0.6, c.z, ...mCenter(o))) continue;
       damageMonster(o, roll(5, 9), 'fire');
     }
-    if (Math.hypot(player.x - c.x, player.z - c.z) < R * 0.8) hurtPlayer(roll(1, 3), '爆炎', c);
+    if (Math.hypot(player.x - c.x, player.z - c.z) < R * 0.8)
+      hurtPlayer(roll(1, 3) * (burning(currentLevel().lanterns) === 'ash' ? 0.5 : 1), '爆炎', c);
     burstFire(cz * MAP_WIDTH + cx, c.r / CELL + 0.5, 1.0);
     sBoom(0.4);
     vfx.shake = Math.max(vfx.shake, 0.25);

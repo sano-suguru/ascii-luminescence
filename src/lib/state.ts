@@ -463,6 +463,7 @@ export interface RunStats {
 export interface RunState {
   /** 追加の道が無かった版で始めた探索。取得済みの物と倒した敵の番号を保つ。 */
   originalLayout?: boolean;
+  lanterns?: Record<string, import('./lanterns.ts').Lanterns>;
   startChosen: boolean;
   altar1: boolean;
   taken: Set<string>;
@@ -1018,6 +1019,7 @@ export interface LevelTransition {
 }
 /** 今の階に、生成の後から足す欄 */
 export interface LevelExtra {
+  lanterns?: import('./lanterns.ts').Lanterns;
   finalVault?: boolean;
   /**
    * 深さ1・特別な階・最深部には経路上の祭壇を置かない。
@@ -1345,7 +1347,7 @@ export type RoomEvent =
       retry?: number[];
       wait?: number[];
     }
-  | { type: 'tele'; a: number; b: number; lock: number }
+  | { type: 'tele'; a: number; b: number; lock: number; wait?: { from: number; t: number } }
   | {
       type: 'erupt';
       src: number;

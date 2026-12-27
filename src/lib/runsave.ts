@@ -1,5 +1,6 @@
 // 階はシードから作り直せるが、後から増えた物は再現できない。拾わなかった報酬は離れた階の分も残す。
 // RUN_VER を変えると以前の途中保存から再開できなくなる。
+import { isLanterns, type Lanterns } from './lanterns.ts';
 import { okPid } from './wire.ts';
 import { lookup } from './array.ts';
 import { makeHistory } from './history.ts';
@@ -32,6 +33,7 @@ export interface RunSave {
   rs: {
     startChosen: boolean;
     altar1: boolean;
+    lanterns?: Record<string, Lanterns>;
     taken: string[];
     lordsDone: string[];
     slain: string[];
@@ -114,6 +116,7 @@ export function snapRun(pid = ''): RunSave {
     rs: {
       startChosen: rs.startChosen,
       altar1: rs.altar1,
+      ...(rs.lanterns ? { lanterns: rs.lanterns } : {}),
       taken: [...rs.taken],
       lordsDone: [...rs.lordsDone],
       slain: [...(rs.slain ?? [])],
@@ -157,6 +160,8 @@ export function isRunSave(x: unknown): x is RunSave {
     isObj(s) &&
     typeof s['secs'] === 'number' &&
     isObj(rs) &&
+    (rs['lanterns'] === undefined ||
+      (isObj(rs['lanterns']) && !Array.isArray(rs['lanterns']) && Object.values(rs['lanterns']).every(isLanterns))) &&
     isStrs(rs['taken']) &&
     isStrs(rs['lordsDone']) &&
     isStrs(rs['slain']) &&
@@ -239,6 +244,7 @@ export function applyRun(s: RunSave): void {
     originalLayout: s.layout !== 1,
     startChosen: s.rs.startChosen,
     altar1: s.rs.altar1,
+    ...(s.rs.lanterns ? { lanterns: s.rs.lanterns } : {}),
     taken: new Set(s.rs.taken),
     lordsDone: new Set(s.rs.lordsDone),
     slain: new Set(s.rs.slain),

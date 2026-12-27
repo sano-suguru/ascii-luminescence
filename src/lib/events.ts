@@ -1,6 +1,8 @@
 import { lookup, must, nth } from './array.ts';
 import { sAlarm, sBoom, sBubble, sChime, sFall, sGate, sHiss, sLever, sRumble, sSplash } from './audio.ts';
 import { css } from './color.ts';
+import { burning } from './lanterns.ts';
+import { stepCircle } from './circles.ts';
 import { boom } from './combat.ts';
 import type { Trap } from './generate.ts';
 import { glyphIndex } from './glyphs.ts';
@@ -354,13 +356,16 @@ export function updateEvents(dt: number, t: number): void {
         [bx, bz] = cellCenter(ev.b),
         da = Math.hypot(player.x - ax, player.z - az),
         db = Math.hypot(player.x - bx, player.z - bz);
-      if (ev.lock >= 0) {
-        const [lx, lz] = cellCenter(ev.lock);
-        if (Math.hypot(player.x - lx, player.z - lz) > 1.3) ev.lock = -1;
-      }
-      const from = da < 0.7 && ev.lock !== ev.a ? ev.a : db < 0.7 && ev.lock !== ev.b ? ev.b : -1;
-      if (from >= 0 && !currentLocation.transition) {
-        const to = from === ev.a ? ev.b : ev.a,
+      const still =
+        !currentLocation.transition &&
+        !player.roll &&
+        !player.lunge &&
+        (player.netT ?? 0) <= 0 &&
+        Math.hypot(player.vx, player.vz) < 0.46 &&
+        Math.hypot(...steer()) < 0.15;
+      const from = stepCircle(ev, da, db, still, dt);
+      if (from >= 0) {
+        const to = ev.lock,
           [tx2, tz2] = cellCenter(to),
           [fx2, fz2] = cellCenter(from);
         for (const [px3, pz3] of [
@@ -390,7 +395,6 @@ export function updateEvents(dt: number, t: number): void {
         player.x = tx2;
         player.z = tz2;
         player.vx = player.vz = 0;
-        ev.lock = to;
         sChime(tx2, tz2, 0.5);
         if (!currentLevel().teleMsg) {
           currentLevel().teleMsg = true;
@@ -599,6 +603,10 @@ export function triggerTrap(tr: Trap): void {
       player.fall = true;
       break;
     case 'net':
+      if (burning(currentLevel().lanterns) === 'thread') {
+        msg(tag + say('糸がほどけ、網をすり抜けた。'));
+        break;
+      }
       player.netT = 3.2;
       sHiss(x, z, 0.5);
       msg(tag + say('網が降ってきた！ もがいて抜け出そうとする……'));

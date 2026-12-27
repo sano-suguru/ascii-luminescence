@@ -2784,8 +2784,10 @@ export function buildWorld(): void {
   rooms.forEach((r) => {
     const md = r.mdata;
     if (!md || md.type !== 'collapse') return;
-    const pit = new Set(md.pit);
-    for (const i of must(md.pit)) {
+    // 支えた床もひびの入り方と、組み立てが使う乱数を保つ。落ちたマスだけ壁が見える。
+    const cracks = must(md.cracks ?? md.pit);
+    const pit = new Set(cracks);
+    for (const i of cracks) {
       const cx = i % MAP_WIDTH,
         cz = (i / MAP_WIDTH) | 0;
       for (let k = 0; k < 4; k++)

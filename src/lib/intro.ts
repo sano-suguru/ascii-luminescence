@@ -8,7 +8,7 @@ import { say } from './lang.ts';
 import { buildLicencePanel } from './licence.ts';
 import { appShell } from './shell.ts';
 import { initFitIntro } from './layout.ts';
-import { newLevel, resetRunProgress, showStratum } from './levels.ts';
+import { newLevel, placeLanterns, resetRunProgress, showStratum } from './levels.ts';
 import { renderHotbar } from './hotbar.ts';
 import { padKey } from './padset.ts';
 import { type Meta, META_DEF, UNLOCKS } from './progress.ts';
@@ -465,6 +465,7 @@ function enterMaze(week?: number, online?: boolean): void {
   }
   resetRunProgress();
   if (regenerateLevel) newLevel();
+  placeLanterns();
   beginPlay();
   took('start', t0);
 }
@@ -506,6 +507,7 @@ function resumeRun(s: RunSave): void {
   newLevel();
   restoreExtra(s);
   player.hp = s.hp;
+  placeLanterns();
   renderHotbar();
   renderStatus();
   beginPlay();

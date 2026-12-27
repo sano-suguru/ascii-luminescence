@@ -119,8 +119,10 @@ body.paused #resume,body.over #resume,body:not(.started) #resume{display:none!im
   transition:opacity .35s ease;}
 #look:not(:empty){padding:0 12px;background:rgba(6,4,14,.72);}
 #look:empty{display:none;}
-#look b{font-weight:800;margin-right:.5em;font-size:1.08em;}
+#look b{font-family:"JetBrains Mono","Noto Sans Runic","Segoe UI Historic",ui-monospace,monospace;font-weight:800;margin-right:.5em;font-size:1.08em;}
 #look span{color:#b7b1de;margin-left:.8em;}
+#look:has(small){width:max-content;}
+#look small{font:inherit;color:#e6c887;}
 #hint{max-width:min(560px*var(--ts,1),86vw);font-size:calc(13px*var(--ts,1));line-height:1.5;text-align:center;color:#ffd9a8;padding:3px 12px;background:rgba(6,4,14,.72);}
 #hint:empty{display:none;}
 /* 案内の一言は、狙っている敵に重ならないように、両手の間まで下げる。左下の伝言が5行あっても届かない高さにする

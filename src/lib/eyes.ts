@@ -66,6 +66,21 @@ export function eyesNow() {
         grp: o.grp ?? '',
         type: o.rune?.type ?? '',
       }));
+  if (level.lanterns && !level.lanterns.chosen)
+    for (const { i, light } of level.lanterns.stands)
+      if (know(i))
+        items.push({
+          n: -1,
+          i,
+          kind: 'lantern',
+          altar: false,
+          forge: false,
+          lord: false,
+          vault: false,
+          locked: false,
+          grp: 'lantern',
+          type: light,
+        });
   return {
     t: clock.gameTimeSeconds,
     place: placeKey(),

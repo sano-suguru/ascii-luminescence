@@ -1,4 +1,6 @@
 import { lookup, must, nth } from './array.ts';
+import { drawLanterns } from './lantern-form.ts';
+import { circleSign } from './circles.ts';
 import { webFell } from './acts.ts';
 import { aimOrigin, viewDir } from './aim.ts';
 import { altarFill, guardedNow, vaultArea } from './altars.ts';
@@ -1288,7 +1290,10 @@ export function drawFixtures(t: number, dt: number): void {
             a,
           );
         }
-        addDynamicGlyph(x, 0.07, z, glyphIndex('*'), 0.5, c0 * 2.8 * cb, c1 * 2.8 * cb, c2 * 2.8 * cb, 1, t);
+        const cell = Math.floor(z / CELL) * MAP_WIDTH + Math.floor(x / CELL);
+        const rune = glyphIndex(circleSign(currentLevel().teles ?? [], cell));
+        addDynamicGlyph(x, 0.07, z, rune, 0.52, c0 * 2.8 * cb, c1 * 2.8 * cb, c2 * 2.8 * cb, 1, 0);
+        addDynamicGlyph(x, 0.83 + 0.05 * Math.cos(t * 1.3), z, rune, 0.58, c0 * 2.4 * cb, c1 * 2.4 * cb, c2 * 2.4 * cb);
         f.acc += dt * 4;
         while (f.acc >= 1) {
           f.acc--;
@@ -1441,6 +1446,7 @@ export function drawDoors(_t: number, dt: number): void {
 
 /** 癒しの泉を描く（1つで1回、全回復。26 より遠い物は描かない。使った泉は暗い波だけ） */
 export function drawSprings(t: number): void {
+  drawLanterns(t);
   for (const it of currentLevel().items || []) {
     if (it.kind !== 'spring') continue;
     const [x, z] = cellCenter(it.i);

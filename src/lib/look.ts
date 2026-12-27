@@ -4,6 +4,8 @@ import { emberLine, noteLine } from './echo.ts';
 import type { Door, Fixture, Item, Trap } from './generate.ts';
 import { say } from './lang.ts';
 import { ceilAt } from './lightmap.ts';
+import { lights, type Light } from './lanterns.ts';
+import { CROSSING_SECONDS } from './circles.ts';
 import { DECO_K, DECO_NAMES, FIX_NAMES, TRAP_INFO, lookLine } from './names.ts';
 import { BRANCH_OMEN, REALM_OMEN, SPECIAL_OMEN, STRATUM_OMEN, omenOf, stairsGuarded } from './omens.ts';
 import type { Grave } from './progress.ts';
@@ -60,6 +62,7 @@ type Hit = (
   | { k: 'd' | 'dg'; d: Door }
   | { k: 'trap'; tr: Trap }
   | { k: 'item'; it: Item }
+  | { k: 'lantern'; light: Light }
   | { k: 'ember'; e: HereEmber }
   | { k: 'note'; n: HereNote }
   | { k: 'wall'; i: number; prev: number }
@@ -171,6 +174,12 @@ export function look(): void {
     const [ix3, iz3] = cellCenter(it.i);
     sph(ix3, 0.55, iz3, 0.4, { k: 'item', it });
   }
+  const lamps = currentLevel().lanterns;
+  if (lamps)
+    for (const { i, light } of lamps.stands) {
+      const [x, z] = cellCenter(i);
+      if (currentLocation.visibleCellStamps[i] === currentLocation.fovStamp) sph(x, 1, z, 0.64, { k: 'lantern', light });
+    }
   for (const e of onlineState.embers) sph(e.x, 0.45, e.z, 0.45, { k: 'ember', e });
   if (currentLevel().gate) {
     const [gx, gz] = cellCenter(must(currentLevel().gate, '鉄格子 gate').cell);
@@ -235,12 +244,30 @@ export function look(): void {
   }
   if (gasSeen && (!best || best.k === 'floor' || best.k === 'wall' || best.k === 'ceil')) best = { k: 'gas' };
   // 足元の書き置きは、床を見ていなくても出す（敵・物・残り火・罠を見ている時は、そちら）
-  if (onlineState.nearbyNote && !(best && ['m', 'item', 'ember', 'trap'].includes(best.k))) best = { k: 'note', n: onlineState.nearbyNote };
+  if (onlineState.nearbyNote && !(best && ['m', 'item', 'lantern', 'ember', 'trap'].includes(best.k)))
+    best = { k: 'note', n: onlineState.nearbyNote };
   let h = '';
   if (best) {
     const i = best.i;
     if (best.k === 'm') ui.aimMon = best.m;
     switch (best.k) {
+      case 'lantern': {
+        const d = lights[best.light];
+        const hint = lamps?.chosen
+          ? lamps.chosen !== best.light
+            ? say('この階では、もう灯を選んだ')
+            : lamps.spent
+              ? say('灯が消えている')
+              : say(d.hint)
+          : say(d.hint);
+        h = lookLine(d.rune, d.color, d.name, hint);
+        if (!lamps?.chosen)
+          h +=
+            '<br><small>' +
+            (lamps?.stands.length === 2 ? say('触れて選ぶ　この階で一つだけ') : say('触れると、この階で力を借りる')) +
+            '</small>';
+        break;
+      }
       case 'item': {
         if (best.it.forge) {
           h = lookLine('T', [0.7, 0.85, 1.0], say('鍛えの祭壇'), say('今持っている武器を、ひとつ鍛えられる（特性を上げる、または足す）'));
@@ -603,7 +630,15 @@ export function look(): void {
     ui.lookPend = h;
     ui.lookPendT = clock.gameTimeSeconds;
   }
-  const show = clock.gameTimeSeconds - ui.lookPendT > 0.5 ? h : '';
+  let show = clock.gameTimeSeconds - ui.lookPendT > 0.5 ? h : '';
+  if (currentLevel().teles?.length) {
+    for (const ev of currentLocation.events)
+      if (ev.type === 'tele' && ev.wait) {
+        const n = Math.min(8, Math.ceil((8 * ev.wait.t) / CROSSING_SECONDS));
+        show = '<span style="color:#c9b5ff">' + '='.repeat(n) + '.'.repeat(8 - n) + '　' + say('転移中　動くと中断') + '</span>';
+        break;
+      }
+  }
   if (show !== ui.lookHTML) {
     ui.lookHTML = show;
     must(ui.lookEl, '見た時の説明を出す所 lookEl').innerHTML = show;

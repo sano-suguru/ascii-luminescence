@@ -7,6 +7,8 @@ import { applyHit, hurtPlayer, onDodged } from './combat.ts';
 import type { Spec } from './gear.ts';
 import { glyphIndex } from './glyphs.ts';
 import { jp, say } from './lang.ts';
+import { spendLight } from './lanterns.ts';
+import { renderStatus } from './status.ts';
 import { msg } from './log.ts';
 import { hostile, statOf } from './monsters.ts';
 import { monsterName } from './names.ts';
@@ -256,6 +258,12 @@ export function updateFoeShots(dt: number): void {
           msg(say`<b style="color:#9fe0ff">~</b>転がって${monsterName(s.src)}の${s.name ?? '光の矢'}をかわした！`);
         }
       } else {
+        if (!ui.godMode && !adventure.dead && !adventure.won && spendLight(currentLocation.level?.lanterns, 'mirror')) {
+          shotSparks(s, BACK_COL, 8);
+          msg(say('<b style="color:#ad93ff">ᛜ</b>灯火が消え、矢を打ち消した。'));
+          renderStatus();
+          continue;
+        }
         hurtPlayer(s.dmg, jp`${s.src.ty.name}の${s.name ?? '光の矢'}`, s.src);
         if (!s.name && clock.gameTimeSeconds - ui.shotHitMsgT > 4) {
           ui.shotHitMsgT = clock.gameTimeSeconds;
