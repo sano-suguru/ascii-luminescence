@@ -75,7 +75,7 @@
 - 祭壇の画面は、祭壇の真ん中の台から1.5以内でないと開かず、プレイヤーが閉じると離れて戻るまで開かない。tests/lib.mjs の `nearAltar(pg)` を使う。
 - パッドは、tools/pad.mjs のまねのパッドで押す（tests/pad.mjs。`press`・`find` の書き方もそこ）。引き金の深さと振動の頼み方までは分かるが、手触りは分からない。
 - パネルの文字の幅を測る時は、`document.fonts.ready` を待つ（文字の範囲ごとのフォントは、使う時に読まれる）。
-- Playwright の版は、クラウド環境の /opt/pw-browsers の Chromium に合わせて固定している（package.json）。上げると描き方が少し変わりうるので、
+- Playwright の版は、Claude Code Cloud の /opt/pw-browsers の Chromium に合わせて固定している（package.json）。上げると描き方が少し変わりうるので、
   画面写真の違いを目視してから基準を作り直す（コミットを分ける）。
 - CI でも画面写真の比較を失敗にする。失敗の基準は tests/visual.mjs の `MAX_RATIO`。
 

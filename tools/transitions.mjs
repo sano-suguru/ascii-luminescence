@@ -11,9 +11,8 @@
 // 記録の JSON は tests/out/transitions/x<倍>.json に置く（node tools/diag-report.mjs でもう一度表にできる）
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromium } from 'playwright';
 import { build } from 'vite';
-import { GL_ARGS, ROOT, OUT, arg } from '../tests/lib.mjs';
+import { launchChromium, ROOT, OUT, arg } from '../tests/lib.mjs';
 import { fakeClaude, readDiag, strictAudio } from '../tests/page-fakes.mjs';
 import { report } from './diag-report.mjs';
 import { serve } from './serve.mjs';
@@ -23,7 +22,7 @@ const dir = join(OUT, 'transitions');
 mkdirSync(dir, { recursive: true });
 if (!process.argv.includes('--keep')) await build({ configFile: join(ROOT, 'vite.config.mjs'), mode: 'artifact', logLevel: 'warn' });
 const srv = await serve(join(ROOT, '.build/artifact'), 0, {});
-const browser = await chromium.launch({ args: GL_ARGS, env: { ...process.env, FONTCONFIG_FILE: join(ROOT, 'tests/fonts.conf') } });
+const browser = await launchChromium({ env: { ...process.env, FONTCONFIG_FILE: join(ROOT, 'tests/fonts.conf') } });
 const fails = [];
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 /** cond がページの中で真になるまで待つ（本物の時計。CPU で描くので遅い） */

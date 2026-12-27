@@ -3,14 +3,13 @@
 // 絵を変えたい時だけ走らせ、できた PNG を git に入れる（組み立てはこの PNG を出すだけ。tools/vite-plugins.mjs の homeScreen）
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromium } from 'playwright';
-import { advance, arg, frames, newPage, openTest, withBrowser } from '../tests/lib.mjs';
+import { advance, arg, frames, launchChromium, newPage, openTest, withBrowser } from '../tests/lib.mjs';
 
 const root = join(import.meta.dirname, '..');
 const font = readFileSync(join(root, 'node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-800-normal.woff2')).toString(
   'base64',
 );
-const browser = await chromium.launch();
+const browser = await launchChromium({ args: [] });
 for (const size of [192, 512]) {
   const pg = await browser.newPage({ viewport: { width: size, height: size }, deviceScaleFactor: 1 });
   const k = size / 192;

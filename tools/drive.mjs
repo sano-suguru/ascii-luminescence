@@ -19,9 +19,9 @@
 //   shot:名前  seq:名前 枚数 間の秒（連続写真）  text:セレクタ（見えている文字を出す）  eval:JS（値を出す）  reload（開き直す。保存は残る）
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { chromium, devices } from 'playwright';
+import { devices } from 'playwright';
 import { build } from 'vite';
-import { annotate, arg, GL_ARGS, ROOT } from '../tests/lib.mjs';
+import { annotate, arg, launchChromium, ROOT } from '../tests/lib.mjs';
 import { PAD, padInit } from './pad.mjs';
 import { serve } from './serve.mjs';
 
@@ -46,7 +46,7 @@ if (!url) {
   srv = await serve(join(ROOT, 'dist'));
   url = `http://127.0.0.1:${srv.port}/index.html`;
 }
-const browser = await chromium.launch({ args: GL_ARGS }),
+const browser = await launchChromium(),
   errs = [];
 const dev = arg('--device', '');
 if (dev && !devices[dev]) throw new Error(`端末 ${dev} は Playwright の一覧に無い`);

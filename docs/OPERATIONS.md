@@ -1,6 +1,6 @@
 # 公開・依存・hooks
 
-公開と依存の追加は外に出す操作なので、Claude は、ユーザーに確かめてから行う。
+公開と依存の追加は外に出す操作なので、ユーザーに確かめてから行う。
 
 ## 公開版の種類
 | 公開先 | 誰が遊ぶ | 組み立て |
@@ -47,7 +47,7 @@ claude.ai はリンクに付けた指定をゲームのページに渡さない�
 - **足す・上げる**：`pnpm add -D --save-exact 名前@版`（確認が出る）。公開から24時間未満の版は入らない（pnpm-workspace.yaml）。
   インストールの時にスクリプトを動かす依存は、中身を読んでから `pnpm approve-builds` で許す。npm では入れない（権限で止めている）。
 - **Dependabot**：設定は .github/dependabot.yml。自動ではマージしない。
-  - three.js と Playwright は minor 以上を止めている。Playwright は、中の Chromium の版がクラウド環境の /opt/pw-browsers と合うかを確かめてから上げる（`docs/TESTING.md`）。
+  - three.js と Playwright は minor 以上を止めている。Playwright は、中の Chromium の版が Claude Code Cloud の /opt/pw-browsers と合うかを確かめてから上げる（`docs/TESTING.md`）。
   - Dependabot は自分の pnpm で lockfile を作るので、合わない lockfile は CI の `pnpm install --frozen-lockfile` が止める。
     Dependabot の処理そのものの失敗は PR にならず、GitHub の Insights → Dependency graph → Dependabot にしか出ない。PR が長く来ない時はそこを見る。
 - **Electron**：中の Chromium と Node ごと替わるので、上げたら `pnpm app:test` と、配る形（`docs/STEAM_APP.md`）を確かめる。CI も Linux と Windows で起動する。
@@ -55,7 +55,16 @@ claude.ai はリンクに付けた指定をゲームのページに渡さない�
   `pnpm verify` を通してから、専用のコミットにする。CI もクラウドのセッションも同じファイルを読む。
 - ワークフローのアクションは、コミットのハッシュで固定する（`uses: owner/name@<40文字> # vX.Y.Z`）。単体テストが止める。
 
-## hooks と権限
+## クラウドで開発する
+
+Node と pnpm の用意と依存のインストールは両方とも `tools/cloud-setup.sh` が行う。ゲームの開発とテストに公開用の秘密鍵は要らない。
+
+- **Codex Cloud**：セットアップコマンドはリポジトリのルートで `bash tools/cloud-setup.sh`。新しいシェルでは
+  `source .build/cloud-env.sh` を実行する。CI と同じ Chromium を取得できない時は、環境にある Chromium を `AL_CHROMIUM` で指定する。
+  版によって描画に差が出るので、この場合は画面写真の基準を更新しない。通信設定を変えたらセットアップと `source` をやり直す。
+- **Claude Code Cloud**：下の開始時の hook が呼び出し、`CLAUDE_ENV_FILE` に PATH を書く。ブラウザは用意済みの物を使う。
+
+## Claude Code の hooks と権限
 hooks の中身は .claude/hooks/、つなぎ方と権限は .claude/settings.json。
 | いつ | すること | 飛ばす時 |
 |---|---|---|

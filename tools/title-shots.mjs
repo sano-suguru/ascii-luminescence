@@ -12,9 +12,9 @@
 // 写真と、ボタンが見えるか・送らずに［迷宮に入る］まで見えるか・倍率の一覧 summary.json は tests/out/title-shots/。--keep で組み立て済みの Artifact 版を使う
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromium, devices } from 'playwright';
+import { devices } from 'playwright';
 import { build } from 'vite';
-import { GL_ARGS, ROOT, OUT } from '../tests/lib.mjs';
+import { launchChromium, ROOT, OUT } from '../tests/lib.mjs';
 import { fakeClaude } from '../tests/page-fakes.mjs';
 import { serve } from './serve.mjs';
 
@@ -22,7 +22,7 @@ const dir = join(OUT, 'title-shots');
 mkdirSync(dir, { recursive: true });
 if (!process.argv.includes('--keep')) await build({ configFile: join(ROOT, 'vite.config.mjs'), mode: 'artifact', logLevel: 'warn' });
 const srv = await serve(join(ROOT, '.build/artifact'), 0, {});
-const browser = await chromium.launch({ args: GL_ARGS, env: { ...process.env, FONTCONFIG_FILE: join(ROOT, 'tests/fonts.conf') } });
+const browser = await launchChromium({ env: { ...process.env, FONTCONFIG_FILE: join(ROOT, 'tests/fonts.conf') } });
 const WHO = {
   guest: { claude: null, query: '', dev: false },
   shared: { claude: false, query: '', dev: false },
