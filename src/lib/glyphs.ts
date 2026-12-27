@@ -3,12 +3,16 @@
 /** ルーン文字（文字の絵の表の 96 番から） */
 export const RUNE_CHARS = 'ᚦᛏᛜᛞᚲᛁᛊᚾᚱᚺ';
 
-/** 文字の、文字の絵の表の中の番号。ASCII は 0 から 95、ルーン文字は 96 から、無い文字は 31 */
+// 祭壇の石碑が選ぶ10字の並びと、すでに割り当てている番号は保つ。
+// ASCII の最後の空き（DEL）と、塗りつぶした丸の手前の5枡で強化の6字を描く。
+export const ATLAS_RUNES = 'ᚷ' + RUNE_CHARS + 'ᚢᛉᚹᛈᚠ';
+
+/** ASCII は 0 から 94、ルーン文字は 95 から 110、無い文字は 31 */
 export const glyphIndex = (ch: string): number => {
   const c = ch.charCodeAt(0);
-  if (c < 128) return c - 32;
-  const k = RUNE_CHARS.indexOf(ch);
-  return k >= 0 ? 96 + k : 31;
+  if (c >= 32 && c < 127) return c - 32;
+  const k = ch.length === 1 ? ATLAS_RUNES.indexOf(ch) : -1;
+  return k >= 0 ? 95 + k : 31;
 };
 
 /** 塗りつぶした丸の、文字の絵の表の中の番号（体の地）。文字ではないので、文字の並びの後ろの空いた枡に置く */

@@ -1,5 +1,6 @@
 // 文字は世界の中に描くので、壁に沈みうる（壁が近い時は、目に向かって相似に縮める）。斜めの線の文字は、奥行きで割った「画面での傾き」で選ぶ（vmGlyphS）。
 // 画面の右上3分の1はミニマップが覆うので、武器の頭や刃先をそこに入れない。
+import { flashK } from './calm.ts';
 import { must, nth } from './array.ts';
 import { aimOrigin, handUp, vmScale } from './aim.ts';
 import type { Color } from './color.ts';
@@ -175,8 +176,8 @@ export function drawViewWeapons(): void {
         glow = 1 + 0.15 * chant + 0.3 * kick + 0.2 * beat;
         swell = 1 + 0.1 * beat;
       } else {
-        glow = 1 + 0.6 * chant + 0.4 * kick + 0.3 * beat;
-        swell = 1 + 0.3 * chant + 0.1 * beat;
+        glow = 0.89 + 0.21 * chant + flashK() * (0.2 * kick + 0.1 * beat);
+        swell = 1 + 0.12 * chant + 0.04 * beat;
       }
     } else if (M.kind === 'gaunt') {
       // 溜める間は手を上げて開き、手のひらを照準へ向ける。光線を撃つ間は開いたまま押し返されて震え、撃ち終わると握り直して下ろす（vmGauntPose）。
@@ -212,9 +213,11 @@ export function drawViewWeapons(): void {
         ly = y - nth(pv, 1),
         lz = z - nth(pv, 2);
       if (rq) {
-        const r = Math.hypot(lx, ly, lz);
         if (part && VM_ARM.has(part)) {
-          const k = Math.max(0, 1 - r / VM_ARM_L);
+          // 手首の帯は拳に付けたまま、帯から肩の間だけを伸ばす。左右の縁を同じだけ運ぶ。
+          const cuff = part === 'arm' || part === 'wrap' ? (M.kind === 'bare' ? 0.07 : 0.05) : 0;
+          const length = cuff ? Math.max(0, -ly - cuff) : Math.hypot(lx, ly, lz);
+          const k = Math.max(0, 1 - length / (VM_ARM_L - cuff));
           return [x + dx - hand[0] * (1 - k), y + dy - hand[1] * (1 - k), z + dz - hand[2] * (1 - k)];
         }
         const fistAxis = M.kind === 'wand' ? M.axis : M.swing?.axis;
@@ -259,7 +262,7 @@ export function drawViewWeapons(): void {
           (VM_BRIGHT[part] || 1) *
           (bri || 1) *
           (VM_HOT.has(part) ? glow : 1) *
-          (part === 'edge' && sw ? 1 + 0.8 * sw.flash : 1) *
+          (part === 'edge' && sw ? 1 + 0.43 * sw.flash * flashK() : 1) *
           // 衝撃波の輪は、自分の薄れ方だけで薄れる（突きから戻る間に、構えの暗さへ重ねて暗くしない）
           (part === 'burst' ? 1 : VM_HOT.has(part) || part === 'edge' ? calmHot : calm);
       const p = place(x, y, z, part);

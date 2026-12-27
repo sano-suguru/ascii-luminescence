@@ -1,5 +1,6 @@
 import { lookup, must, nth } from './array.ts';
 import { aimOrigin, aimTarget, beamFrame, castPoint, handUp, reflectDir, shotFrame, starPoint } from './aim.ts';
+import { flashK } from './calm.ts';
 import { cssOf } from './color.ts';
 import { type Spec, heldWeapon, specOf } from './gear.ts';
 import { glyphIndex } from './glyphs.ts';
@@ -149,29 +150,33 @@ export function drawCastFx(t: number): void {
     c = must(elementColor(sp.elem), '性質の色'),
     k = Math.min(1, gear.castSt.t / Math.max(0.01, gear.castSt.need)),
     full = gear.castSt.full;
-  // the circle at the hand
+  // 杖先の一周を詠唱の長さにする。満ちた瞬間に角度が飛ばず、壁に寄っても輪が視界を覆わない。
   const P = castPoint(gear.castSt.h, k, heldWeapon(gear.castSt.h)),
     [, r, u] = handUp(),
     H = gear.hands[gear.castSt.h],
     rs = [H.elem].filter(Boolean).map((ru) => must(lookup(RUNE_DEF, must(ru, '手の性質のルーン').type).ch, 'ルーンの文字')),
     n = 12,
-    rr = 0.05 + 0.03 * k,
-    spin = t * (full ? 5 : 2);
+    [aox, aoy, aoz] = aimOrigin(),
+    scale = Math.min(1, Math.hypot(P[0] - aox, P[1] - aoy, P[2] - aoz) / 0.72),
+    rr = (0.063 + 0.027 * k) * scale,
+    motion = flashK(),
+    spin = Math.PI * 0.5 - (1 - k) * motion;
   for (let j = 0; j < n; j++) {
-    const a = spin + (j / n) * Math.PI * 2,
-      ch = j % 3 === 0 && rs.length ? nth(rs, ((j / 3) | 0) % rs.length) : '.',
+    const a = spin - (j / n) * Math.PI * 2,
+      filled = full || j < k * n,
+      ch = j % 3 === 0 && filled ? (rs[0] ?? (full ? '+' : 'o')) : '.',
       lit =
         j % 3 === 0 &&
         gear.castSt.sylT !== undefined &&
         clock.gameTimeSeconds - gear.castSt.sylT < 0.16 &&
         ((j / 3) | 0) === (gear.castSt.syl ?? NaN) % 4,
-      br = (0.8 + 2.4 * k) * (full ? 1.25 + 0.25 * Math.sin(t * 12) : 1) * (lit ? 2.2 : 1);
+      br = (filled ? (full ? 1.52 : 1.24) : 0.38) * (lit ? 1 + motion * 0.28 : 1);
     addDynamicGlyph(
       P[0] + (r[0] * Math.cos(a) + u[0] * Math.sin(a)) * rr,
       P[1] + u[1] * Math.sin(a) * rr,
       P[2] + (r[2] * Math.cos(a) + u[2] * Math.sin(a)) * rr,
       glyphIndex(ch),
-      ch === '.' ? 0.02 : 0.032 + 0.014 * k,
+      (ch === '.' ? 0.02 : 0.027 + 0.008 * k) * scale,
       nth(c, 0) * br,
       nth(c, 1) * br,
       nth(c, 2) * br,
@@ -225,10 +230,9 @@ export function drawCastFx(t: number): void {
     return;
   }
   const path = simPath(sp);
-  const [aox, aoy, aoz] = aimOrigin();
   path.pts.forEach((p, j) => {
     if (j % 2 || Math.hypot(p[0] - aox, p[1] - aoy, p[2] - aoz) < 1.6) return;
-    const fade = dim * (1 - (j / Math.max(1, path.pts.length)) * 0.5);
+    const fade = dim * (1 - (j / Math.max(1, path.pts.length)) * 0.5) * (j % 6 === 0 ? 0.94 : 0.65);
     addDynamicGlyph(
       p[0],
       p[1],
@@ -257,31 +261,18 @@ export function drawCastFx(t: number): void {
       );
     }
   }
-  addDynamicGlyph(e[0], e[1], e[2], glyphIndex('x'), 0.26, nth(c, 0) * 3 * dim, nth(c, 1) * 3 * dim, nth(c, 2) * 3 * dim);
   const m = path.hitM;
+  // 命中する相手の顔に着弾の印を重ねない。相手がいる時は両脇の括弧が着弾を示す。
+  if (!m) {
+    const size = Math.min(0.26, 0.065 * Math.hypot(e[0] - aox, e[1] - aoy, e[2] - aoz));
+    addDynamicGlyph(e[0], e[1], e[2], glyphIndex('x'), size, nth(c, 0) * 2 * dim, nth(c, 1) * 2 * dim, nth(c, 2) * 2 * dim);
+  }
   if (m) {
     const cy = m.y + 0.6 * m.ty.scale,
+      size = Math.min(0.42 * Math.max(0.8, m.ty.scale), 0.098 * Math.hypot(m.x - aox, m.z - aoz)),
       w = 0.35 * m.ty.scale + 0.25;
-    addDynamicGlyph(
-      m.x - r[0] * w,
-      cy,
-      m.z - r[2] * w,
-      glyphIndex('['),
-      0.42 * Math.max(0.8, m.ty.scale),
-      nth(c, 0) * 3,
-      nth(c, 1) * 3,
-      nth(c, 2) * 3,
-    );
-    addDynamicGlyph(
-      m.x + r[0] * w,
-      cy,
-      m.z + r[2] * w,
-      glyphIndex(']'),
-      0.42 * Math.max(0.8, m.ty.scale),
-      nth(c, 0) * 3,
-      nth(c, 1) * 3,
-      nth(c, 2) * 3,
-    );
+    addDynamicGlyph(m.x - r[0] * w, cy, m.z - r[2] * w, glyphIndex('['), size, nth(c, 0) * 1.95, nth(c, 1) * 1.95, nth(c, 2) * 1.95);
+    addDynamicGlyph(m.x + r[0] * w, cy, m.z + r[2] * w, glyphIndex(']'), size, nth(c, 0) * 1.95, nth(c, 1) * 1.95, nth(c, 2) * 1.95);
   }
 }
 

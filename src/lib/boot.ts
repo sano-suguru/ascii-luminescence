@@ -6,6 +6,7 @@ import { dbg, dbgUrl, initDbg } from './debug.ts';
 import { addDummyKinds } from './gallery.ts';
 import { initInput, initPointer } from './input.ts';
 import { initIntro, redrawIntroLater } from './intro.ts';
+import { ATLAS_RUNES } from './glyphs.ts';
 import { newLevel } from './levels.ts';
 import { renderLog } from './log.ts';
 import { loadLookset } from './lookset.ts';
@@ -37,7 +38,7 @@ async function init(): Promise<void> {
       await Promise.race([
         Promise.all([
           document.fonts.load('800 96px "JetBrains Mono"'),
-          document.fonts.load('500 96px "Noto Sans Runic"', 'ᚦᛏᛜᛞᚲᛁᛊᚾᚱᚺ'),
+          document.fonts.load('500 96px "Noto Sans Runic"', ATLAS_RUNES),
           document.fonts.load('400 14px "BIZ UDGothic"', '←→！：？［］'),
         ]),
         new Promise<void>((r) => (TEST ? must(clock.testClock, 'テスト用モードの時計').realTimeout : setTimeout)(r, 2500)),
