@@ -70,6 +70,11 @@ it('灯籠から見て、障害物の奥と崩れる床を避ける。通り道�
   const cell = (i) => cells[i];
   expect(approach('lamp', { cell: 12 }, 5, 5, cell)).toEqual([1, 5, 5, 0.95, 5]);
   expect(approach('path', { cell: 10, end: 12 }, 5, 5, cell)).toEqual([1, 5, 5, 1.3, 5]);
+  const avoid = new Set([10]);
+  expect(approach('refuge', { cell: 12, height: 10 }, 5, 5, cell, avoid)).toEqual([3, 5, 5, 3.5, 5]);
+  expect(approach('path', { cell: 10, end: 12 }, 5, 5, cell, avoid)).toEqual([5, 5, 1, 1.3, 5]);
+  avoid.add(12);
+  expect(approach('path', { cell: 10, end: 12 }, 5, 5, cell, avoid)).toBeUndefined();
   cells[11].tall = true;
   expect(approach('lamp', { cell: 12 }, 5, 5, cell)).toBeUndefined();
 });

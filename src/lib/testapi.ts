@@ -72,6 +72,7 @@ import {
   MAP_HEIGHT,
   SF_BRIM,
   SF_ICE,
+  SF_MUD,
   TILE_CHASM,
   TILE_FLOOR,
 } from './world.ts';
@@ -377,6 +378,7 @@ export function initTestApi(): void {
           burnt: !!blaze.burnt[i],
           brim: currentLevel().surface[i] === SF_BRIM,
           ice: currentLevel().surface[i] === SF_ICE,
+          mud: currentLevel().surface[i] === SF_MUD,
           thin: !!currentLevel().thin[i],
           iceT: secondsOnIce.get(i) || 0,
           water: currentLevel().liquid[i] === LQ_WATER || currentLevel().liquid[i] === LQ_DEEP,
@@ -886,7 +888,27 @@ export function initTestApi(): void {
       sites() {
         const l = currentLevel();
         return {
+          // 転移や支道の階段は階を作り終えた後に開く場合もある。撮影は今いる階の安全な足場から。
+          avoid: [
+            l.finalVault ? -1 : l.stairs,
+            l.upstairs,
+            l.bstairs?.cell ?? -1,
+            l.portal?.cell ?? -1,
+            l.gate?.cell ?? -1,
+            ...l.teles.flatMap((t) => [t.a, t.b]),
+            ...l.traps.map((t) => t.i),
+          ].filter((i) => i >= 0),
           landmark: landmarks(l, levelSeed()),
+          refuge: l.refuge
+            ? [
+                {
+                  cell: l.refuge.center,
+                  kind: l.refuge.kind,
+                  height: nth(l.ceil, l.refuge.center),
+                  yaw: Math.abs(l.refuge.inward) === 1 ? Math.PI / 2 : 0,
+                },
+              ]
+            : [],
           court: l.rooms.flatMap((r) =>
             r.court
               ? [{ cell: r.cy * MAP_WIDTH + r.cx, kind: r.court.kind, height: r.court.height, yaw: r.w >= r.h ? Math.PI / 2 : 0 }]

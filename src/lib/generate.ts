@@ -1,6 +1,7 @@
 // 階は再開時にも同じ入力から生成し直す。生成の途中で画面や通信の状態を参照しない。
 import { lookup, must, nth } from './array.ts';
 import { courtPlan, carveCourt, type Court } from './courts.ts';
+import { carveRefuge, refugeKind } from './refuges.ts';
 import { colonnade, cutByways } from './byways.ts';
 import type { Color } from './color.ts';
 import { jp } from './lang.ts';
@@ -95,7 +96,7 @@ export interface GenInput {
   inter: InterPlace | null;
   /** 図鑑の見本の階か */
   showroom: boolean;
-  layout?: 0 | 1 | 2;
+  layout?: 0 | 1 | 2 | 3;
   hist: History;
   /** 選んだ試練 */
   trials: readonly string[];
@@ -414,7 +415,8 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         : stratumOf(depth);
   const [UW, UH] = levelDims(stratum, depth, { showroom, realm, branch });
   const newPaths = !showroom && input.layout !== 0,
-    newCourts = newPaths && (input.layout ?? 2) >= 2;
+    newCourts = newPaths && (input.layout ?? 3) >= 2,
+    newShores = newPaths && (input.layout ?? 3) >= 3;
   let caves: Room[] = [],
     normals: Room[] = [],
     rooms: Room[];
@@ -1809,10 +1811,10 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       surface[i] = swamp ? (rand() < 0.7 ? SF_DEAD : SF_GRASS) : lum || shore || rand() < prof.lumen * 0.2 ? SF_LUMEN : SF_GRASS;
   }
   // stairs in the farthest area
-  const dist = new Int32Array(N).fill(-1);
-  {
-    const q = [startI];
-    dist[startI] = 0;
+  const measure = (origin: number) => {
+    const dist = new Int32Array(N).fill(-1);
+    const q = [origin];
+    dist[origin] = 0;
     for (let h = 0; h < q.length; h++) {
       const i = nth(q, h);
       for (const d of CARDINAL_DIRECTIONS) {
@@ -1823,7 +1825,9 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         }
       }
     }
-  }
+    return dist;
+  };
+  let dist = measure(startI);
   let best = 1,
     bd = -1;
   rooms.forEach((r, ri) => {
@@ -1863,6 +1867,34 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
   liquid[stI] = 0;
   surface[stI] = 0;
 
+  // 降り口を選んだあとで、普段の道から往復しやすい岸を探す。
+  const refugeType =
+    newShores && !inter && !rooms.some((r) => r.court) && (branch || realm || depth < FINAL_DEPTH)
+      ? refugeKind(branch?.key ?? realm?.key ?? stratum.k, runSeed, depth, branch?.lvl)
+      : undefined;
+  const refuge = refugeType
+    ? carveRefuge(
+        { tile, liquid, bridge, bridgeDir, vaultCell, surface, roomOf, ceil, dfield, flow },
+        UW,
+        UH,
+        seed,
+        refugeType,
+        dist,
+        measure(stI),
+        nth(dist, stI),
+      )
+    : undefined;
+  if (refuge) {
+    for (const i of [refuge.a, ...refuge.cells, refuge.b]) crossings.add(i);
+    // もとの穴や水底を狙う仕掛けや生き物は、掘り直した場所から外す。
+    const retained = (i: number) => nth(roomOf, i) >= 0;
+    for (const r of rooms) {
+      r.chasm = r.chasm.filter(retained);
+      r.lava = r.lava.filter(retained);
+      r.deep = r.deep.filter(retained);
+    }
+    dist = measure(startI);
+  }
   // lights and fixtures
   const lights: LevelLight[] = [],
     fixtures: Fixture[] = [],
@@ -2131,6 +2163,8 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
   const trySolid = (i: number, rad: number): boolean => {
     // 墓石を一つずつ試すだけでは、二つ目で別の道をふさいでしまう。先に置いた物もまとめて壁とみなす。
     if (newPaths && (i === startI || i === stI || !walk(i) || crossings.has(i))) return false;
+    // 置物ひとつで、灯が見える隣の部屋まで階を一周させない。
+    if (refuge && blocksWay(i)) return false;
     const posts = newPaths ? [...solid.keys()].filter((j) => tile[j] === TILE_FLOOR) : [];
     for (const j of posts) tile[j] = TILE_PILLAR;
     tile[i] = TILE_PILLAR;
@@ -3641,6 +3675,9 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
   // a vault behind a portcullis, opened by a lever somewhere else on the level
   let gate: Gate | null = null;
   if (!stratum.special && !stratum.realm && stratum.k !== 'abyss' && stratum.k !== 'magma' && rand() < 0.55) {
+    // 階段とレバーの操作が重ならないよう、上下どちらの降り口も外す。
+    const leverSite = (i: number, e: number) =>
+      walk(i) && !liquid[i] && !used.has(i) && cd(i, e) >= 100 && (!newShores || (i !== startI && i !== stI));
     for (const ri of shuffle(rooms.map((_, k) => k))) {
       const r = nth(rooms, ri);
       if (
@@ -3652,6 +3689,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         r.camp !== undefined ||
         r.mdata ||
         r.cells.includes(stI) ||
+        (newShores && [upstairs, bstairs?.cell, portal?.cell].some((i) => i !== undefined && i >= 0 && r.cells.includes(i))) ||
         r.cells.length < 10 ||
         r.cells.length > 70
       )
@@ -3673,20 +3711,35 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         sv = nth(tile, e);
       for (const j of seal) tile[j] = TILE_WALL;
       tile[e] = TILE_WALL;
-      const ok = flood(startI) === countTF() - inside;
+      let ok = flood(startI) === countTF() - inside;
       tile[e] = sv;
+      if (ok && newShores) {
+        // 横並びの入口を塞ぐと、開けた格子の外側まで壁になることがある。
+        // 開門後に部屋へ入れることと、閉門中も部屋の外を歩けることを、置物を含めて確認する。
+        const posts = [...solid.keys()].filter((i) => walk(i));
+        for (const i of posts) tile[i] = TILE_PILLAR;
+        ok = flood(startI) === countTF();
+        tile[e] = TILE_WALL;
+        if (ok) ok = flood(startI) === countTF() - r.cells.filter((i) => walk(i)).length;
+        tile[e] = sv;
+        for (const i of posts) tile[i] = TILE_FLOOR;
+      }
       if (!ok) {
+        for (const j of seal) tile[j] = TILE_FLOOR;
+        continue;
+      }
+      const lc: [number, Dir][] = [];
+      for (let i = W; i < N - W; i++) {
+        if (!leverSite(i, e) || set.has(i)) continue;
+        const d = CARDINAL_DIRECTIONS.find((dd) => tile[i + dd[0] + dd[1] * W] === TILE_WALL);
+        if (d) lc.push([i, d]);
+      }
+      if (!lc.length && newShores) {
         for (const j of seal) tile[j] = TILE_FLOOR;
         continue;
       }
       if (spawns.some((sp) => set.has(sp.cz * W + sp.cx)))
         for (let k = spawns.length - 1; k >= 0; k--) if (set.has(nth(spawns, k).cz * W + nth(spawns, k).cx)) spawns.splice(k, 1);
-      const lc: [number, Dir][] = [];
-      for (let i = W; i < N - W; i++) {
-        if (!walk(i) || liquid[i] || set.has(i) || i === e || used.has(i) || cd(i, e) < 100) continue;
-        const d = CARDINAL_DIRECTIONS.find((dd) => tile[i + dd[0] + dd[1] * W] === TILE_WALL);
-        if (d) lc.push([i, d]);
-      }
       if (!lc.length) continue;
       const [li, ld] = nth(lc, Math.floor(rand() * lc.length));
       const axis = (walk(e + W) || set.has(e + W)) && (walk(e - W) || set.has(e - W)) ? 1 : 0;
@@ -3747,7 +3800,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         for (const j of cells) roomOf[j] = ri;
         const lc: [number, Dir][] = [];
         for (let i = W; i < N - W; i++) {
-          if (!walk(i) || liquid[i] || cells.includes(i) || i === e || used.has(i) || cd(i, e) < 100) continue;
+          if (!leverSite(i, e) || cells.includes(i)) continue;
           const dd = CARDINAL_DIRECTIONS.find((q) => tile[i + q[0] + q[1] * W] === TILE_WALL);
           if (dd) lc.push([i, dd]);
         }
@@ -3787,7 +3840,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         if (!ok) continue;
         const lc: [number, Dir][] = [];
         for (let i = W; i < N - W; i++) {
-          if (!walk(i) || liquid[i] || i === e || used.has(i) || cd(i, e) < 100) continue;
+          if (!leverSite(i, e)) continue;
           const dd = CARDINAL_DIRECTIONS.find((q) => tile[i + q[0] + q[1] * W] === TILE_WALL);
           if (dd) lc.push([i, dd]);
         }
@@ -3913,6 +3966,14 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     if (newCourts && gate) exits.push(gate.lever, gate.cell, ...items.filter((t) => t.vault).map((t) => t.i));
     for (const i of posts) tile[i] = TILE_PILLAR;
     let lost = countTF() - flood(startI);
+    // 火口から流れた先で短い橋を失い、火鳥から出口まで階を一周する配置だけ避ける。
+    // 溶岩が道を横切る候補でだけ測り直す。噴火前の最短路そのものを残す必要はない。
+    const beforeLava = refuge && erupts.length ? nth(measure(startI), stI) : -1;
+    const longDetour = (i: number) => {
+      if (!refuge || beforeLava < 0 || !blocksWay(i)) return false;
+      const via = measure(refuge.center);
+      return nth(via, startI) + nth(via, stI) > beforeLava + 32;
+    };
     const trim = (src: number, order: number[]): number[] => {
       const kept = new Set<number>();
       for (const c of order) {
@@ -3921,7 +3982,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         const was = nth(liquid, c);
         liquid[c] = LQ_LAVA;
         const now = countTF() - flood(startI);
-        if (now > lost) {
+        if (now > lost || longDetour(c)) {
           liquid[c] = was;
           continue;
         }
@@ -3983,6 +4044,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     bakeCellLights();
   }
   const level = {
+    ...(refuge ? { refuge } : {}),
     ...(byways.length ? { byways } : {}),
     items,
     traps,

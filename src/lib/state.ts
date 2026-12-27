@@ -453,8 +453,8 @@ export interface RunStats {
   loreRes?: LoreResult;
 }
 export interface RunState {
-  /** 取得済みの物と倒した敵の番号を保つ。0 は寄り道の追加前、1 は中庭の追加前。未指定は新しく始めた探索。 */
-  layout?: 0 | 1 | 2;
+  /** 取得済みの物と倒した敵の番号を保つ。0 は寄り道の追加前、1 は中庭の追加前、2 は入り江の追加前。未指定は新しく始めた探索。 */
+  layout?: 0 | 1 | 2 | 3;
   lanterns?: Record<string, import('./lanterns.ts').Lanterns>;
   startChosen: boolean;
   altar1: boolean;

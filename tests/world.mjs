@@ -1603,14 +1603,28 @@ async function angelChecks(pg, base) {
 // 場合ごとにページを開き直すので分割実行できる。
 // 研究所の転移陣。泥の上で横切れる速さでも止まらなければ移らない。
 async function circleChecks(pg, base) {
-  await openTest(pg, base, 'seed=659&depth=4&realm=lab');
-  await pg.evaluate(() => __test.clearAll());
+  await openTest(pg, base, 'seed=670&depth=4&realm=lab');
+  const lane = await pg.evaluate(() => {
+    __test.clearAll();
+    const { w } = __test.size();
+    for (const { cell, end } of __test.sites().circle)
+      for (const c of [cell, end])
+        for (const d of [1, -1, w, -w]) {
+          const mud = [-2, -1, 0, 1].map((k) => __test.cell(c + k * d));
+          if (!mud.every((m) => m.floor && m.mud && !m.water && !m.bog)) continue;
+          const { x, z } = mud[2],
+            dst = __test.cell(c === cell ? end : cell);
+          return { x, z, dx: (mud[3].x - x) / 2, dz: (mud[3].z - z) / 2, tx: dst.x, tz: dst.z };
+        }
+  });
+  if (!lane) return void errs.push('研究所：泥の上を歩いて横切れる転移陣がない');
+  const { x, z, dx, dz, tx, tz } = lane;
   const walk = async (sec) => {
-    await pg.evaluate(() => {
-      dbg.step(60, 27);
+    await pg.evaluate(({ x, z, dx, dz }) => {
+      dbg.step(x - 5 * dx, z - 5 * dz);
       __test.advance(1 / 30);
-      dbg.look(65, 1, 27);
-    });
+      dbg.look(x, 1, z);
+    }, lane);
     await advance(pg, 0.3);
     await pg.keyboard.down('KeyW');
     await advance(pg, sec);
@@ -1619,8 +1633,8 @@ async function circleChecks(pg, base) {
   const pos = () => pg.evaluate(() => __test.state().pos);
   await walk(2.85);
   await advance(pg, 0.7);
-  const [x, z] = await pos();
-  if (x < 66 || Math.abs(z - 27) > 0.1) errs.push('研究所：転移陣を歩いて横切れない');
+  const [px, pz] = await pos();
+  if ((px - x) * dx + (pz - z) * dz < 1 || Math.abs((pz - z) * dx - (px - x) * dz) > 0.1) errs.push('研究所：転移陣を歩いて横切れない');
   await walk(2.128);
   await advance(pg, 0.45);
   const waiting = await pg.evaluate(() => document.getElementById('look').textContent);
@@ -1629,7 +1643,7 @@ async function circleChecks(pg, base) {
   const to = await pos();
   await advance(pg, 1.5);
   const held = await pos();
-  if (Math.hypot(to[0] - 29, to[1] - 15) > 0.2 || Math.hypot(held[0] - 29, held[1] - 15) > 0.2) errs.push('研究所：対の陣で止まらない');
+  if (Math.hypot(to[0] - tx, to[1] - tz) > 0.2 || Math.hypot(held[0] - tx, held[1] - tz) > 0.2) errs.push('研究所：対の陣で止まらない');
 }
 
 const CHECKS = [
