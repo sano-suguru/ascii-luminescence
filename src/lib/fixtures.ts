@@ -2,7 +2,7 @@ import { lookup, must, nth } from './array.ts';
 import { drawLanterns } from './lantern-form.ts';
 import { circleSign } from './circles.ts';
 import { webFell } from './acts.ts';
-import { aimOrigin, viewDir } from './aim.ts';
+import { flashK } from './calm.ts';
 import { altarFill, guardedNow, vaultArea } from './altars.ts';
 import { sChime, sCreak, sHiss, sSqueak } from './audio.ts';
 import { glyphIndex, RUNESET } from './glyphs.ts';
@@ -1718,7 +1718,7 @@ export function drawTraps(t: number): void {
 /**
  * 床のルーンと、置いてある物の光：床の目印と魔法の場・階段の封・泉・墓を描き、
  * 宝物庫の褒美の部屋の兆し（番人が目を覚ます部屋は、床に立つ影と赤い目。天井が崩れる部屋は、床のひびと落ちる砂）、空の枠、床と台と祭壇のルーン（番人が生きている間は暗く）、
- * 石碑を描く。術の跡（光線・飛ぶ物）と、詠唱している手の前を回るルーン、付け替えの間に体のまわりを回るルーンも、ここで描く
+ * 石碑を描く。術の跡（光線・飛ぶ物）と、付け替えの間に体のまわりを回るルーンも、ここで描く
  */
 export function drawRunesWorld(t: number): void {
   drawZones(t);
@@ -1874,6 +1874,33 @@ export function drawRunesWorld(t: number): void {
     for (let y = 0; y < 4; y++) addDynamicGlyph(x, 0.25 + y * 0.42, z, glyphIndex(y === 3 ? '^' : '#'), 0.4, 0.42, 0.4, 0.48);
     addDynamicGlyph(x, 1.0 + Math.sin(t * 1.3 + s.i) * 0.04, z + 0.01, glyphIndex(s.g), 0.32, 0.55 * g, 0.75 * g, 1.0 * g);
   }
+  drawSpellTrails();
+  // 詠唱の符は drawCastFx で各武器の先に置く。持ち替え中は自分の周りを回す。
+  if (gear.swapSt) {
+    const rs = allRunes()
+        .filter((r) => ['elem', 'trig', 'mod'].includes(lookup(RUNE_DEF, r.type).cat))
+        .slice(0, 8),
+      k = gear.swapSt.t / gear.swapSt.dur;
+    rs.forEach((ru, j) => {
+      const a = t * 2 + (j / rs.length) * Math.PI * 2;
+      addDynamicGlyph(
+        player.x + Math.cos(a) * 0.9,
+        player.eye - 0.5 + Math.sin(t * 3 + j) * 0.08,
+        player.z + Math.sin(a) * 0.9,
+        glyphIndex(must(lookup(RUNE_DEF, ru.type).ch, 'ルーンの文字')),
+        0.2,
+        0.6 + k,
+        0.6 + k,
+        0.9 + k,
+      );
+    });
+  }
+}
+
+export function drawSpellTrails(): void {
+  // 放った瞬間も相手の姿を読めるように、手前の光線と光弾に見かけの大きさの上限を設ける。
+  const eye = graphics.camera.position,
+    flash = flashK();
   for (const b of fight.beamSegs) {
     let run = 0;
     for (let k = 0; k + 1 < b.pts.length; k++) {
@@ -1883,15 +1910,19 @@ export function drawRunesWorld(t: number): void {
         n = Math.max(1, Math.round(L / 0.22));
       for (let j = 0; j < n; j++) {
         const f = j / n,
-          fl = 0.75 + 0.5 * visualRandom(),
+          fl = 1 + 0.32 * flash * (visualRandom() - 0.5),
           dd = run + L * f,
           near = Math.max(0, 1 - dd / 7),
-          sz = 0.1 + 0.1 * near,
-          br = 1.3 + 1.2 * near;
+          x = a[0] + (e[0] - a[0]) * f,
+          y = a[1] + (e[1] - a[1]) * f,
+          z = a[2] + (e[2] - a[2]) * f,
+          d = Math.hypot(x - eye.x, y - eye.y, z - eye.z),
+          sz = Math.min(0.1 + 0.045 * near, 0.047 + dd * 0.051, 0.09 * d),
+          br = 1.36 + (1 - near) * 0.38;
         addDynamicGlyph(
-          a[0] + (e[0] - a[0]) * f,
-          a[1] + (e[1] - a[1]) * f,
-          a[2] + (e[2] - a[2]) * f,
+          x,
+          y,
+          z,
           glyphIndex(pickVisual(['-', '=', '*'])),
           sz,
           nth(b.col, 0) * br * fl,
@@ -1901,74 +1932,33 @@ export function drawRunesWorld(t: number): void {
       }
       run += L;
     }
-    const e = nth(b.pts, b.pts.length - 1);
-    addDynamicGlyph(e[0], e[1], e[2], glyphIndex('*'), 0.3, nth(b.col, 0) * 3, nth(b.col, 1) * 3, nth(b.col, 2) * 3);
+    const [x, y, z] = nth(b.pts, b.pts.length - 1),
+      d = Math.hypot(x - eye.x, y - eye.y, z - eye.z),
+      br = 1.48 + Math.min(1, d / 3) * (0.72 + 0.8 * flash);
+    addDynamicGlyph(x, y, z, glyphIndex('*'), Math.min(0.3, 0.097 * d), nth(b.col, 0) * br, nth(b.col, 1) * br, nth(b.col, 2) * br);
   }
   for (const p of fight.projs) {
     if (p.wave || p.thrust) {
       drawWave(p);
       continue;
     }
-    const c = must(elementColor(p.sp.elem), '性質の色');
+    const c = must(elementColor(p.sp.elem), '性質の色'),
+      d = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z),
+      radius = p.kind === 'bolt' ? 0.26 : p.moon ? 0.2 * p.moon ** 0.6 : 0.32,
+      size = Math.min(radius, (p.moon ? 0.14 : 0.089) * d),
+      power = p.moon ? 1.1 : 1.32 + 0.88 * clamp((d - 1) / 3, 0, 1);
     // 光の月は、手元の長杖の受けで満ちた月と同じ O を、育てた大きさ（p.moon。1 から 3 ほど）に合わせて大きく描き、真ん中を光らせる
-    if (p.moon) addDynamicGlyph(p.x, p.y, p.z, glyphIndex('*'), 0.1 * p.moon ** 0.6, nth(c, 0) * 1.4, nth(c, 1) * 1.4, nth(c, 2) * 1.4);
+    if (p.moon) addDynamicGlyph(p.x, p.y, p.z, glyphIndex('*'), size * 0.46, nth(c, 0) * 1.4, nth(c, 1) * 1.4, nth(c, 2) * 1.4);
     addDynamicGlyph(
       p.x,
       p.y,
       p.z,
       glyphIndex(p.kind === 'bolt' ? '*' : p.moon ? 'O' : 'o'),
-      p.kind === 'bolt' ? 0.26 : p.moon ? 0.2 * p.moon ** 0.6 : 0.32,
-      nth(c, 0) * (p.moon ? 1.1 : 2.2),
-      nth(c, 1) * (p.moon ? 1.1 : 2.2),
-      nth(c, 2) * (p.moon ? 1.1 : 2.2),
+      size,
+      nth(c, 0) * power,
+      nth(c, 1) * power,
+      nth(c, 2) * power,
     );
-    if (p.auto) addDynamicGlyph(p.x, p.y, p.z, glyphIndex('o'), 0.46, 0.9, 0.9, 1.0);
-  }
-  // the chant gathers at the hand: the hand's runes circle in front of you, brighter as the chant fills
-  if (gear.castSt || gear.swapSt) {
-    const [ox, oy, oz] = aimOrigin(),
-      [fx, fy, fz] = viewDir(),
-      rx = Math.cos(player.yaw),
-      rz = -Math.sin(player.yaw);
-    if (gear.castSt) {
-      const H = must(gear.hands, '両手 gear.hands')[gear.castSt.h],
-        side = gear.castSt.h === 'L' ? -0.35 : 0.35,
-        k = Math.min(1, gear.castSt.t / Math.max(0.01, gear.castSt.need)),
-        c = must(elementColor(H.elem ? H.elem.type : null), '性質の色'),
-        list = [H.elem].filter(Boolean);
-      list.forEach((ru, j) => {
-        const a = t * 3 + j * Math.PI,
-          r = 0.12 + 0.06 * k;
-        addDynamicGlyph(
-          ox + fx * 0.8 + rx * (side + Math.cos(a) * r),
-          oy - 0.3 + fy * 0.8 + Math.sin(a) * r,
-          oz + fz * 0.8 + rz * (side + Math.cos(a) * r),
-          glyphIndex(must(lookup(RUNE_DEF, must(ru, '手の性質のルーン').type).ch, 'ルーンの文字')),
-          0.1 + 0.05 * k,
-          nth(c, 0) * (1 + 2 * k),
-          nth(c, 1) * (1 + 2 * k),
-          nth(c, 2) * (1 + 2 * k),
-        );
-      });
-    }
-    if (gear.swapSt) {
-      const rs = allRunes()
-          .filter((r) => ['elem', 'trig', 'mod'].includes(lookup(RUNE_DEF, r.type).cat))
-          .slice(0, 8),
-        k = gear.swapSt.t / gear.swapSt.dur;
-      rs.forEach((ru, j) => {
-        const a = t * 2 + (j / rs.length) * Math.PI * 2;
-        addDynamicGlyph(
-          player.x + Math.cos(a) * 0.9,
-          player.eye - 0.5 + Math.sin(t * 3 + j) * 0.08,
-          player.z + Math.sin(a) * 0.9,
-          glyphIndex(must(lookup(RUNE_DEF, ru.type).ch, 'ルーンの文字')),
-          0.2,
-          0.6 + k,
-          0.6 + k,
-          0.9 + k,
-        );
-      });
-    }
+    if (p.auto) addDynamicGlyph(p.x, p.y, p.z, glyphIndex('o'), Math.min(0.46, 0.137 * d), 0.9, 0.9, 1.0);
   }
 }

@@ -374,28 +374,46 @@ export const VM_MODELS = ((): Record<string, WeaponModel> => {
       P = Quaternion;
     }
   };
-  // a fist: a few large glyphs, the forearm leaving the view downward (gap: the spacing of the forearm's glyphs.
-  // A sword's forearm is denser, since it stretches between the swinging fist and the shoulder and would fall apart)
-  const fist = (o: WeaponGlyph[], c: VectorComponents, arm?: number | false, gap = 1.1): void => {
-    const P: [number, number, string][] = [
-      [-0.05, 0.024, '@'],
-      [0, 0.032, '@'],
-      [0.05, 0.024, '@'],
-      [-0.04, -0.027, '%'],
-      [0.01, -0.03, '%'],
-      [0.057, -0.02, '%'],
-    ];
-    for (const [x, y, g] of P) o.push([nth(c, 0) + x, nth(c, 1) + y, nth(c, 2), g, g === '@' ? 'knuckle' : 'hand', 0.038 * K]);
-    if (arm !== false)
-      stroke(
-        o,
-        [nth(c, 0) + 0.02, nth(c, 1) - 0.04, nth(c, 2) - 0.01],
-        [nth(c, 0) + (arm || 0.09), nth(c, 1) - 0.42, nth(c, 2) - 0.12],
-        'arm',
-        0.05,
-        '%',
-        gap,
-      );
+  // 手首の両端から肩へ二本の輪郭を張る。振り抜きで伸びる内側は文字を詰める。
+  const sleeve = (o: WeaponGlyph[], c: VectorComponents, wide: boolean): void => {
+    const x = nth(c, 0),
+      y = nth(c, 1),
+      z = nth(c, 2);
+    const cuff = wide ? 0.068 : 0.046;
+    for (const side of [-1, 1]) {
+      const from: Vector3Tuple = [x + 0.011 + side * (wide ? 0.048 : 0.032), y - cuff, z - 0.014];
+      const to: Vector3Tuple = [x + 0.105 + side * 0.058, y - 0.45, z - 0.111];
+      stroke(o, from, to, 'arm', 0.021, null, wide ? 0.52 : 0.32);
+      o.push([from[0], from[1], from[2] - 0.004, side < 0 ? '(' : ')', 'wrap', 0.022 * K]);
+    }
+    for (const s of [-1, 1]) {
+      o.push([x + 0.012 + s * (wide ? 0.021 : 0.015), y - cuff + 0.004 * s, z - 0.024, '=', 'wrap', 0.019 * K]);
+      o.push([x + 0.017 + s * 0.014, y - cuff - 0.025, z - 0.025, s < 0 ? '\\' : '/', 'arm', 0.018 * K]);
+    }
+    for (let i = 0; i < 3; i++) {
+      const drop = cuff + 0.047 + i * 0.041;
+      o.push([x + 0.012 + (drop - cuff) * 0.245, y - drop, z - 0.023 - drop * 0.19, i === 1 ? '.' : 'x', 'wrap', 0.016 * K]);
+    }
+  };
+  const fist = (o: WeaponGlyph[], c: VectorComponents, arm = true): void => {
+    const put = (x: number, y: number, z: number, g: string, sz: number, part = 'hand') => {
+      o.push([nth(c, 0) + x, nth(c, 1) + y, nth(c, 2) + z, g, part, sz * K]);
+    };
+    // 指を柄の手前に回す。親指の付け根と小指側を暗くし、節にだけ光を残す。
+    put(-0.049, 0.018, -0.004, '(', 0.029, 'knuckle');
+    put(-0.037, 0.039, -0.006, 'o', 0.021, 'knuckle');
+    put(-0.027, 0.018, -0.009, '\\', 0.023, 'knuckle');
+    put(-0.039, -0.012, -0.008, '\\', 0.027);
+    put(-0.018, -0.032, -0.009, '=', 0.021);
+    for (let i = 0; i < 3; i++) {
+      const off = i - 1;
+      put(0.011 + 0.026 * off, 0.034 - i * 0.006, -0.013 + off * 0.002, i === 0 ? 'O' : 'o', 0.022 - i * 0.001, 'knuckle');
+      put(0.011 + 0.025 * off, 0.004 - i * 0.006, -0.015 + off * 0.003, i === 2 ? ')' : '/', 0.019);
+      put(0.011 + 0.018 * off, -0.022 - i * 0.004, -0.012 + off * 0.003, i === 2 ? '/' : '-', 0.018, 'arm');
+    }
+    put(0.063, 0.003, -0.003, ')', 0.025);
+    put(0.029, -0.031, -0.006, '/', 0.022);
+    if (arm) sleeve(o, c, false);
   };
   // a sword held in the fist F along the unit axis A (len from the fist to the tip): a pommel below the fist, the grip,
   // a broad guard square to the axis, and the blade: two bright edges that run side by side and narrow to the point only near the tip,
@@ -418,7 +436,7 @@ export const VM_MODELS = ((): Record<string, WeaponModel> => {
     const T = at(len),
       tip: Vector3Tuple = [nth(T, 0), nth(T, 1), nth(T, 2)];
     dot(at(-0.075), 'o', 'metal', 0.034 * K);
-    fist(o, F, undefined, 0.55);
+    fist(o, F);
     stroke(o, at(0.03), at(guard), 'wood', 0.03);
     for (const k of [-0.01, 0.01]) stroke(o, at(guard + k, -guardW), at(guard + k, guardW), 'metal', 0.034);
     for (const k of [-1, 1]) dot(at(guard, k * guardW), 'o', 'metal', 0.03 * K);
@@ -600,8 +618,12 @@ export const VM_MODELS = ((): Record<string, WeaponModel> => {
       }
     for (const y of [0.085, -0.085]) o.push([...at(y / H, -0.01), '=', 'woodedge', 0.03 * K]);
     // the left fist round the grip: the knuckles stacked up the grip, the fingers wrapped round its front
-    for (const y of [0.034, 0, -0.034]) o.push([...at(y / H, -0.012), '@', 'knuckle', 0.036 * K]);
-    for (const y of [0.018, -0.018]) o.push([...at(y / H, 0.022), '%', 'hand', 0.036 * K]);
+    for (const y of [0.035, 0.011, -0.013, -0.037]) {
+      o.push([...at(y / H, -0.016), y > 0 ? 'O' : 'o', 'knuckle', 0.021 * K]);
+      o.push([...at(y / H, 0.003), '=', 'hand', 0.018 * K]);
+    }
+    for (const y of [0.023, -0.023]) o.push([...at(y / H, 0.021), ')', 'hand', 0.024 * K]);
+    o.push([...at(0.039 / H, 0.023), 'o', 'knuckle', 0.02 * K]);
     const top = at(1),
       bot = at(-1),
       rest: Vector3Tuple = [(top[0] + bot[0]) / 2, (top[1] + bot[1]) / 2, (top[2] + bot[2]) / 2],
@@ -692,7 +714,7 @@ export const VM_MODELS = ((): Record<string, WeaponModel> => {
       stroke(o, at(t0 + 0.02, 0), at(t1, 0), 'wood', 0.026, '#', 0.9);
     }
     const G0 = at(0.13, 0.01, -0.07);
-    fist(o, G0, 0.09, 0.55);
+    fist(o, G0);
     for (const k of [-1, 1]) stroke(o, at(m0, k * mw, 0.02), at(m0, k * mw, mh), 'woodedge', 0.03, '|');
     stroke(o, at(m0, -mw, mh), at(m0, mw, mh), 'woodedge', 0.03, '=');
     stroke(o, at(m0, -mw, 0.02), at(m0, mw, 0.02), 'woodedge', 0.03, '=');
@@ -748,7 +770,7 @@ export const VM_MODELS = ((): Record<string, WeaponModel> => {
         o.push([...P, g, part, sz * K]);
       };
     dot(at(-0.055), 'o', 'woodedge', 0.03);
-    fist(o, F, 0.09, 0.55);
+    fist(o, F);
     const t0 = 0.035,
       t1 = 0.235;
     for (const k of [-1, 1]) stroke(o, at(t0, k * 0.009), at(t1, k * 0.005), 'bark', 0.026, '#', 0.8);
@@ -761,7 +783,7 @@ export const VM_MODELS = ((): Record<string, WeaponModel> => {
     dot(at(0.29, 0.048), ')', 'woodedge', 0.046);
     const orb = at(0.292);
     dot(orb, 'O', 'head', 0.05);
-    dot([orb[0], orb[1], orb[2] - 0.004], '*', 'glow', 0.032);
+    dot([orb[0], orb[1], orb[2] - 0.004], '*', 'glow', 0.014);
     const up: Vector3Tuple = [-0.07, 0.07, 0.02],
       A1 = unit([-0.42, 0.85, 0.32]),
       hit: Vector3Tuple = [up[0] - 0.02, up[1] - 0.05, up[2] + 0.06],
@@ -909,7 +931,7 @@ export const VM_MODELS = ((): Record<string, WeaponModel> => {
       };
     dot(o, at(-0.05), 'o', 'iron', 0.03);
     // the forearm is dense: raising the wand takes the fist far from the shoulder, and a sparse forearm would fall apart
-    fist(o, F, 0.09, 0.3);
+    fist(o, F);
     for (const t of [0.04, 0.062]) stroke(o, at(t, -0.022), at(t, 0.022), 'leather', 0.026, '=');
     // the rod: a dark core between dark rims (thin lines, so it does not melt into the walls' # glyphs, nor shine like a blade's edges)
     stroke(o, at(0.08), at(0.2), 'iron', 0.026, '#', 0.8);
@@ -1071,23 +1093,28 @@ export const VM_MODELS = ((): Record<string, WeaponModel> => {
       dot = (x: number, y: number, z: number, g: string, part: string, sz: number): void => {
         o.push([c[0] + x, c[1] + y, c[2] + z, g, part, sz * K]);
       };
-    for (const k of [-1, 1])
-      stroke(
-        o,
-        [c[0] + k * 0.045 + 0.015, c[1] - 0.1, c[2] - 0.01],
-        [c[0] + k * 0.06 + 0.1, c[1] - 0.5, c[2] - 0.13],
-        'arm',
-        0.045,
-        '%',
-        0.3,
-      );
-    dot(-0.05, -0.085, -0.005, '\\', 'hand', 0.032);
-    dot(0.07, -0.085, -0.005, '/', 'hand', 0.032);
-    for (const x of [0.0, 0.045]) dot(x, -0.045, 0, '%', 'hand', 0.032);
-    for (const k of [-1, 1]) dot(k * 0.112, 0.012, 0, k < 0 ? '(' : ')', 'hand', 0.04);
-    for (let i = 0; i < 4; i++) dot(-0.075 + i * 0.05, 0.012, 0.004, 'o', 'hand', 0.03);
-    for (let i = 0; i < 4; i++) dot(-0.075 + i * 0.05, 0.068 - Math.abs(i - 1.5) * 0.008, 0.008, '@', 'knuckle', 0.032);
-    for (const x of [-0.095, -0.05]) dot(x, -0.04, 0.012, '=', 'knuckle', 0.03);
+    sleeve(o, c, true);
+    // 甲は斜めに向ける。人さし指の手前へ親指を巻き込み、小指側へ節を下げていく。
+    for (let i = 0; i < 4; i++) {
+      const x = -0.05 + 0.033 * i,
+        y = 0.054 + 0.006 * i - 0.0046 * i * i,
+        z = 0.018 - 0.008 * i;
+      dot(x, y, z, i < 2 ? 'O' : 'o', 'knuckle', 0.027 - i * 0.001);
+      dot(x + 0.004, y - 0.029, z - 0.005, i === 3 ? ')' : '/', 'hand', 0.02);
+      if (i < 3) dot(x + 0.006, y - 0.051, z - 0.012, '-', 'hand', 0.017);
+    }
+    dot(-0.077, 0.022, 0.015, '(', 'hand', 0.026);
+    dot(-0.077, -0.011, 0.008, '(', 'knuckle', 0.029);
+    dot(-0.06, -0.009, 0.002, 'o', 'hand', 0.023);
+    dot(-0.054, -0.025, 0.002, '\\', 'knuckle', 0.025);
+    dot(-0.03, -0.024, -0.005, '=', 'knuckle', 0.021);
+    dot(0.001, -0.029, -0.012, 'o', 'knuckle', 0.022);
+    dot(0.03, -0.024, -0.01, ')', 'hand', 0.019);
+    dot(0.078, 0.004, -0.007, ')', 'hand', 0.029);
+    dot(0.067, -0.034, -0.009, '/', 'hand', 0.026);
+    dot(0.039, -0.05, -0.01, '/', 'hand', 0.021);
+    dot(-0.047, -0.054, -0.007, '\\', 'hand', 0.024);
+    dot(-0.013, -0.052, -0.011, '-', 'hand', 0.022);
     // the jab: the fist a little forward and toward the middle
     const T = S(0.44, -0.56, 0.62);
     M['bare'] = {
@@ -1124,7 +1151,8 @@ export const VM_PART: Record<string, Color> = {
   woodedge: [0.66, 0.49, 0.32],
   hand: [0.5, 0.35, 0.25],
   knuckle: [0.66, 0.48, 0.34],
-  arm: [0.3, 0.22, 0.18],
+  arm: [0.28, 0.199, 0.14],
+  wrap: [0.56, 0.43, 0.27],
   steel: [0.36, 0.4, 0.5],
   steeledge: [0.6, 0.66, 0.76],
   armplate: [0.28, 0.31, 0.38],
@@ -1162,7 +1190,8 @@ export const VM_BRIGHT: Record<string, number> = {
   woodedge: 1.0,
   hand: 0.75,
   knuckle: 0.9,
-  arm: 0.45,
+  arm: 0.4,
+  wrap: 0.66,
   steel: 0.85,
   steeledge: 1.0,
   armplate: 0.6,
@@ -1172,8 +1201,8 @@ export const VM_BRIGHT: Record<string, number> = {
   gemglow: 1.0,
   bark: 0.8,
   leaf: 0.8,
-  head: 1.25,
-  glow: 1.3,
+  head: 1.06,
+  glow: 1.17,
   string: 0.6,
   fletch: 0.75,
   nock: 1.0,
@@ -1205,4 +1234,4 @@ export const VM_TINT: Record<string, number> = {
 /** 光る部位（溜めると明るく膨らみ、構えでは VM_REST_HOT まで暗くする） */
 export const VM_HOT = new Set(['head', 'glow', 'gem', 'gemglow', 'crack', 'moon']);
 /** 前腕の部位（剣を振る・籠手を上げる間も回さず、拳・手首と肩の間に張る） */
-export const VM_ARM = new Set(['arm', 'armplate', 'armedge', 'armrivet']);
+export const VM_ARM = new Set(['arm', 'wrap', 'armplate', 'armedge', 'armrivet']);

@@ -1,6 +1,6 @@
 import { must, nth } from './array.ts';
 import type { Chunk } from './state.ts';
-import { G_DISC, RAMP_CH, RUNE_CHARS } from './glyphs.ts';
+import { ATLAS_RUNES, G_DISC, glyphIndex, RAMP_CH } from './glyphs.ts';
 import { say } from './lang.ts';
 import {
   glyphPositions,
@@ -34,7 +34,7 @@ import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBl
 import { CELL, CELL_ROWS, MAP_HEIGHT, MAP_WIDTH, CELL_COUNT } from './world.ts';
 
 // ---------------------------------------------------------------- glyph atlas
-/** 文字の絵の表（16×7 の枡。1 から 6 段目は ASCII、7 段目はルーンの文字と、終わりの枡に塗りつぶした丸） */
+/** 文字の絵の表（16×7 の枡。ASCII 95 字、ルーン 16 字、塗りつぶした丸） */
 export function buildAtlas(): InstanceType<typeof THREE.CanvasTexture> {
   const AC = 128,
     c = document.createElement('canvas');
@@ -57,11 +57,12 @@ export function buildAtlas(): InstanceType<typeof THREE.CanvasTexture> {
   }
   x.font = `500 ${Math.round(AC * 0.8)}px ${RUNE_FONT}`;
   x.lineWidth = AC * 0.035;
-  for (let k = 0; k < RUNE_CHARS.length; k++) {
-    const cx = (k + 0.5) * AC,
-      cy = 6.5 * AC + AC * 0.02;
-    x.fillText(nth(RUNE_CHARS, k), cx, cy);
-    x.strokeText(nth(RUNE_CHARS, k), cx, cy);
+  for (const ch of ATLAS_RUNES) {
+    const i = glyphIndex(ch),
+      cx = ((i % 16) + 0.5) * AC,
+      cy = (Math.floor(i / 16) + 0.52) * AC;
+    x.fillText(ch, cx, cy);
+    x.strokeText(ch, cx, cy);
   }
   x.beginPath();
   x.arc(((G_DISC % 16) + 0.5) * AC, (Math.floor(G_DISC / 16) + 0.5) * AC, AC * 0.47, 0, Math.PI * 2);
