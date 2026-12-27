@@ -1,23 +1,19 @@
-// 王の影を倒した後の見せ場：影がほどけた所に光の柱が立ち、持ってきた三つの光が集まり、そこから灯りの波が広がって、底の闇に色が戻る。
-// その後に、勝った時の画面（src/lib/results.ts の victory）を出す。勝ちの記録（伝承・途中の保存を消す）は、倒した瞬間に winRun が済ませているので、
-// ここの途中で閉じても失わない。波の絵は src/lib/shaders.ts の dayOf、霧が晴れるのは src/lib/camera.ts の updateAtmosphere。
-// この間は自由に歩けて、傷は受けない（src/lib/combat.ts の hurtPlayer）。残った敵は、波が届くと崩れる。
-// 王の影が立ち上がる前の、三つの光が飛んでいく絵（drawRise）もここで描く。
+// 演出中に閉じても報酬を失わないように、勝利の確定と演出の終了を分ける。
 import { must, nth, lookup } from './array.ts';
 import { sChime, sHeal } from './audio.ts';
 import { banner } from './banner.ts';
 import { flashK } from './calm.ts';
 import { crumble } from './debris.ts';
-import { G } from './glyphs.ts';
+import { glyphIndex } from './glyphs.ts';
 import { say, sayTitle } from './lang.ts';
 import { LIGHTS_GO } from './levels.ts';
 import { LEGEND_KINDS, LEGEND_ORDER } from './names.ts';
-import { dyn, spawn } from './particles.ts';
-import { mr } from './random.ts';
+import { addDynamicGlyph, spawn } from './particles.ts';
+import { visualRandom } from './random.ts';
 import { victory } from './results.ts';
 import { clamp } from './rng.ts';
-import { adv, gfx, here, player, ui } from './state.ts';
-import { CELL, MW, cpos } from './world.ts';
+import { adventure, graphics, currentLocation, player, ui } from './state.ts';
+import { CELL, MAP_WIDTH, cellCenter } from './world.ts';
 
 /** 波が広がり始める秒・題を出す秒・結果の画面を出す秒 */
 const WAVE = 1.7,
@@ -33,8 +29,8 @@ let owed = 0,
 
 /** dt 秒進める（毎フレーム。勝っていない時は、波を消しておくだけ） */
 export function updateEnding(dt: number): void {
-  const w = here.finalSt?.won,
-    u = must(gfx.U).uDay.value;
+  const w = currentLocation.finalEncounter?.won,
+    u = must(graphics.uniforms).uDay.value;
   if (!w || !ui.started) {
     if (on) document.body.classList.remove('win');
     on = false;
@@ -54,7 +50,7 @@ export function updateEnding(dt: number): void {
   if (at(WAVE)) sHeal(w.x, w.z);
   for (let k = 0; k < 8; k++) if (at(WAVE + 0.35 + k * 0.5)) sChime(w.x, w.z, 0.5);
   if (at(TITLE)) title();
-  for (const m of here.monsters)
+  for (const m of currentLocation.monsters)
     if (!m.dead && !m.ty.critter && Math.hypot(m.x - w.x, m.z - w.z) < r) {
       m.dead = true;
       crumble(m);
@@ -62,39 +58,39 @@ export function updateEnding(dt: number): void {
   // 波の中では、床から光の文字が立ちのぼる
   owed = w.t < WAVE ? 0 : owed + dt * 70 * clamp(1.6 - w.t / END, 0.3, 1);
   for (; owed >= 1; owed--) {
-    const a = mr() * 6.2832,
-      d = 1.5 + mr() * 15,
+    const a = visualRandom() * 6.2832,
+      d = 1.5 + visualRandom() * 15,
       x = player.x + Math.cos(a) * d,
       z = player.z + Math.sin(a) * d,
-      b = 1.4 + mr() * 1.6;
+      b = 1.4 + visualRandom() * 1.6;
     if (Math.hypot(x - w.x, z - w.z) > r) continue;
     spawn(
       x,
-      0.1 + mr() * 1.5,
+      0.1 + visualRandom() * 1.5,
       z,
-      (mr() - 0.5) * 0.3,
-      0.5 + mr() * 1.1,
-      (mr() - 0.5) * 0.3,
-      2 + mr() * 2,
-      G(nth(['*', '+', "'", '.', 'o'], Math.floor(mr() * 5))),
-      0.08 + mr() * 0.12,
+      (visualRandom() - 0.5) * 0.3,
+      0.5 + visualRandom() * 1.1,
+      (visualRandom() - 0.5) * 0.3,
+      2 + visualRandom() * 2,
+      glyphIndex(nth(['*', '+', "'", '.', 'o'], Math.floor(visualRandom() * 5))),
+      0.08 + visualRandom() * 0.12,
       GOLD[0] * b,
       GOLD[1] * b,
       GOLD[2] * b,
       0,
     );
   }
-  if (w.t >= END && !adv.dead) {
+  if (w.t >= END && !adventure.dead) {
     document.body.classList.remove('win');
     victory();
   }
 }
 /** 光の柱と、集まっていく三つの光を描く（t はゲームの時刻） */
 export function drawEnding(t: number): void {
-  const w = here.finalSt?.won;
+  const w = currentLocation.finalEncounter?.won;
   if (!w || !ui.started) return;
-  const cell = Math.floor(w.z / CELL) * MW + Math.floor(w.x / CELL),
-    top = here.D?.ceil[cell] ?? 8,
+  const cell = Math.floor(w.z / CELL) * MAP_WIDTH + Math.floor(w.x / CELL),
+    top = currentLocation.level?.ceil[cell] ?? 8,
     grow = clamp((w.t - 0.9) / 0.9, 0, 1),
     fade = clamp((END + 1 - w.t) / 3, 0.25, 1);
   if (grow > 0)
@@ -103,11 +99,11 @@ export function drawEnding(t: number): void {
         rad = k === 0 ? 0 : 0.35 + 0.15 * Math.sin(t * 2 + k),
         b = (k === 0 ? 1.5 : 1.1) * grow * fade * (0.4 + 0.6 * flashK());
       for (let y = 0.2; y < top * grow; y += 0.42)
-        dyn(
+        addDynamicGlyph(
           w.x + Math.cos(a) * rad,
           y,
           w.z + Math.sin(a) * rad,
-          G(k === 0 ? '|' : nth(['*', "'", '+', ':'], (k + Math.floor(y * 2 + t * 6)) % 4)),
+          glyphIndex(k === 0 ? '|' : nth(['*', "'", '+', ':'], (k + Math.floor(y * 2 + t * 6)) % 4)),
           k === 0 ? 0.3 : 0.17,
           GOLD[0] * b,
           GOLD[1] * b,
@@ -122,15 +118,15 @@ export function drawEnding(t: number): void {
 }
 /** 王の影が立ち上がる前：三つの光が手を離れて影の立つ所へ飛び、輪を縮めながら闇に飲まれていく（目を、立ち上がる所へ導く） */
 export function drawRise(t: number): void {
-  const st = here.finalSt;
+  const st = currentLocation.finalEncounter;
   if (!st || st.boss || !(st.bossT > 0) || st.bossT > LIGHTS_GO || !ui.started) return;
-  const [x, z] = cpos(st.c0),
+  const [x, z] = cellCenter(st.c0),
     u = LIGHTS_GO - st.bossT,
     gone = clamp((u - 2.7) / 1, 0, 1);
   // 光が集まった所に立つ、細い光の筋（上から闇に飲まれる）
   if (u > 1.9)
     for (let y = 0.2; y < 9 * clamp((u - 1.9) / 0.6, 0, 1) * (1 - gone); y += 0.6)
-      dyn(x, y, z, G('|'), 0.4, GOLD[0] * 1.4, GOLD[1] * 1.4, GOLD[2] * 1.4);
+      addDynamicGlyph(x, y, z, glyphIndex('|'), 0.4, GOLD[0] * 1.4, GOLD[1] * 1.4, GOLD[2] * 1.4);
   LEGEND_ORDER.forEach((k, j) =>
     light(k, j, clamp((u - j * 0.25) / 1.9, 0, 1), x, z, 1.6 * (1 - gone), 1.4 * (1 - gone), t, 1 - gone * 0.8),
   );
@@ -156,12 +152,21 @@ function light(k: string, j: number, fly: number, x: number, z: number, ring: nu
       d = Math.hypot(px - player.x, pz - player.z),
       // 遠くへ飛んでも、何の光か見えるように、離れるほど大きく描く。目の前では、画面をふさがないように小さくする
       big = d < 2.4 ? 0.12 + 0.88 * (d / 2.4) ** 2 : Math.max(1, d / 9);
-    dyn(px, py, pz, G(q ? '.' : kd.ch), (q ? 0.17 : 0.5) * big, nth(kd.col, 0) * c, nth(kd.col, 1) * c, nth(kd.col, 2) * c);
+    addDynamicGlyph(
+      px,
+      py,
+      pz,
+      glyphIndex(q ? '.' : kd.ch),
+      (q ? 0.17 : 0.5) * big,
+      nth(kd.col, 0) * c,
+      nth(kd.col, 1) * c,
+      nth(kd.col, 2) * c,
+    );
   }
 }
 /** 真ん中に出す題（層の名前と同じ所） */
 function title(): void {
-  const R = must(adv.HIST).rulers,
+  const R = must(adventure.history).rulers,
     last = nth(R, R.length - 1);
   banner(say`${last.title}${last.name}の影が、ほどけていく`, sayTitle('光は戻った'));
 }

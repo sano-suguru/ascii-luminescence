@@ -1,14 +1,11 @@
-// 足元の物を拾う。ルーン・墓・泉・枠・伝説の物を拾った時と、宝物庫の褒美を取った時（番人が起きる・天井が崩れる）と、落石。
-// 状態の入れ物 here（今の階の物 items と生き物）・player・adv（探索の記録）・gear（手）・fight（落石 rockfall）・saved（墓と伝説の物）に頼る。
-// 呼ぶのは src/lib/loop.ts の tick（pickupItems と、落石だけの段で updateRockfall）、src/lib/panels.ts の祭壇の画面（grabItem）、src/lib/debug.ts（openSlot）
 import { lookup, must, nth } from './array.ts';
 import { guardedNow, placeChosen, takeRune, vaultArea, healed } from './altars.ts';
 import { sChime, sChoose, sHeal, sPickup, sRumble } from './audio.ts';
 import { css } from './color.ts';
 import { damageMonster, hurtPlayer } from './combat.ts';
-import { MTYPES } from './creatures.ts';
+import { MONSTER_TYPES } from './creatures.ts';
 import { applyOpen, makeRune, randomRuneType } from './gear.ts';
-import { G } from './glyphs.ts';
+import { glyphIndex } from './glyphs.ts';
 import { renderHotbar } from './hotbar.ts';
 import { renderInv } from './inventory.ts';
 import { jp, say } from './lang.ts';
@@ -17,23 +14,26 @@ import { levelSeed, settleSlotPick } from './levels.ts';
 import { msg } from './log.ts';
 import { makeMonster } from './monsters.ts';
 import { LEGEND_KINDS } from './names.ts';
-import { dyn, spawn } from './particles.ts';
-import { keyedRand, mpick, mr } from './random.ts';
-import { RUNE_DEF, SLOT_MAX, thingLabel, trList, trName } from './runes.ts';
+import { addDynamicGlyph, spawn } from './particles.ts';
+import { keyedRand, pickVisual, visualRandom } from './random.ts';
+import { RUNE_DEF, SLOT_MAX, thingLabel, runeTraits, traitName } from './runes.ts';
 import { saveMeta } from './save.ts';
-import { adv, clock, fight, gear, here, player, saved, ui, vfx } from './state.ts';
+import { currentLevel, adventure, clock, fight, gear, currentLocation, player, saved, ui, vfx } from './state.ts';
 import { renderStatus } from './status.ts';
-import { MW, TF, cpos } from './world.ts';
+import { MAP_WIDTH, TILE_FLOOR, cellCenter } from './world.ts';
 import type { Item } from './generate.ts';
-
-const level = () => must(here.D, '今の階 here.D');
 
 /** 宝物庫の褒美を取った時：番人が目を覚ます（ev が 'guard'）か、天井が崩れ始める（落石。それ以外） */
 export function vaultSprung(it: Item): void {
-  const ri = nth(level().roomOf, it.i),
-    room = ri >= 0 && level().rooms[ri] && nth(level().rooms, ri).cells.length > 6 ? nth(level().rooms, ri) : { cells: vaultArea(it, 4) };
+  const ri = nth(currentLevel().roomOf, it.i),
+    room =
+      ri >= 0 && currentLevel().rooms[ri] && nth(currentLevel().rooms, ri).cells.length > 6
+        ? nth(currentLevel().rooms, ri)
+        : { cells: vaultArea(it, 4) };
   if (it.ev === 'guard') {
-    const pool = here.monsters.filter((m) => !m.dead && !m.ty.critter && !m.ty.peaceful && !m.ty.boss && m.key !== 'lord' && MTYPES[m.key]);
+    const pool = currentLocation.monsters.filter(
+      (m) => !m.dead && !m.ty.critter && !m.ty.peaceful && !m.ty.boss && m.key !== 'lord' && MONSTER_TYPES[m.key],
+    );
     const key = pool.length
       ? nth(
           pool.sort((a, b) => (b.maxHp || 0) - (a.maxHp || 0)),
@@ -41,29 +41,29 @@ export function vaultSprung(it: Item): void {
         ).key
       : 'O';
     const cells = vaultArea(it, 5).filter((c) => {
-      const [x, z] = cpos(c);
+      const [x, z] = cellCenter(c);
       return Math.hypot(x - player.x, z - player.z) > 2.0;
     });
-    const r = keyedRand('vault', levelSeed(), it.i); // where the guardians stand: its own random, not the look random (mr)
+    const r = keyedRand('vault', levelSeed(), it.i); // where the guardians stand: its own random, not the look random (visualRandom)
     for (let k = 0; k < 2 && cells.length; k++) {
       const c = nth(cells.splice(Math.floor(r() * cells.length), 1), 0);
-      const m = makeMonster({ key, cx: c % MW, cz: (c / MW) | 0, g: -1, lead: true });
+      const m = makeMonster({ key, cx: c % MAP_WIDTH, cz: (c / MAP_WIDTH) | 0, g: -1, lead: true });
       m.sleep = false;
       m.aware = 1;
       m.noticed = true;
       m.alert = 1;
-      here.monsters.push(m);
+      currentLocation.monsters.push(m);
       for (let q = 0; q < 24; q++) {
-        const a = mr() * 6.28;
+        const a = visualRandom() * 6.28;
         spawn(
           m.x,
-          0.2 + mr() * 1.6,
+          0.2 + visualRandom() * 1.6,
           m.z,
           Math.cos(a) * 0.8,
-          mr() * 0.8,
+          visualRandom() * 0.8,
           Math.sin(a) * 0.8,
           0.9,
-          G(mpick(['#', '%', '.'])),
+          glyphIndex(pickVisual(['#', '%', '.'])),
           0.14,
           0.8,
           0.78,
@@ -75,7 +75,7 @@ export function vaultSprung(it: Item): void {
     sRumble(0.4, 1.2);
     msg(say('<b style="color:#ffb0a0">!</b>石像の目に光が灯った。宝の番人たちが、目を覚ます。'));
   } else if (room.cells.length) {
-    fight.rockfall = { t: 0, dur: 9, cells: room.cells.filter((c) => level().tile[c] === TF), rocks: [], next: 0.2 };
+    fight.rockfall = { t: 0, dur: 9, cells: room.cells.filter((c) => currentLevel().tile[c] === TILE_FLOOR), rocks: [], next: 0.2 };
     sRumble(0.5, 2.0);
     msg(say('<b style="color:#ffd0a0">!</b>天井が軋み、崩れ始めた。早く外へ。'));
   }
@@ -88,15 +88,17 @@ export function updateRockfall(dt: number): void {
   R.t += dt;
   R.next -= dt;
   if (R.t < R.dur && R.next <= 0) {
-    R.next = 0.28 + mr() * 0.2;
+    R.next = 0.28 + visualRandom() * 0.2;
     const near = R.cells.filter((c) => {
-      const [x, z] = cpos(c);
+      const [x, z] = cellCenter(c);
       return Math.hypot(x - player.x, z - player.z) < 4.5;
     });
-    const c = (near.length && mr() < 0.7 ? near : R.cells)[Math.floor(mr() * (near.length && mr() < 0.7 ? near.length : R.cells.length))];
+    const c = (near.length && visualRandom() < 0.7 ? near : R.cells)[
+      Math.floor(visualRandom() * (near.length && visualRandom() < 0.7 ? near.length : R.cells.length))
+    ];
     if (c !== undefined) {
-      const [x, z] = cpos(c);
-      R.rocks.push({ x: x + (mr() - 0.5) * 1.2, z: z + (mr() - 0.5) * 1.2, t: 0 });
+      const [x, z] = cellCenter(c);
+      R.rocks.push({ x: x + (visualRandom() - 0.5) * 1.2, z: z + (visualRandom() - 0.5) * 1.2, t: 0 });
     }
   }
   for (const k of R.rocks) {
@@ -105,22 +107,33 @@ export function updateRockfall(dt: number): void {
       const f = k.t / 0.9;
       for (let q = 0; q < 10; q++) {
         const a = (q / 10) * Math.PI * 2;
-        dyn(k.x + Math.cos(a) * 0.55, 0.04, k.z + Math.sin(a) * 0.55, G('.'), 0.13, 0.9 + 0.8 * f, 0.45 + 0.3 * f, 0.2, 0, 0);
+        addDynamicGlyph(
+          k.x + Math.cos(a) * 0.55,
+          0.04,
+          k.z + Math.sin(a) * 0.55,
+          glyphIndex('.'),
+          0.13,
+          0.9 + 0.8 * f,
+          0.45 + 0.3 * f,
+          0.2,
+          0,
+          0,
+        );
       }
-      dyn(k.x, 3.2 - 2.6 * f * f, k.z, G('#'), 0.3, 0.7, 0.66, 0.6, 0, 0);
+      addDynamicGlyph(k.x, 3.2 - 2.6 * f * f, k.z, glyphIndex('#'), 0.3, 0.7, 0.66, 0.6, 0, 0);
     } else if (!k.hit) {
       k.hit = true;
       for (let q = 0; q < 14; q++) {
-        const a = mr() * 6.28;
+        const a = visualRandom() * 6.28;
         spawn(
           k.x,
           0.2,
           k.z,
           Math.cos(a) * 1.4,
-          0.6 + mr() * 1.2,
+          0.6 + visualRandom() * 1.2,
           Math.sin(a) * 1.4,
           0.7,
-          G(mpick(['#', '%', '.', ','])),
+          glyphIndex(pickVisual(['#', '%', '.', ','])),
           0.14,
           0.75,
           0.7,
@@ -129,7 +142,7 @@ export function updateRockfall(dt: number): void {
         );
       }
       if (Math.hypot(k.x - player.x, k.z - player.z) < 0.65) hurtPlayer(6, '落石');
-      for (const m of here.monsters) if (!m.dead && Math.hypot(k.x - m.x, k.z - m.z) < 0.65) damageMonster(m, 6, '落石');
+      for (const m of currentLocation.monsters) if (!m.dead && Math.hypot(k.x - m.x, k.z - m.z) < 0.65) damageMonster(m, 6, '落石');
     }
   }
   R.rocks = R.rocks.filter((k) => k.t < 1.2);
@@ -141,14 +154,14 @@ export function updateRockfall(dt: number): void {
  * （祭壇の物は祭壇の画面で選ぶ）
  */
 export function pickupItems(): void {
-  for (let k = 0; k < (level().items || []).length; k++) {
-    const it = nth(level().items, k);
+  for (let k = 0; k < (currentLevel().items || []).length; k++) {
+    const it = nth(currentLevel().items, k);
     if (it.taken) continue;
     if (it.kind === 'rune' && it.guardG !== undefined) {
       const gd = guardedNow(it);
-      if (it.wasGuarded && !gd && !(level().lit || (level().lit = new Set())).has(it.grp || it.i)) {
-        must(level().lit).add(it.grp || it.i);
-        const [lx, lz] = cpos(it.i);
+      if (it.wasGuarded && !gd && !(currentLevel().lit || (currentLevel().lit = new Set())).has(it.grp || it.i)) {
+        must(currentLevel().lit).add(it.grp || it.i);
+        const [lx, lz] = cellCenter(it.i);
         sChime(lx, lz, 0.5);
         msg(
           it.elitePrize
@@ -160,8 +173,8 @@ export function pickupItems(): void {
       if (gd) continue;
     }
     if (it.kind === 'legend') {
-      if (it.born && clock.time - it.born < 1) continue;
-      const [lx, lz] = cpos(it.i);
+      if (it.born && clock.gameTimeSeconds - it.born < 1) continue;
+      const [lx, lz] = cellCenter(it.i);
       if (Math.hypot(lx - player.x, lz - player.z) < 0.9) {
         it.taken = true;
         pickLegend(it);
@@ -169,39 +182,39 @@ export function pickupItems(): void {
       continue;
     }
     if (it.kind === 'grave') {
-      const [gx, gz] = cpos(it.i);
+      const [gx, gz] = cellCenter(it.i);
       if (Math.hypot(gx - player.x, gz - player.z) < 0.9) {
         it.taken = true;
         takeRune(must(it.rune));
         msg(say`<b style="color:#c8c8d8">+</b>先人の形見を、墓から拾った：${thingLabel(must(it.rune))}`);
-        saved.META.grave = null;
+        saved.progress.grave = null;
         saveMeta();
         sPickup(gx, gz);
       }
       continue;
     }
     if (it.kind === 'spring') {
-      const [sx, sz] = cpos(it.i);
-      if (player.hp < adv.PLAYER_MAX - 0.5 && Math.hypot(sx - player.x, sz - player.z) < 0.9) {
+      const [sx, sz] = cellCenter(it.i);
+      if (player.hp < adventure.maxHp - 0.5 && Math.hypot(sx - player.x, sz - player.z) < 0.9) {
         it.taken = true;
-        adv.runState.taken.add(levelSeed() + ':' + k + ':spring');
-        player.hp = adv.PLAYER_MAX;
+        adventure.runState.taken.add(levelSeed() + ':' + k + ':spring');
+        player.hp = adventure.maxHp;
         player.rally = 0;
         vfx.hpFlash = 0.6;
         renderStatus();
         sHeal(sx, sz);
         msg(say('<b style="color:#8fe0ff">~</b>泉の光が体を満たし、傷がすっかり癒えた。泉は静かに光を失った。'));
         for (let q = 0; q < 30; q++) {
-          const a = mr() * 6.28;
+          const a = visualRandom() * 6.28;
           spawn(
             player.x + Math.cos(a) * 0.5,
-            0.2 + mr(),
+            0.2 + visualRandom(),
             player.z + Math.sin(a) * 0.5,
             Math.cos(a) * 0.4,
-            0.8 + mr(),
+            0.8 + visualRandom(),
             Math.sin(a) * 0.4,
             1.0,
-            G(mpick(['*', '.', '~'])),
+            glyphIndex(pickVisual(['*', '.', '~'])),
             0.12,
             0.8,
             1.8,
@@ -213,8 +226,8 @@ export function pickupItems(): void {
       continue;
     }
     if (it.kind === 'slot') {
-      if (it.born && clock.time - it.born < 1) continue;
-      const [sx, sz] = cpos(it.i);
+      if (it.born && clock.gameTimeSeconds - it.born < 1) continue;
+      const [sx, sz] = cellCenter(it.i);
       if (Math.hypot(sx - player.x, sz - player.z) < 0.9) {
         it.taken = true;
         openSlot(it.i);
@@ -222,8 +235,8 @@ export function pickupItems(): void {
       continue;
     }
     if (it.kind !== 'rune' || !it.rune) continue;
-    if (it.born && clock.time - it.born < 0.6) continue;
-    const [x, z] = cpos(it.i);
+    if (it.born && clock.gameTimeSeconds - it.born < 0.6) continue;
+    const [x, z] = cellCenter(it.i);
     if (it.altar) continue;
     if (Math.hypot(x - player.x, z - player.z) > 0.75) continue;
     grabItem(it, k, x, z);
@@ -236,24 +249,24 @@ export function pickupItems(): void {
  */
 export function grabItem(it: Item, k: number, x: number, z: number, dest?: unknown): void {
   it.taken = true;
-  adv.runState.taken.add(levelSeed() + ':' + k + ':rune');
+  adventure.runState.taken.add(levelSeed() + ':' + k + ':rune');
   if (it.grp) {
-    level().items.forEach((o, j) => {
+    currentLevel().items.forEach((o, j) => {
       if (o !== it && o.grp === it.grp && !o.taken) {
         o.taken = true;
-        adv.runState.taken.add(levelSeed() + ':' + j + ':rune');
-        const [ox, oz] = cpos(o.i);
+        adventure.runState.taken.add(levelSeed() + ':' + j + ':rune');
+        const [ox, oz] = cellCenter(o.i);
         for (let q = 0; q < 12; q++) {
-          const a = mr() * 6.28;
+          const a = visualRandom() * 6.28;
           spawn(
             ox + (o.altar ? ((o.slot ?? NaN) - 1) * 0.55 : 0),
             0.95,
             oz,
             Math.cos(a) * 0.8,
-            0.3 + mr() * 0.6,
+            0.3 + visualRandom() * 0.6,
             Math.sin(a) * 0.8,
             0.9,
-            G('.'),
+            glyphIndex('.'),
             0.1,
             0.8,
             0.75,
@@ -264,18 +277,18 @@ export function grabItem(it: Item, k: number, x: number, z: number, dest?: unkno
       }
     });
   }
-  if (it.grp === 'start') adv.runState.startChosen = true;
-  if (it.grp === 'altar1') adv.runState.altar1 = true;
+  if (it.grp === 'start') adventure.runState.startChosen = true;
+  if (it.grp === 'altar1') adventure.runState.altar1 = true;
   if (it.opt === 'forge') {
     const w = must(it.forgeW),
-      t = trList(w).find((t) => t.k === it.forgeK);
+      t = runeTraits(w).find((t) => t.k === it.forgeK);
     if (t) t.lv = must(it.forgeTo);
     else {
       w.traits = w.traits || [];
       w.traits.push({ k: must(it.forgeK), lv: must(it.forgeTo) });
     }
     msg(
-      say`<b style="color:#bcdcff">T</b>${lookup(RUNE_DEF, w.type).name}の「${trName(w.type, { k: must(it.forgeK) })}」が Lv${it.forgeTo} になった。`,
+      say`<b style="color:#bcdcff">T</b>${lookup(RUNE_DEF, w.type).name}の「${traitName(w.type, { k: must(it.forgeK) })}」が Lv${it.forgeTo} になった。`,
     );
     sPickup(x, z);
     renderHotbar();
@@ -284,7 +297,7 @@ export function grabItem(it: Item, k: number, x: number, z: number, dest?: unkno
   }
   if (it.opt === 'open') {
     applyOpen(must(it.target));
-    if (adv.runState.slotPend === it.grp) adv.runState.slotPend = null;
+    if (adventure.runState.slotPend === it.grp) adventure.runState.slotPend = null;
     msg(say`<b style="color:#ffe3a0">{ }</b>${it.label}が開いた。`);
     sChoose();
     return;
@@ -308,7 +321,7 @@ export function grabItem(it: Item, k: number, x: number, z: number, dest?: unkno
 
 /**
  * 空の枠（マス cell）を拾った時：開けられる枠が無ければルーンに変わり、1つなら開け、2つ以上なら、その場に選ぶ祭壇を立てる
- * （選ばなかった枠は、離れた時に src/lib/levels.ts の settleSlotPick が開ける。前の祭壇の組を選ばずにいれば、選択肢を数える前に片付ける）
+ * （選ばなかった枠は、離れた時に settleSlotPick が開ける。前の祭壇の組を選ばずにいれば、選択肢を数える前に片付ける）
  */
 export function openSlot(cell: number): void {
   settleSlotPick();
@@ -316,20 +329,20 @@ export function openSlot(cell: number): void {
   for (const h of ['R', 'L'] as const)
     if ((must(gear.hands)[h].slotN || 2) < SLOT_MAX)
       opts.push({ target: 'slot' + h, label: jp`${h === 'L' ? '左' : '右'}手に、ルーンの枠をもう1つ` });
-  if ((adv.runState.bodyOpen || 0) < 2) opts.push({ target: 'body', label: '身の護符の枠' });
+  if ((adventure.runState.bodyOpen || 0) < 2) opts.push({ target: 'body', label: '身の護符の枠' });
   sChime(player.x, player.z, 0.5);
   setTimeout(() => sChime(player.x, player.z, 0.4), 220);
   for (let q = 0; q < 30; q++) {
-    const a = mr() * 6.28;
+    const a = visualRandom() * 6.28;
     spawn(
       player.x,
-      0.6 + mr(),
+      0.6 + visualRandom(),
       player.z,
       Math.cos(a) * 1.2,
-      0.4 + mr() * 1.4,
+      0.4 + visualRandom() * 1.4,
       Math.sin(a) * 1.2,
       0.9,
-      G(mpick(['{', '}', '*', '.'])),
+      glyphIndex(pickVisual(['{', '}', '*', '.'])),
       0.16,
       2.4,
       2.1,
@@ -348,9 +361,9 @@ export function openSlot(cell: number): void {
     msg(say`<b style="color:#ffe3a0">{ }</b>空の枠を手にした。${nth(opts, 0).label}が開いた。`);
     return;
   }
-  const grp = 'slotpick' + ++adv.slotPickN;
+  const grp = 'slotpick' + ++adventure.slotPairSequence;
   opts.forEach((o, k) =>
-    level().items.push({
+    currentLevel().items.push({
       i: cell,
       kind: 'rune',
       altar: true,
@@ -363,7 +376,7 @@ export function openSlot(cell: number): void {
       taken: false,
     }),
   );
-  adv.runState.slotPend = grp;
+  adventure.runState.slotPend = grp;
   msg(say('<b style="color:#ffe3a0">{ }</b>空の枠を手にした。どの枠を開けるか、選ぶ。'));
 }
 

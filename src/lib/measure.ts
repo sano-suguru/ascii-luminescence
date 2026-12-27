@@ -1,15 +1,15 @@
 // 測る描画：見たい物が、画面にどれだけ写り、手前の物にどれだけ隠されているかを、ゲームの描画そのもので数える（テスト用モードの __test.measure と、見る物を探す findPatches）。
 // 同じカメラで、小さな絵に2回描く。A：全部を描き、見たい物だけ白・ほかは黒。B：見たい物だけを白で描く（ほかの物も、壁の向こうを隠す板も描かない）。
 // 奥行きの比べはふだんの描画と同じなので、何が手前にあっても隠した物として数える。隠す物の一覧は持たない。
-// 見たい物は、描く部品（迷宮の動かない文字・水面・置いた文字）とマスで決める（src/lib/shaders.ts の pickOf）。粒子（塵・火の粉）は透けた小さな光なので、どちらの絵にも描かない。
+// 見たい物は、描く部品（迷宮の動かない文字・水面・置いた文字）とマスで決める。粒子（塵・火の粉）は透けた小さな光なので、どちらの絵にも描かない。
 // 新しい描く部品を場面に足した時は、そのシェーダーも uPick に応える（GLSL_COMMON の pickOf を使う）ようにする。応えない部品は測る時に描かず、結果の unknown に名前が出る
 import { must } from './array.ts';
 import { cullChunks } from './render.ts';
 import { withTestCam } from './loop.ts';
 import { PICK_DYN, PICK_STATIC, PICK_WATER } from './shaders.ts';
-import { gfx, here } from './state.ts';
-import { T } from './three.ts';
-import { blocksWalk, CELL, LQ_BOG, LQ_DEEP, LQ_LAVA, LQ_WATER, MH, MW, NCELL, SF_ICE, TF } from './world.ts';
+import { currentLevel, graphics } from './state.ts';
+import { THREE } from './three.ts';
+import { blocksWalk, CELL, LQ_BOG, LQ_DEEP, LQ_LAVA, LQ_WATER, MAP_HEIGHT, MAP_WIDTH, CELL_COUNT, SF_ICE, TILE_FLOOR } from './world.ts';
 import { tallAt } from './ground.ts';
 import type { Camera, DataTexture, Object3D, WebGLRenderTarget } from 'three';
 
@@ -35,25 +35,25 @@ export interface Measured {
 
 let rt: WebGLRenderTarget | null = null,
   maskTex: DataTexture | null = null;
-const maskData = new Uint8Array(NCELL * 4);
+const maskData = new Uint8Array(CELL_COUNT * 4);
 
 /** 見たい物（マス cells の上の、部品 parts）を、今のカメラ（__test.cam で置いていれば、そのカメラ）で測る。横 w 画素の小さな絵に描く。置いた文字は、最後に描いたフレームの物 */
 export function measure(cells: number[], parts: PickPart[], w = 192): Measured {
-  const renderer = must(gfx.renderer, '描画する部品'),
-    scene = must(gfx.scene, '場面'),
-    U = must(gfx.U, '分け合う値');
-  const h = Math.max(1, Math.round(w / gfx.camera.aspect));
+  const renderer = must(graphics.renderer, '描画する部品'),
+    scene = must(graphics.scene, '場面'),
+    U = must(graphics.uniforms, '分け合う値');
+  const h = Math.max(1, Math.round(w / graphics.camera.aspect));
   if (!rt || rt.width !== w || rt.height !== h) {
     rt?.dispose();
-    rt = new T.WebGLRenderTarget(w, h);
+    rt = new THREE.WebGLRenderTarget(w, h);
   }
   if (!maskTex) {
-    maskTex = new T.DataTexture(maskData, MW, MH, T.RGBAFormat, T.UnsignedByteType);
-    maskTex.magFilter = maskTex.minFilter = T.NearestFilter;
+    maskTex = new THREE.DataTexture(maskData, MAP_WIDTH, MAP_HEIGHT, THREE.RGBAFormat, THREE.UnsignedByteType);
+    maskTex.magFilter = maskTex.minFilter = THREE.NearestFilter;
   }
   const bits = parts.reduce((a, p) => a | PICK_PARTS[p], 0);
   maskData.fill(0);
-  for (const c of cells) if (c >= 0 && c < NCELL) maskData[c * 4] = bits;
+  for (const c of cells) if (c >= 0 && c < CELL_COUNT) maskData[c * 4] = bits;
   maskTex.needsUpdate = true;
   U.uPickMask.value = maskTex;
 
@@ -66,17 +66,17 @@ export function measure(cells: number[], parts: PickPart[], w = 192): Measured {
   };
   const answers = (o: Object3D) => {
     const m: unknown = 'material' in o ? o.material : null;
-    return m instanceof T.ShaderMaterial && m.uniforms['uPick'] === U.uPick;
+    return m instanceof THREE.ShaderMaterial && m.uniforms['uPick'] === U.uPick;
   };
   const objs: Object3D[] = [];
   scene.traverse((o) => {
-    if (o instanceof T.Mesh || o instanceof T.Points || o instanceof T.Line || o instanceof T.Sprite) objs.push(o);
+    if (o instanceof THREE.Mesh || o instanceof THREE.Points || o instanceof THREE.Line || o instanceof THREE.Sprite) objs.push(o);
   });
   const px = new Uint8Array(w * h * 4),
     count = (mode: 1 | 2): Uint8Array => {
       for (const o of objs) {
-        if (o === gfx.occMesh) show(o, mode === 1 && o.visible);
-        else if (o instanceof T.Points) show(o, false);
+        if (o === graphics.occlusionMesh) show(o, mode === 1 && o.visible);
+        else if (o instanceof THREE.Points) show(o, false);
         else if (!answers(o)) {
           if (mode === 1 && o.visible) unknown.push(o.name || o.type);
           show(o, false);
@@ -85,15 +85,15 @@ export function measure(cells: number[], parts: PickPart[], w = 192): Measured {
       U.uPick.value = mode;
       renderer.setRenderTarget(rt);
       renderer.clear();
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- gfx.camera の TS の側の型は、TS が使う欄だけ（本物は three.js のカメラ）
-      renderer.render(scene, gfx.camera as unknown as Camera);
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- graphics.camera の TS の側の型は、TS が使う欄だけ（本物は three.js のカメラ）
+      renderer.render(scene, graphics.camera as unknown as Camera);
       renderer.readRenderTargetPixels(must(rt), 0, 0, w, h, px);
       const on = new Uint8Array(w * h);
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) on[(h - 1 - y) * w + x] = (px[(y * w + x) * 4] ?? 0) > 127 ? 1 : 0;
       return on;
     };
   const bg = scene.background,
-    cc = new T.Color(),
+    cc = new THREE.Color(),
     ca = renderer.getClearAlpha();
   renderer.getClearColor(cc);
   let a: Uint8Array, b: Uint8Array;
@@ -136,26 +136,25 @@ export function measure(cells: number[], parts: PickPart[], w = 192): Measured {
 const KINDS: Record<string, { parts: PickPart[]; is: (i: number) => boolean; lookY?: number }> = {
   water: { parts: ['water'], is: (i) => liquid(i) === LQ_WATER || liquid(i) === LQ_DEEP },
   deep: { parts: ['water'], is: (i) => liquid(i) === LQ_DEEP },
-  river: { parts: ['water'], is: (i) => (liquid(i) === LQ_WATER || liquid(i) === LQ_DEEP) && (lv().flow[i] ?? 0) > 0 },
+  river: { parts: ['water'], is: (i) => (liquid(i) === LQ_WATER || liquid(i) === LQ_DEEP) && (currentLevel().flow[i] ?? 0) > 0 },
   lava: { parts: ['static'], is: (i) => liquid(i) === LQ_LAVA },
   bog: { parts: ['static'], is: (i) => liquid(i) === LQ_BOG },
-  ice: { parts: ['static'], is: (i) => lv().surface[i] === SF_ICE },
+  ice: { parts: ['static'], is: (i) => currentLevel().surface[i] === SF_ICE },
   tall: { parts: ['static'], is: (i) => tallAt(i) },
   light: { parts: ['dyn'], is: (i) => lightCells().has(i), lookY: 1 },
 };
 export const PATCH_KINDS = Object.keys(KINDS);
-const lv = () => must(here.D, '今の階 here.D'),
-  liquid = (i: number) => lv().liquid[i] ?? 0;
+const liquid = (i: number) => currentLevel().liquid[i] ?? 0;
 /** 灯りのある備品のマスと、そのまわりの8マス（壁の灯りは、壁の前の床のマスに描くことがある） */
 const lightCells = () => {
   const out = new Set<number>();
-  for (const f of lv().fixtures)
+  for (const f of currentLevel().fixtures)
     if (f.li >= 0)
       for (let dz = -1; dz <= 1; dz++)
         for (let dx = -1; dx <= 1; dx++) {
           const x = Math.floor(f.x / CELL) + dx,
             z = Math.floor(f.z / CELL) + dz;
-          if (x >= 0 && z >= 0 && x < MW && z < MH) out.add(z * MW + x);
+          if (x >= 0 && z >= 0 && x < MAP_WIDTH && z < MAP_HEIGHT) out.add(z * MAP_WIDTH + x);
         }
   return out;
 };
@@ -171,12 +170,12 @@ export interface Patch {
 export function findPatches(kind: string, max = 8): { parts: PickPart[]; lookY: number; patches: Patch[] } | null {
   const k = Object.hasOwn(KINDS, kind) ? KINDS[kind] : undefined;
   if (!k) return null;
-  const want = new Uint8Array(NCELL);
-  for (let i = 0; i < NCELL; i++) if (k.is(i)) want[i] = 1;
-  const seen = new Uint8Array(NCELL),
+  const want = new Uint8Array(CELL_COUNT);
+  for (let i = 0; i < CELL_COUNT; i++) if (k.is(i)) want[i] = 1;
+  const seen = new Uint8Array(CELL_COUNT),
     patches: Patch[] = [];
-  const walkable = (i: number) => lv().tile[i] === TF && !lv().solid.has(i) && !blocksWalk(liquid(i));
-  for (let s = 0; s < NCELL; s++) {
+  const walkable = (i: number) => currentLevel().tile[i] === TILE_FLOOR && !currentLevel().solid.has(i) && !blocksWalk(liquid(i));
+  for (let s = 0; s < CELL_COUNT; s++) {
     if (!want[s] || seen[s]) continue;
     const cells: number[] = [],
       q = [s],
@@ -185,14 +184,14 @@ export function findPatches(kind: string, max = 8): { parts: PickPart[]; lookY: 
     while (q.length) {
       const i = must(q.pop());
       cells.push(i);
-      const x = i % MW,
-        z = (i / MW) | 0;
+      const x = i % MAP_WIDTH,
+        z = (i / MAP_WIDTH) | 0;
       for (let dz = -1; dz <= 1; dz++)
         for (let dx = -1; dx <= 1; dx++) {
           const nx = x + dx,
             nz = z + dz,
-            j = nz * MW + nx;
-          if ((!dx && !dz) || nx < 0 || nz < 0 || nx >= MW || nz >= MH) continue;
+            j = nz * MAP_WIDTH + nx;
+          if ((!dx && !dz) || nx < 0 || nz < 0 || nx >= MAP_WIDTH || nz >= MAP_HEIGHT) continue;
           if (want[j]) {
             if (!seen[j]) {
               seen[j] = 1;
@@ -201,8 +200,8 @@ export function findPatches(kind: string, max = 8): { parts: PickPart[]; lookY: 
           } else if (walkable(j)) shore.add(j);
         }
     }
-    const cx = cells.reduce((a, i) => a + (i % MW), 0) / cells.length,
-      cz = cells.reduce((a, i) => a + ((i / MW) | 0), 0) / cells.length;
+    const cx = cells.reduce((a, i) => a + (i % MAP_WIDTH), 0) / cells.length,
+      cz = cells.reduce((a, i) => a + ((i / MAP_WIDTH) | 0), 0) / cells.length;
     patches.push({
       size: cells.length,
       center: [+((cx + 0.5) * CELL).toFixed(2), +((cz + 0.5) * CELL).toFixed(2)],

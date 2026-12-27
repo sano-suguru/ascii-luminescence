@@ -1,24 +1,13 @@
 #!/usr/bin/env node
-// 「同じ世界」とオンライン（src/lib/online.ts・echo.ts・trace.ts）のテスト。API は手元の本物の実行環境（workerd）と、空の仮のデータベース（tools/api.mjs）。
-// ページが呼ぶ /api/v1/… を、ここで受けて、API へ回す・遅らせる・切る・壊れた答えを返す・答えない、を切り替える（net.way）。
-// 1. つなぐかを選ぶまで、何も問い合わせない。つながらなくても、待たずに入れて遊べる。倒れた記録は端末に残る。
-// 2. 同じ週なら、解放の具合が違う人でも、同じ形・同じ生き物・同じ落とし物の迷宮になる。
-// 3. つながると、残してあった記録を送る。ほかの人には、残り火・最期の跡・書き置きが見える。違う形の階の物と、壁の中の物は出ない。
-//    残り火と書き置きがあっても、触れない間は、生き物の動きが変わらない（乱数の並びに触らない）。
-// 4. 残り火に触れると経験が入り、仇が現れ、討つと遺した物を受け取る。書き置きに「助かった」を付けられる。どちらも書いた人に届き、タイトルに出る。
-// 5. メニューから書き置きを残せる。英語で開いた人には、英語で出る。
-// 6. 中断して続けても、同じ世界のまま（済ませた残り火から、もう一度は受け取れない）。
-// 7. 壊れた答え・大きすぎる答え・答えない時も、エラーを出さず、ふつうに入れる。「切る」なら何も問い合わせない。
-//    遅れて届く時は、待たせずに入れて、届いた時に残り火と書き置きが出る。
-// 8. 自分の記録を消すと、サーバーから消え、番号が変わる。
+// 実際の保存処理を通したまま応答の遅れや故障を再現するため、ページとローカルの API の間で通信を切り替える。
 import { startApi } from '../tools/api.mjs';
+import { MAP_WIDTH, CELL, cellCenter } from '../src/lib/world.ts';
 import { decode } from '../src/lib/save.ts';
 import { weekOf, weekSeed } from '../src/lib/wire.ts';
 import { advance, newPage, openTest, withBrowser } from './lib.mjs';
 
 const errs = [],
-  W = weekOf(Date.now()),
-  MW = 70,
+  week = weekOf(Date.now()),
   pid = (n) => `online-test-player-${n}`,
   api = await startApi({ page: false }),
   post = async (path, body) => {
@@ -91,7 +80,7 @@ try {
     await click(a.pg, '#worldBack');
     await enter(a.pg, 'worldOn');
     const wa = await shape(a.pg);
-    must(wa.s.seed === weekSeed(W), `1：週のシードで始まらない（${wa.s.seed}）`);
+    must(wa.s.seed === weekSeed(week), `1：週のシードで始まらない（${wa.s.seed}）`);
     await until('1：つながらないと分かる', async () => (await echoes(a.pg)).link === 'down');
     await advance(a.pg, 3);
     await a.pg.evaluate(() => {
@@ -114,20 +103,23 @@ try {
     const quiet = await st(p.pg);
     /** 今の階の、ほかの人の物を置ける床 */
     const freeCells = (pg) =>
-      pg.evaluate((MW) => {
-        const s = __test.state().pos,
-          [sx, sz] = dbg.info().stairsPos ?? [0, 0],
-          out = [];
-        for (const r of __test.rooms())
-          for (let dz = -3; dz <= 3; dz++)
-            for (let dx = -3; dx <= 3; dx++) {
-              const i = (Math.floor(r.z / 2) + dz) * MW + Math.floor(r.x / 2) + dx,
-                c = __test.cell(i);
-              if (!c.floor || c.water || c.lava || c.bog || Math.hypot(c.x - s[0], c.z - s[1]) < 12) continue;
-              if (Math.hypot(c.x - sx, c.z - sz) > 5) out.push(i);
-            }
-        return out;
-      }, MW);
+      pg.evaluate(
+        ({ width, cellSize }) => {
+          const s = __test.state().pos,
+            [sx, sz] = dbg.info().stairsPos ?? [0, 0],
+            out = [];
+          for (const r of __test.rooms())
+            for (let dz = -3; dz <= 3; dz++)
+              for (let dx = -3; dx <= 3; dx++) {
+                const i = (Math.floor(r.z / cellSize) + dz) * width + Math.floor(r.x / cellSize) + dx,
+                  c = __test.cell(i);
+                if (!c.floor || c.water || c.lava || c.bog || Math.hypot(c.x - s[0], c.z - s[1]) < 12) continue;
+                if (Math.hypot(c.x - sx, c.z - sz) > 5) out.push(i);
+              }
+          return out;
+        },
+        { width: MAP_WIDTH, cellSize: CELL },
+      );
     const free = await freeCells(p.pg);
     must(free.length > 20, `3：物を置ける床が足りない（${free.length}。テストの前提が崩れた）`);
     // 主のいる支道（主に倒された残り火を置く）
@@ -144,21 +136,22 @@ try {
       lairCell = (await freeCells(p.pg))[0];
     await p.pg.close();
     const spot = free[0],
-      far = free.find((i) => Math.hypot((i % MW) - (spot % MW), Math.floor(i / MW) - Math.floor(spot / MW)) > 4) ?? free.at(-1),
-      at = (i) => [((i % MW) + 0.5) * 2, (Math.floor(i / MW) + 0.5) * 2],
+      far =
+        free.find((i) => Math.hypot((i % MAP_WIDTH) - (spot % MAP_WIDTH), Math.floor(i / MAP_WIDTH) - Math.floor(spot / MAP_WIDTH)) > 4) ??
+        free.at(-1),
       h = wa.e.shape,
-      trace = { p: Array.from({ length: 40 }, (_, k) => [at(spot)[0] * 10 - 40 + k, at(spot)[1] * 10]).flat(), a: [] };
-    const E = { week: W, place: 'd1', h, cell: spot, by: 'k', gift: 'fire', lv: 3, trace },
-      N = { week: W, place: 'd1', h, cell: far, t: 0, w: 0 };
+      trace = { p: Array.from({ length: 40 }, (_, k) => [cellCenter(spot)[0] * 10 - 40 + k, cellCenter(spot)[1] * 10]).flat(), a: [] };
+    const ember = { week, place: 'd1', h, cell: spot, by: 'k', gift: 'fire', lv: 3, trace },
+      note = { week, place: 'd1', h, cell: far, t: 0, w: 0 };
     const put = async (path, b) => {
       const r = await post(path, b);
       must(r.status === 200, `3：${path} を送れない（${JSON.stringify(r)}。テストの前提が崩れた）`);
     };
-    await put('/ember', { ...E, pid: pid(11) });
-    await put('/ember', { ...E, pid: pid(12), h: (h ^ 1) >>> 0 });
-    await put('/ember', { ...E, pid: pid(13), cell: 0 });
-    await put('/note', { ...N, pid: pid(11) });
-    await put('/ember', { ...E, pid: pid(14), place: lair.place, h: lair.shape, cell: lairCell, by: 'lord' });
+    await put('/ember', { ...ember, pid: pid(11) });
+    await put('/ember', { ...ember, pid: pid(12), h: (h ^ 1) >>> 0 });
+    await put('/ember', { ...ember, pid: pid(13), cell: 0 });
+    await put('/note', { ...note, pid: pid(11) });
+    await put('/ember', { ...ember, pid: pid(14), place: lair.place, h: lair.shape, cell: lairCell, by: 'lord' });
 
     // 3. つながる。残してあった記録が届く（API は世界を5分覚えるので、ここで初めて読む）
     a.net.way = 'ok';
@@ -178,8 +171,8 @@ try {
     must(moves(busy) === moves(quiet), `3：残り火と書き置きがあると、生き物の動きが変わった\n  ${moves(quiet)}\n  ${moves(busy)}`);
 
     // 4. 触れて、討つ
-    const [ex, ez] = at(spot),
-      [nx, nz] = at(far);
+    const [ex, ez] = cellCenter(spot),
+      [nx, nz] = cellCenter(far);
     await b.pg.evaluate(
       ([x, z]) => {
         dbg.god(true);
@@ -216,7 +209,7 @@ try {
     await advance(b.pg, 0.8);
     must((await echoes(b.pg)).notes[0]?.thanks === 1, '4：「助かった」が1回だけ付かない');
     await until('4：印を送る', async () => (await echoes(b.pg)).out === 0);
-    const got = await post('/world', { pid: pid(11), week: W });
+    const got = await post('/world', { pid: pid(11), week });
     must(got.body.thanks === 1 && got.body.avenged === 1, `4：書いた人に届かない（${JSON.stringify(got.body).slice(0, 200)}）`);
     const w11 = await player(11, { on: '1' });
     await until('4：書いた人のタイトルに出る', async () => {
@@ -229,7 +222,7 @@ try {
     await b.pg.evaluate((k) => dbg.branch(k, 2), lordAt);
     await advance(b.pg, 0.2);
     const lord0 = (await st(b.pg)).monsters.length,
-      [lx, lz] = at(lairCell);
+      [lx, lz] = cellCenter(lairCell);
     await b.pg.evaluate(([x, z]) => dbg.step(x, z), [lx, lz]);
     await advance(b.pg, 0.1);
     const e5 = await echoes(b.pg);
@@ -265,13 +258,13 @@ try {
     await advance(b.pg, 0.5);
     const kept = decode(await b.pg.evaluate(() => localStorage.getItem('al_run')));
     must(
-      kept?.week === W && kept.echo.some((k) => k.startsWith('d')),
+      kept?.week === week && kept.echo.some((k) => k.startsWith('d')),
       `6：保存に、週と済ませた事が入らない（${JSON.stringify([kept?.week, kept?.echo])}）`,
     );
     await openTest(b.pg, base, 'save=1&dev=1');
     await click(b.pg, '#cont');
     await advance(b.pg, 0.5);
-    must((await echoes(b.pg)).week === W, '6：続きから遊ぶと、同じ世界でなくなった');
+    must((await echoes(b.pg)).week === week, '6：続きから遊ぶと、同じ世界でなくなった');
     await until('6：続けた後も、残り火が届く', async () => (await echoes(b.pg)).embers.some((e) => e.by === 'k'));
     await b.pg.evaluate(([x, z]) => dbg.step(x, z), [ex, ez]);
     await advance(b.pg, 0.2);
@@ -311,7 +304,7 @@ try {
 
     // 7. 壊れた答え・答えない・切る
     const huge = JSON.stringify({
-      week: W,
+      week,
       embers: Array(9000).fill({ id: 1, place: 'd1', h, cell: spot, by: '<img>', gift: '', lv: 1 }),
       notes: {},
     });

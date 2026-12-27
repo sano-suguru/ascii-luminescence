@@ -1,4 +1,3 @@
-// 名前と説明の表：見た時の説明、罠・伝説の物・主の名前、試しの間の的、部屋の仕掛けの伝言。
 import { type Color, cssOf } from './color.ts';
 import { say, sayTitle } from './lang.ts';
 
@@ -10,7 +9,7 @@ export const lookLine = (
   desc: string | undefined,
 ): string => `<b style="color:${cssOf(col)}">${ch}</b>${sayTitle(name)}<span>${say(String(desc))}</span>`;
 /** 生き物の名前（色付き、文字を添えて） */
-export const mname = (m: { ty: { col: readonly number[]; name: string; ch: string } }): string =>
+export const monsterName = (m: { ty: { col: readonly number[]; name: string; ch: string } }): string =>
   say`<span style="color:${cssOf(m.ty.col)}">${m.ty.name}（${m.ty.ch}）</span>`;
 /** 備品の、見た時の説明（[文字, 名前, 説明]） */
 export const FIX_NAMES: Readonly<Record<string, readonly [string, string, string]>> = {

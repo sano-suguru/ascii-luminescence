@@ -1,29 +1,23 @@
-// 火と術の跡を描く（drawFire・drawFrozen・addBolt・addRipple・wakeOf・sparkCrown・shockRise・drawBoltFx・drawZones・drawWave）：
-// 燃えているマスの炎、凍らせた水、たどれる稲妻（ぎざぎざの線がちらつき、遅れて落ちる稲妻を順に起こす。水を伝わる雷は、水面を這う線と、水面に広がる輪と、足元から上る火花）、
-// 水の中を歩く物の足元に広がる輪、当たった生き物の頭の火花の輪、床の目印と魔法の場、剣が飛ばす風の刃。毎フレーム、世界の中に文字を置き（dyn）、粒子を出す（spawn）。
-// 状態の入れ物 blaze（火）・fight（稲妻・目印）・vfx（稲妻の光り）・player・gfx（カメラの位置。読むだけ）に頼る。呼ぶのは描画（src/lib/loop.ts の tick と
-// src/lib/fixtures.ts の drawRunesWorld）と、稲妻を出す処理（src/lib/combat.ts）。
-// 見た目の乱数 mr() を引く順番を変えると、同じシードでも違う見た目になるので、順番を変えないこと。
 import { must, nth } from './array.ts';
 import { aimOrigin, handUp } from './aim.ts';
-import { G } from './glyphs.ts';
+import { glyphIndex } from './glyphs.ts';
 import { vmGlyph, vmGlyphS } from './hands.ts';
 import { ceilAt } from './lightmap.ts';
 import { jagged } from './math.ts';
-import { dyn, spawn } from './particles.ts';
-import { mpick, mr } from './random.ts';
+import { addDynamicGlyph, spawn } from './particles.ts';
+import { pickVisual, visualRandom } from './random.ts';
 import { clamp } from './rng.ts';
-import { elemCol } from './runes.ts';
-import { type Bolt, type Mob, type Monster, type Proj, blaze, fight, gfx, here, player, vfx } from './state.ts';
-import { CELL, LQ_DEEP, LQ_WATER, MW, cpos } from './world.ts';
+import { elementColor } from './runes.ts';
+import { type Bolt, type Mob, type Monster, type Projectile, blaze, fight, graphics, currentLocation, player, vfx } from './state.ts';
+import { CELL, LQ_DEEP, LQ_WATER, MAP_WIDTH, cellCenter } from './world.ts';
 
 /** 燃えているマスの炎（34 より遠いマスは描かない。ときどき火の粉を出す） */
 export function drawFire(t: number, dt: number): void {
   for (const i of blaze.burning) {
     const f = blaze.fire[i] ?? NaN;
     if (f <= 0) continue;
-    const x0 = ((i % MW) + 0.5) * CELL,
-      z0 = (((i / MW) | 0) + 0.5) * CELL;
+    const x0 = ((i % MAP_WIDTH) + 0.5) * CELL,
+      z0 = (((i / MAP_WIDTH) | 0) + 0.5) * CELL;
     if (Math.hypot(x0 - player.x, z0 - player.z) > 34) continue;
     let h = Math.sin(i * 12.9898) * 43758.5453;
     h -= Math.floor(h);
@@ -32,27 +26,27 @@ export function drawFire(t: number, dt: number): void {
         ox = Math.sin(k * 2.3 + h * 9) * 0.6,
         oz = Math.cos(k * 1.7 + h * 7) * 0.6,
         b = 2.8 * (1 - q) * f;
-      dyn(
+      addDynamicGlyph(
         x0 + ox,
         0.12 + q * 1.3 * f,
         z0 + oz,
-        G(k % 3 === 0 ? '^' : k % 3 === 1 ? '*' : "'"),
+        glyphIndex(k % 3 === 0 ? '^' : k % 3 === 1 ? '*' : "'"),
         0.5 * (1 - q * 0.6) * (0.5 + f * 0.5),
         b * 1.0,
         b * 0.45 * (1 - q),
         b * 0.12 * (1 - q) * (1 - q),
       );
     }
-    if (mr() < dt * 6 * f)
+    if (visualRandom() < dt * 6 * f)
       spawn(
-        x0 + (mr() - 0.5) * 1.4,
+        x0 + (visualRandom() - 0.5) * 1.4,
         0.3,
-        z0 + (mr() - 0.5) * 1.4,
-        (mr() - 0.5) * 0.4,
-        0.9 + mr() * 1.2,
-        (mr() - 0.5) * 0.4,
-        1.2 + mr() * 1.6,
-        G(mpick(['.', "'", '*'])),
+        z0 + (visualRandom() - 0.5) * 1.4,
+        (visualRandom() - 0.5) * 0.4,
+        0.9 + visualRandom() * 1.2,
+        (visualRandom() - 0.5) * 0.4,
+        1.2 + visualRandom() * 1.6,
+        glyphIndex(pickVisual(['.', "'", '*'])),
         0.1,
         2.8,
         1.4,
@@ -72,24 +66,24 @@ export const ICE_CRACK = 10;
  */
 export function iceCrackKey(i: number, a: number, b: number): number {
   // 行の端のマスの横は、隣の行のマスではなく、凍っていない所と見る
-  const x = i % MW,
+  const x = i % MAP_WIDTH,
     edge =
       (a === 0 && (x === 0 || !blaze.frozen.has(i - 1))) ||
-      (a === ICE_N - 1 && (x === MW - 1 || !blaze.frozen.has(i + 1))) ||
-      (b === 0 && !blaze.frozen.has(i - MW)) ||
-      (b === ICE_N - 1 && !blaze.frozen.has(i + MW));
+      (a === ICE_N - 1 && (x === MAP_WIDTH - 1 || !blaze.frozen.has(i + 1))) ||
+      (b === 0 && !blaze.frozen.has(i - MAP_WIDTH)) ||
+      (b === ICE_N - 1 && !blaze.frozen.has(i + MAP_WIDTH));
   let h = Math.sin(i * 12.9898 + a * 78.233 + b * 37.719) * 43758.5453;
   h -= Math.floor(h);
   return (edge ? 0 : 0.5) + h * 0.5;
 }
 /**
- * 凍らせた水（30 より遠いマスは描かない）：1マスに ICE_N×ICE_N の氷の文字（# と + を互い違いに）を床に寝かせて並べ、青白く少し光らせる（下の水面は描かない。src/lib/build.ts の updateWaterCell）。
+ * 凍らせた水（30 より遠いマスは描かない）：1マスに ICE_N×ICE_N の氷の文字（# と + を互い違いに）を床に寝かせて並べ、青白く少し光らせる（下の水面は描かない）。
  * 解けるまでの残りが ICE_CRACK 秒を切ると、縁の側から順に文字がひび（/ と \）に変わり、ひびの割合は 1 から 残り/ICE_CRACK を引いた物
  */
 export function drawFrozen(t: number): void {
   const step = CELL / ICE_N;
   for (const [i, f] of blaze.frozen) {
-    const [x, z] = cpos(i);
+    const [x, z] = cellCenter(i);
     if (Math.hypot(x - player.x, z - player.z) > 30) continue;
     const crack = 1 - f.t / ICE_CRACK;
     for (let a = 0; a < ICE_N; a++)
@@ -98,13 +92,13 @@ export function drawFrozen(t: number): void {
           pz = z + (b - (ICE_N - 1) / 2) * step,
           sh = 0.85 + 0.15 * Math.sin(t * 1.6 + px * 1.3 + pz * 0.9);
         if (crack > 0 && iceCrackKey(i, a, b) < crack)
-          dyn(px, 0.07, pz, G((a + b) % 2 ? '/' : '\\'), 0.44, 0.45 * sh, 0.7 * sh, 1.05 * sh, 1);
-        else dyn(px, 0.07, pz, G((a + b) % 2 ? '+' : '#'), 0.44, 0.62 * sh, 0.82 * sh, 1.12 * sh, 1);
+          addDynamicGlyph(px, 0.07, pz, glyphIndex((a + b) % 2 ? '/' : '\\'), 0.44, 0.45 * sh, 0.7 * sh, 1.05 * sh, 1);
+        else addDynamicGlyph(px, 0.07, pz, glyphIndex((a + b) % 2 ? '+' : '#'), 0.44, 0.62 * sh, 0.82 * sh, 1.12 * sh, 1);
       }
   }
 }
 
-/** 水面を這う雷の高さ（水面 gfx.waterMesh は 0.06） */
+/** 水面を這う雷の高さ（水面 graphics.waterMesh は 0.06） */
 export const WATER_ZAP_Y = 0.1;
 /** a から b への稲妻の見た目を足す（style は 'thunder'（書かなければこれ）・'fire'・'ice'・水面を這う雷 'water' など。雷は大きく揺れ、長く残る） */
 export function addBolt(
@@ -137,11 +131,11 @@ export function addBolt(
         x,
         WATER_ZAP_Y,
         z,
-        (mr() - 0.5) * 0.6,
-        0.9 + 0.9 * mr(),
-        (mr() - 0.5) * 0.6,
-        0.22 + 0.1 * mr(),
-        G(mpick(["'", '|', '.'])),
+        (visualRandom() - 0.5) * 0.6,
+        0.9 + 0.9 * visualRandom(),
+        (visualRandom() - 0.5) * 0.6,
+        0.22 + 0.1 * visualRandom(),
+        glyphIndex(pickVisual(["'", '|', '.'])),
         0.1,
         (col[0] ?? 0) * 2.4,
         (col[1] ?? 0) * 2.4,
@@ -200,7 +194,16 @@ function drawBurst(f: Bolt): void {
         y = up ? f.a[1] + Math.sin(a) * r : 0.08,
         z = up ? f.a[2] - Math.sin(cam) * side : f.a[2] + Math.sin(a) * r;
       if (y < 0.06) continue;
-      dyn(x, y, z, G(chars.charAt(i % chars.length)), up ? 0.24 : 0.2, (c[0] ?? 0) * bb, (c[1] ?? 0) * bb, (c[2] ?? 0) * bb);
+      addDynamicGlyph(
+        x,
+        y,
+        z,
+        glyphIndex(chars.charAt(i % chars.length)),
+        up ? 0.24 : 0.2,
+        (c[0] ?? 0) * bb,
+        (c[1] ?? 0) * bb,
+        (c[2] ?? 0) * bb,
+      );
     }
   }
 }
@@ -210,7 +213,7 @@ const WAKE_COL = [0.25, 0.55, 0.9] as const,
   WAKE_MAX = 20;
 /**
  * 水面の (x, z) から、大きさ s（生き物の scale。プレイヤーは小さめに 0.5）の物が歩いた輪を足す。
- * 雷の輪（'ripple'）と違う種類 'wake' にして、src/lib/combat.ts の waterShock が雷を伝えるかの判定に数えない
+ * 雷の輪（'ripple'）と違う種類 'wake' にして、waterShock が雷を伝えるかの判定に数えない
  */
 export function addWake(x: number, z: number, s: number): void {
   const r = Math.min(2.2, 0.6 + 0.5 * s);
@@ -234,23 +237,23 @@ export function addWake(x: number, z: number, s: number): void {
 }
 /**
  * 生き物 m が、歩きの位相が w0 から今の m.walk まで進んだ間に、水の上を歩いた道のり（0.5 + 0.4 x scale。魚は 1.5）ごとに輪を出す
- * （src/lib/loop.ts の tick が、生き物を動かした後に呼ぶ）。倒れた物・飛ぶ物・浮く高さ 0.3 より上の物・うなぎ（潜っている間は、もう輪の粒を出す）・跳ねている魚・
- * まだ浮かび上がっていない深みの物（クラーケン。狙えない間は隠れている物として扱う。src/lib/aim.ts と同じ）は出さない。
+ * （tick が、生き物を動かした後に呼ぶ）。倒れた物・飛ぶ物・浮く高さ 0.3 より上の物・うなぎ（潜っている間は、もう輪の粒を出す）・跳ねている魚・
+ * 照準が合わない浮上前の敵は隠す。
  * マスが視界の外か、24 より遠い時も出さない。体が見えるかは問わない（見えない生き物も、水を渡ると輪で分かる）。乱数は引かない
  */
 export function wakeOf(m: Mob, w0: number): void {
   const ty = m.ty,
-    ci = m.cz * MW + m.cx,
-    lq = here.D?.liquid[ci];
+    ci = m.cz * MAP_WIDTH + m.cx,
+    lq = currentLocation.level?.liquid[ci];
   if (m.walk <= w0 || (lq !== LQ_WATER && lq !== LQ_DEEP)) return;
   if (m.dead || ty.flier || ty.fl > 0.3 || ty.form === 'eel' || m.jump) return;
   if (ty.habitat === 'deep' && (m.rise || 0) < 0.3) return;
-  if (here.fovVis[ci] !== here.fovStamp || Math.hypot(m.x - player.x, m.z - player.z) > 24) return;
-  // m.walk は 1 進むごとに 5.5 ずつ増える（src/lib/monsters.ts の updateMonster・src/lib/ground.ts の updateCritter）
+  if (currentLocation.visibleCellStamps[ci] !== currentLocation.fovStamp || Math.hypot(m.x - player.x, m.z - player.z) > 24) return;
+  // m.walk は 1 進むごとに 5.5 ずつ増える（updateMonster・updateCritter）
   const step = 5.5 * (ty.critter === 'fish' ? 1.5 : 0.5 + 0.4 * ty.scale);
   if (Math.floor(m.walk / step) > Math.floor(w0 / step)) addWake(m.x, m.z, ty.scale);
 }
-/** 水を伝わる雷と水面の輪が広がる速さ（1秒に何進むか。src/lib/combat.ts の waterShock は、輪が届いた敵に雷を走らせる） */
+/** 水を伝わる雷と水面の輪が広がる速さ（1秒に何進むか。waterShock は、輪が届いた敵に雷を走らせる） */
 export const RIPPLE_SPEED = 15;
 
 /** 稲妻が当たった生き物の頭のまわりに、火花の輪を出す（当たって光る時間も 0.3 秒は残す） */
@@ -264,10 +267,10 @@ export function sparkCrown(m: Monster, col: readonly number[]): void {
       cy,
       m.z + Math.sin(a) * 0.3 * m.ty.scale,
       Math.cos(a) * 1.4,
-      1.2 + mr(),
+      1.2 + visualRandom(),
       Math.sin(a) * 1.4,
       0.35,
-      G(mpick(['*', '+', "'"])),
+      glyphIndex(pickVisual(['*', '+', "'"])),
       0.13,
       (col[0] ?? NaN) * 3.2,
       (col[1] ?? NaN) * 3.2,
@@ -283,17 +286,17 @@ export function shockRise(m: Monster, col: readonly number[]): void {
     y0 = (m.y ?? 0) + 0.05;
   m.hitT = Math.max(m.hitT || 0, 0.18);
   for (let q = 0; q < 8; q++) {
-    const a = (q / 8) * Math.PI * 2 + mr() * 0.5,
-      r = (0.15 + 0.2 * mr()) * s;
+    const a = (q / 8) * Math.PI * 2 + visualRandom() * 0.5,
+      r = (0.15 + 0.2 * visualRandom()) * s;
     spawn(
       m.x + Math.cos(a) * r,
       y0,
       m.z + Math.sin(a) * r,
       0,
-      (2.2 + 1.4 * mr()) * s,
+      (2.2 + 1.4 * visualRandom()) * s,
       0,
-      0.3 + 0.12 * mr(),
-      G(q % 3 ? '|' : "'"),
+      0.3 + 0.12 * visualRandom(),
+      glyphIndex(q % 3 ? '|' : "'"),
       0.11,
       (col[0] ?? NaN) * 2.2,
       (col[1] ?? NaN) * 2.2,
@@ -336,22 +339,22 @@ function drawWaterLine(pts: readonly (readonly [number, number, number])[], c: r
       const s = j / n,
         x = p[0] + dx * s,
         z = p[2] + dz * s;
-      dyn(
+      addDynamicGlyph(
         x,
         WATER_ZAP_Y,
         z,
-        G(ch),
+        glyphIndex(ch),
         size,
         (0.45 + 0.55 * (c[0] ?? 0)) * br,
         (0.45 + 0.55 * (c[1] ?? 0)) * br,
         (0.45 + 0.55 * (c[2] ?? 0)) * br,
       );
       if (j % 2 === 0)
-        dyn(
+        addDynamicGlyph(
           x,
           WATER_ZAP_Y + 0.02,
           z,
-          G('~'),
+          glyphIndex('~'),
           size * 1.6,
           (c[0] ?? 0) * br * 0.25,
           (c[1] ?? 0) * br * 0.25,
@@ -365,8 +368,8 @@ function drawWaterLine(pts: readonly (readonly [number, number, number])[], c: r
 
 /** 水面の輪（今の半径に、水のマスの上だけ、輪に沿う向きの文字を並べる。1つの輪に160字まで。少し内側に、薄いもう1つの輪。真ん中が 34 より遠い輪は描かない。歩く輪 'wake' は暗く、文字の間を空ける） */
 function drawRipple(f: Bolt): void {
-  const D = here.D;
-  if (!D) return;
+  const level = currentLocation.level;
+  if (!level) return;
   // 遠い輪は描かない（火の 34 と同じ）
   if (Math.hypot(f.a[0] - player.x, f.a[2] - player.z) - f.amp > 34) return;
   const [fw, rt, up] = handUp(),
@@ -392,17 +395,17 @@ function drawRipple(f: Bolt): void {
       const a = (i / n) * Math.PI * 2,
         x = f.a[0] + Math.cos(a) * r,
         z = f.a[2] + Math.sin(a) * r,
-        ci = Math.floor(z / CELL) * MW + Math.floor(x / CELL),
-        lq = D.liquid[ci];
+        ci = Math.floor(z / CELL) * MAP_WIDTH + Math.floor(x / CELL),
+        lq = level.liquid[ci];
       if (lq !== LQ_WATER && lq !== LQ_DEEP) continue;
       const tx = -Math.sin(a) * 0.1,
         tz = Math.cos(a) * 0.1,
         ch = vmGlyphS(eyeOf([x - tx, WATER_ZAP_Y, z - tz], o, fw, rt, up), eyeOf([x + tx, WATER_ZAP_Y, z + tz], o, fw, rt, up));
-      dyn(
+      addDynamicGlyph(
         x,
         WATER_ZAP_Y + 0.02,
         z,
-        G(ch),
+        glyphIndex(ch),
         0.22,
         (0.3 + 0.7 * (c[0] ?? 0)) * bb,
         (0.3 + 0.7 * (c[1] ?? 0)) * bb,
@@ -416,11 +419,11 @@ function drawRipple(f: Bolt): void {
 function waterBranches(pts: readonly (readonly [number, number, number])[]): (readonly [number, number, number])[][] {
   const out: (readonly [number, number, number])[][] = [];
   for (let b = 0; b < 2 && pts.length > 3; b++) {
-    const i = 1 + Math.floor(mr() * (pts.length - 2)),
+    const i = 1 + Math.floor(visualRandom() * (pts.length - 2)),
       p = nth(pts, i),
       q = nth(pts, Math.min(pts.length - 1, i + 1)),
-      dir = Math.atan2(q[2] - p[2], q[0] - p[0]) + (b ? 1 : -1) * (0.6 + 0.6 * mr()),
-      len = 0.5 + 0.7 * mr();
+      dir = Math.atan2(q[2] - p[2], q[0] - p[0]) + (b ? 1 : -1) * (0.6 + 0.6 * visualRandom()),
+      len = 0.5 + 0.7 * visualRandom();
     out.push(
       jagged(p, [p[0] + Math.cos(dir) * len, WATER_ZAP_Y, p[2] + Math.sin(dir) * len], 0.12).map((v) => [v[0], WATER_ZAP_Y, v[2]] as const),
     );
@@ -458,12 +461,12 @@ export function drawBoltFx(_t: number, dt: number): void {
     const fade = Math.max(0, 1 - f.t / f.life),
       c = f.col;
     if (f.style === 'water') {
-      const br = 2.7 * fade * (0.75 + 0.5 * mr());
+      const br = 2.7 * fade * (0.75 + 0.5 * visualRandom());
       drawWaterLine(f.pts, c, br, 0.24);
       for (const b of f.br || []) drawWaterLine(b, c, br * 0.55, 0.17);
       continue;
     }
-    const br = (f.style === 'thunder' ? 3.2 : 2.2) * fade * (0.75 + 0.5 * mr());
+    const br = (f.style === 'thunder' ? 3.2 : 2.2) * fade * (0.75 + 0.5 * visualRandom());
     for (let k = 0; k + 1 < f.pts.length; k++) {
       const p = nth(f.pts, k),
         q = nth(f.pts, k + 1),
@@ -479,18 +482,18 @@ export function drawBoltFx(_t: number, dt: number): void {
               ? '/'
               : '\\'
           : f.style === 'fire'
-            ? mpick(['^', '~'])
+            ? pickVisual(['^', '~'])
             : f.style === 'ice'
-              ? mpick(['*', '.'])
-              : mpick(['%', '.']);
+              ? pickVisual(['*', '.'])
+              : pickVisual(['%', '.']);
       const n = Math.max(1, Math.round(Math.hypot(dx, dy, dz) / 0.2));
       for (let j = 0; j < n; j++) {
         const s = j / n;
-        dyn(
+        addDynamicGlyph(
           p[0] + dx * s,
           p[1] + dy * s,
           p[2] + dz * s,
-          G(ch),
+          glyphIndex(ch),
           f.style === 'thunder' ? 0.16 : 0.12,
           (c[0] ?? NaN) * br,
           (c[1] ?? NaN) * br,
@@ -514,11 +517,11 @@ export function drawZones(t: number): void {
       c2 = mk.c[2] ?? NaN;
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2 + t * (mk.star ? 1.5 : 0.6);
-      dyn(
+      addDynamicGlyph(
         mk.x + Math.cos(a) * mk.r,
         0.06,
         mk.z + Math.sin(a) * mk.r,
-        G(mk.star ? '+' : '.'),
+        glyphIndex(mk.star ? '+' : '.'),
         0.15,
         c0 * b * 2,
         c1 * b * 2,
@@ -528,23 +531,23 @@ export function drawZones(t: number): void {
       );
     }
     if (!mk.star) continue;
-    dyn(mk.x, 0.08, mk.z, G('*'), 0.3, c0 * 2.5 * b, c1 * 2.5 * b, c2 * 2.5 * b, 0, 0);
+    addDynamicGlyph(mk.x, 0.08, mk.z, glyphIndex('*'), 0.3, c0 * 2.5 * b, c1 * 2.5 * b, c2 * 2.5 * b, 0, 0);
     // 落ちてくる星：天井から、だんだん速く。上に尾を引き、目印の時間が切れる時に床へ着く
     if (mk.t < STAR_FALL) {
       const top = Math.max(3, (ceilAt(mk.x, mk.z) ?? 6) - 0.3),
         y = top * (1 - (1 - mk.t / STAR_FALL) ** 1.7);
-      dyn(mk.x, y + 0.25, mk.z, G('*'), 0.6, 0.6 + c0 * 3.4, 0.6 + c1 * 3.4, 0.6 + c2 * 3.4);
+      addDynamicGlyph(mk.x, y + 0.25, mk.z, glyphIndex('*'), 0.6, 0.6 + c0 * 3.4, 0.6 + c1 * 3.4, 0.6 + c2 * 3.4);
       for (let q = 1; q <= 12; q++) {
         const yy = y + 0.25 + q * 0.26,
           k = 3.2 * (1 - q / 13) ** 1.5;
         if (yy > top + 0.2) break;
-        dyn(mk.x, yy, mk.z, G(q < 7 ? '|' : q < 10 ? "'" : '.'), 0.3 - q * 0.012, c0 * k, c1 * k, c2 * k);
+        addDynamicGlyph(mk.x, yy, mk.z, glyphIndex(q < 7 ? '|' : q < 10 ? "'" : '.'), 0.3 - q * 0.012, c0 * k, c1 * k, c2 * k);
       }
     }
   }
   for (const zn of fight.zones) {
     if (Math.hypot(zn.x - player.x, zn.z - player.z) > 30) continue;
-    const c = elemCol(zn.el),
+    const c = elementColor(zn.el),
       f = Math.min(1, zn.t / 1.5),
       n = Math.round(10 + zn.r * 8);
     for (let k = 0; k < n; k++) {
@@ -553,11 +556,11 @@ export function drawZones(t: number): void {
         b = (zn.el ? 0.9 : 0.35) * f * (0.7 + 0.3 * Math.sin(t * 4 + k * 1.3));
       // 色の無い性質は無い（無ければ、ここで止まる）
       const col = must(c, '魔法の場の色');
-      dyn(
+      addDynamicGlyph(
         zn.x + Math.cos(a) * rr,
         0.05,
         zn.z + Math.sin(a) * rr,
-        G(zn.el === 'fire' ? '^' : zn.el === 'ice' ? '*' : zn.el === 'thunder' ? '/' : zn.el === 'poison' ? '%' : '.'),
+        glyphIndex(zn.el === 'fire' ? '^' : zn.el === 'ice' ? '*' : zn.el === 'thunder' ? '/' : zn.el === 'poison' ? '%' : '.'),
         0.15,
         (col[0] ?? NaN) * b * 1.8,
         (col[1] ?? NaN) * b * 1.8,
@@ -577,10 +580,10 @@ const WAVE_NEAR = [0.3, 2.0, 0.15] as const;
  * 前へ弓なりに反って両端が手前に流れる。真ん中は太く明るく、端は細い。飛ぶほど広がり、薄い尾を引き、終わりに薄れる。突きは細い線。
  * 出たばかりの目の前では暗く、離れるほど明るくする（目の前で明るいと、光のにじみが画面の半分に広がって白く飛ぶ。pnpm glare の「画面」で数える）
  */
-export function drawWave(p: Proj): void {
-  const cam = gfx.camera.position,
+export function drawWave(p: Projectile): void {
+  const cam = graphics.camera.position,
     nearK = clamp((Math.hypot(p.x - cam.x, p.y - cam.y, p.z - cam.z) - WAVE_NEAR[0]) / (WAVE_NEAR[1] - WAVE_NEAR[0]), WAVE_NEAR[2], 1);
-  const c = elemCol(p.sp.elem),
+  const c = elementColor(p.sp.elem),
     v = Math.hypot(p.vx, p.vz) || 1,
     dx = p.vx / v,
     dz = p.vz / v,
@@ -592,11 +595,11 @@ export function drawWave(p: Proj): void {
   if (p.thrust) {
     for (let i = 0; i < 6; i++) {
       const k = i * 0.16;
-      dyn(
+      addDynamicGlyph(
         p.x - dx * k,
         p.y - (p.vy / v) * k,
         p.z - dz * k,
-        G(i === 0 ? '>' : '-'),
+        glyphIndex(i === 0 ? '>' : '-'),
         0.16 - i * 0.015,
         nth(must(c), 0) * WAVE_K * 1.05 * b * (1 - i / 7),
         nth(must(c), 1) * WAVE_K * 1.05 * b * (1 - i / 7),
@@ -634,11 +637,11 @@ export function drawWave(p: Proj): void {
       for (let k = 0; k < rows; k++) {
         const q = pt(s, k * 0.07),
           bb = b * tb * (0.45 + 0.75 * core) * (1 - k * 0.22);
-        dyn(
+        addDynamicGlyph(
           q[0] + ox,
           q[1],
           q[2] + oz,
-          G(g),
+          glyphIndex(g),
           (p.big ? 0.2 : 0.16) * (0.7 + 0.45 * core),
           nth(must(c), 0) * WAVE_K * bb,
           nth(must(c), 1) * WAVE_K * bb,

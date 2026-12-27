@@ -1,12 +1,7 @@
-// 霧と目の慣れ・岩の中か（src/lib/camera.ts の updateAtmosphere・rockAt）の単体テスト。
-// 指紋は、camera-cases.mjs の場合の結果。動きを意図して変えた時や、場合の入力を変えた時は、
-// 変わり方を確かめてから作り直す（何が変わったかは、コミットと PR に書く）。
-// 階は Node で本物の迷宮を生成するので、迷宮の生成を変えると、この指紋も変わる（その時は generate.test.ts の指紋と一緒に作り直す）。
-// テストを .mjs で書くのは、偽の uniform を本物の型に合わせられないため。
 import { describe, expect, it } from 'vitest';
-import { MTYPES } from '../../src/lib/creatures.ts';
-import { gfx, here, player, ui, vfx } from '../../src/lib/state.ts';
-import { CELL, MW, SF_FOLIAGE, TF } from '../../src/lib/world.ts';
+import { MONSTER_TYPES } from '../../src/lib/creatures.ts';
+import { graphics, currentLocation, player, ui, vfx } from '../../src/lib/state.ts';
+import { CELL, MAP_WIDTH, SF_FOLIAGE, TILE_FLOOR } from '../../src/lib/world.ts';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
 import * as F from '../../src/lib/camera.ts';
 import { bodyUnseen } from '../../src/lib/monsters.ts';
@@ -35,14 +30,14 @@ describe('指紋', () => {
 describe('目の慣れ', () => {
   it('見えない生き物・化けている生き物・水に潜ったうなぎ・沼に沈んだ生き物・3 より遠い茂みの中の生き物は、近くにいても明るさに数えない（見える生き物は数える）', async () => {
     const keep = {
-      D: here.D,
-      monsters: here.monsters,
-      fixtures: here.fixtures,
+      D: currentLocation.level,
+      monsters: currentLocation.monsters,
+      fixtures: currentLocation.fixtures,
       x: player.x,
       z: player.z,
       eye: player.eye,
-      U: gfx.U,
-      fp: gfx.finalPass,
+      U: graphics.uniforms,
+      fp: graphics.finalPass,
       expo: vfx.expo,
       flash: vfx.flash,
       gallery: ui.gallery,
@@ -51,17 +46,17 @@ describe('目の慣れ', () => {
       const D = gen(await loadEnv(), 99, PLACES[0]).level;
       // 東へ 5 マス続く床の、西の端に立つ（茂みを東に置くため）
       let pc = 0;
-      while ([0, 1, 2, 3, 4, 5].some((k) => D.tile[pc + k] !== TF)) pc++;
-      Object.assign(here, { D, fixtures: [] });
-      player.x = ((pc % MW) + 0.5) * CELL;
-      player.z = (Math.floor(pc / MW) + 0.5) * CELL;
+      while ([0, 1, 2, 3, 4, 5].some((k) => D.tile[pc + k] !== TILE_FLOOR)) pc++;
+      Object.assign(currentLocation, { level: D, fixtures: [] });
+      player.x = ((pc % MAP_WIDTH) + 0.5) * CELL;
+      player.z = (Math.floor(pc / MAP_WIDTH) + 0.5) * CELL;
       Object.assign(player, { eye: 1.62 });
       Object.assign(ui, { gallery: null });
       const fp = { uniforms: { uExposure: { value: 1 }, uHeat: { value: 0 }, uSwim: { value: 0 } } };
-      Object.assign(gfx, { U: { uFogDen: { value: 0.05 } }, finalPass: fp });
+      Object.assign(graphics, { uniforms: { uFogDen: { value: 0.05 } }, finalPass: fp });
       // 1 フレームだけ進めた露出（同じ所から始める）
       const expoWith = (mons) => {
-        here.monsters = mons;
+        currentLocation.monsters = mons;
         vfx.expo = 1;
         vfx.flash = 0;
         F.updateAtmosphere(0.1);
@@ -73,29 +68,29 @@ describe('目の慣れ', () => {
         return { x, z: player.z, cx: Math.floor(x / CELL), cz: Math.floor(player.z / CELL), ty, ...extra };
       };
       const none = expoWith([]);
-      expect(expoWith([near(MTYPES['P'])])).toBe(none);
-      expect(expoWith([near(MTYPES['r'], { hidden: true })])).toBe(none);
-      const eel = Object.values(MTYPES).find((t) => t.form === 'eel');
+      expect(expoWith([near(MONSTER_TYPES['P'])])).toBe(none);
+      expect(expoWith([near(MONSTER_TYPES['r'], { hidden: true })])).toBe(none);
+      const eel = Object.values(MONSTER_TYPES).find((t) => t.form === 'eel');
       expect(expoWith([near(eel, { surf: 0 })])).toBe(none);
       expect(expoWith([near(eel, { surf: 0.05 })])).toBe(none);
       expect(expoWith([near(eel, { surf: 0.5 })])).not.toBe(none);
       // 沼に沈んだ生き物（浮かび上がる途中の 0.25 まで）は数えず、姿を現したら数える
-      expect(MTYPES['B'].habitat).toBe('bog');
-      expect(expoWith([near(MTYPES['B'], { rise: 0.2 })])).toBe(none);
-      expect(expoWith([near(MTYPES['B'], { rise: 0.6 })])).not.toBe(none);
-      expect(expoWith([near(MTYPES['r'])])).not.toBe(none);
+      expect(MONSTER_TYPES['B'].habitat).toBe('bog');
+      expect(expoWith([near(MONSTER_TYPES['B'], { rise: 0.2 })])).toBe(none);
+      expect(expoWith([near(MONSTER_TYPES['B'], { rise: 0.6 })])).not.toBe(none);
+      expect(expoWith([near(MONSTER_TYPES['r'])])).not.toBe(none);
       // 茂みの中の生き物：3 より遠いと数えず、3 以内なら数える
       const grassAt = (dx) => {
-        const c = near(MTYPES['r'], {}, dx);
-        D.surface[c.cz * MW + c.cx] = SF_FOLIAGE;
+        const c = near(MONSTER_TYPES['r'], {}, dx);
+        D.surface[c.cz * MAP_WIDTH + c.cx] = SF_FOLIAGE;
         return c;
       };
       expect(expoWith([grassAt(4)])).toBe(none);
       expect(expoWith([grassAt(2.5)])).not.toBe(none);
     } finally {
-      Object.assign(here, { D: keep.D, monsters: keep.monsters, fixtures: keep.fixtures });
+      Object.assign(currentLocation, { level: keep.D, monsters: keep.monsters, fixtures: keep.fixtures });
       Object.assign(player, { x: keep.x, z: keep.z, eye: keep.eye });
-      Object.assign(gfx, { U: keep.U, finalPass: keep.fp });
+      Object.assign(graphics, { uniforms: keep.U, finalPass: keep.fp });
       Object.assign(vfx, { expo: keep.expo, flash: keep.flash });
       Object.assign(ui, { gallery: keep.gallery });
     }
@@ -104,25 +99,25 @@ describe('目の慣れ', () => {
 
 describe('描かれない生き物（bodyUnseen。m.visible と目の慣れが使う）', () => {
   it('見えない種類・うなぎ（0.08）・沼の生き物（0.25）・茂み（3）の境', async () => {
-    const keep = { D: here.D };
+    const keep = { D: currentLocation.level };
     try {
       const D = gen(await loadEnv(), 99, PLACES[0]).level;
-      here.D = D;
+      currentLocation.level = D;
       const at = (ty, extra = {}) => ({ x: 0, z: 0, cx: 5, cz: 5, ty, surf: 0, ...extra });
-      const eel = Object.values(MTYPES).find((t) => t.form === 'eel');
-      D.surface[5 * MW + 5] = 0;
-      expect(bodyUnseen(at(MTYPES['r']), 1)).toBe(false);
-      expect(bodyUnseen(at(MTYPES['P']), 1)).toBe(true);
+      const eel = Object.values(MONSTER_TYPES).find((t) => t.form === 'eel');
+      D.surface[5 * MAP_WIDTH + 5] = 0;
+      expect(bodyUnseen(at(MONSTER_TYPES['r']), 1)).toBe(false);
+      expect(bodyUnseen(at(MONSTER_TYPES['P']), 1)).toBe(true);
       expect(bodyUnseen(at(eel, { surf: 0.08 }), 1)).toBe(true);
       expect(bodyUnseen(at(eel, { surf: 0.0801 }), 1)).toBe(false);
-      expect(bodyUnseen(at(MTYPES['B'], { rise: 0.25 }), 1)).toBe(true);
-      expect(bodyUnseen(at(MTYPES['B'], { rise: 0.2501 }), 1)).toBe(false);
-      expect(bodyUnseen(at(MTYPES['B']), 1)).toBe(true);
-      D.surface[5 * MW + 5] = SF_FOLIAGE;
-      expect(bodyUnseen(at(MTYPES['r']), 3)).toBe(false);
-      expect(bodyUnseen(at(MTYPES['r']), 3.01)).toBe(true);
+      expect(bodyUnseen(at(MONSTER_TYPES['B'], { rise: 0.25 }), 1)).toBe(true);
+      expect(bodyUnseen(at(MONSTER_TYPES['B'], { rise: 0.2501 }), 1)).toBe(false);
+      expect(bodyUnseen(at(MONSTER_TYPES['B']), 1)).toBe(true);
+      D.surface[5 * MAP_WIDTH + 5] = SF_FOLIAGE;
+      expect(bodyUnseen(at(MONSTER_TYPES['r']), 3)).toBe(false);
+      expect(bodyUnseen(at(MONSTER_TYPES['r']), 3.01)).toBe(true);
     } finally {
-      here.D = keep.D;
+      currentLocation.level = keep.D;
     }
   });
 });

@@ -1,30 +1,26 @@
-// 生き物の形を作る道具。
-// 形は「文字の点（Glyph）」の配列。描画（src/lib/bodies/draw.ts の drawMonster）が、part ごとに動かして描く。
-// 形を作る時に mr()（見た目の乱数）を引く順番を変えると、同じシードでも違う見た目になるので、順番を変えないこと。
-//
 // 形を作る時の決まりと落とし穴（見た目は pnpm shots <名前> --views の7枚で確かめる）
 // - put（と ell・tube・box）の点の明るさは、面の向きで決まる。光は体に対して前・上・右から当たる（LD）。
 //   なので背中の点は暗くなり、前の明るい点が透けて勝つ。背中で見せたい物（苔など）は、明るさを決めて置く lit にする。
 // - 明るさ b が 1.8 を超える点は、光のにじみで白い塊になる。小さな物（牙・目など）でも、集まると顔が読めなくなる。
 // - 細い文字（, " '）は、濃い文字（% # &）に負けて見えない。色で見せたい面には、濃い文字を混ぜる。
 // - 腕と脚（part が armL・armR・legL・legR）は、歩く時に piv（高さ）と pz（奥行き）の所を軸に回る。どちらも関節（肩・腰）の位置にする。
-//   ずれると、歩く時に体から離れる。ell は軸を受け取らないので、作った点に入れる（見本は beasts.ts の trollForm2 の SHOULDER と armEll）。
-// - 小さな生き物（scale が 0.9 未満）は、描く時に明るさが 1.4 倍になり、照準の先なら、さらに 1.9 倍になる（src/lib/bodies/draw.ts）。
+//   ずれると、歩く時に体から離れる。ell は軸を受け取らないので、作った点に入れる。
+// - 小さな生き物（scale が 0.9 未満）は、描く時に明るさが 1.4 倍になり、照準の先なら、さらに 1.9 倍になる。
 //   図鑑で 1.8 に収まっていても、照準を合わせると白い塊になりうるので、小さな生き物の点は 1.4 くらいまでにし、本物の階で照準を合わせて確かめる（pnpm field <名前>）。
-// - 形の高さを変えたら、頭の上の印の高さ（src/lib/hud.ts の MARK_H）も合わせる（単体テストが、体の一番上より 0.1 から 0.7 上かを確かめる）。
-// - q2・q3 の文字の大きさ S は scale から決まる（小さな生き物は文字が大きく粗い）。細かく作る時は q3({ scale: ty.scale * 1.5 }) のように大きめの scale を渡す。
+// - 形の高さを変えたら、頭の上の印の高さも合わせる（単体テストが、体の一番上より 0.1 から 0.7 上かを確かめる）。
+// - createBodyBuilder・createSolidBodyBuilder の文字の大きさ S は scale から決まる（小さな生き物は文字が大きく粗い）。細かく作る時は createSolidBodyBuilder({ scale: ty.scale * 1.5 }) のように大きめの scale を渡す。
 //   ただし、文字を細かく詰めすぎると、文字が重なって1つずつ読めず、ドット絵のようになる。scale を上げすぎず、点の間は文字の幅の3分の2ほど空け、
 //   本物の階で、遊ぶ距離から文字が読めるかを確かめる（pnpm field <名前>）。
 // - stroke の文字（strokeCh）は、体の向きでの横 x と高さ y の傾きだけで選ぶ（奥行き z は見ない）。前へ伸びる線を少し上へ傾けると / が並び、
 //   横から見ると櫛や羽に見える。細い線に見せたい時は、傾きを横の半分より小さくして - にするか、lit で文字を決めて置く。
 // - 脚の形で、生き物の種類の見え方が変わる。ひざを高く上げて外へ広く開くと蜘蛛に、すねを真下へ下ろすと箱を柱で支えた台に見える
-//   （虫は、ひざを胴の高さまでにし、すねを外へ傾ける。前の脚は前へ、後ろの脚は後ろへ。見本は small.ts のギタイムシ crabForm）。
-// - コメントの文字も、フォントにある文字だけにする（pnpm check の tests/glyphs.mjs が調べる）。
+//   （虫は、ひざを胴の高さまでにし、すねを外へ傾ける。前の脚は前へ、後ろの脚は後ろへ）。
+// - コメントにもフォントにある文字だけを使う。
 import { nth } from '../array.ts';
 import type { Color } from '../color.ts';
-import { G } from '../glyphs.ts';
+import { glyphIndex } from '../glyphs.ts';
 import { clamp } from '../rng.ts';
-import { mr } from '../random.ts';
+import { visualRandom } from '../random.ts';
 
 export type Vec3 = readonly [number, number, number];
 /** 明るさの順に並べた文字（暗い → 明るい） */
@@ -35,7 +31,7 @@ export interface Glyph {
   x: number;
   y: number;
   z: number;
-  /** 文字の絵の表の番号（G） */
+  /** 文字アトラスの番号。 */
   g: number;
   /** 大きさ */
   s: number;
@@ -70,7 +66,7 @@ export interface Glyph {
   eg?: number | undefined;
   ec?: Color | undefined;
   eb?: number | undefined;
-  /** 体の地の丸（src/lib/bodies/backing.ts が足す） */
+  /** 体の背後を透かさないための地。 */
   back?: boolean | undefined;
   /** 回る物（orbit）の位相のずれ */
   da?: number;
@@ -81,14 +77,14 @@ export type Extra = Partial<
 >;
 /** 形。noExtra は、描画で飾りの点を足さない印 */
 export type Body = Glyph[] & { noExtra?: boolean };
-/** 形を作るのに使う、生き物の種類の値（MTYPES の一部） */
+/** 形を作るのに使う、生き物の種類の値（生き物の種類表から抜粋） */
 export interface BodyType {
   scale: number;
   col: Color;
 }
 
 /** 点を1つ足す（大きさ s・明るさ b をそのまま） */
-export function cpt(
+export function addColoredGlyph(
   pts: Glyph[],
   x: number,
   y: number,
@@ -100,13 +96,15 @@ export function cpt(
   part?: string,
   extra?: Extra,
 ): void {
-  pts.push(Object.assign({ x, y, z, g: G(ch), s, b, part: part || 'body', ph: mr() * 6.28, piv: 0, pz: 0, col }, extra || {}));
+  pts.push(
+    Object.assign({ x, y, z, g: glyphIndex(ch), s, b, part: part || 'body', ph: visualRandom() * 6.28, piv: 0, pz: 0, col }, extra || {}),
+  );
 }
 /** 古い形の点を足す関数（色を持たない点。大きさ s・明るさ b をそのまま） */
 export type Add = (x: number, y: number, z: number, ch: string, s: number, b: number, part?: string, piv?: number, pz?: number) => void;
 export function adder(pts: Glyph[]): Add {
   return (x, y, z, ch, s, b, part, piv, pz) => {
-    pts.push({ x, y, z, g: G(ch), s, b, part: part || 'body', ph: mr() * 6.28, piv: piv || 0, pz: pz || 0 });
+    pts.push({ x, y, z, g: glyphIndex(ch), s, b, part: part || 'body', ph: visualRandom() * 6.28, piv: piv || 0, pz: pz || 0 });
   };
 }
 
@@ -116,7 +114,7 @@ export const strokeCh = (dx: number, dy: number): string =>
 
 type ColorAt = (nx: number, ny: number, nz: number) => Color;
 /** 四つ足などの形の道具（大きさは種類の scale で決まる） */
-export interface Kit2 {
+export interface BodyBuilder {
   S: number;
   pts: Body;
   /** 面の向きで明るさと文字を決める点 */
@@ -138,17 +136,16 @@ export interface Kit2 {
     skip?: (nx: number, ny: number, nz: number) => boolean,
   ) => void;
 }
-/** Kit2 に、管と箱を足した道具 */
-export interface Kit3 extends Kit2 {
+export interface SolidBodyBuilder extends BodyBuilder {
   tube: (a: Vec3, b: Vec3, r0: number, r1: number, ramp: Ramp, col: Color | ColorAt, part?: string, extra?: Extra, bulge?: number) => void;
   box: (c: Vec3, w: number, h: number, d: number, ramp: Ramp, col: Color, part?: string, extra?: Extra) => void;
 }
 
-export function q2(ty: Pick<BodyType, 'scale'>): Kit2 {
+export function createBodyBuilder(ty: Pick<BodyType, 'scale'>): BodyBuilder {
   const S = Math.min(0.36, 0.2 / ty.scale),
     pts: Body = [],
     LD = [0.42, 0.72, 0.55] as const;
-  const put: Kit2['put'] = (x, y, z, nx, ny, nz, ramp, col, part, extra) => {
+  const put: BodyBuilder['put'] = (x, y, z, nx, ny, nz, ramp, col, part, extra) => {
     const l = Math.hypot(nx, ny, nz) || 1,
       d = (nx * LD[0] + ny * LD[1] + nz * LD[2]) / l,
       i = clamp(0.2 + 0.8 * Math.max(0, d), 0, 1);
@@ -158,11 +155,11 @@ export function q2(ty: Pick<BodyType, 'scale'>): Kit2 {
           x,
           y,
           z,
-          g: G(nth(ramp, Math.min(ramp.length - 1, Math.floor(i * ramp.length)))),
+          g: glyphIndex(nth(ramp, Math.min(ramp.length - 1, Math.floor(i * ramp.length)))),
           s: S,
           b: 0.5 + 0.9 * i,
           part: part || 'body',
-          ph: mr() * 6.28,
+          ph: visualRandom() * 6.28,
           piv: 0,
           pz: 0,
           col,
@@ -171,10 +168,15 @@ export function q2(ty: Pick<BodyType, 'scale'>): Kit2 {
       ),
     );
   };
-  const lit: Kit2['lit'] = (x, y, z, ch, s, b, col, part, extra) => {
-    pts.push(Object.assign({ x, y, z, g: G(ch), s: s * S, b, part: part || 'body', ph: mr() * 6.28, piv: 0, pz: 0, col }, extra || {}));
+  const lit: BodyBuilder['lit'] = (x, y, z, ch, s, b, col, part, extra) => {
+    pts.push(
+      Object.assign(
+        { x, y, z, g: glyphIndex(ch), s: s * S, b, part: part || 'body', ph: visualRandom() * 6.28, piv: 0, pz: 0, col },
+        extra || {},
+      ),
+    );
   };
-  const stroke: Kit2['stroke'] = (a, b, col, bri, s, part, extra, step) => {
+  const stroke: BodyBuilder['stroke'] = (a, b, col, bri, s, part, extra, step) => {
     const dx = b[0] - a[0],
       dy = b[1] - a[1],
       dz = b[2] - a[2],
@@ -186,7 +188,7 @@ export function q2(ty: Pick<BodyType, 'scale'>): Kit2 {
       lit(a[0] + dx * f, a[1] + dy * f, a[2] + dz * f, ch, s, bri, col, part, extra);
     }
   };
-  const ell: Kit2['ell'] = (c, rx, ry, rz, ramp, colf, part, step, skip) => {
+  const ell: BodyBuilder['ell'] = (c, rx, ry, rz, ramp, colf, part, step, skip) => {
     const st = step || S * 0.85;
     for (let v = 0.25; v < Math.PI - 0.1; v += st / Math.max(rx, ry)) {
       const sv = Math.sin(v),
@@ -205,10 +207,10 @@ export function q2(ty: Pick<BodyType, 'scale'>): Kit2 {
   return { S, pts, put, lit, stroke, ell };
 }
 
-export function q3(ty: Pick<BodyType, 'scale'>): Kit3 {
-  const H = q2(ty);
+export function createSolidBodyBuilder(ty: Pick<BodyType, 'scale'>): SolidBodyBuilder {
+  const H = createBodyBuilder(ty);
   const { S, put } = H;
-  const tube: Kit3['tube'] = (a, b, r0, r1, ramp, col, part, extra, bulge) => {
+  const tube: SolidBodyBuilder['tube'] = (a, b, r0, r1, ramp, col, part, extra, bulge) => {
     const dx = b[0] - a[0],
       dy = b[1] - a[1],
       dz = b[2] - a[2],
@@ -254,7 +256,7 @@ export function q3(ty: Pick<BodyType, 'scale'>): Kit3 {
       }
     }
   };
-  const box: Kit3['box'] = (c, w, h, d, ramp, col, part, extra) => {
+  const box: SolidBodyBuilder['box'] = (c, w, h, d, ramp, col, part, extra) => {
     const st = S * 0.9;
     for (let x = -w; x <= w + 1e-6; x += st)
       for (let y = -h; y <= h + 1e-6; y += st)

@@ -1,4 +1,3 @@
-// 階に、歩いて行けない所が無いか（調べ方は tests/reach.mjs。ブラウザの tests/levels.mjs と同じ決まり）
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { GenEnv } from '../../src/lib/generate.ts';
 import { reachProblems } from '../reach.mjs';
@@ -23,7 +22,7 @@ describe('歩いて行けるか', () => {
     expect(reachProblems({ ...L, stairs: -1, items: [] }, false)).toEqual(['階段が無い']);
     expect(reachProblems({ ...L, stairs: -1, items: [] }, true)).toEqual([]);
   });
-  // ブラウザの tests/levels.mjs（20 シード）と同じ決まり。ここでは少ないシードで、編集のたびに確かめる
+  // 編集ごとに試せるよう、ブラウザと同じ条件でシードを絞る。
   it('始まりの場所から、階段・入口・門・置かれた物まで歩いて行ける（5 シード）', () => {
     const fails: string[] = [];
     for (const seed of [3, 58, 777, 4096, 31337])

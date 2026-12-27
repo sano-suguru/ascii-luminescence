@@ -1,4 +1,3 @@
-// src/lib/ の表と小さな道具の単体テスト（world・light・runes・progress・hands・math・color、title・glyphs・shaders・hud・names・sound など）
 import { lookup, nth } from '../../src/lib/array.ts';
 import { describe, expect, it } from 'vitest';
 import { css } from '../../src/lib/color.ts';
@@ -33,24 +32,24 @@ describe('値が思わず変わっていないか', () => {
   it('迷宮の大きさ・タイル・支道・異界・岩・層ごとの変化', () => {
     const v = [
       W.CELL,
-      W.BASE_H,
+      W.CEILING_HEIGHT,
       W.EYE,
-      W.MW,
-      W.MH,
-      W.NCELL,
-      W.CH_D,
-      W.TW,
-      W.TF,
-      W.TP,
-      W.TC,
-      W.TX,
-      W.NSL,
-      W.NDL,
-      W.PR,
-      W.D4,
+      W.MAP_WIDTH,
+      W.MAP_HEIGHT,
+      W.CELL_COUNT,
+      W.CHASM_DEPTH,
+      W.TILE_WALL,
+      W.TILE_FLOOR,
+      W.TILE_PILLAR,
+      W.TILE_CHASM,
+      W.TILE_CRYSTAL,
+      W.MAX_STATIC_LIGHTS,
+      W.MAX_DYNAMIC_LIGHTS,
+      W.PLAYER_RADIUS,
+      W.CARDINAL_DIRECTIONS,
       W.CHUNK,
-      W.CXN,
-      W.CZN,
+      W.CHUNK_COLUMNS,
+      W.CHUNK_ROWS,
       W.BRANCHES,
       W.REALMS,
       W.ROCKS,
@@ -68,11 +67,11 @@ describe('値が思わず変わっていないか', () => {
   });
   it('特性の値と説明・反応・装備の画面の括弧', () => {
     const texts: string[] = [];
-    for (const k of Object.keys(R.TRAIT_V)) for (const lv of R.TRAIT_LVS) texts.push(lookup(R.TD, k)(lv, '矢'));
+    for (const k of Object.keys(R.TRAIT_VALUES)) for (const lv of R.TRAIT_LVS) texts.push(lookup(R.TRAIT_DESCRIPTIONS, k)(lv, '矢'));
     for (const [, ts] of Object.entries(R.TRAITS))
       for (const t of Object.values(ts)) for (const lv of R.TRAIT_LVS) texts.push(t.name + t.d(lv));
     const v = [
-      R.TRAIT_V,
+      R.TRAIT_VALUES,
       texts,
       R.REACT,
       R.TIER_COL,
@@ -91,7 +90,7 @@ describe('値が思わず変わっていないか', () => {
   });
   it('灯りから見えるマスと、点を照らす灯り（シードで決まる迷宮で）', () => {
     const rnd = mulberry32(5),
-      tile = new Uint8Array(W.NCELL).map(() => nth([0, 1, 1, 1, 2, 3], Math.floor(rnd() * 6)));
+      tile = new Uint8Array(W.CELL_COUNT).map(() => nth([0, 1, 1, 1, 2, 3], Math.floor(rnd() * 6)));
     const lights: Light[] = Array.from({ length: 10 }, () => {
       const L = { x: rnd() * 140, y: rnd() * 3, z: rnd() * 92, rad: 2 + rnd() * 14 };
       return { ...L, vis: computeVis(L, tile) };
@@ -103,7 +102,7 @@ describe('値が思わず変わっていないか', () => {
         x = rnd() * 140,
         y = rnd() * 3,
         z = rnd() * 92;
-      topLights(lights, x, y, z, q % 2 ? rnd() - 0.5 : null, 0.3, 0.2, q % 3 ? Math.floor(rnd() * W.NCELL) : -1, I, Wt, 0);
+      topLights(lights, x, y, z, q % 2 ? rnd() - 0.5 : null, 0.3, 0.2, q % 3 ? Math.floor(rnd() * W.CELL_COUNT) : -1, I, Wt, 0);
       tops.push(Array.from(I), Array.from(Wt));
     }
     expect(fingerprint([lights.map((L) => Array.from(L.vis).join('')), tops])).toEqual(['ab136769', 36222]);
@@ -112,11 +111,11 @@ describe('値が思わず変わっていないか', () => {
 
 describe('特性とルーン', () => {
   it('武器に無い特性の名前は、種類の名前のまま。段が無ければ 0', () => {
-    expect(R.trName('bolt', { k: 'pierce', lv: 1 })).toBe('貫き');
-    expect(R.trName('bolt', { k: 'pull', lv: 1 })).toBe('pull');
-    expect(R.trName('nope', { k: 'count', lv: 1 })).toBe('count');
-    expect(R.TL(null, 'count')).toBe(0);
-    expect(R.tv({ tr: { range: 2 } }, 'range')).toBe(1.35);
+    expect(R.traitName('bolt', { k: 'pierce', lv: 1 })).toBe('貫き');
+    expect(R.traitName('bolt', { k: 'pull', lv: 1 })).toBe('pull');
+    expect(R.traitName('nope', { k: 'count', lv: 1 })).toBe('count');
+    expect(R.traitLevel(null, 'count')).toBe(0);
+    expect(R.traitValue({ tr: { range: 2 } }, 'range')).toBe(1.35);
   });
   it('手のルーンは、使える枠の分だけ数え、空きを除く。保存の形は種類・強い印・特性だけ', () => {
     const H = {
@@ -126,7 +125,7 @@ describe('特性とルーン', () => {
     expect(R.handRunes(H).map((r) => r.type)).toEqual(['fire', 'fire']);
     expect(R.elemCount(H, 'fire')).toBe(2);
     expect(R.elemCount({}, 'fire')).toBe(0);
-    expect(R.serRune({ uid: 0, type: 'orb', traits: [{ k: 'speed', lv: 5 }], named: 'x' })).toEqual({
+    expect(R.serializeRune({ uid: 0, type: 'orb', traits: [{ k: 'speed', lv: 5 }], named: 'x' })).toEqual({
       type: 'orb',
       strong: false,
       traits: [{ k: 'speed', lv: 5 }],
@@ -177,7 +176,7 @@ describe('タイトル・文字の並び・シェーダー・小さな関数：�
       TI.LOGO_ART,
       GL.RUNESET,
       GL.SWAPSET,
-      GL.WG,
+      GL.WALL_GLYPHS,
       GL.RAMP_CH,
       SH.GLSL_COMMON,
       SH.STATIC_VS,
@@ -187,12 +186,12 @@ describe('タイトル・文字の並び・シェーダー・小さな関数：�
       SH.DYN_VS,
       SH.PT_VS,
       SH.PT_FS,
-      SH.DYN_MAX,
-      SH.DUST_N,
-      SH.GAS_N,
-      SH.P_MAX,
-      SH.PT_TOTAL,
-      SH.P0,
+      SH.MAX_DYNAMIC_GLYPHS,
+      SH.DUST_COUNT,
+      SH.MAX_GAS_POINTS,
+      SH.MAX_PARTICLES,
+      SH.MAX_POINTS,
+      SH.PARTICLE_OFFSET,
     ];
     expect(fingerprint(v)).toEqual(['5e406e45', 24720]);
   });
@@ -200,12 +199,12 @@ describe('タイトル・文字の並び・シェーダー・小さな関数：�
     const v = asJson([
       HUD.LIGHT_NAMES,
       HUD.LIGHT_COLS,
-      HUD.MARK_H,
-      HUD.MMC,
-      HUD.MMR,
-      HUD.MCW,
-      HUD.MCH,
-      HUD.MPAD,
+      HUD.MARK_HEIGHTS,
+      HUD.MINIMAP_COLUMNS,
+      HUD.MINIMAP_ROWS,
+      HUD.MINIMAP_CELL_WIDTH,
+      HUD.MINIMAP_CELL_HEIGHT,
+      HUD.MINIMAP_PADDING,
       HUD.PACK_W,
       HUD.PACK_SLOT,
       HUD.BAG_LINES,
@@ -241,13 +240,13 @@ describe('タイトル・文字の並び・シェーダー・小さな関数：�
           p3 = (): [number, number, number] => [r() * 9, r() * 9, r() * 9];
         out.push(
           flowW(x),
-          W.cpos(Math.floor(r() * W.NCELL)),
+          W.cellCenter(Math.floor(r() * W.CELL_COUNT)),
           HUD.tone(r() * 3),
           roll(s % 7, 10 + (s % 5)),
           stratumAtDepth(s % 18)?.k ?? null,
           mCenter({ x, y: r(), z: r(), ty: { scale: r() * 3 } }),
           jagged(p3(), p3(), r()),
-          NM.mname({ ty: { col: p3(), name: '名', ch: 'a' } }),
+          NM.monsterName({ ty: { col: p3(), name: '名', ch: 'a' } }),
           NM.lookLine('*', p3(), 'n', 'd'),
         );
       }

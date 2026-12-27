@@ -1,7 +1,4 @@
-// 自動で遊ぶ役（tools/play.mjs）の目と手。テスト用モードの window.__test の eyes・eyesMap・turn の中身。
-// 目は、人が画面と音から分かる事だけを返す：見えている生き物（画面とミニマップ）、溜めの動き（見えなくても、こすれる音の向きで分かる）、飛んでくる矢、
-// 見た所のある地図、見た物、方向の矢印、開いている画面の選択肢、自分の体力と手と袋。見ていない部屋・隠れた罠・敵の体力の数は返さない。
-// 記録（rec）だけは、結果の表に書くための数で、遊ぶ役は判断に使わない。
+// 自動で遊ぶ役の判断に渡すのは、画面と音で人にも分かる情報だけ。集計用の rec を判断に使わない。
 import { zoneNear } from './acts.ts';
 import { must, nth } from './array.ts';
 import { altarOpts, guardedNow } from './altars.ts';
@@ -13,12 +10,24 @@ import { isFinal, placeKey } from './levels.ts';
 import { fireAt, hostile, seekable } from './monsters.ts';
 import { stairsGuarded } from './omens.ts';
 import { clamp } from './rng.ts';
-import { RUNE_DEF, type Rune, trList } from './runes.ts';
-import { type Mob, adv, blaze, clock, fight, gear, gfx, here, player, saved, ui } from './state.ts';
-import { CELL, LQ_BOG, LQ_DEEP, LQ_LAVA, MW, NCELL, TC, TF, cpos } from './world.ts';
+import { RUNE_DEF, type Rune, runeTraits } from './runes.ts';
+import {
+  elapsedRunSeconds,
+  currentLevel,
+  type Mob,
+  adventure,
+  blaze,
+  clock,
+  fight,
+  gear,
+  graphics,
+  currentLocation,
+  player,
+  saved,
+  ui,
+} from './state.ts';
+import { CELL, LQ_BOG, LQ_DEEP, LQ_LAVA, MAP_WIDTH, CELL_COUNT, TILE_CHASM, TILE_FLOOR, cellCenter } from './world.ts';
 
-/** 今の階 */
-const level = () => must(here.D, '今の階 here.D');
 /** 遊ぶ役が見る、持っている物 */
 const thing = (r: Rune | null | undefined) =>
   r
@@ -28,21 +37,21 @@ const thing = (r: Rune | null | undefined) =>
         cat: RUNE_DEF[r.type]?.cat ?? '',
         two: !!RUNE_DEF[r.type]?.two,
         strong: !!r.strong,
-        lv: trList(r).reduce((s, t) => s + t.lv, 0),
+        lv: runeTraits(r).reduce((s, t) => s + t.lv, 0),
       }
     : null;
 /** 生き物 m が画面の中にいるか（目の向きから、画面の横の広さの半分の内） */
 const inFront = (m: Mob): boolean => {
-  const half = Math.atan(Math.tan((gfx.camera.fov * Math.PI) / 360) * gfx.camera.aspect),
+  const half = Math.atan(Math.tan((graphics.camera.fov * Math.PI) / 360) * graphics.camera.aspect),
     a = Math.atan2(-(m.x - player.x), -(m.z - player.z)) - player.yaw;
   return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < half;
 };
 /** 今、画面と音から分かる事（毎フレーム、遊ぶ役が読む） */
 export function eyesNow() {
-  const D = level(),
-    know = (i: number): boolean => !!here.explored[i],
+  const level = currentLevel(),
+    know = (i: number): boolean => !!currentLocation.explored[i],
     hs = gear.hands,
-    items = D.items
+    items = level.items
       .map((o, n) => ({ o, n }))
       .filter(({ o }) => !o.taken && know(o.i) && (!o.altar || o.slot === 1))
       .map(({ o, n }) => ({
@@ -58,25 +67,25 @@ export function eyesNow() {
         type: o.rune?.type ?? '',
       }));
   return {
-    t: clock.time,
+    t: clock.gameTimeSeconds,
     place: placeKey(),
-    depth: here.depth,
-    branch: here.branch ? { ...here.branch } : null,
-    realm: here.realm?.key ?? null,
-    inter: here.inter?.key ?? null,
+    depth: currentLocation.depth,
+    branch: currentLocation.branch ? { ...currentLocation.branch } : null,
+    realm: currentLocation.realm?.key ?? null,
+    inter: currentLocation.inter?.key ?? null,
     final: isFinal(),
-    stratum: D.stratum.name,
-    moving: !!here.trans,
-    dead: adv.dead,
-    won: !!adv.won,
+    stratum: level.stratum.name,
+    moving: !!currentLocation.transition,
+    dead: adventure.dead,
+    won: !!adventure.won,
     x: player.x,
     z: player.z,
     eye: player.eye,
     yaw: player.yaw,
     pitch: player.pitch,
     hp: player.hp,
-    max: adv.PLAYER_MAX,
-    lvl: adv.lvl.n,
+    max: adventure.maxHp,
+    lvl: adventure.progress.n,
     roll: !!player.roll,
     rollCd: player.rollCd || 0,
     recover: player.recover || 0,
@@ -89,7 +98,7 @@ export function eyesNow() {
       ? {
           L: { use: atkType('L'), atk: thing(hs.L.atk), slots: hs.L.slots.slice(0, hs.L.slotN || 2).map(thing) },
           R: { use: atkType('R'), atk: thing(hs.R.atk), slots: hs.R.slots.slice(0, hs.R.slotN || 2).map(thing) },
-          B: [hs.B.b0, hs.B.b1].slice(0, adv.runState.bodyOpen || 0).map(thing),
+          B: [hs.B.b0, hs.B.b1].slice(0, adventure.runState.bodyOpen || 0).map(thing),
         }
       : null,
     bag: gear.bag.map(thing),
@@ -110,10 +119,10 @@ export function eyesNow() {
                 : (o.rune?.type ?? ''),
           cat: RUNE_DEF[o.rune?.type ?? '']?.cat ?? '',
           two: !!RUNE_DEF[o.rune?.type ?? '']?.two,
-          lv: trList(o.rune).reduce((s, t) => s + t.lv, 0),
+          lv: runeTraits(o.rune).reduce((s, t) => s + t.lv, 0),
         }))
       : null,
-    mobs: here.monsters
+    mobs: currentLocation.monsters
       .filter((m) => m.visible && !m.dead && (seekable(m) || hostile(m)))
       .map((m) => ({
         id: m.seq,
@@ -152,27 +161,31 @@ export function eyesNow() {
     items,
     arrows: arrowTargets().map((a) => ({ x: a.x, z: a.z, ch: a.ch })),
     // 下り階段の向きは矢印でいつも分かる。ほかの出入口は、見てから
-    stairs: D.finalVault ? -1 : D.stairs,
-    stairsSeen: D.stairs >= 0 && know(D.stairs),
-    up: D.upstairs >= 0 && know(D.upstairs) ? D.upstairs : -1,
-    branchDoor: D.bstairs && know(D.bstairs.cell) ? { i: D.bstairs.cell, key: D.bstairs.key } : null,
-    portal: D.portal && know(D.portal.cell) ? { i: D.portal.cell, key: D.portal.key } : null,
+    stairs: level.finalVault ? -1 : level.stairs,
+    stairsSeen: level.stairs >= 0 && know(level.stairs),
+    up: level.upstairs >= 0 && know(level.upstairs) ? level.upstairs : -1,
+    branchDoor: level.bstairs && know(level.bstairs.cell) ? { i: level.bstairs.cell, key: level.bstairs.key } : null,
+    portal: level.portal && know(level.portal.cell) ? { i: level.portal.cell, key: level.portal.key } : null,
     sealed: descentSealed() || !!stairsGuarded(),
-    legends: saved.LEGEND ? saved.LEGEND.have.size : 0,
+    legends: saved.legend ? saved.legend.have.size : 0,
     legendAll: legendAll(),
     lever:
-      D.gate && !D.gate.open && know(D.gate.lever)
-        ? { i: D.gate.lever, x: cpos(D.gate.lever)[0] + D.gate.ld[0] * 0.6, z: cpos(D.gate.lever)[1] + D.gate.ld[1] * 0.6 }
+      level.gate && !level.gate.open && know(level.gate.lever)
+        ? {
+            i: level.gate.lever,
+            x: cellCenter(level.gate.lever)[0] + level.gate.ld[0] * 0.6,
+            z: cellCenter(level.gate.lever)[1] + level.gate.ld[1] * 0.6,
+          }
         : null,
     // 新しい部屋に入った数と、部屋の出来事の進み（何も起きない時間を測る）
-    rooms: here.visitedRooms.size,
-    happen: here.events.reduce((n, e) => n + ('state' in e ? Number(e.state) : 0) + ('done' in e && e.done ? 1 : 0), 0),
+    rooms: currentLocation.visitedRooms.size,
+    happen: currentLocation.events.reduce((n, e) => n + ('state' in e ? Number(e.state) : 0) + ('done' in e && e.done ? 1 : 0), 0),
     rec: {
-      kills: adv.runStats.kills,
-      secs: clock.time - adv.runStats.t0,
-      cause: adv.dead ? (adv.runStats.cause ?? '') : '',
+      kills: adventure.runStats.kills,
+      secs: elapsedRunSeconds(),
+      cause: adventure.dead ? (adventure.runStats.cause ?? '') : '',
       hurtBy: hurtPlayer.mc ?? '',
-      lordGone: !here.monsters.some((m) => m.ty.boss && !m.dead),
+      lordGone: !currentLocation.monsters.some((m) => m.ty.boss && !m.dead),
     },
   };
 }
@@ -180,30 +193,30 @@ export function eyesNow() {
  * 見た所のある地図（マスごと）：0 見ていない・1 歩ける・2 通れない・3 遅い（深い水・沼・クモの巣）・4 火で危ない・5 見つけた罠・6 階を移る所・7 燃えるガスが漂う・8 置物（そのマスは通れないが、角のすき間は通れる）
  */
 export function eyesMap(): Uint8Array {
-  const D = level(),
-    out = new Uint8Array(NCELL),
+  const level = currentLevel(),
+    out = new Uint8Array(CELL_COUNT),
     traps = new Set([
-      ...D.traps.filter((t) => !t.hidden && !t.used).map((t) => t.i),
-      ...here.events.flatMap((ev) => (ev.type === 'tele' ? [ev.a, ev.b] : [])), // 転移の陣も、踏むと飛ばされるので、人は罠と同じくよける
+      ...level.traps.filter((t) => !t.hidden && !t.used).map((t) => t.i),
+      ...currentLocation.events.flatMap((ev) => (ev.type === 'tele' ? [ev.a, ev.b] : [])), // 転移の陣も、踏むと飛ばされるので、人は罠と同じくよける
     ]),
-    webs = new Set(D.webs.filter((w) => !w.gone).map((w) => w.i)),
-    exits = new Set([D.stairs, D.upstairs, D.bstairs?.cell ?? -1, D.portal?.cell ?? -1]);
-  for (let i = 0; i < NCELL; i++) {
-    if (!here.explored[i]) continue;
-    const l = nth(D.liquid, i),
-      pit = !!D.pit?.[i];
-    if ((D.tile[i] !== TF && !(D.tile[i] === TC && pit)) || (l === LQ_LAVA && !D.bridge[i])) out[i] = 2;
-    else if (D.solid.has(i)) out[i] = 8;
-    else if (D.gate && D.gate.o < 0.7 && D.gate.cell === i) out[i] = 2;
+    webs = new Set(level.webs.filter((w) => !w.gone).map((w) => w.i)),
+    exits = new Set([level.stairs, level.upstairs, level.bstairs?.cell ?? -1, level.portal?.cell ?? -1]);
+  for (let i = 0; i < CELL_COUNT; i++) {
+    if (!currentLocation.explored[i]) continue;
+    const l = nth(level.liquid, i),
+      pit = !!level.pit?.[i];
+    if ((level.tile[i] !== TILE_FLOOR && !(level.tile[i] === TILE_CHASM && pit)) || (l === LQ_LAVA && !level.bridge[i])) out[i] = 2;
+    else if (level.solid.has(i)) out[i] = 8;
+    else if (level.gate && level.gate.o < 0.7 && level.gate.cell === i) out[i] = 2;
     else if (exits.has(i) || pit) out[i] = 6;
     else if (traps.has(i)) out[i] = 5;
     else if (fireAt(i)) out[i] = 4;
-    else if (nth(D.gas, i) > 0.1) out[i] = 7;
-    else if (!D.bridge[i] && (l === LQ_DEEP || l === LQ_BOG)) out[i] = 3;
+    else if (nth(level.gas, i) > 0.1) out[i] = 7;
+    else if (!level.bridge[i] && (l === LQ_DEEP || l === LQ_BOG)) out[i] = 3;
     else if (webs.has(i)) out[i] = 3;
     else out[i] = 1;
     // となりが燃えているマスも、危ないとみなす
-    if ((out[i] === 1 || out[i] === 7) && blaze.burning.length && [1, -1, MW, -MW].some((o) => fireAt(i + o))) out[i] = 4;
+    if ((out[i] === 1 || out[i] === 7) && blaze.burning.length && [1, -1, MAP_WIDTH, -MAP_WIDTH].some((o) => fireAt(i + o))) out[i] = 4;
   }
   return out;
 }
@@ -213,4 +226,4 @@ export function eyesTurn(dyaw: number, dpitch: number): void {
   player.pitch = clamp(player.pitch + dpitch, -1.35, 1.35);
 }
 /** 迷宮の横のマスの数と、1マスの大きさ */
-export const EYES_GRID = { w: MW, cell: CELL };
+export const EYES_GRID = { w: MAP_WIDTH, cell: CELL };

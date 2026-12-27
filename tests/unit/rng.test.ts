@@ -1,4 +1,3 @@
-// src/lib/rng.ts の単体テスト
 import { describe, expect, it } from 'vitest';
 import { clamp, mulberry32 } from '../../src/lib/rng.ts';
 

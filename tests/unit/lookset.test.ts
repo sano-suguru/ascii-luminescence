@@ -1,4 +1,3 @@
-// 見回し方の設定（src/lib/lookset.ts）：速さの段で横も縦も同じだけ速くなり、反転は縦だけを逆にし、選んだ段が残って読める。
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { LOOKSET, MOUSE, loadLookset, mouseK, stepMouse, toggleFlip, turnBy } from '../../src/lib/lookset.ts';
 import { player } from '../../src/lib/state.ts';

@@ -1,10 +1,7 @@
 #!/usr/bin/env node
-// アプリ版（Electron。app/）の組み立て。
-//   node tools/app.mjs                    Web の部分を組み立てて、そのまま起動する（手元で試す用）
 //   node tools/app.mjs --pack linux       .build/release/linux-unpacked/ に、配る形で出す（win なら win-unpacked/。両方は linux,win）
 //   node tools/app.mjs --pack linux --keep  Web の部分の組み立てを飛ばす
 //   node tools/app.mjs --steam            Steam に上げる時の台本（SteamPipe の .vdf）を .build/steam/ に書く（上げるのは人。docs/STEAM_APP.md）
-// 版・Steam の App ID とデポの番号・オンラインの API のある所は、全部 app/store.json に書く（0 と空のままでも組み立てられ、遊べる）。
 import { spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

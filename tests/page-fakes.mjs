@@ -1,5 +1,4 @@
 // テストと道具の部品：ページに差し込む偽物（page.addInitScript に渡す関数）と、診断の記録を読む道具。
-// tests/touch.mjs・tests/title.mjs・tools/transitions.mjs が使う。
 
 /**
  * 偽の window.claude（claude.ai の Artifact の中の真似）：user は持ち主か（owner）を答え、db は書き込まれた物を window.__sets に貯める。

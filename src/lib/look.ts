@@ -1,7 +1,3 @@
-// 見た時の説明（look）：目（カメラ）から見ている向きに、生き物・備品・扉・巣・罠・床の物・鉄格子を球で当て、
-// その手前の壁・床・天井・柱・飾り・結晶・裂け目・ガスを進んで調べ、一番近い物の説明を、0.5秒見続けたら画面に出す。照準の先の生き物（ui.aimMon）も入れる。
-// 状態の入れ物 ui（説明の状態と出す所 lookEl、照準の先の生き物）・gfx（カメラの位置。読むだけ）・here（今の階）・player・blaze（火と灰）・adv（年代記）・clock に頼る。
-// 呼ぶのはメインループ（src/lib/loop.ts の tick）。
 import { lookup, must, nth } from './array.ts';
 import { guardedNow } from './altars.ts';
 import { emberLine, noteLine } from './echo.ts';
@@ -11,8 +7,21 @@ import { ceilAt } from './lightmap.ts';
 import { DECO_K, DECO_NAMES, FIX_NAMES, TRAP_INFO, lookLine } from './names.ts';
 import { BRANCH_OMEN, REALM_OMEN, SPECIAL_OMEN, STRATUM_OMEN, omenOf, stairsGuarded } from './omens.ts';
 import type { Grave } from './progress.ts';
-import { RUNE_DEF, runeCol, thingLabel, trList, trName } from './runes.ts';
-import { type HereEmber, type HereNote, type Monster, adv, blaze, clock, gfx, here, net, player, ui } from './state.ts';
+import { RUNE_DEF, runeColor, thingLabel, runeTraits, traitName } from './runes.ts';
+import {
+  currentLevel,
+  type HereEmber,
+  type HereNote,
+  type Monster,
+  adventure,
+  blaze,
+  clock,
+  graphics,
+  currentLocation,
+  onlineState,
+  player,
+  ui,
+} from './state.ts';
 import {
   BRANCHES,
   CELL,
@@ -20,8 +29,8 @@ import {
   LQ_DEEP,
   LQ_LAVA,
   LQ_WATER,
-  MH,
-  MW,
+  MAP_HEIGHT,
+  MAP_WIDTH,
   REALMS,
   SF_BRIM,
   SF_DEAD,
@@ -34,17 +43,15 @@ import {
   SF_MUD,
   SF_OBSIDIAN,
   SF_RUBBLE,
-  TC,
-  TP,
-  TW,
-  TX,
+  TILE_CHASM,
+  TILE_PILLAR,
+  TILE_WALL,
+  TILE_CRYSTAL,
   VEIN_COL,
   VEIN_NAME,
-  cpos,
+  cellCenter,
 } from './world.ts';
 
-/** 今の階 */
-const level = () => must(here.D, '今の階 here.D');
 /** 見ている物（k が種類。壁などはマス i、壁は手前のマス prev も） */
 type Hit = (
   | { k: 'ph' | 'web' | 'gate' | 'lever' | 'gas' }
@@ -64,7 +71,7 @@ const noHit = (): Hit | null => null;
 /** 見た時の説明：見ている物を調べ、0.5秒見続けたら説明を出す（探索が始まる前と、階を移る途中は消す） */
 export function look(): void {
   ui.aimMon = null;
-  if (!ui.started || here.trans) {
+  if (!ui.started || currentLocation.transition) {
     if (ui.lookHTML) {
       ui.lookHTML = '';
       must(ui.lookEl, '見た時の説明を出す所 lookEl').innerHTML = '';
@@ -75,9 +82,9 @@ export function look(): void {
     dx = -Math.sin(player.yaw) * cp,
     dy = Math.sin(player.pitch),
     dz = -Math.cos(player.yaw) * cp;
-  const ox = gfx.camera.position.x,
-    oy = gfx.camera.position.y,
-    oz = gfx.camera.position.z;
+  const ox = graphics.camera.position.x,
+    oy = graphics.camera.position.y,
+    oz = graphics.camera.position.z;
   let best = noHit(),
     bt = 18;
   const sph = (cx: number, cy: number, cz: number, r: number, res: Hit) => {
@@ -94,7 +101,7 @@ export function look(): void {
       best = res;
     }
   };
-  for (const m of here.monsters) {
+  for (const m of currentLocation.monsters) {
     const s = m.ty.scale,
       near = Math.hypot(m.x - ox, m.z - oz) < 6;
     if (m.ty.invisible && !m.visible) {
@@ -102,13 +109,13 @@ export function look(): void {
       continue;
     }
     if (!m.visible) continue;
-    // 飛ぶ物（吸血コウモリ）は、体の真ん中（m.y）を中心に、攻撃が当たる球（aim.ts の aimPoint）と同じ大きさにする（広げた翼の先まで、当たる所なら説明も出る）
+    // 飛ぶ物（吸血コウモリ）は、体の真ん中（m.y）を中心に、攻撃が当たる球と同じ大きさにする（広げた翼の先まで、当たる所なら説明も出る）
     if (m.ty.flier) sph(m.x, must(m.y, '足もとの高さ y'), m.z, 0.42 + 0.35 * s, { k: 'm', m });
     else sph(m.x, must(m.y, '足もとの高さ y') + (m.ty.fl || m.ty.form === 'eel' ? 0.3 : 0.9 * s), m.z, 0.6 * s, { k: 'm', m });
   }
-  for (const f of here.fixtures) {
+  for (const f of currentLocation.fixtures) {
     if (!FIX_NAMES[f.type] && f.type !== 'bstairs' && f.type !== 'portal') continue;
-    const L = level().lights[f.li];
+    const L = currentLevel().lights[f.li];
     if (f.type === 'torch') {
       sph((f.wx ?? NaN) + (f.nx ?? NaN) * 0.15, 2.0, (f.wz ?? NaN) + (f.nz ?? NaN) * 0.15, 0.35, { k: 'f', f });
       continue;
@@ -145,32 +152,32 @@ export function look(): void {
                                   : 1.2;
     sph(f.x, fy, f.z, f.type === 'stairs' ? 0.9 : f.type === 'rune' ? 1.2 : f.type === 'abyss' ? 1.0 : 0.5, { k: 'f', f });
   }
-  for (const d of level().doors) {
+  for (const d of currentLevel().doors) {
     if (d.gone) sph(d.bx, 0.4, d.bz, 0.8, { k: 'dg', d });
     else if (d.o < 0.5) sph(d.bx, 1.4, d.bz, 1.0, { k: 'd', d });
   }
-  for (const w of level().webs || []) {
+  for (const w of currentLevel().webs || []) {
     if (w.gone) continue;
-    const [wx, wz] = cpos(w.i);
+    const [wx, wz] = cellCenter(w.i);
     sph(wx, 1.3, wz, 0.75, { k: 'web' });
   }
-  for (const tr of level().traps || []) {
+  for (const tr of currentLevel().traps || []) {
     if (tr.hidden) continue;
-    const [tx3, tz3] = cpos(tr.i);
+    const [tx3, tz3] = cellCenter(tr.i);
     sph(tx3, 0.15, tz3, 0.5, { k: 'trap', tr });
   }
-  for (const it of level().items || []) {
+  for (const it of currentLevel().items || []) {
     if (it.taken) continue;
-    const [ix3, iz3] = cpos(it.i);
+    const [ix3, iz3] = cellCenter(it.i);
     sph(ix3, 0.55, iz3, 0.4, { k: 'item', it });
   }
-  for (const e of net.embers) sph(e.x, 0.45, e.z, 0.45, { k: 'ember', e });
-  if (level().gate) {
-    const [gx, gz] = cpos(must(level().gate, '鉄格子 gate').cell);
-    if (must(level().gate, '鉄格子 gate').o < 0.7) sph(gx, 1.4, gz, 0.95, { k: 'gate' });
-    // レバーは、台座から右へ柄が伸び、先の玉が上（引いた後は下）にある（src/lib/fixtures.ts の drawTraps）。台座と玉の真ん中に球を置き、両方を覆う
-    const G2 = must(level().gate, '鉄格子 gate'),
-      [lx, lz] = cpos(G2.lever),
+  for (const e of onlineState.embers) sph(e.x, 0.45, e.z, 0.45, { k: 'ember', e });
+  if (currentLevel().gate) {
+    const [gx, gz] = cellCenter(must(currentLevel().gate, '鉄格子 gate').cell);
+    if (must(currentLevel().gate, '鉄格子 gate').o < 0.7) sph(gx, 1.4, gz, 0.95, { k: 'gate' });
+    // レバーは、台座から右へ柄が伸び、先の玉が上（引いた後は下）にある。台座と玉の真ん中に球を置き、両方を覆う
+    const G2 = must(currentLevel().gate, '鉄格子 gate'),
+      [lx, lz] = cellCenter(G2.lever),
       [rx, rz] = [-G2.ld[1], G2.ld[0]];
     sph(lx + G2.ld[0] * 0.9 + rx * 0.18, 1.3 + (G2.open ? -0.24 : 0.24), lz + G2.ld[1] * 0.9 + rz * 0.18, 0.5, { k: 'lever' });
   }
@@ -182,33 +189,33 @@ export function look(): void {
       z = oz + dz * t,
       cx = Math.floor(x / CELL),
       cz = Math.floor(z / CELL);
-    if (cx < 0 || cz < 0 || cx >= MW || cz >= MH) break;
-    const i = cz * MW + cx,
-      tt = level().tile[i],
+    if (cx < 0 || cz < 0 || cx >= MAP_WIDTH || cz >= MAP_HEIGHT) break;
+    const i = cz * MAP_WIDTH + cx,
+      tt = currentLevel().tile[i],
       ccx = (cx + 0.5) * CELL,
       ccz = (cz + 0.5) * CELL,
       pv = prevI;
-    if (tt !== TW) prevI = i;
-    if (t < 8 && y < 2 && (level().gas[i] ?? NaN) > 0.25) gasSeen = true;
-    if (tt === TW) {
+    if (tt !== TILE_WALL) prevI = i;
+    if (t < 8 && y < 2 && (currentLevel().gas[i] ?? NaN) > 0.25) gasSeen = true;
+    if (tt === TILE_WALL) {
       best = { k: 'wall', i, prev: pv };
       break;
     }
-    if (tt === TX && y < 3.6) {
+    if (tt === TILE_CRYSTAL && y < 3.6) {
       best = { k: 'xtal', i };
       break;
     }
-    if (tt === TP && Math.hypot(x - ccx, z - ccz) < 0.5) {
+    if (tt === TILE_PILLAR && Math.hypot(x - ccx, z - ccz) < 0.5) {
       best = { k: 'pillar', i };
       break;
     }
-    const sr = level().solid.get(i);
+    const sr = currentLevel().solid.get(i);
     if (sr && y < 2.3 && Math.hypot(x - ccx, z - ccz) < sr) {
       best = { k: 'deco', i };
       break;
     }
-    if (tt === TC) {
-      if (level().pit && must(level().pit, '崩れた穴 pit')[i]) {
+    if (tt === TILE_CHASM) {
+      if (currentLevel().pit && must(currentLevel().pit, '崩れた穴 pit')[i]) {
         if (y < 0.06) {
           best = { k: 'floor', i };
           break;
@@ -221,14 +228,14 @@ export function look(): void {
       best = { k: 'floor', i };
       break;
     }
-    if (y > (level().ceil[i] ?? NaN)) {
+    if (y > (currentLevel().ceil[i] ?? NaN)) {
       best = { k: 'ceil', i };
       break;
     }
   }
   if (gasSeen && (!best || best.k === 'floor' || best.k === 'wall' || best.k === 'ceil')) best = { k: 'gas' };
   // 足元の書き置きは、床を見ていなくても出す（敵・物・残り火・罠を見ている時は、そちら）
-  if (net.near && !(best && ['m', 'item', 'ember', 'trap'].includes(best.k))) best = { k: 'note', n: net.near };
+  if (onlineState.nearbyNote && !(best && ['m', 'item', 'ember', 'trap'].includes(best.k))) best = { k: 'note', n: onlineState.nearbyNote };
   let h = '';
   if (best) {
     const i = best.i;
@@ -281,26 +288,26 @@ export function look(): void {
         }
         if (best.it.vault) {
           const d = lookup(RUNE_DEF, ru.type),
-            trs = trList(ru);
+            trs = runeTraits(ru);
           h = lookLine(
             d.ch,
-            runeCol(ru),
+            runeColor(ru),
             thingLabel(ru) + say('（宝物庫の宝）'),
             say(String(d.desc)) +
-              (trs.length ? say('。特性：') + trs.map((t) => `${trName(ru.type, t)} Lv${t.lv}`).join(say('・')) : '') +
+              (trs.length ? say('。特性：') + trs.map((t) => `${traitName(ru.type, t)} Lv${t.lv}`).join(say('・')) : '') +
               say('。') +
               (best.it.ev === 'guard' ? say('周りの石像が、こちらを見ている気がする') : say('頭上の天井に、深いひびが走っている')),
           );
           break;
         }
         const d = lookup(RUNE_DEF, ru.type),
-          trs = trList(ru);
+          trs = runeTraits(ru);
         h = lookLine(
           d.ch,
-          runeCol(ru),
+          runeColor(ru),
           thingLabel(ru),
           say(String(d.desc)) +
-            (trs.length ? say('。特性：') + trs.map((t) => `${trName(ru.type, t)} Lv${t.lv}`).join(say('・')) : '') +
+            (trs.length ? say('。特性：') + trs.map((t) => `${traitName(ru.type, t)} Lv${t.lv}`).join(say('・')) : '') +
             (best.it.grp ? say('。ひとつ手に取ると、残りは消える') : ''),
         );
         break;
@@ -323,7 +330,7 @@ export function look(): void {
         break;
       }
       case 'gate': {
-        const pr = (level().items || []).find((o) => o.vault && !o.taken);
+        const pr = (currentLevel().items || []).find((o) => o.vault && !o.taken);
         h = lookLine(
           '#',
           [0.75, 0.72, 0.8],
@@ -338,7 +345,7 @@ export function look(): void {
           '/',
           [1.0, 0.85, 0.5],
           say('壁のレバー'),
-          must(level().gate, '鉄格子 gate').open ? say('もう引かれている') : say('古いレバー。触れれば、引けそうだ'),
+          must(currentLevel().gate, '鉄格子 gate').open ? say('もう引かれている') : say('古いレバー。触れれば、引けそうだ'),
         );
         break;
       case 'web':
@@ -386,20 +393,20 @@ export function look(): void {
       case 'f': {
         if (
           best.f.type === 'relic' &&
-          level().gate &&
-          must(level().gate, '鉄格子 gate').heir &&
+          currentLevel().gate &&
+          must(currentLevel().gate, '鉄格子 gate').heir &&
           Math.hypot(best.f.x - player.x, best.f.z - player.z) < 30
         ) {
-          const rr = nth(level().roomOf, Math.floor(best.f.z / CELL) * MW + Math.floor(best.f.x / CELL));
+          const rr = nth(currentLevel().roomOf, Math.floor(best.f.z / CELL) * MAP_WIDTH + Math.floor(best.f.x / CELL));
           if (
             rr >= 0 &&
-            nth(level().rooms, rr).kindMsg &&
-            must(nth(level().rooms, rr).kindMsg, '部屋の伝言 kindMsg').includes('鉄格子の奥')
+            nth(currentLevel().rooms, rr).kindMsg &&
+            must(nth(currentLevel().rooms, rr).kindMsg, '部屋の伝言 kindMsg').includes('鉄格子の奥')
           ) {
             h = lookLine(
               '_',
               best.f.col,
-              must(level().gate, '鉄格子 gate').heir,
+              must(currentLevel().gate, '鉄格子 gate').heir,
               say('台座の上で、静かに光っている。年代記に記された王のものだ'),
             );
             break;
@@ -409,8 +416,8 @@ export function look(): void {
           h = lookLine(
             '>',
             best.f.col,
-            say`${lookup(BRANCHES, must(level().bstairs, '支道の階段 bstairs').key).name}への階段`,
-            say`本道を外れて、脇道へと続く下り階段。${lookup(BRANCH_OMEN, must(level().bstairs, '支道の階段 bstairs').key).look}`,
+            say`${lookup(BRANCHES, must(currentLevel().bstairs, '支道の階段 bstairs').key).name}への階段`,
+            say`本道を外れて、脇道へと続く下り階段。${lookup(BRANCH_OMEN, must(currentLevel().bstairs, '支道の階段 bstairs').key).look}`,
           );
           break;
         }
@@ -419,7 +426,7 @@ export function look(): void {
             '0',
             best.f.col,
             say('揺らめく門'),
-            say`門の向こうに、${lookup(REALMS, must(level().portal, '異界の門 portal').key).name}が揺らいで見える。${lookup(REALM_OMEN, must(level().portal, '異界の門 portal').key).look}`,
+            say`門の向こうに、${lookup(REALMS, must(currentLevel().portal, '異界の門 portal').key).name}が揺らいで見える。${lookup(REALM_OMEN, must(currentLevel().portal, '異界の門 portal').key).look}`,
           );
           break;
         }
@@ -460,33 +467,33 @@ export function look(): void {
         break;
       case 'wall': {
         if (best.prev >= 0) {
-          const ddx = ((i ?? NaN) % MW) - (best.prev % MW),
-            ddz = (((i ?? NaN) / MW) | 0) - ((best.prev / MW) | 0),
+          const ddx = ((i ?? NaN) % MAP_WIDTH) - (best.prev % MAP_WIDTH),
+            ddz = (((i ?? NaN) / MAP_WIDTH) | 0) - ((best.prev / MAP_WIDTH) | 0),
             fi = [
               [1, 0],
               [-1, 0],
               [0, 1],
               [0, -1],
             ].findIndex((d) => d[0] === ddx && d[1] === ddz),
-            eg = fi >= 0 && level().engr.get(best.prev * 4 + fi);
-          const eg2 = eg && eg.skip ? level().engr.get(eg.mi * 4 + fi) : eg;
+            eg = fi >= 0 && currentLevel().engr.get(best.prev * 4 + fi);
+          const eg2 = eg && eg.skip ? currentLevel().engr.get(eg.mi * 4 + fi) : eg;
           if (eg2) {
             h = lookLine('#', [1.0, 0.86, 0.6], say('壁の彫刻'), eg2.text);
             break;
           }
         }
-        const fx = level().fixCell.get(must(i, 'マス i'));
+        const fx = currentLevel().fixCell.get(must(i, 'マス i'));
         if (fx) {
           h = lookLine('#', [1.0, 0.72, 0.32], say('壁掛け松明'), say('壁に据えられた松明が、琥珀色の光を投げかけている'));
           break;
         }
-        const ve = level().vein[must(i, 'マス i')];
+        const ve = currentLevel().vein[must(i, 'マス i')];
         if (ve) {
           h = lookLine(
             ve === 1 ? '$' : '*',
             VEIN_COL[ve],
             say`${VEIN_NAME[ve]}の鉱脈`,
-            say`${must(level().rock, '岩 rock').name}の中を${VEIN_NAME[ve]}の鉱脈が走り、光を受けてきらめいている`,
+            say`${must(currentLevel().rock, '岩 rock').name}の中を${VEIN_NAME[ve]}の鉱脈が走り、光を受けてきらめいている`,
           );
           break;
         }
@@ -497,7 +504,7 @@ export function look(): void {
         h = lookLine('~', [0.6, 0.9, 0.3], say('沼のガス'), say('鼻をつく臭気が低く漂っている。火気は禁物だ'));
         break;
       case 'xtal': {
-        const xc = level().xtalCol.get(must(i, 'マス i')) || [0.6, 0.85, 1.0];
+        const xc = currentLevel().xtalCol.get(must(i, 'マス i')) || [0.6, 0.85, 1.0];
         h = lookLine('#', xc, say('結晶'), say('透き通った結晶が、内側から淡い光を放っている'));
         break;
       }
@@ -505,16 +512,23 @@ export function look(): void {
         h = lookLine('0', [0.8, 0.78, 1.0], say('石柱'), say('縦に連なる石が天井を支えている'));
         break;
       case 'deco': {
-        const dc = level().decoCell.get(must(i, 'マス i'));
+        const dc = currentLevel().decoCell.get(must(i, 'マス i'));
         if (dc && dc.ch === '+') {
           if (must(i, 'マス i') % 3 === 0) {
-            const ru = nth(must(adv.HIST, '年代記 HIST').rulers, must(i, 'マス i') % must(adv.HIST, '年代記 HIST').rulers.length);
+            const ru = nth(
+              must(adventure.history, '年代記 HIST').rulers,
+              must(i, 'マス i') % must(adventure.history, '年代記 HIST').rulers.length,
+            );
             h = lookLine('+', dc.col, say`${ru.title}${ru.name}の墓`, say('R.I.P. の下に、王の名が刻まれている'));
-          } else h = lookLine('+', dc.col, say`${must(adv.HIST, '年代記 HIST').civ.name}の民の墓`, say('名前は風化して、もう読めない'));
+          } else
+            h = lookLine('+', dc.col, say`${must(adventure.history, '年代記 HIST').civ.name}の民の墓`, say('名前は風化して、もう読めない'));
           break;
         }
         if (dc && dc.k === 'colossus') {
-          const ru = nth(must(adv.HIST, '年代記 HIST').rulers, must(i, 'マス i') % must(adv.HIST, '年代記 HIST').rulers.length);
+          const ru = nth(
+            must(adventure.history, '年代記 HIST').rulers,
+            must(i, 'マス i') % must(adventure.history, '年代記 HIST').rulers.length,
+          );
           h = lookLine('&', dc.col, say`${ru.title}${ru.name}の巨像`, say('その眼だけが、まだ光を宿している'));
           break;
         }
@@ -527,22 +541,22 @@ export function look(): void {
         h = lookLine(':', [0.6, 0.4, 1.0], say('裂け目'), say('底知れぬ闇。遥か下で燃える火が見える'));
         break;
       case 'floor': {
-        const lq = level().liquid[must(i, 'マス i')],
-          sf = level().surface[must(i, 'マス i')],
-          dc = level().decoCell.get(must(i, 'マス i'));
+        const lq = currentLevel().liquid[must(i, 'マス i')],
+          sf = currentLevel().surface[must(i, 'マス i')],
+          dc = currentLevel().decoCell.get(must(i, 'マス i'));
         if ((blaze.fire[must(i, 'マス i')] ?? NaN) > 0.05)
           h = lookLine('^', [1.0, 0.55, 0.2], say('炎'), say('燃え移った炎が、隣の草へと広がっていく'));
-        else if (level().pit && must(level().pit, '崩れた穴 pit')[must(i, 'マス i')])
+        else if (currentLevel().pit && must(currentLevel().pit, '崩れた穴 pit')[must(i, 'マス i')])
           h = lookLine(':', [1.0, 0.55, 0.3], say('崩落した穴'), say('遥か下に、次の階層の光が見える。飛び込めば落ちていける'));
-        else if (blaze.burnt[must(i, 'マス i')] && !level().liquid[must(i, 'マス i')])
+        else if (blaze.burnt[must(i, 'マス i')] && !currentLevel().liquid[must(i, 'マス i')])
           h = lookLine(',', [0.6, 0.55, 0.55], say('灰'), say('燃え尽きた草の名残'));
-        else if (level().bridge[must(i, 'マス i')] === 1)
+        else if (currentLevel().bridge[must(i, 'マス i')] === 1)
           h = lookLine('=', [0.75, 0.55, 0.35], say('吊り橋'), say('板の隙間から、足元の深淵が覗いている'));
-        else if (level().bridge[must(i, 'マス i')] === 2)
+        else if (currentLevel().bridge[must(i, 'マス i')] === 2)
           h = lookLine('=', [0.7, 0.7, 0.85], say('石橋'), say('深い水の上に架けられた、古い石の道'));
         else if (lq === LQ_DEEP)
           h =
-            level().algae && level().algae[must(i, 'マス i')]
+            currentLevel().algae && currentLevel().algae[must(i, 'マス i')]
               ? lookLine('~', [0.3, 1.0, 0.65], say('光る藻'), say('深い水の中で、藻がゆっくりと明滅している'))
               : lookLine('~', [0.2, 0.35, 0.9], say('深い水'), say('暗い水底は見通せない。何かが潜んでいるかもしれない'));
         else if (lq === LQ_BOG) h = lookLine('~', [0.55, 0.6, 0.25], say('沼'), say('泥の泡がはじけ、ガスが立ち昇っている'));
@@ -550,7 +564,7 @@ export function look(): void {
         else if (lq === LQ_WATER) h = lookLine('~', [0.35, 0.68, 1.0], say('浅い水'), say('波紋が静かに揺れている'));
         else if (dc && dc.k && DECO_K[dc.k])
           h = lookLine(lookup(DECO_K, dc.k)[0], dc.col, lookup(DECO_K, dc.k)[1], lookup(DECO_K, dc.k)[2]);
-        else if ((level().darkMul[must(i, 'マス i')] ?? NaN) < 0.4)
+        else if ((currentLevel().darkMul[must(i, 'マス i')] ?? NaN) < 0.4)
           h = lookLine('.', [0.4, 0.4, 0.55], say('暗がり'), say('光を呑み込むような、不自然な闇'));
         else if (dc && DECO_NAMES[dc.ch])
           h = lookLine(lookup(DECO_NAMES, dc.ch)[0], dc.col, lookup(DECO_NAMES, dc.ch)[1], lookup(DECO_NAMES, dc.ch)[2]);
@@ -558,12 +572,12 @@ export function look(): void {
           h = lookLine(',', [0.9, 0.4, 0.3], say('黒曜石'), say('冷え固まった溶岩。ひび割れから赤い光が漏れている'));
         else if (sf === SF_LUMEN) h = lookLine('"', [0.4, 0.95, 0.85], say('発光する苔'), say('淡い燐光を放っている'));
         else if (sf === SF_ICE)
-          h = level().thin[must(i, 'マス i')]
+          h = currentLevel().thin[must(i, 'マス i')]
             ? lookLine('/', [0.6, 0.8, 1.0], say('薄い氷'), say('ひびが走っている。下には深い水が眠っている'))
             : lookLine('=', [0.7, 0.9, 1.0], say('氷'), say('凍りついた水面。よく滑る'));
         else if (sf === SF_RUBBLE) h = lookLine(',', [0.75, 0.62, 0.5], say('瓦礫'), say('崩れ落ちた壁と天井の欠片'));
         else if (sf === SF_DEAD) h = lookLine('"', [0.6, 0.5, 0.3], say('枯れ草'), say('湿った沼の縁で朽ちかけている'));
-        else if (level().glyph && level().glyph[must(i, 'マス i')])
+        else if (currentLevel().glyph && currentLevel().glyph[must(i, 'マス i')])
           h = lookLine('*', [1.0, 0.9, 0.6], say('聖なる紋様'), say('獣たちは、この紋様を越えようとしない'));
         else if (sf === SF_FOLIAGE)
           h =
@@ -587,9 +601,9 @@ export function look(): void {
   // only describe what the player keeps looking at
   if (h !== ui.lookPend) {
     ui.lookPend = h;
-    ui.lookPendT = clock.time;
+    ui.lookPendT = clock.gameTimeSeconds;
   }
-  const show = clock.time - ui.lookPendT > 0.5 ? h : '';
+  const show = clock.gameTimeSeconds - ui.lookPendT > 0.5 ? h : '';
   if (show !== ui.lookHTML) {
     ui.lookHTML = show;
     must(ui.lookEl, '見た時の説明を出す所 lookEl').innerHTML = show;

@@ -1,7 +1,3 @@
-// 生き物を作る・歩いて行けるか・次に向かうマス（src/lib/monsters.ts）と、小さな生き物と地面（src/lib/ground.ts）・叫び声の音（audio.ts の sShriek）の単体テスト。
-// 指紋は、生き物を作る・動かす処理と地面の処理が、思わず変わっていないかを見る。
-// 階は Node で本物の迷宮を生成するので、迷宮の生成を変えると、この指紋も変わる（その時は generate.test.ts の指紋と一緒に作り直す）。
-// テストを .mjs で書くのは、偽の画面の部品・偽の Web Audio を、本物の型に合わせられないため。
 import { describe, expect, it } from 'vitest';
 import { sShriek } from '../../src/lib/audio.ts';
 import * as GROUND from '../../src/lib/ground.ts';

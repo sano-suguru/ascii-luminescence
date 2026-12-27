@@ -1,11 +1,9 @@
-// ライセンスの画面（タイトルの［ライセンス］）：組み立てが出す licenses.txt（tools/vite-plugins.mjs の licenses）を読み、名前の一覧と、1画面ずつめくる本文を出す。
-// 別のタブを開かないので、パッドだけでも、アプリ版でも読める。
+// パッドだけでも読めるよう、別タブは開かずゲーム内でページを切り替える。
 import { nth } from './array.ts';
 import { say } from './lang.ts';
 import { appShell } from './shell.ts';
 import { boxText, wrapPlain } from './text.ts';
 
-/** 1画面の行の数 */
 const ROWS = 22;
 interface Doc {
   title: string;

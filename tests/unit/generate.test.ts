@@ -1,5 +1,3 @@
-// src/lib/generate.ts（迷宮の生成）の単体テスト。Node で動くので、ブラウザの「全部の階」のテストより速い。
-// 共通部分（全部の場所・gen）は gen-places.ts。歩いて行けるかは reach.test.ts（別のファイルにして、並べて走らせる）
 import { beforeAll, describe, expect, it } from 'vitest';
 import { must } from '../../src/lib/array.ts';
 import type { GenEnv, GenResult } from '../../src/lib/generate.ts';
@@ -56,9 +54,9 @@ describe('迷宮の生成', () => {
     for (const [i, pl] of [...PLACES.entries()].reverse()) expect(text(gen(777, pl)), `場所 ${JSON.stringify(pl)}`).toBe(first[i]);
   }, 30000);
   it('生き物の表に書き込まない（その階の主と忘れられた獣は、結果として返す）', () => {
-    const before = JSON.stringify(env.MTYPES);
+    const before = JSON.stringify(env.monsterTypes);
     const lords = PLACES.filter((p) => p.branch && p.branch.lvl === p.branch.len).map((p) => gen(5, p));
-    expect(JSON.stringify(env.MTYPES)).toBe(before);
+    expect(JSON.stringify(env.monsterTypes)).toBe(before);
     expect(lords.every((r) => r.lordType && r.lordType.boss)).toBe(true);
     expect(PLACES.some((p) => gen(5, p).beastType)).toBe(true);
   });

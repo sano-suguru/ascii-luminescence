@@ -1,7 +1,7 @@
 // 洞窟の形と宝物庫の絵と、壁に刻む絵 ARTS。洞窟の形は迷宮の乱数（rand）を使う。
 import { nth } from './array.ts';
 import { rand } from './random.ts';
-import { D4 } from './world.ts';
+import { CARDINAL_DIRECTIONS } from './world.ts';
 
 /** 洞窟の形（w × h。1 が床）。つながった広い形になるまで、何度か作り直す */
 export function makeCave(w: number, h: number): number[] | null {
@@ -39,7 +39,7 @@ export function makeCave(w: number, h: number): number[] | null {
         const c = nth(list, h2),
           x = c % w,
           y = (c / w) | 0;
-        for (const d of D4) {
+        for (const d of CARDINAL_DIRECTIONS) {
           const xx = x + d[0],
             yy = y + d[1];
           if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;

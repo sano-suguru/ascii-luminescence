@@ -1,4 +1,3 @@
-// src/lib/history.ts の単体テスト（年代記）
 import { describe, expect, it } from 'vitest';
 import { makeHistory } from '../../src/lib/history.ts';
 

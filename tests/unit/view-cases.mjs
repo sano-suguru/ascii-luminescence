@@ -1,16 +1,7 @@
-// テストの道具：カメラから見て描く・調べる処理を、たくさんの場合で呼び、呼んだ関数ごとの記録を返す。
-// 生き物を描く処理（src/lib/bodies/draw.ts の drawMonster・drawMonster1・drawMonster0・drawTentacles）・罠と鉄格子を描く処理（fixtures.ts の drawTraps）・
-// 見た時の説明（look.ts の look）・灯りの揺らぎと灯りを描画に渡す配列（lightmap.ts の flicker・updateLights）・照準（aim.ts）。
-// F は関数をまとめた物。view.test.mjs が、場合が中身を通っているか（全部の関数を呼ぶ・止まらない・説明と灯りの種類が全部出る など）を確かめる。
-// 1つの場合では、本物の階に、全部の種類の生き物（主・忘れられた獣・王の影も）と、罠・鉄格子・床の物・灯りの種類を足し、
-// カメラ（gfx.camera は、TypeScript が読む位置と向きだけの偽物）とプレイヤーの向きを、どれかの物へ向けて、関数を続けて呼ぶ。
-// 止まったか・置いた文字と出した粒子の数・説明の画面・描いた生き物の形の部位・灯りの種類を記録する。
-// テストを .mjs で書くのは、偽の画面の部品・偽のカメラ・偽の Web Audio を、本物の型に合わせられないため。
-// 書き換えた状態と、document・window・Math.random・音の乱数は、終わったら元に戻す。
 import { sndInit } from '../../src/lib/audio.ts';
 import { addLooks, buildForm } from '../../src/lib/bodies/build.ts';
 import { beastSamples } from '../../src/lib/bodies/lords.ts';
-import { MTYPES } from '../../src/lib/creatures.ts';
+import { MONSTER_TYPES } from '../../src/lib/creatures.ts';
 import { makeHistory } from '../../src/lib/history.ts';
 import { TRAP_INFO } from '../../src/lib/names.ts';
 import { setSoundRand } from '../../src/lib/random.ts';
@@ -18,18 +9,32 @@ import { mulberry32 } from '../../src/lib/rng.ts';
 import { RUNE_TYPES, TRAITS } from '../../src/lib/runes.ts';
 import { STRATUM_OMEN } from '../../src/lib/omens.ts';
 import { SPECIALS } from '../../src/lib/strata.ts';
-import { SND, adv, blaze, buf, clock, gear, gfx, here, lantern, msgs, player, ui, vfx } from '../../src/lib/state.ts';
+import {
+  soundState,
+  adventure,
+  blaze,
+  renderCounts,
+  clock,
+  gear,
+  graphics,
+  currentLocation,
+  lantern,
+  logMessages,
+  player,
+  ui,
+  vfx,
+} from '../../src/lib/state.ts';
 import {
   BRANCHES,
   CELL,
-  D4,
+  CARDINAL_DIRECTIONS,
   FINAL_DEPTH,
   LQ_BOG,
   LQ_DEEP,
   LQ_LAVA,
   LQ_WATER,
-  MW,
-  NCELL,
+  MAP_WIDTH,
+  CELL_COUNT,
   REALMS,
   SF_BRIM,
   SF_DEAD,
@@ -42,12 +47,12 @@ import {
   SF_MUD,
   SF_OBSIDIAN,
   SF_RUBBLE,
-  TC,
-  TF,
-  TP,
-  TW,
-  TX,
-  cpos,
+  TILE_CHASM,
+  TILE_FLOOR,
+  TILE_PILLAR,
+  TILE_WALL,
+  TILE_CRYSTAL,
+  cellCenter,
 } from '../../src/lib/world.ts';
 import { formTypes } from './bodies-legacy-cases.mjs';
 import { fakeAudioClass } from './fake-audio.mjs';
@@ -88,7 +93,7 @@ export const LIGHT_TYPES = [
   'mist',
   'none',
 ];
-/** 形の点の部位のうち、drawMonster0 が動かし方を分ける物（switch の分かれ道と、王の影の構え lastking.ts の poseAt） */
+/** 体の部位によって動きが変わる箇所。王の影の構えも含む。 */
 export const PARTS = [
   'tongue',
   'eye',
@@ -175,27 +180,27 @@ export async function viewCases(F, seeds) {
   const env = await loadEnv(),
     out = [];
   const keep = {
-    here: { ...here },
-    adv: { runSeed: adv.runSeed, HIST: adv.HIST, HIST_SEED: adv.HIST_SEED, runState: adv.runState },
+    currentLocation: { ...currentLocation },
+    adventure: { runSeed: adventure.runSeed, history: adventure.history, historySeed: adventure.historySeed, runState: adventure.runState },
     player: { ...player },
     ui: { ...ui },
     vfx: { ...vfx },
     blaze: { ...blaze },
     gear: { ...gear },
-    gfx: { ...gfx },
+    graphics: { ...graphics },
     lantern: { ...lantern },
-    SND: { ...SND },
-    buf: { ...buf },
-    time: clock.time,
-    lord: MTYPES['lord'],
-    X: MTYPES['X'],
+    soundState: { ...soundState },
+    renderCounts: { ...renderCounts },
+    time: clock.gameTimeSeconds,
+    lord: MONSTER_TYPES['lord'],
+    X: MONSTER_TYPES['X'],
     random: Math.random,
     sound: setSoundRand(Math.random),
-    msgs: [...msgs],
+    msgs: [...logMessages],
   };
   // ゲームと同じく、形を作る前に表へ見た目を書き足す。書き足す欄は、終わったら元に戻す（addLooks は2回呼ぶと灯りの色が変わる）
   const LOOK_FIELDS = ['look', 'form', 'trail', 'col', 'lcol'],
-    keptTypes = Object.entries(MTYPES).map(([k, t]) => [k, LOOK_FIELDS.map((f) => [f, Object.getOwnPropertyDescriptor(t, f)])]);
+    keptTypes = Object.entries(MONSTER_TYPES).map(([k, t]) => [k, LOOK_FIELDS.map((f) => [f, Object.getOwnPropertyDescriptor(t, f)])]);
   addLooks();
   const els = { log: { innerHTML: '' } },
     alog = [];
@@ -205,7 +210,7 @@ export async function viewCases(F, seeds) {
   });
   try {
     Math.random = mulberry32(1);
-    Object.assign(SND, { ctx: null, master: null, inp: null, wet: null, noise: null, on: true });
+    Object.assign(soundState, { ctx: null, master: null, input: null, wet: null, noise: null, on: true });
     sndInit();
     // 生き物の種類：表の全部と主・古い形・忘れられた獣・図鑑の見本・王の影（色と大きさの無い物は除く）
     const types = formTypes(beastSamples(), 4).filter(([, ty]) => ty.col && ty.scale !== undefined);
@@ -237,35 +242,36 @@ export async function viewCases(F, seeds) {
       Math.random = mrSrc;
       setSoundRand(mulberry32(s * 104729 + 17));
       const place = chance(0.5) ? pick(odd) : pick(PLACES);
-      adv.runSeed = (r() * 4294967296) >>> 0;
-      Object.assign(here, {
+      adventure.runSeed = (r() * 4294967296) >>> 0;
+      Object.assign(currentLocation, {
         depth: place.depth,
         branch: place.branch ?? null,
         realm: place.realm ?? null,
         inter: place.inter ?? null,
-        trans: null,
-        finalSt: null,
+        transition: null,
+        finalEncounter: null,
       });
-      const res = gen(env, (r() * 4294967296) >>> 0, place, adv.runSeed);
-      if (res.lordType) MTYPES['lord'] = res.lordType;
-      if (res.beastType) MTYPES['X'] = res.beastType;
+      const res = gen(env, (r() * 4294967296) >>> 0, place, adventure.runSeed);
+      if (res.lordType) MONSTER_TYPES['lord'] = res.lordType;
+      if (res.beastType) MONSTER_TYPES['X'] = res.beastType;
       const D = res.level;
-      here.D = D;
-      here.fixtures = D.fixtures;
-      adv.HIST = makeHistory(adv.runSeed);
-      adv.runState = { startChosen: true, altar1: true, taken: new Set(), lordsDone: new Set(), bodyOpen: Math.floor(r() * 3) };
+      currentLocation.level = D;
+      currentLocation.fixtures = D.fixtures;
+      adventure.history = makeHistory(adventure.runSeed);
+      adventure.runState = { startChosen: true, altar1: true, taken: new Set(), lordsDone: new Set(), bodyOpen: Math.floor(r() * 3) };
       const floors = [],
         walls = [];
-      for (let i = 0; i < NCELL; i++) {
-        if (D.tile[i] === TF) floors.push(i);
-        else if (D.tile[i] === TW && D4.some(([dx, dz]) => D.tile[i + dx + dz * MW] === TF)) walls.push(i);
+      for (let i = 0; i < CELL_COUNT; i++) {
+        if (D.tile[i] === TILE_FLOOR) floors.push(i);
+        else if (D.tile[i] === TILE_WALL && CARDINAL_DIRECTIONS.some(([dx, dz]) => D.tile[i + dx + dz * MAP_WIDTH] === TILE_FLOOR))
+          walls.push(i);
       }
       const c0 = pick(floors),
-        [px, pz] = cpos(c0);
+        [px, pz] = cellCenter(c0);
       const cellNear = (x, z, rr) => {
         const cx = Math.floor((x + (r() - 0.5) * rr) / CELL),
           cz = Math.floor((z + (r() - 0.5) * rr) / CELL);
-        return Math.max(0, Math.min(NCELL - 1, cz * MW + cx));
+        return Math.max(0, Math.min(CELL_COUNT - 1, cz * MAP_WIDTH + cx));
       };
       // 灯り：本物の灯りの種類を、全部の種類から選び直す（半分ほど）。噴き出しているか・ブラッドワートの明るさ・噴気孔の明るさ
       for (const L of D.lights) {
@@ -275,7 +281,7 @@ export async function viewCases(F, seeds) {
         if (chance(0.2)) L.boost = r();
       }
       D.collapsed = chance(0.5);
-      D.pit = chance(0.6) ? new Uint8Array(NCELL) : undefined;
+      D.pit = chance(0.6) ? new Uint8Array(CELL_COUNT) : undefined;
       // 罠（全部の種類。見つかった物・作動した物）と鉄格子
       D.traps = D.traps || [];
       for (let k = 0; k < 4; k++)
@@ -283,16 +289,16 @@ export async function viewCases(F, seeds) {
       if (!D.gate || chance(0.3)) {
         const cell = cellNear(px, pz, 30),
           lever = cellNear(px, pz, 30);
-        D.gate = { cell, lever, ld: pick(D4), open: chance(0.4), o: chance(0.5) ? r() : pick([0, 1]), axis: pick([0, 1]) };
+        D.gate = { cell, lever, ld: pick(CARDINAL_DIRECTIONS), open: chance(0.4), o: chance(0.5) ? r() : pick([0, 1]), axis: pick([0, 1]) };
         if (chance(0.6)) D.gate.heir = '王の冠';
       }
       // 支道の入口と異界の門（本物の階には、決まった深さにしか無いので、足して全部の種類を通す。備品も足す）
       for (const kind of ['bstairs', 'portal']) {
         if (!chance(0.3)) continue;
         const cell = cellNear(px, pz, 20),
-          [fx, fz] = cpos(cell);
+          [fx, fz] = cellCenter(cell);
         D[kind] = { key: pick(Object.keys(kind === 'bstairs' ? BRANCHES : REALMS)), cell };
-        here.fixtures.push({ type: kind, x: fx, z: fz, col: [r(), r(), r()], li: 99999, acc: 0, ph: 0 });
+        currentLocation.fixtures.push({ type: kind, x: fx, z: fz, col: [r(), r(), r()], li: 99999, acc: 0, ph: 0 });
       }
       // 階段の封（階段の前の部屋で待つ群れ。7 は番人のいる祭壇の群れと同じ）
       if (chance(0.4)) D.stairGuard = pick([7, 8]);
@@ -331,18 +337,18 @@ export async function viewCases(F, seeds) {
         const ri = Math.floor(r() * D.rooms.length),
           room = D.rooms[ri],
           c = room.cells[Math.floor(r() * room.cells.length)] ?? c0,
-          [fx, fz] = cpos(c);
+          [fx, fz] = cellCenter(c);
         if (chance(0.8)) room.kindMsg = chance(0.7) ? '鉄格子の奥に、何かが光っている' : '静かな部屋';
-        here.fixtures.push({ type: 'relic', x: fx, z: fz, col: [1, 0.8, 0.4], li: 99999, acc: 0, ph: 0 });
+        currentLocation.fixtures.push({ type: 'relic', x: fx, z: fz, col: [1, 0.8, 0.4], li: 99999, acc: 0, ph: 0 });
       }
       // 床の様子：火・灰・穴・橋・液体・藻・飾り・暗がり・表面・薄い氷・紋様・踏み分けた所
-      blaze.fire = new Float32Array(NCELL);
-      blaze.burnt = new Uint8Array(NCELL);
-      blaze.cellFlag = new Uint8Array(NCELL);
+      blaze.fire = new Float32Array(CELL_COUNT);
+      blaze.burnt = new Uint8Array(CELL_COUNT);
+      blaze.cellFlag = new Uint8Array(CELL_COUNT);
       const floorLook = [];
       for (let k = 0; k < 24; k++) {
         const i = chance(0.5) ? pick(floors) : cellNear(px, pz, 20);
-        if (D.tile[i] !== TF) continue;
+        if (D.tile[i] !== TILE_FLOOR) continue;
         floorLook.push(i);
         const w = Math.floor(r() * 16);
         D.liquid[i] = pick(LIQUIDS);
@@ -366,16 +372,16 @@ export async function viewCases(F, seeds) {
       }
       // 崩れた穴（裂け目のマスの上）
       const chasms = [];
-      for (let i = 0; i < NCELL; i++) if (D.tile[i] === TC) chasms.push(i);
+      for (let i = 0; i < CELL_COUNT; i++) if (D.tile[i] === TILE_CHASM) chasms.push(i);
       if (D.pit) for (const i of chasms) if (chance(0.3)) D.pit[i] = 1;
       // 生き物：全部の種類から、いろいろな状態で
-      here.monsters = [];
+      currentLocation.monsters = [];
       const mon = ([key, ty], x, z) => {
-        Math.random = mulberry32(s * 31 + here.monsters.length);
+        Math.random = mulberry32(s * 31 + currentLocation.monsters.length);
         const form = buildForm(ty);
         Math.random = mrSrc;
         const m = {
-          // 鍵 'final'（王の影）は、王の影の二つの形だけが持つ（頭の上の ! の高さを、形ごとの表 MARK_H から引く）
+          // 王の影は変身するため、同じキーでも頭上の印の高さは姿ごとに異なる。
           key: key === 'final' || ((ty.form === 'shadowking' || ty.form === 'shadowbeast') && chance(0.5)) ? 'final' : key,
           ty,
           x,
@@ -400,7 +406,7 @@ export async function viewCases(F, seeds) {
         if (chance(0.15)) m.hitT = r() * 0.3;
         if (chance(0.15)) m.wind = pick([0, 0.3]);
         if (chance(0.05)) m.drawHide = true;
-        if (chance(0.2)) m.flinchUntil = clock.time + (chance(0.5) ? r() * 0.3 : -0.1);
+        if (chance(0.2)) m.flinchUntil = clock.gameTimeSeconds + (chance(0.5) ? r() * 0.3 : -0.1);
         if (chance(0.06)) m.hidden = true;
         if (chance(0.15)) m.elite = true;
         if (chance(0.5)) {
@@ -410,14 +416,15 @@ export async function viewCases(F, seeds) {
         if (chance(0.5)) m.rise = r();
         if (chance(0.3)) m.flee = r() * 2 - 0.5;
         if (ty.conj) m.blades = [0, 1, 2].map((k) => ({ a: k * 2.094, x: x + r() * 2, y: 1.5, z: z + r() * 2 }));
-        if (chance(0.08)) m.morph = { from: form.slice(0, Math.max(1, Math.floor(r() * form.length))), t0: clock.time - r() * 3, dur: 1 };
+        if (chance(0.08))
+          m.morph = { from: form.slice(0, Math.max(1, Math.floor(r() * form.length))), t0: clock.gameTimeSeconds - r() * 3, dur: 1 };
         // 眠っている竜と獣が、変身を終えたところ（今描く姿が、ふだんの姿になる）
         if ((ty.beast || ty.form === 'dragon') && chance(0.2))
-          Object.assign(m, { sleep: true, morph: { from: form.slice(0, 1), t0: clock.time - 5, dur: 1 } });
-        here.monsters.push(m);
+          Object.assign(m, { sleep: true, morph: { from: form.slice(0, 1), t0: clock.gameTimeSeconds - 5, dur: 1 } });
+        currentLocation.monsters.push(m);
         return m;
       };
-      clock.time = 50 + r() * 200;
+      clock.gameTimeSeconds = 50 + r() * 200;
       const n = 6 + Math.floor(r() * 6);
       for (let k = 0; k < n; k++) {
         const list = pick([types, types, types, conj, deep, shadow, dragons, inv, eels, odd3]),
@@ -425,7 +432,7 @@ export async function viewCases(F, seeds) {
           a = r() * 6.28;
         if (list.length) mon(pick(list), px + Math.cos(a) * d, pz + Math.sin(a) * d);
       }
-      ui.aimMon = chance(0.4) && here.monsters.length ? pick(here.monsters) : null;
+      ui.aimMon = chance(0.4) && currentLocation.monsters.length ? pick(currentLocation.monsters) : null;
       // 手と詠唱（手元の灯りの色）・体のルーン（手元の灯りの大きさ）
       const hand = () => ({
         atk: null,
@@ -461,7 +468,7 @@ export async function viewCases(F, seeds) {
         ? null
         : { x: px, y: 1, z: pz, col: [r(), r(), r()], t: pick([999, 0, -0.1, r()]), r: chance(0.5) ? 8 : 0 };
       // カメラ（TypeScript が読む位置だけ）と、見た時の説明を出す所
-      gfx.camera = {
+      graphics.camera = {
         position: { x: px, y: 1.6, z: pz },
         rotation: {
           get x() {
@@ -480,13 +487,13 @@ export async function viewCases(F, seeds) {
         lookPendT: 0,
         lookHTML: chance(0.1) ? 'old' : '',
       });
-      if (chance(0.05)) here.trans = { phase: 'out', t: 0, regen: false };
+      if (chance(0.05)) currentLocation.transition = { phase: 'out', t: 0, regen: false };
       Object.assign(player, { x: px, z: pz, eye: 1.62, yaw: r() * 6.28, pitch: (r() - 0.5) * 2 });
-      SND.on = chance(0.8);
+      soundState.on = chance(0.8);
       alog.length = 0;
-      msgs.length = 0;
-      buf.pN = chance(0.05) ? 9990 : 0;
-      gfx.drawBodyOnly = chance(0.15);
+      logMessages.length = 0;
+      renderCounts.particleCount = chance(0.05) ? 9990 : 0;
+      graphics.drawBodyOnly = chance(0.15);
       // 見る：目（カメラ）を、物から距離 d の所に置き、その物へ向ける
       const aimAt = (tx, ty, tz, d) => {
         const a = r() * 6.28,
@@ -494,7 +501,7 @@ export async function viewCases(F, seeds) {
           ex = tx + Math.cos(a) * d,
           ez = tz + Math.sin(a) * d,
           ey = Math.max(0.3, ty + up * d);
-        gfx.camera.position = { x: ex, y: ey, z: ez };
+        graphics.camera.position = { x: ex, y: ey, z: ez };
         const dx = tx - ex,
           dy = ty - ey,
           dz = tz - ez,
@@ -505,18 +512,18 @@ export async function viewCases(F, seeds) {
       };
       const targets = () => {
         const k = chance(0.2) ? 9 : Math.floor(r() * 14);
-        if (k === 0 && here.monsters.length) {
+        if (k === 0 && currentLocation.monsters.length) {
           // 半分は、説明の分かれる生き物（化けた巻物・小さな生き物・穏やかな生き物・傷ついた物・忘れられた獣）から
-          const odd4 = here.monsters.filter(
+          const odd4 = currentLocation.monsters.filter(
               (o) => o.visible && (o.hidden || o.ty.critter || o.ty.peaceful || o.ty.beast || o.hp < o.maxHp),
             ),
-            m = odd4.length && chance(0.5) ? pick(odd4) : pick(here.monsters);
+            m = odd4.length && chance(0.5) ? pick(odd4) : pick(currentLocation.monsters);
           return [m.x, (m.y || 0) + 0.9 * m.ty.scale, m.z, chance(0.5) ? 2 + r() * 3 : r() * 12];
         }
-        if (k === 1 && here.fixtures.length) {
+        if (k === 1 && currentLocation.fixtures.length) {
           // 半分は、説明の分かれる備品（遺品・支道の入口・異界の門・階段・たいまつ）から
-          const odd2 = here.fixtures.filter((f) => ['relic', 'bstairs', 'portal', 'stairs', 'torch'].includes(f.type)),
-            f = odd2.length && chance(0.5) ? pick(odd2) : pick(here.fixtures);
+          const odd2 = currentLocation.fixtures.filter((f) => ['relic', 'bstairs', 'portal', 'stairs', 'torch'].includes(f.type)),
+            f = odd2.length && chance(0.5) ? pick(odd2) : pick(currentLocation.fixtures);
           return [
             f.type === 'torch' ? (f.wx ?? f.x) : f.x,
             f.type === 'torch' ? 2 : 1.2,
@@ -533,24 +540,24 @@ export async function viewCases(F, seeds) {
         if (k === 3 && D.webs.length) {
           const w = pick(D.webs);
           if (chance(0.2)) w.gone = !w.gone;
-          const [x, z] = cpos(w.i);
+          const [x, z] = cellCenter(w.i);
           return [x, 1.3, z, 1 + r() * 5];
         }
         if (k === 4 && D.traps.length) {
           const tr = pick(D.traps),
-            [x, z] = cpos(tr.i);
+            [x, z] = cellCenter(tr.i);
           return [x, 0.15, z, 1 + r() * 4];
         }
         if (k === 5 && D.items.length) {
           // 半分は、番人のいる祭壇から（番人の群れ 7 の生き物がいる間は、眠っている）
           const guarded = D.items.filter((o) => o.guardG !== undefined),
             it = guarded.length && chance(0.5) ? pick(guarded) : pick(D.items),
-            [x, z] = cpos(it.i);
+            [x, z] = cellCenter(it.i);
           return [x, 0.55, z, 1 + r() * 4];
         }
         if (k === 6 && D.gate) {
           const g = D.gate,
-            [x, z] = cpos(chance(0.5) ? g.cell : g.lever);
+            [x, z] = cellCenter(chance(0.5) ? g.cell : g.lever);
           return [x + (chance(0.5) ? 0 : g.ld[0] * 0.9), 1.4, z + (chance(0.5) ? 0 : g.ld[1] * 0.9), 1 + r() * 5];
         }
         if (k === 7 && D.engr.size) {
@@ -563,8 +570,8 @@ export async function viewCases(F, seeds) {
               [0, 1],
               [0, -1],
             ][key & 3],
-            [x, z] = cpos(prev);
-          gfx.camera.position = { x: x - dir[0] * 0.3, y: 1.4 + r() * 0.6, z: z - dir[1] * 0.3 };
+            [x, z] = cellCenter(prev);
+          graphics.camera.position = { x: x - dir[0] * 0.3, y: 1.4 + r() * 0.6, z: z - dir[1] * 0.3 };
           player.yaw = Math.atan2(-dir[0], -dir[1]);
           player.pitch = (r() - 0.5) * 0.3;
           return null;
@@ -572,16 +579,16 @@ export async function viewCases(F, seeds) {
         if (k === 8 && walls.length) {
           // 壁（鉱脈・岩肌・松明）：隣の床のマスから
           const w = pick(walls),
-            nb = D4.find(([dx, dz]) => D.tile[w + dx + dz * MW] === TF) || [1, 0],
-            [x, z] = cpos(w + nb[0] + nb[1] * MW),
-            [wx, wz] = cpos(w);
+            nb = CARDINAL_DIRECTIONS.find(([dx, dz]) => D.tile[w + dx + dz * MAP_WIDTH] === TILE_FLOOR) || [1, 0],
+            [x, z] = cellCenter(w + nb[0] + nb[1] * MAP_WIDTH),
+            [wx, wz] = cellCenter(w);
           return [wx, 1 + r(), wz, Math.hypot(wx - x, wz - z) * (0.6 + r() * 0.6)];
         }
         if (k === 9 && floorLook.length) {
           // 床：真上近くから見下ろす
           const i = pick(floorLook),
-            [x, z] = cpos(i);
-          gfx.camera.position = { x: x + (r() - 0.5) * 0.4, y: 0.8 + r() * 1.5, z: z + (r() - 0.5) * 0.4 };
+            [x, z] = cellCenter(i);
+          graphics.camera.position = { x: x + (r() - 0.5) * 0.4, y: 0.8 + r() * 1.5, z: z + (r() - 0.5) * 0.4 };
           player.yaw = r() * 6.28;
           player.pitch = -1.5 + r() * 0.05;
           return null;
@@ -589,8 +596,8 @@ export async function viewCases(F, seeds) {
         if (k === 10) {
           // 天井：見上げる
           const i = pick(floors),
-            [x, z] = cpos(i);
-          gfx.camera.position = { x, y: 1.6, z };
+            [x, z] = cellCenter(i);
+          graphics.camera.position = { x, y: 1.6, z };
           player.yaw = r() * 6.28;
           player.pitch = 1.5;
           return null;
@@ -598,25 +605,26 @@ export async function viewCases(F, seeds) {
         if (k === 11) {
           // 結晶・柱・飾り（当たり判定のある物）
           const cand = [];
-          for (let i = 0; i < NCELL; i += 1 + Math.floor(r() * 4)) if (D.tile[i] === TX || D.tile[i] === TP || D.solid.has(i)) cand.push(i);
+          for (let i = 0; i < CELL_COUNT; i += 1 + Math.floor(r() * 4))
+            if (D.tile[i] === TILE_CRYSTAL || D.tile[i] === TILE_PILLAR || D.solid.has(i)) cand.push(i);
           if (cand.length) {
             const i = pick(cand),
-              [x, z] = cpos(i);
+              [x, z] = cellCenter(i);
             if (chance(0.3)) D.xtalCol.delete(i);
             return [x, 1.2, z, 1 + r() * 4];
           }
         }
         if (k === 12 && chasms.length) {
           const i = pick(chasms),
-            [x, z] = cpos(i);
-          gfx.camera.position = { x, y: 0.5 + r(), z };
+            [x, z] = cellCenter(i);
+          graphics.camera.position = { x, y: 0.5 + r(), z };
           player.yaw = r() * 6.28;
           player.pitch = -1.5;
           return null;
         }
         return [px + (r() - 0.5) * 20, r() * 3, pz + (r() - 0.5) * 20, r() * 10];
       };
-      const tm = () => [clock.time];
+      const tm = () => [clock.gameTimeSeconds];
       // 描く生き物：階にいる物か、全部の種類から選んだ新しい物（プレイヤーのそば。小さな生き物は 30 より遠いと描かないので）
       const someMon = () => {
         if (chance(0.4)) {
@@ -624,14 +632,14 @@ export async function viewCases(F, seeds) {
             d = r() * 28;
           return mon(pick(chance(0.3) ? rare : types), player.x + Math.cos(a) * d, player.z + Math.sin(a) * d);
         }
-        return here.monsters.length ? pick(here.monsters) : null;
+        return currentLocation.monsters.length ? pick(currentLocation.monsters) : null;
       };
       const ops = [
-        ['drawMonster', () => [someMon(), clock.time], 2],
-        ['drawMonster', () => [someMon(), clock.time]],
-        ['drawMonster1', () => [someMon(), clock.time]],
-        ['drawMonster0', () => [someMon(), clock.time]],
-        ['drawTentacles', () => [someMon(), clock.time]],
+        ['drawMonster', () => [someMon(), clock.gameTimeSeconds], 2],
+        ['drawMonster', () => [someMon(), clock.gameTimeSeconds]],
+        ['drawMonster1', () => [someMon(), clock.gameTimeSeconds]],
+        ['drawMonster0', () => [someMon(), clock.gameTimeSeconds]],
+        ['drawTentacles', () => [someMon(), clock.gameTimeSeconds]],
         ['drawTraps', tm],
         ['look', () => [], 1, true],
         ['look', () => [], 2, true],
@@ -641,7 +649,7 @@ export async function viewCases(F, seeds) {
           'flicker',
           () => [
             D.lights.length && chance(0.8) ? pick(D.lights) : { type: pick(LIGHT_TYPES), ph: r() * 6, active: chance(0.5) },
-            clock.time,
+            clock.gameTimeSeconds,
           ],
         ],
         ['updateLights', tm],
@@ -662,13 +670,13 @@ export async function viewCases(F, seeds) {
         const bare =
           (name === 'look' || name === 'drawTraps') && (noArrays || chance(0.05)) ? { webs: D.webs, traps: D.traps, items: D.items } : null;
         if (bare) Object.assign(D, { webs: undefined, traps: undefined, items: undefined });
-        buf.dn = 0;
-        const pN0 = buf.pN;
+        renderCounts.dynamicGlyphCount = 0;
+        const pN0 = renderCounts.particleCount;
         let threw = false;
         try {
           for (let t = 0; t < times; t++) {
             // 2回目は、少し時刻を進める（見た時の説明は、同じ物を0.5秒見続けると出る）
-            if (t > 0) clock.time += pick([0.3, 0.6]);
+            if (t > 0) clock.gameTimeSeconds += pick([0.3, 0.6]);
             F[name](...a);
           }
         } catch (e) {
@@ -680,17 +688,20 @@ export async function viewCases(F, seeds) {
         calls.push({
           name,
           threw,
-          dn: buf.dn,
-          pN: buf.pN - pN0,
+          dn: renderCounts.dynamicGlyphCount,
+          pN: renderCounts.particleCount - pN0,
           // 見た時の説明と照準の先の生き物
-          look: name === 'look' ? [lookEl.innerHTML, ui.lookHTML, ui.lookPend, ui.lookPendT, here.monsters.indexOf(ui.aimMon)] : null,
+          look:
+            name === 'look'
+              ? [lookEl.innerHTML, ui.lookHTML, ui.lookPend, ui.lookPendT, currentLocation.monsters.indexOf(ui.aimMon)]
+              : null,
           // 場合が中身を通っているかを数えるための、描いた生き物の形の部位と、揺らぎを調べた灯りの種類
-          parts: m && buf.dn ? [...new Set((m.drawForm || m.form).map((p) => p.part))] : [],
+          parts: m && renderCounts.dynamicGlyphCount ? [...new Set((m.drawForm || m.form).map((p) => p.part))] : [],
           light: name === 'flicker' ? a[0].type : null,
         });
       };
       for (let k = 0; k < 40; k++) {
-        clock.time += pick([0, 0.2, 0.3, 0.6, r() * 3]);
+        clock.gameTimeSeconds += pick([0, 0.2, 0.3, 0.6, r() * 3]);
         // プレイヤーの様子（転がり・振り・網）は呼ぶたびに変える
         player.roll = chance(0.3) ? { t: r() * 0.32, dx: 1, dz: 0 } : chance(0.5) ? null : undefined;
         player.swing = chance(0.6) ? pick([0, 0.22, r() * 0.22, -0.1]) : undefined;
@@ -715,18 +726,18 @@ export async function viewCases(F, seeds) {
         return [player.x + Math.cos(a) * d, player.z + Math.sin(a) * d];
       };
       const floorAt = (pred) =>
-        floors.find((i) => pred(i) && Math.hypot(cpos(i)[0] - player.x, cpos(i)[1] - player.z) < 25) ?? pick(floors);
+        floors.find((i) => pred(i) && Math.hypot(cellCenter(i)[0] - player.x, cellCenter(i)[1] - player.z) < 25) ?? pick(floors);
       ui.started = true;
-      here.trans = null;
+      currentLocation.transition = null;
       if (scene === 'spring') {
         const i = floorAt(() => chance(0.1)),
-          [x, z] = cpos(i);
+          [x, z] = cellCenter(i);
         D.items.push({ i, kind: 'spring', taken: chance(0.5) });
         aimAt(x, 0.55, z, 1.5);
         run('look', [], 2);
       } else if (scene === 'vault') {
         const i = floorAt(() => chance(0.1)),
-          [x, z] = cpos(i);
+          [x, z] = cellCenter(i);
         D.items.push({
           i,
           kind: 'rune',
@@ -739,7 +750,7 @@ export async function viewCases(F, seeds) {
         run('look', [], 2);
       } else if (scene === 'grave') {
         const i = floorAt(() => chance(0.1)),
-          [x, z] = cpos(i);
+          [x, z] = cellCenter(i);
         D.items.push({
           i,
           kind: 'grave',
@@ -758,18 +769,18 @@ export async function viewCases(F, seeds) {
         Object.assign(m, { visible: true, dead: false, hidden: scene === 'hidden', hp: undefined, maxHp: undefined, y: 0 });
         aimAt(m.x, 0.9 * m.ty.scale, m.z, 2.5);
         run('look', [], 2);
-        run('drawMonster', [m, clock.time]);
+        run('drawMonster', [m, clock.gameTimeSeconds]);
       } else if (scene === 'relic') {
         // 鉄格子の奥の部屋の遺品（年代記の王の物）。床のある部屋が無い階では、この場面を飛ばす
         const rooms = D.rooms.filter((ro) => ro.cells.length);
         if (rooms.length) {
           const room = pick(rooms),
             c = pick(room.cells),
-            [x, z] = cpos(c);
+            [x, z] = cellCenter(c);
           room.kindMsg = '鉄格子の奥に、何かが光っている';
           D.gate = D.gate || { cell: c, lever: c, ld: [1, 0], open: false, o: 1, axis: 0 };
           D.gate.heir = chance(0.8) ? '王の冠' : undefined;
-          here.fixtures.push({ type: 'relic', x, z, col: [1, 0.8, 0.4], li: 99999, acc: 0, ph: 0 });
+          currentLocation.fixtures.push({ type: 'relic', x, z, col: [1, 0.8, 0.4], li: 99999, acc: 0, ph: 0 });
           Object.assign(player, { x: x + 3, z });
           aimAt(x, 1.2, z, 2);
           run('look', [], 2);
@@ -779,10 +790,10 @@ export async function viewCases(F, seeds) {
         if (!D.gate) D.gate = { cell: c0, lever: c0, ld: [1, 0], open: false, o: 0, axis: 0 };
         D.gate.o = 0;
         if (chance(0.5)) for (const it of D.items) if (it.vault) it.taken = true;
-        const [x, z] = cpos(D.gate.cell);
+        const [x, z] = cellCenter(D.gate.cell);
         aimAt(x, 1.4, z, 2);
         run('look', [], 2, chance(0.3));
-        run('drawTraps', [clock.time]);
+        run('drawTraps', [clock.gameTimeSeconds]);
       } else if (scene === 'omen') {
         // 下り階段から漏れる物（支道の奥・特別な階・層の変わり目）
         D.stairGuard = undefined;
@@ -792,17 +803,17 @@ export async function viewCases(F, seeds) {
           { kind: 'stratum', key: pick(Object.keys(STRATUM_OMEN)) },
         ]);
         D.omen = { stairs: st, branch: null, portal: null, traces: [], sndT: {} };
-        const [x, z] = cpos(D.stairs >= 0 ? D.stairs : c0);
-        if (!here.fixtures.some((f) => f.type === 'stairs'))
-          here.fixtures.push({ type: 'stairs', x, z, col: [1, 1, 1], li: 99999, acc: 0, ph: 0 });
-        const f = here.fixtures.find((g) => g.type === 'stairs');
+        const [x, z] = cellCenter(D.stairs >= 0 ? D.stairs : c0);
+        if (!currentLocation.fixtures.some((f) => f.type === 'stairs'))
+          currentLocation.fixtures.push({ type: 'stairs', x, z, col: [1, 1, 1], li: 99999, acc: 0, ph: 0 });
+        const f = currentLocation.fixtures.find((g) => g.type === 'stairs');
         aimAt(f.x, 1.3, f.z, 2);
         run('look', [], 2);
       } else if (scene === 'tomb') {
         // 王の墓（飾りの当たりのあるマスで、マスの番号が3で割り切れる所）と、民の墓・巨像・名前の無い飾り（祭壇）
         const v = ['ruler', 'civ', 'colossus', 'plain'][visit % 4],
           i = floorAt((j) => j % 3 === (v === 'civ' ? 1 : 0)),
-          [x, z] = cpos(i);
+          [x, z] = cellCenter(i);
         D.solid.set(i, 0.5);
         D.decoCell.set(
           i,
@@ -815,27 +826,27 @@ export async function viewCases(F, seeds) {
         const sh = types.filter(([k, ty]) => k === 'final' || ty.form === 'shadowking'),
           [x, z] = near(4),
           m = mon(pick(sh), x, z);
-        gfx.camera.position = { x: m.x, y: 8, z: m.z };
-        run('drawMonster0', [m, clock.time]);
+        graphics.camera.position = { x: m.x, y: 8, z: m.z };
+        run('drawMonster0', [m, clock.gameTimeSeconds]);
       } else if (scene === 'sleeper') {
         // 眠っている竜と忘れられた獣（眠った形は、眠っている間だけ描く）
         const [x, z] = near(3),
           m = mon(dragons[visit % dragons.length], x, z);
         Object.assign(m, { sleep: true, dead: false, y: 0 });
         aimAt(m.x, 0.6, m.z, 3);
-        run('drawMonster0', [m, clock.time]);
+        run('drawMonster0', [m, clock.gameTimeSeconds]);
       } else if (scene === 'phantom') {
         // 見えない生き物（6 より近い時だけ、空気の揺らぎとして見える）
         const [x, z] = near(2),
           m = mon(pick(inv.length ? inv : types), x, z);
         Object.assign(m, { dead: false, y: 0 });
         aimAt(m.x, 1.1, m.z, 2);
-        Object.assign(player, { x: gfx.camera.position.x, z: gfx.camera.position.z });
+        Object.assign(player, { x: graphics.camera.position.x, z: graphics.camera.position.z });
         run('look', [], 2);
       } else if (scene === 'floor' || scene === 'trampled') {
         // 床の表面（ほかの物の無い床）。trampled は、踏み分けた茂みと茸の森を交互に
         const i = floorAt(() => chance(0.1)),
-          [x, z] = cpos(i);
+          [x, z] = cellCenter(i);
         blaze.fire[i] = 0;
         blaze.burnt[i] = 0;
         if (D.pit) D.pit[i] = 0;
@@ -847,13 +858,13 @@ export async function viewCases(F, seeds) {
         D.surface[i] = scene === 'trampled' ? [SF_FOLIAGE, SF_FUNGFOR][visit % 2] : pick(SURFACES);
         D.thin[i] = chance(0.5) ? 1 : 0;
         blaze.cellFlag[i] = scene === 'trampled' || chance(0.5) ? 20 : 0;
-        gfx.camera.position = { x, y: 1.2, z };
+        graphics.camera.position = { x, y: 1.2, z };
         player.pitch = -1.55;
         run('look', [], 2);
       } else if (scene === 'start') {
         // 探索が始まる前（タイトルの画面）と、階を移る途中は、出している説明を消す
         ui.started = chance(0.5);
-        if (ui.started) here.trans = { phase: 'in', t: 0, regen: false };
+        if (ui.started) currentLocation.transition = { phase: 'in', t: 0, regen: false };
         ui.lookHTML = chance(0.7) ? 'old' : '';
         lookEl.innerHTML = ui.lookHTML;
         run('look', []);
@@ -866,9 +877,10 @@ export async function viewCases(F, seeds) {
           const [x, z] = near(8);
           Object.assign(mon(pick(types.filter(([, ty]) => !ty.invisible)), x, z), { g: 7, dead: false, visible: false });
         }
-        const [x, z] = cpos(kind === 'portal' ? D.portal.cell : D.stairs >= 0 ? D.stairs : c0);
-        if (!here.fixtures.some((f) => f.type === kind)) here.fixtures.push({ type: kind, x, z, col: [1, 1, 1], li: 99999, acc: 0, ph: 0 });
-        const f = here.fixtures.find((g) => g.type === kind);
+        const [x, z] = cellCenter(kind === 'portal' ? D.portal.cell : D.stairs >= 0 ? D.stairs : c0);
+        if (!currentLocation.fixtures.some((f) => f.type === kind))
+          currentLocation.fixtures.push({ type: kind, x, z, col: [1, 1, 1], li: 99999, acc: 0, ph: 0 });
+        const f = currentLocation.fixtures.find((g) => g.type === kind);
         aimAt(f.x, 1.3, f.z, 2);
         run('look', [], 2);
       } else if (scene === 'tongue') {
@@ -878,8 +890,8 @@ export async function viewCases(F, seeds) {
           m = mon(pick(list.length ? list : types), x, z);
         Object.assign(m, { dead: false, hidden: false });
         for (let k = 0; k < 4; k++) {
-          clock.time += 0.7;
-          run('drawMonster0', [m, clock.time]);
+          clock.gameTimeSeconds += 0.7;
+          run('drawMonster0', [m, clock.gameTimeSeconds]);
         }
       }
       out.push({ s, place, calls });
@@ -887,7 +899,7 @@ export async function viewCases(F, seeds) {
   } finally {
     for (const [k, fields] of keptTypes)
       for (const [f, d] of fields) {
-        const t = MTYPES[k];
+        const t = MONSTER_TYPES[k];
         if (!t) continue;
         if (d) Object.defineProperty(t, f, d);
         else Reflect.deleteProperty(t, f);
@@ -895,23 +907,23 @@ export async function viewCases(F, seeds) {
     restoreGlobals();
     Math.random = keep.random;
     setSoundRand(keep.sound);
-    restore(here, keep.here);
-    Object.assign(adv, keep.adv);
+    restore(currentLocation, keep.currentLocation);
+    Object.assign(adventure, keep.adventure);
     restore(player, keep.player);
     restore(ui, keep.ui);
     restore(vfx, keep.vfx);
     restore(blaze, keep.blaze);
     restore(gear, keep.gear);
-    restore(gfx, keep.gfx);
+    restore(graphics, keep.graphics);
     restore(lantern, keep.lantern);
-    restore(SND, keep.SND);
-    restore(buf, keep.buf);
-    clock.time = keep.time;
-    msgs.splice(0, msgs.length, ...keep.msgs);
-    if (keep.lord) MTYPES['lord'] = keep.lord;
-    else delete MTYPES['lord'];
-    if (keep.X) MTYPES['X'] = keep.X;
-    else delete MTYPES['X'];
+    restore(soundState, keep.soundState);
+    restore(renderCounts, keep.renderCounts);
+    clock.gameTimeSeconds = keep.time;
+    logMessages.splice(0, logMessages.length, ...keep.msgs);
+    if (keep.lord) MONSTER_TYPES['lord'] = keep.lord;
+    else delete MONSTER_TYPES['lord'];
+    if (keep.X) MONSTER_TYPES['X'] = keep.X;
+    else delete MONSTER_TYPES['X'];
   }
   return out;
 }

@@ -1,10 +1,9 @@
-// 探索の途中の保存（src/lib/runsave.ts）の単体テスト：作る → 化かして書く形にする → 読む → 戻す → もう一度作る、で同じになるか。
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getLegend } from '../../src/lib/legend.ts';
 import type { Rune } from '../../src/lib/runes.ts';
 import { RUN_VER, applyRun, isRunSave, snapRun } from '../../src/lib/runsave.ts';
 import { decode, encode } from '../../src/lib/save.ts';
-import { adv, clock, gear, here, player, saved } from '../../src/lib/state.ts';
+import { adventure, clock, gear, currentLocation, player, saved } from '../../src/lib/state.ts';
 
 const ru = (uid: number, type: string, extra: Partial<Rune> = {}): Rune => ({ uid, type, ...extra });
 
@@ -21,10 +20,10 @@ beforeEach(() => {
   gear.builds = [{ L: { atk: 1, slots: [2, 3] }, R: { atk: 1, slots: [4] } }, null, null];
   gear.buildIdx = 0;
   gear.runeUid = 7;
-  adv.runSeed = 202;
-  adv.PLAYER_MAX = 44;
-  adv.lvl = { n: 4, exp: 3, pending: 1, bless: { tough: 1 }, strata: new Set(['cave']), firstDone: true };
-  adv.runState = {
+  adventure.runSeed = 202;
+  adventure.maxHp = 44;
+  adventure.progress = { n: 4, exp: 3, pending: 1, bless: { tough: 1 }, strata: new Set(['cave']), firstDone: true };
+  adventure.runState = {
     startChosen: true,
     altar1: true,
     taken: new Set(['123:4:rune']),
@@ -33,18 +32,18 @@ beforeEach(() => {
     bodyOpen: 1,
     slotPend: null,
   };
-  adv.runTrials = ['dim'];
-  adv.slotPickN = 2;
-  adv.shotN = 9;
-  clock.time = 500;
-  adv.runStats = { kills: 12, t0: 200, maxDepth: 3, book0: 1, beastsNew: 0 };
-  here.depth = 3;
-  here.branch = { key: 'crypt', lvl: 1, len: 2, ret: 4 };
-  here.realm = null;
-  here.inter = null;
+  adventure.runTrials = ['dim'];
+  adventure.slotPairSequence = 2;
+  adventure.shotSequence = 9;
+  clock.gameTimeSeconds = 500;
+  adventure.runStats = { kills: 12, startedAtSeconds: 200, maxDepth: 3, initialReactionCount: 1, beastsNew: 0 };
+  currentLocation.depth = 3;
+  currentLocation.branch = { key: 'crypt', lvl: 1, len: 2, ret: 4 };
+  currentLocation.realm = null;
+  currentLocation.inter = null;
   player.hp = 17.5;
-  saved.LEGEND = null;
-  saved.RUN_ID = '';
+  saved.legend = null;
+  saved.runId = '';
 });
 
 describe('探索の途中の保存', () => {
@@ -56,13 +55,13 @@ describe('探索の途中の保存', () => {
     expect(isRunSave(back)).toBe(true);
     if (!isRunSave(back)) return;
     // 戻す前に、ほかの値で上書きしておく
-    adv.runSeed = 1;
-    here.depth = 9;
+    adventure.runSeed = 1;
+    currentLocation.depth = 9;
     player.hp = 1;
-    clock.time = 900;
+    clock.gameTimeSeconds = 900;
     gear.bag = [];
     applyRun(back);
-    expect(adv.runStats.t0).toBe(600);
+    expect(adventure.runStats.startedAtSeconds).toBe(600);
     expect(snapRun('p')).toEqual(a);
   });
   it('同じルーンを指していた所は、戻した後も同じ1つの物を指す（両手の武器・枠と次に放つ性質）', () => {
@@ -77,35 +76,35 @@ describe('探索の途中の保存', () => {
   });
   it('手にした伝説の物を、戻した時に入れる（年代記から伝説の物を作り直して）', () => {
     applyRun(snapRun());
-    const L0 = saved.LEGEND;
+    const L0 = saved.legend;
     if (!L0) throw new Error('伝説の物が無い');
     L0.have.add('candle');
     const s = snapRun();
     expect(s.legend).toEqual(['candle']);
-    saved.LEGEND = null;
+    saved.legend = null;
     applyRun(s);
     expect([...(getLegend()?.have ?? [])]).toEqual(['candle']);
   });
   it('初めてのレベルアップを選ぶ画面を開いたまま保存すると、選び終えていない事にする（続きで、同じ選択肢が出るように）', () => {
-    adv.lvl = { n: 2, exp: 0, pending: 1, bless: {}, strata: new Set(), firstDone: true };
+    adventure.progress = { n: 2, exp: 0, pending: 1, bless: {}, strata: new Set(), firstDone: true };
     expect(snapRun().lvl.firstDone).toBe(false);
-    adv.lvl.pending = 0;
+    adventure.progress.pending = 0;
     expect(snapRun().lvl.firstDone).toBe(true);
   });
   it('「同じ世界」の週と、済ませた残り火を覚える。ふだんの探索と、週の欄の無い前の保存は、ふだんの探索のまま', () => {
     expect(snapRun()).not.toHaveProperty('week');
-    adv.week = 2950;
-    adv.echo = new Set(['d4', 'gd1']);
+    adventure.week = 2950;
+    adventure.echo = new Set(['d4', 'gd1']);
     const s = snapRun();
-    adv.week = adv.echo = undefined;
+    adventure.week = adventure.echo = undefined;
     const v = decode(encode(s));
     if (!isRunSave(v)) throw new Error('保存の形でない');
     applyRun(v);
-    expect([adv.week, [...(adv.echo ?? [])]]).toEqual([2950, ['d4', 'gd1']]);
+    expect([adventure.week, [...(adventure.echo ?? [])]]).toEqual([2950, ['d4', 'gd1']]);
     const { week: _w, echo: _e, ...old } = v;
     if (!isRunSave(old)) throw new Error('週の欄の無い前の保存が、読めない');
     applyRun(old);
-    expect([adv.week, adv.echo]).toEqual([undefined, undefined]);
+    expect([adventure.week, adventure.echo]).toEqual([undefined, undefined]);
     // 週だけあって、済ませた事の無い物は、壊れている
     expect(isRunSave({ ...old, week: 2950 })).toBe(false);
   });

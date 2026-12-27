@@ -1,36 +1,39 @@
-// テストの道具：足元の物を拾う処理（src/lib/pickup.ts）・立ち直り（combat.ts の updateRally）・最深部（levels.ts の updateFinal・spawnFinalBoss）を、
-// たくさんの場合で呼び、結果を1つの文字列にまとめる。makeF は、場合ごとに関数をまとめた物を返す（場合ごとに、関数が覚える状態を初めに戻すため）。
-// pickup.test.mjs が、この文字列の指紋を確かめる。
-// 階は Node で本物の迷宮を生成する（gen-places.ts の全部の場所）ので、迷宮の生成を変えると、この指紋も変わる。
-// 1つの場合では、本物の階に、拾う物の種類ごとの物（ルーン・組の祭壇・番人のいる祭壇・墓・泉・枠・伝説の物・宝物庫の褒美）と生き物を置き、分かれ道ごとの「場面」を通す
-// （拾える距離の内と外・出てすぐ・番人が倒れる・鍛える・枠を開ける・癒す・置き場所を選ぶ・開ける枠が0と1と2つ以上・番人が起きる・天井が崩れて石が当たる・
-// 立ち直りの光の粒が着く・王の影が立ち上がり、二つ目の姿になり、亡霊を呼ぶ）。setTimeout は、時計を進めながらここで流す。
-// 記録するのは、返す値と、呼ぶたびの状態（プレイヤー・生き物・今の階の物・探索の記録・手と袋・保存した物・伝説の物・最深部・粒子と置いた文字・伝言・画面の部品・音の記録）と、
-// 見た目の乱数と音の乱数を引いた数。入れ物の状態のうち fight.rockfall・fight.rallyChime・hudInfo.rallyShown・adv.slotPickN は、そのものは記録しない
-// （動きは、置いた文字・傷・伝言・画面の描き直しに出る）。
-// テストを .mjs で書くのは、偽の画面の部品・偽の Web Audio を、本物の型に合わせられないため。
-// 書き換えた状態と、document・window・localStorage・performance・setTimeout・Math.random・音の乱数は、終わったら元に戻す。
+// 関数が覚えている状態を次の場面に持ち越さないよう、場面ごとに makeF を呼ぶ。
 import { sndInit } from '../../src/lib/audio.ts';
 import { addLooks } from '../../src/lib/bodies/build.ts';
-import { MTYPES } from '../../src/lib/creatures.ts';
+import { MONSTER_TYPES } from '../../src/lib/creatures.ts';
 import { makeRune } from '../../src/lib/gear.ts';
 import { makeHistory } from '../../src/lib/history.ts';
 import { getLegend } from '../../src/lib/legend.ts';
 import { makeMonster } from '../../src/lib/monsters.ts';
 import { META_DEF } from '../../src/lib/progress.ts';
-import { P, dCol, dPar, dPos } from '../../src/lib/particles.ts';
+import { particles, glyphColors, glyphParams, glyphPositions } from '../../src/lib/particles.ts';
 import { setSoundRand } from '../../src/lib/random.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 import { RUNE_TYPES, TRAITS } from '../../src/lib/runes.ts';
-import { SND, adv, buf, clock, fight, gear, gfx, here, hudInfo, msgs, player, saved, ui, vfx } from '../../src/lib/state.ts';
-import { CELL, FINAL_DEPTH, MW, NCELL, TF, cpos } from '../../src/lib/world.ts';
+import {
+  soundState,
+  adventure,
+  renderCounts,
+  clock,
+  fight,
+  gear,
+  graphics,
+  currentLocation,
+  hudInfo,
+  logMessages,
+  player,
+  saved,
+  ui,
+  vfx,
+} from '../../src/lib/state.ts';
+import { CELL, FINAL_DEPTH, MAP_WIDTH, CELL_COUNT, TILE_FLOOR, cellCenter } from '../../src/lib/world.ts';
 import { fakeAudioClass } from './fake-audio.mjs';
 import { fakeCamera, fakeTimers, fakeUniforms, fnv, hashArr, text } from './fight-cases.mjs';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
 import { plain, swapGlobals } from './ui-cases.mjs';
 import { VISUAL_KEYS, asPhase, stateFp } from './case-out.mjs';
 
-/** 確かめる関数の名前（場合が全部を呼ぶか、pickup.test.mjs が確かめる） */
 export const NAMES = [
   'pickupItems',
   'grabItem',
@@ -49,40 +52,40 @@ export async function pickupCases(makeF, seeds, page) {
   const env = await loadEnv(),
     out = [];
   const keep = {
-    here: { ...here },
-    adv: { ...adv },
+    currentLocation: { ...currentLocation },
+    adventure: { ...adventure },
     player: { ...player },
     ui: { ...ui },
     vfx: { ...vfx },
     fight: { ...fight },
-    SND: { ...SND },
-    buf: { ...buf },
+    soundState: { ...soundState },
+    renderCounts: { ...renderCounts },
     gear: { ...gear },
-    gfx: { ...gfx },
+    graphics: { ...graphics },
     saved: { ...saved },
     hudInfo: { ...hudInfo },
-    time: clock.time,
-    lord: MTYPES['lord'],
-    X: MTYPES['X'],
-    final: MTYPES['final'],
-    final2: MTYPES['final2'],
+    time: clock.gameTimeSeconds,
+    lord: MONSTER_TYPES['lord'],
+    X: MONSTER_TYPES['X'],
+    final: MONSTER_TYPES['final'],
+    final2: MONSTER_TYPES['final2'],
     random: Math.random,
     sound: setSoundRand(Math.random),
-    msgs: [...msgs],
+    msgs: [...logMessages],
   };
   const LOOK_FIELDS = ['look', 'form', 'trail', 'col', 'lcol'],
-    keptTypes = Object.entries(MTYPES).map(([k, t]) => [k, LOOK_FIELDS.map((f) => [f, Object.getOwnPropertyDescriptor(t, f)])]);
+    keptTypes = Object.entries(MONSTER_TYPES).map(([k, t]) => [k, LOOK_FIELDS.map((f) => [f, Object.getOwnPropertyDescriptor(t, f)])]);
   addLooks();
   const alog = [],
     timers = fakeTimers(),
     errs = [];
   let msgN = 0;
-  msgs.push = (...a) => (msgN++, Array.prototype.push.apply(msgs, a));
+  logMessages.push = (...a) => (msgN++, Array.prototype.push.apply(logMessages, a));
   const restoreGlobals = swapGlobals({
     document: page.document,
     window: { AudioContext: fakeAudioClass(alog, 'running') },
     localStorage: { setItem: (k, v) => alog.push(['store', k, plain(v)]), getItem: () => null },
-    performance: { now: () => clock.time * 1000 },
+    performance: { now: () => clock.gameTimeSeconds * 1000 },
     setTimeout: timers.setTimeout,
     clearTimeout: timers.clearTimeout,
   });
@@ -90,9 +93,9 @@ export async function pickupCases(makeF, seeds, page) {
   console.error = (e) => errs.push(String(e && e.message));
   try {
     Math.random = mulberry32(1);
-    Object.assign(SND, { ctx: null, master: null, inp: null, wet: null, noise: null, on: true });
+    Object.assign(soundState, { ctx: null, master: null, input: null, wet: null, noise: null, on: true });
     sndInit();
-    const actx = SND.ctx;
+    const actx = soundState.ctx;
     for (let s = 1; s <= seeds; s++) {
       const r = mulberry32(s * 48271 + 31),
         pick = (a) => a[Math.floor(r() * a.length)],
@@ -106,37 +109,37 @@ export async function pickupCases(makeF, seeds, page) {
       page.reset();
       timers.clear();
       alog.length = 0;
-      msgs.length = 0;
+      logMessages.length = 0;
       errs.length = 0;
-      SND.ctx = actx;
-      SND.on = true;
-      SND.hitT = SND.tickT = -1;
+      soundState.ctx = actx;
+      soundState.on = true;
+      soundState.lastHitSeconds = soundState.lastUiTickSeconds = -1;
       const place = pick(PLACES);
-      adv.runSeed = (r() * 4294967296) >>> 0;
-      Object.assign(here, {
+      adventure.runSeed = (r() * 4294967296) >>> 0;
+      Object.assign(currentLocation, {
         depth: place.depth,
         branch: place.branch ? { ...place.branch } : null,
         realm: place.realm ? { ...place.realm } : null,
         inter: place.inter ? { ...place.inter } : null,
       });
-      const res = gen(env, (r() * 4294967296) >>> 0, place, adv.runSeed);
-      if (res.lordType) MTYPES['lord'] = res.lordType;
-      if (res.beastType) MTYPES['X'] = res.beastType;
-      delete MTYPES['final'];
-      delete MTYPES['final2'];
+      const res = gen(env, (r() * 4294967296) >>> 0, place, adventure.runSeed);
+      if (res.lordType) MONSTER_TYPES['lord'] = res.lordType;
+      if (res.beastType) MONSTER_TYPES['X'] = res.beastType;
+      delete MONSTER_TYPES['final'];
+      delete MONSTER_TYPES['final2'];
       const D = res.level;
-      here.D = D;
-      here.fixtures = D.fixtures;
-      adv.HIST = makeHistory(adv.runSeed);
-      adv.HIST_SEED = adv.runSeed;
-      saved.LEGEND = null;
-      saved.META = { ...META_DEF, grave: null };
-      adv.dead = false;
-      adv.won = false;
-      adv.PLAYER_MAX = 40;
-      adv.lvl = { n: 3, exp: 0, pending: 0, bless: {}, strata: new Set() };
-      adv.runStats = { kills: 0, t0: 0, maxDepth: here.depth, book0: 0, beastsNew: 0 };
-      adv.runState = {
+      currentLocation.level = D;
+      currentLocation.fixtures = D.fixtures;
+      adventure.history = makeHistory(adventure.runSeed);
+      adventure.historySeed = adventure.runSeed;
+      saved.legend = null;
+      saved.progress = { ...META_DEF, grave: null };
+      adventure.dead = false;
+      adventure.won = false;
+      adventure.maxHp = 40;
+      adventure.progress = { n: 3, exp: 0, pending: 0, bless: {}, strata: new Set() };
+      adventure.runStats = { kills: 0, startedAtSeconds: 0, maxDepth: currentLocation.depth, initialReactionCount: 0, beastsNew: 0 };
+      adventure.runState = {
         startChosen: false,
         altar1: false,
         taken: new Set(),
@@ -155,19 +158,19 @@ export async function pickupCases(makeF, seeds, page) {
         locked: true,
         noticeMsgT: {},
       });
-      Object.assign(here, { finalSt: null, trans: null, lockCell: -1, mobSeq: 0 });
-      clock.time = 20 + r() * 100;
+      Object.assign(currentLocation, { finalEncounter: null, transition: null, lockCell: -1, nextMonsterSequence: 0 });
+      clock.gameTimeSeconds = 20 + r() * 100;
       Object.assign(vfx, { shake: 0, flash: 0, hurtFlash: 0, hpFlash: 0, zapFlash: null });
-      buf.pN = 0;
-      buf.dn = 0;
+      renderCounts.particleCount = 0;
+      renderCounts.dynamicGlyphCount = 0;
       fight.rallyMotes = [];
-      gfx.camera = fakeCamera();
-      gfx.U = fakeUniforms();
+      graphics.camera = fakeCamera();
+      graphics.uniforms = fakeUniforms();
       const F = await makeF();
       const floors = [];
-      for (let i = 0; i < NCELL; i++) if (D.tile[i] === TF) floors.push(i);
+      for (let i = 0; i < CELL_COUNT; i++) if (D.tile[i] === TILE_FLOOR) floors.push(i);
       const c0 = pick(floors),
-        [px, pz] = cpos(c0);
+        [px, pz] = cellCenter(c0);
       Object.assign(player, {
         x: px,
         z: pz,
@@ -175,7 +178,7 @@ export async function pickupCases(makeF, seeds, page) {
         vz: 0,
         yaw: r() * 6.28,
         eye: 1.62,
-        hp: adv.PLAYER_MAX,
+        hp: adventure.maxHp,
         rally: 0,
         lastHurt: -99,
         rallyRate: chance(0.5) ? 3 : undefined,
@@ -194,30 +197,32 @@ export async function pickupCases(makeF, seeds, page) {
       gear.castSt = null;
       gear.swapSt = null;
       // 生き物：表の種類の一部（プレイヤーのまわりに）
-      here.monsters = [];
+      currentLocation.monsters = [];
       const nearFloor = (rr) => {
         for (let k = 0; k < 30; k++) {
           const cx = Math.floor((player.x + (r() - 0.5) * rr) / CELL),
             cz = Math.floor((player.z + (r() - 0.5) * rr) / CELL),
-            i = Math.max(0, Math.min(NCELL - 1, cz * MW + cx));
-          if (D.tile[i] === TF) return i;
+            i = Math.max(0, Math.min(CELL_COUNT - 1, cz * MAP_WIDTH + cx));
+          if (D.tile[i] === TILE_FLOOR) return i;
         }
         return c0;
       };
-      const kinds = Object.keys(MTYPES).filter((k) => MTYPES[k].col && !MTYPES[k].dummy && k !== 'final' && k !== 'final2');
+      const kinds = Object.keys(MONSTER_TYPES).filter(
+        (k) => MONSTER_TYPES[k].col && !MONSTER_TYPES[k].dummy && k !== 'final' && k !== 'final2',
+      );
       for (const key of kinds) {
         if (!chance(0.25)) continue;
         const i = nearFloor(chance(0.6) ? 5 : 12);
-        here.monsters.push(makeMonster({ key, cx: i % MW, cz: (i / MW) | 0, g: -1 }));
+        currentLocation.monsters.push(makeMonster({ key, cx: i % MAP_WIDTH, cz: (i / MAP_WIDTH) | 0, g: -1 }));
       }
-      for (const m of here.monsters) m.hp = m.maxHp = 5 + Math.floor(r() * 30);
+      for (const m of currentLocation.monsters) m.hp = m.maxHp = 5 + Math.floor(r() * 30);
 
       const calls = [];
       let rockHit = [false, false];
       const state = () =>
         text({
           player: { x: player.x, z: player.z, hp: player.hp, rally: player.rally },
-          mons: here.monsters.map((m) => [
+          mons: currentLocation.monsters.map((m) => [
             m.key,
             m.x,
             m.z,
@@ -234,22 +239,29 @@ export async function pickupCases(makeF, seeds, page) {
           ]),
           items: D.items,
           lit: D.lit,
-          runState: adv.runState,
+          runState: adventure.runState,
           hands: gear.hands,
           bag: gear.bag,
-          grave: saved.META.grave,
-          legend: saved.LEGEND && { have: saved.LEGEND.have },
-          finalSt: here.finalSt && { ...here.finalSt, boss: here.finalSt.boss ? here.monsters.indexOf(here.finalSt.boss) : null },
-          final: MTYPES['final'] ? [MTYPES['final'].name, MTYPES['final'].scale, MTYPES['final'].form] : null,
-          final2: MTYPES['final2'] ? [MTYPES['final2'].scale, MTYPES['final2'].form] : null,
+          grave: saved.progress.grave,
+          legend: saved.legend && { have: saved.legend.have },
+          finalSt: currentLocation.finalEncounter && {
+            ...currentLocation.finalEncounter,
+            boss: currentLocation.finalEncounter.boss ? currentLocation.monsters.indexOf(currentLocation.finalEncounter.boss) : null,
+          },
+          final: MONSTER_TYPES['final'] ? [MONSTER_TYPES['final'].name, MONSTER_TYPES['final'].scale, MONSTER_TYPES['final'].form] : null,
+          final2: MONSTER_TYPES['final2'] ? [MONSTER_TYPES['final2'].scale, MONSTER_TYPES['final2'].form] : null,
           rallyMotes: fight.rallyMotes,
           vfx: [vfx.hpFlash, vfx.shake, vfx.flash, vfx.hurtFlash],
-          pN: buf.pN,
-          p: Object.values(P)
-            .map((a) => hashArr(a, 0, buf.pN))
+          pN: renderCounts.particleCount,
+          p: Object.values(particles)
+            .map((a) => hashArr(a, 0, renderCounts.particleCount))
             .join(''),
-          dn: buf.dn,
-          dyn: [hashArr(dPos, 0, buf.dn * 3), hashArr(dCol, 0, buf.dn * 3), hashArr(dPar, 0, buf.dn * 4)].join(''),
+          dn: renderCounts.dynamicGlyphCount,
+          dyn: [
+            hashArr(glyphPositions, 0, renderCounts.dynamicGlyphCount * 3),
+            hashArr(glyphColors, 0, renderCounts.dynamicGlyphCount * 3),
+            hashArr(glyphParams, 0, renderCounts.dynamicGlyphCount * 4),
+          ].join(''),
           dom: fnv(JSON.stringify(page.log)),
           errs,
         });
@@ -275,19 +287,19 @@ export async function pickupCases(makeF, seeds, page) {
           timers: timers.st.n - t0,
           audio: fnv(JSON.stringify(alog.slice(a0))),
           state: stateFp(state(), fnv),
-          msgs: msgs.map((m) => m.html).join('|'),
+          msgs: logMessages.map((m) => m.html).join('|'),
         });
         return ret;
       };
       // ゲームの時計を進め、setTimeout を流す。置いた文字は、ゲームと同じくフレームごとに数え直す
       const tick = (dt) => {
-        clock.time += dt;
+        clock.gameTimeSeconds += dt;
         actx.currentTime += dt;
         asPhase(calls.length, () => timers.flush());
-        buf.dn = 0;
+        renderCounts.dynamicGlyphCount = 0;
       };
       const at = (i) => {
-        [player.x, player.z] = cpos(i);
+        [player.x, player.z] = cellCenter(i);
       };
       const away = () => {
         player.x = px + 40;
@@ -304,10 +316,10 @@ export async function pickupCases(makeF, seeds, page) {
       }
       // ---- 場面：番人のいる祭壇。遠くで一度見て（番人がいる）、番人が倒れたら光が灯る（組と、組の無い強敵の褒美）
       const gi = nearFloor(4),
-        gx = gi % MW,
-        gz = (gi / MW) | 0;
-      const guards = [0, 1].map(() => makeMonster({ key: pick(['O', 'k', 'g'].filter((k) => MTYPES[k])), cx: gx, cz: gz, g: 77 }));
-      here.monsters.push(...guards);
+        gx = gi % MAP_WIDTH,
+        gz = (gi / MAP_WIDTH) | 0;
+      const guards = [0, 1].map(() => makeMonster({ key: pick(['O', 'k', 'g'].filter((k) => MONSTER_TYPES[k])), cx: gx, cz: gz, g: 77 }));
+      currentLocation.monsters.push(...guards);
       add({ i: gi, kind: 'rune', rune: rune(), guardG: 77, altar: true, grp: 'g77', slot: 0 });
       add({ i: gi + 1, kind: 'rune', rune: rune(), guardG: 77, elitePrize: true });
       away();
@@ -319,7 +331,7 @@ export async function pickupCases(makeF, seeds, page) {
       call('pickupItems');
       tick(0.1);
       // ---- 場面：ルーン（出てすぐは拾わない・遠いと拾わない・始めの台の組）
-      for (const born of [clock.time, clock.time - 0.3, clock.time - 2, undefined]) {
+      for (const born of [clock.gameTimeSeconds, clock.gameTimeSeconds - 0.3, clock.gameTimeSeconds - 2, undefined]) {
         const i = nearFloor(6);
         add({ i, kind: 'rune', rune: rune(), born });
         at(i);
@@ -337,13 +349,13 @@ export async function pickupCases(makeF, seeds, page) {
       // ---- 場面：墓・泉（傷が無いと使わない）・枠（出てすぐは拾わない）・伝説の物
       {
         const i = nearFloor(6);
-        saved.META.grave = { rune: rune(), depth: 3 };
+        saved.progress.grave = { rune: rune(), depth: 3 };
         add({ i, kind: 'grave', rune: rune() });
         at(i);
         call('pickupItems');
         tick(0.1);
       }
-      for (const hp of [adv.PLAYER_MAX, adv.PLAYER_MAX - 0.3, 10]) {
+      for (const hp of [adventure.maxHp, adventure.maxHp - 0.3, 10]) {
         const i = nearFloor(6);
         player.hp = hp;
         player.rally = 3;
@@ -352,7 +364,7 @@ export async function pickupCases(makeF, seeds, page) {
         call('pickupItems');
         tick(0.3);
       }
-      for (const born of [clock.time - 0.5, clock.time - 3]) {
+      for (const born of [clock.gameTimeSeconds - 0.5, clock.gameTimeSeconds - 3]) {
         const i = nearFloor(6);
         add({ i, kind: 'slot', born });
         at(i);
@@ -362,7 +374,7 @@ export async function pickupCases(makeF, seeds, page) {
       getLegend();
       for (const k of LEGENDS) {
         const i = nearFloor(6);
-        add({ i, kind: 'legend', legend: k, born: chance(0.3) ? clock.time : clock.time - 5 });
+        add({ i, kind: 'legend', legend: k, born: chance(0.3) ? clock.gameTimeSeconds : clock.gameTimeSeconds - 5 });
         at(i);
         call('pickupItems');
         tick(2);
@@ -378,13 +390,13 @@ export async function pickupCases(makeF, seeds, page) {
       ]) {
         gear.hands.L.slotN = nL;
         gear.hands.R.slotN = nR;
-        adv.runState.bodyOpen = body;
+        adventure.runState.bodyOpen = body;
         const i = nearFloor(6);
         const n0 = D.items.length;
         call('openSlot', i);
         tick(0.3);
         const opt = D.items.slice(n0).find((o) => o.opt === 'open');
-        if (opt) call('grabItem', opt, D.items.indexOf(opt), ...cpos(i));
+        if (opt) call('grabItem', opt, D.items.indexOf(opt), ...cellCenter(i));
         tick(0.1);
       }
       // ---- 場面：祭壇の選択肢（鍛える：ある特性・無い特性、枠を開ける、癒す、置き場所を選ぶ、ルーン）
@@ -402,14 +414,14 @@ export async function pickupCases(makeF, seeds, page) {
           { opt: 'rune', rune: rune(), grp: 'altar1' },
         ];
         player.hp = 12;
-        adv.runState.slotPend = 'slotpick9';
+        adventure.runState.slotPend = 'slotpick9';
         for (const o of opts) {
           const i = nearFloor(6),
             { dest, ...rest } = o;
           const grp = rest.grp ?? 'alt' + D.items.length;
           const list = [0, 1, 2].map((k) => add({ i, kind: 'rune', altar: true, slot: k, rune: rest.rune ?? rune(), ...rest, grp }));
           const it = list[0];
-          call('grabItem', it, D.items.indexOf(it), ...cpos(i), dest);
+          call('grabItem', it, D.items.indexOf(it), ...cellCenter(i), dest);
           tick(0.1);
         }
       }
@@ -421,7 +433,7 @@ export async function pickupCases(makeF, seeds, page) {
         ['collapse', true],
         ['collapse', false],
       ]) {
-        const i = inRoom && room ? (pick(room.cells.filter((c) => D.tile[c] === TF)) ?? c0) : nearFloor(8);
+        const i = inRoom && room ? (pick(room.cells.filter((c) => D.tile[c] === TILE_FLOOR)) ?? c0) : nearFloor(8);
         add({ i, kind: 'rune', rune: rune(), vault: true, ev });
         at(i);
         call('pickupItems');
@@ -430,15 +442,15 @@ export async function pickupCases(makeF, seeds, page) {
           for (let k = 0; k < 3; k++) {
             const m = makeMonster({ key: pick(kinds), cx: Math.floor(player.x / CELL), cz: Math.floor(player.z / CELL), g: -1 });
             m.hp = m.maxHp = 50;
-            here.monsters.push(m);
+            currentLocation.monsters.push(m);
           }
           const hp0 = player.hp,
-            mon0 = here.monsters.reduce((a, m) => a + m.hp, 0);
+            mon0 = currentLocation.monsters.reduce((a, m) => a + m.hp, 0);
           for (let k = 0; k < 120; k++) {
             call('updateRockfall', 0.1);
             tick(0.1);
           }
-          rockHit = [rockHit[0] || player.hp < hp0, rockHit[1] || here.monsters.reduce((a, m) => a + m.hp, 0) < mon0];
+          rockHit = [rockHit[0] || player.hp < hp0, rockHit[1] || currentLocation.monsters.reduce((a, m) => a + m.hp, 0) < mon0];
           call('updateRockfall', 0.1);
         }
         tick(0.1);
@@ -449,7 +461,7 @@ export async function pickupCases(makeF, seeds, page) {
       for (let round = 0; round < 2; round++) {
         player.hp = 15;
         player.rally = 4 + r() * 6;
-        player.lastHurt = clock.time - (chance(0.5) ? 0.2 : 2);
+        player.lastHurt = clock.gameTimeSeconds - (chance(0.5) ? 0.2 : 2);
         for (let k = 0; k < 6; k++)
           fight.rallyMotes.push({
             x0: player.x + r(),
@@ -466,32 +478,32 @@ export async function pickupCases(makeF, seeds, page) {
           tick(0.07);
         }
       }
-      adv.dead = true;
+      adventure.dead = true;
       call('updateRally', 0.1);
-      adv.dead = false;
+      adventure.dead = false;
       // ---- 場面：最深部（最深部でない・伝説の物が揃っていない・揃って王の影が立つ・半分を切ると二つ目の姿・亡霊を呼ぶ・死んでいる）
-      here.finalSt = { c0, boss: null, bossT: -1, summonT: r() * 3, said: false };
+      currentLocation.finalEncounter = { c0, boss: null, bossT: -1, summonT: r() * 3, said: false };
       call('updateFinal', 0.1);
-      Object.assign(here, { depth: FINAL_DEPTH, branch: null, realm: null, inter: null });
+      Object.assign(currentLocation, { depth: FINAL_DEPTH, branch: null, realm: null, inter: null });
       ui.started = chance(0.7);
-      saved.LEGEND.have = new Set(LEGENDS.slice(0, 2));
+      saved.legend.have = new Set(LEGENDS.slice(0, 2));
       call('updateFinal', 0.1);
       tick(2);
-      saved.LEGEND.have = new Set(LEGENDS);
+      saved.legend.have = new Set(LEGENDS);
       for (let k = 0; k < 140; k++) {
-        const b = here.finalSt.boss;
+        const b = currentLocation.finalEncounter.boss;
         if (b && k === 60) {
           b.hp = b.maxHp * 0.4;
           b.invulnT = 0.5;
         }
-        if (k === 100) here.monsters = here.monsters.filter((m) => m.key !== 'W' || chance(0.5));
+        if (k === 100) currentLocation.monsters = currentLocation.monsters.filter((m) => m.key !== 'W' || chance(0.5));
         if (k === 130 && b) b.dead = true;
         call('updateFinal', 0.25);
         tick(0.25);
       }
-      adv.dead = true;
+      adventure.dead = true;
       call('updateFinal', 0.1);
-      adv.dead = false;
+      adventure.dead = false;
       call('spawnFinalBoss');
       tick(2);
 
@@ -500,31 +512,30 @@ export async function pickupCases(makeF, seeds, page) {
   } finally {
     console.error = keepErr;
     restoreGlobals();
-    delete msgs.push;
+    delete logMessages.push;
     Math.random = keep.random;
     setSoundRand(keep.sound);
-    const boxes = { here, adv, player, ui, vfx, fight, SND, buf, gear, gfx, saved, hudInfo };
+    const boxes = { currentLocation, adventure, player, ui, vfx, fight, soundState, renderCounts, gear, graphics, saved, hudInfo };
     for (const [k, obj] of Object.entries(boxes)) {
       for (const f of Object.keys(obj)) if (!(f in keep[k])) delete obj[f];
       Object.assign(obj, keep[k]);
     }
-    clock.time = keep.time;
+    clock.gameTimeSeconds = keep.time;
     for (const k of ['lord', 'X', 'final', 'final2']) {
-      if (keep[k]) MTYPES[k] = keep[k];
-      else delete MTYPES[k];
+      if (keep[k]) MONSTER_TYPES[k] = keep[k];
+      else delete MONSTER_TYPES[k];
     }
-    msgs.length = 0;
-    msgs.push(...keep.msgs);
+    logMessages.length = 0;
+    logMessages.push(...keep.msgs);
     for (const [k, fs] of keptTypes)
       for (const [f, d] of fs) {
-        if (d) Object.defineProperty(MTYPES[k], f, d);
-        else delete MTYPES[k][f];
+        if (d) Object.defineProperty(MONSTER_TYPES[k], f, d);
+        else delete MONSTER_TYPES[k][f];
       }
   }
   return out;
 }
 
-/** 記録を1つの文字列にする（pickup.test.mjs が指紋を取る） */
 export const pickupText = (all) =>
   all
     .map((c) =>

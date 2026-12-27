@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // 使う文字のもれのチェック（ブラウザ不要、数秒）：ゲームの文言（src/lib/ と index.html）に出る文字が、パネルのフォントに字形があるか。
 //   - M PLUS 1 Code（パネルのフォント。太さ400・600・700のすべて）に入っている → よい
-//   - 入っていない → BIZ UDGothic で補ってよい文字の一覧（src/lib/text.ts の BIZ_CHARS）に入っていなければ失敗
+//   - 入っていない → BIZ UDGothic で補ってよい文字の一覧に入っていなければ失敗
 //   - ルーン文字（U+16A0–16FF）は Noto Sans Runic で描くので対象外
-// 一覧に足した文字は、BIZ UDGothic に入っているかも確かめる。幅の数え方（visW）は tests/panels.mjs が確かめる。
+// 代替フォントの収録文字はここで、実際の表示幅はブラウザで確かめる。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as fontkit from 'fontkit';

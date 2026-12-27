@@ -1,4 +1,3 @@
-# 依存の更新の PR（Dependabot。GitHub に組み込まれているので、アプリは要らない）。自動マージはしない
 version: 2
 updates:
   # pnpm も、Dependabot では npm の扱い（package.json と pnpm-lock.yaml を更新する）

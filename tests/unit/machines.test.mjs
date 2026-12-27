@@ -1,13 +1,10 @@
-// 掃除機（灰を片付ける）と修復機（焼け落ちた扉を作り直す）が、壁の向こうの仕事で動かなくならないか、サケビダケが歩き回り、叫ぶ間は立ち止まるかの単体テスト
-// （src/lib/ground.ts の machineWork・updateCritter と src/lib/monsters.ts の critterStep）。1階の本物の階に、壁で囲んだ床の区画を書き込み（区画の中のマスの床・壁・液体・燃える物・灰は書き直し、
-// 生き物・扉も消すので、生成した階の中身によらない）、区画の中に壁と仕事を置いて、updateCritter を直に呼んでゲームの時間を進める。
-// プレイヤーは区画の外に置く。テストを .mjs で書くのは、偽の画面の部品を本物の型に合わせられないため。
+// 元の階の地形や生き物に進路を左右されないよう、区画内だけを作り直す。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { initFire, updateCritter } from '../../src/lib/ground.ts';
 import { SHRIEK_LEASH, makeMonster } from '../../src/lib/monsters.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
-import { blaze, clock, fight, gfx, here, player, stealth } from '../../src/lib/state.ts';
-import { CELL, MW, NCELL, TF, TW } from '../../src/lib/world.ts';
+import { blaze, clock, fight, graphics, currentLocation, player, stealth } from '../../src/lib/state.ts';
+import { CELL, MAP_WIDTH, CELL_COUNT, TILE_FLOOR, TILE_WALL } from '../../src/lib/world.ts';
 import { fakeDom } from './fight-cases.mjs';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
 import { swapGlobals } from './ui-cases.mjs';
@@ -17,18 +14,25 @@ const X0 = 6,
   X1 = 30,
   Z0 = 6,
   Z1 = 20;
-const at = (x, z) => z * MW + x;
+const at = (x, z) => z * MAP_WIDTH + x;
 let restore = null,
   keepRandom = null;
 
 beforeEach(async () => {
   const D = gen(await loadEnv(), 3, PLACES[0]).level;
-  Object.assign(here, { D, fixtures: [], events: [], monsters: [], fovVis: new Uint32Array(NCELL), fovStamp: 1 });
+  Object.assign(currentLocation, {
+    level: D,
+    fixtures: [],
+    events: [],
+    monsters: [],
+    visibleCellStamps: new Uint32Array(CELL_COUNT),
+    fovStamp: 1,
+  });
   D.doors = [];
   for (let z = Z0; z <= Z1; z++)
     for (let x = X0; x <= X1; x++) {
       const i = at(x, z);
-      D.tile[i] = z === Z0 || z === Z1 || x === X0 || x === X1 ? TW : TF;
+      D.tile[i] = z === Z0 || z === Z1 || x === X0 || x === X1 ? TILE_WALL : TILE_FLOOR;
       D.liquid[i] = 0;
       D.gas[i] = 0;
       D.solid.delete(i);
@@ -38,12 +42,12 @@ beforeEach(async () => {
   for (let z = Z0; z <= Z1; z++) for (let x = X0; x <= X1; x++) blaze.fuel[at(x, z)] = 0;
   Object.assign(blaze, { frozen: new Map(), trampled: [] });
   Object.assign(fight, { laters: [], zones: [], rains: [], clouds: [], marks: [] });
-  gfx.cellTex = { needsUpdate: false };
-  clock.time = 100;
+  graphics.cellTexture = { needsUpdate: false };
+  clock.gameTimeSeconds = 100;
   Object.assign(player, { x: 1, z: 1 });
   keepRandom = Math.random;
   Math.random = mulberry32(1);
-  restore = swapGlobals({ document: fakeDom().document, performance: { now: () => clock.time * 1000 } });
+  restore = swapGlobals({ document: fakeDom().document, performance: { now: () => clock.gameTimeSeconds * 1000 } });
 });
 afterEach(() => {
   restore?.();
@@ -52,13 +56,13 @@ afterEach(() => {
 
 /** 区画の中のマス (x, z) を壁にする */
 const wall = (x, z) => {
-  here.D.tile[at(x, z)] = TW;
+  currentLocation.level.tile[at(x, z)] = TILE_WALL;
 };
 /** 種類 key の小さな生き物を、マス (x, z) の真ん中に置く */
 function put(key, x, z) {
   const m = makeMonster({ key, cx: x, cz: z, g: -1 });
   Object.assign(m, { x: (x + 0.5) * CELL, z: (z + 0.5) * CELL, cx: x, cz: z, tx: x, tz: z, wait: 0, st: {} });
-  here.monsters.push(m);
+  currentLocation.monsters.push(m);
   return m;
 }
 /** マス (x, z) と、その横 (x+dx, z+dz) の間の、焼け落ちた扉を置く（番号を返す） */
@@ -72,14 +76,14 @@ function burntDoor(x, z, dx, dz) {
     o: 1,
     gone: true,
   };
-  here.D.doors.push(d);
-  return here.D.doors.length - 1;
+  currentLocation.level.doors.push(d);
+  return currentLocation.level.doors.length - 1;
 }
 /** 小さな生き物 m を sec 秒、0.1 秒ずつ動かす（プレイヤーまでの距離は dp）。done が true を返したら止めて、その秒を返す（止まらなければ null） */
 function run(m, sec, done, dp = 99) {
   for (let q = 0; q < Math.round(sec * 10); q++) {
-    clock.time += 0.1;
-    updateCritter(m, 0.1, clock.time, dp);
+    clock.gameTimeSeconds += 0.1;
+    updateCritter(m, 0.1, clock.gameTimeSeconds, dp);
     if (done()) return q / 10;
   }
   return null;
@@ -153,17 +157,17 @@ describe('掃除機', () => {
     // 2台を同じ時刻に動かす（同じ 1.5 秒の探しで選ぶ）
     let both = null;
     for (let q = 0; q < 900 && both === null; q++) {
-      clock.time += 0.1;
-      updateCritter(m1, 0.1, clock.time, 99);
-      updateCritter(m2, 0.1, clock.time, 99);
+      clock.gameTimeSeconds += 0.1;
+      updateCritter(m1, 0.1, clock.gameTimeSeconds, 99);
+      updateCritter(m2, 0.1, clock.gameTimeSeconds, 99);
       if (m1.job >= 0 && m2.job >= 0) both = [m1.job, m2.job];
     }
     expect(both).not.toBeNull();
     expect(new Set(both)).toEqual(new Set([a, b]));
     for (let q = 0; q < 600 && (blaze.burnt[a] || blaze.burnt[b]); q++) {
-      clock.time += 0.1;
-      updateCritter(m1, 0.1, clock.time, 99);
-      updateCritter(m2, 0.1, clock.time, 99);
+      clock.gameTimeSeconds += 0.1;
+      updateCritter(m1, 0.1, clock.gameTimeSeconds, 99);
+      updateCritter(m2, 0.1, clock.gameTimeSeconds, 99);
     }
     expect([blaze.burnt[a], blaze.burnt[b]]).toEqual([0, 0]);
   });
@@ -175,8 +179,8 @@ describe('修復機', () => {
     const far = burntDoor(20, 13, 1, 0), // 壁の向こう（扉まで直線で 9）
       near = burntDoor(9, 13, -1, 0); // 手前（扉まで直線で 15）
     const m = put('Re', 16, 13);
-    expect(run(m, 60, () => !here.D.doors[near].gone)).not.toBeNull();
-    expect(here.D.doors[far].gone).toBe(true);
+    expect(run(m, 60, () => !currentLocation.level.doors[near].gone)).not.toBeNull();
+    expect(currentLocation.level.doors[far].gone).toBe(true);
   });
   it('2台が近くにいても、ほかの修復機が向かっている扉は選ばず、別の扉を作り直す', () => {
     const a = burntDoor(16, 10, 0, -1),
@@ -185,24 +189,24 @@ describe('修復機', () => {
       m2 = put('Re', 17, 13);
     let both = null;
     for (let q = 0; q < 900 && both === null; q++) {
-      clock.time += 0.1;
-      updateCritter(m1, 0.1, clock.time, 99);
-      updateCritter(m2, 0.1, clock.time, 99);
+      clock.gameTimeSeconds += 0.1;
+      updateCritter(m1, 0.1, clock.gameTimeSeconds, 99);
+      updateCritter(m2, 0.1, clock.gameTimeSeconds, 99);
       if (m1.job >= 0 && m2.job >= 0) both = [m1.job, m2.job];
     }
     expect(both).not.toBeNull();
     expect(new Set(both)).toEqual(new Set([a, b]));
-    for (let q = 0; q < 600 && (here.D.doors[a].gone || here.D.doors[b].gone); q++) {
-      clock.time += 0.1;
-      updateCritter(m1, 0.1, clock.time, 99);
-      updateCritter(m2, 0.1, clock.time, 99);
+    for (let q = 0; q < 600 && (currentLocation.level.doors[a].gone || currentLocation.level.doors[b].gone); q++) {
+      clock.gameTimeSeconds += 0.1;
+      updateCritter(m1, 0.1, clock.gameTimeSeconds, 99);
+      updateCritter(m2, 0.1, clock.gameTimeSeconds, 99);
     }
-    expect([here.D.doors[a].gone, here.D.doors[b].gone]).toEqual([false, false]);
+    expect([currentLocation.level.doors[a].gone, currentLocation.level.doors[b].gone]).toEqual([false, false]);
   });
   it('壁の無い所の扉は、今までどおり作り直す', () => {
     const k = burntDoor(24, 9, 0, -1);
     const m = put('Re', 12, 16);
-    expect(run(m, 60, () => !here.D.doors[k].gone)).not.toBeNull();
+    expect(run(m, 60, () => !currentLocation.level.doors[k].gone)).not.toBeNull();
   });
 });
 
@@ -228,7 +232,7 @@ describe('サケビダケ', () => {
   });
   it('生まれたマスから離れた所に置かれても、それより遠くへは行かない（戻ることはある）', () => {
     const m = put('p', 18, 13);
-    m.anchor = 13 * MW + 12; // 6マス西
+    m.anchor = 13 * MAP_WIDTH + 12; // 6マス西
     let far = 0;
     run(m, 600, () => {
       far = Math.max(far, Math.abs(m.cx - 12), Math.abs(m.cz - 13));
@@ -242,7 +246,7 @@ describe('サケビダケ', () => {
     stealth.sneak = false;
     m.visible = true;
     run(m, 0.1, () => false, 2);
-    expect(m.shriekT).toBe(clock.time);
+    expect(m.shriekT).toBe(clock.gameTimeSeconds);
     const x0 = m.x,
       z0 = m.z;
     run(m, 2.4, () => false, 2);

@@ -1,11 +1,22 @@
-// 主・機械・忘れられた獣の形。
 import { must, nth } from '../array.ts';
 import { type Color, hsl2rgb } from '../color.ts';
-import { G } from '../glyphs.ts';
+import { glyphIndex } from '../glyphs.ts';
 import type { History } from '../history.ts';
 import { mulberry32 } from '../rng.ts';
-import { mpick, mr } from '../random.ts';
-import { type Body, type BodyType, type Glyph, type Kit3, type Vec3, BRASS, BRASS_R, FUR, STONE, q3, adder } from './kit.ts';
+import { pickVisual, visualRandom } from '../random.ts';
+import {
+  type Body,
+  type BodyType,
+  type Glyph,
+  type SolidBodyBuilder,
+  type Vec3,
+  BRASS,
+  BRASS_R,
+  FUR,
+  STONE,
+  createSolidBodyBuilder,
+  adder,
+} from './kit.ts';
 import { dragonForm } from './beasts.ts';
 
 /** 忘れられた獣の作り（年代記の獣から決まる） */
@@ -41,7 +52,7 @@ export function beastForm(spec: BeastSpec): Body {
         const y = 1 - (2 * (i + 0.5)) / n,
           rr = Math.sqrt(1 - y * y),
           a = i * 2.39996;
-        add(cx + Math.cos(a) * rr * r, cy + y * r, cz + Math.sin(a) * rr * r, mpick(set), s, b, part);
+        add(cx + Math.cos(a) * rr * r, cy + y * r, cz + Math.sin(a) * rr * r, pickVisual(set), s, b, part);
       }
     };
   let head: Vec3 = [0, 0.8, 0.7];
@@ -50,11 +61,11 @@ export function beastForm(spec: BeastSpec): Body {
       const z = -0.45 + k * 0.13;
       for (let j = 0; j < 7; j++) {
         const a = (j / 7) * Math.PI * 2;
-        add(Math.cos(a) * 0.2, 0.55 + Math.sin(a) * 0.15, z, mpick(B), 0.14, 1.0, 'body');
+        add(Math.cos(a) * 0.2, 0.55 + Math.sin(a) * 0.15, z, pickVisual(B), 0.14, 1.0, 'body');
       }
     }
     if (spec.kind === '竜') {
-      for (let k = 0; k < 4; k++) add(0, 0.68 + k * 0.1, 0.5 + k * 0.07, mpick(B), 0.13, 1.0, 'head');
+      for (let k = 0; k < 4; k++) add(0, 0.68 + k * 0.1, 0.5 + k * 0.07, pickVisual(B), 0.13, 1.0, 'head');
       head = [0, 1.08, 0.8];
     }
     fib(8, 0.15, head[0], head[1], head[2], B, 0.13, 1.3, 'head');
@@ -62,10 +73,10 @@ export function beastForm(spec: BeastSpec): Body {
     lz.forEach((z, k) => {
       for (const sx of [1, -1]) {
         const part = (k % 2 === 0) === sx > 0 ? 'legL' : 'legR';
-        for (let q = 0; q < 4; q++) add(sx * 0.17, 0.42 - q * 0.13, z, mpick(['|', '!', '/']), 0.12, 0.9, part, 0.45, z);
+        for (let q = 0; q < 4; q++) add(sx * 0.17, 0.42 - q * 0.13, z, pickVisual(['|', '!', '/']), 0.12, 0.9, part, 0.45, z);
       }
     });
-    for (let k = 0; k < 6; k++) add(0, 0.6 - k * 0.03, -0.55 - k * 0.12, mpick(['~', '-', nth(B, 0)]), 0.12, 0.9, 'tail', k);
+    for (let k = 0; k < 6; k++) add(0, 0.6 - k * 0.03, -0.55 - k * 0.12, pickVisual(['~', '-', nth(B, 0)]), 0.12, 0.9, 'tail', k);
     if (spec.wings)
       for (const sd of [-1, 1])
         for (let k = 0; k < 7; k++)
@@ -73,11 +84,11 @@ export function beastForm(spec: BeastSpec): Body {
             x: 0,
             y: 0.85,
             z: 0.1,
-            g: G(mpick(['^', 'v', '/', '\\', '~'])),
+            g: glyphIndex(pickVisual(['^', 'v', '/', '\\', '~'])),
             s: 0.15,
             b: 1.1,
             part: 'wing',
-            ph: mr() * 6.28,
+            ph: visualRandom() * 6.28,
             piv: 0,
             pz: 0,
             sd,
@@ -91,13 +102,13 @@ export function beastForm(spec: BeastSpec): Body {
         rr = 0.16 * (1 - i / (n * 1.4));
       for (let k = 0; k < 5; k++) {
         const a = (k / 5) * Math.PI * 2 + i * 0.4;
-        add(Math.cos(a) * rr, yc + Math.sin(a) * rr, zc, mpick(B), 0.15, 1.0, 'seg', i);
+        add(Math.cos(a) * rr, yc + Math.sin(a) * rr, zc, pickVisual(B), 0.15, 1.0, 'seg', i);
       }
       if (spec.plan === 'centipede') for (const sd of [-1, 1]) add(sd * 0.3, 0.08, zc, sd < 0 ? '/' : '\\', 0.13, 0.9, 'seg', i);
     }
     head = [0, 0.62, 1.0];
   } else {
-    for (let k = 0; k < 6; k++) add(0, -0.1 + k * 0.1, 0, mpick(B), 0.13, 1.1, 'body');
+    for (let k = 0; k < 6; k++) add(0, -0.1 + k * 0.1, 0, pickVisual(B), 0.13, 1.1, 'body');
     head = [0, 0.55, 0.05];
     if (spec.wings)
       for (const sd of [-1, 1])
@@ -110,11 +121,11 @@ export function beastForm(spec: BeastSpec): Body {
               x: 0,
               y: yo,
               z: 0,
-              g: G(mpick(['^', 'v', '~', '*', 'o'])),
+              g: glyphIndex(pickVisual(['^', 'v', '~', '*', 'o'])),
               s: 0.16,
               b: 1.2,
               part: 'wing',
-              ph: mr() * 6.28,
+              ph: visualRandom() * 6.28,
               piv: 0,
               pz: 0,
               sd,
@@ -128,7 +139,7 @@ export function beastForm(spec: BeastSpec): Body {
     const onHead = k < 2 || !spec.eyes;
     const p = onHead
       ? { x: head[0] + (k % 2 ? 0.07 : -0.07), y: head[1] + 0.05, z: head[2] + 0.13 }
-      : nth(pts, Math.floor(mr() * pts.length));
+      : nth(pts, Math.floor(visualRandom() * pts.length));
     add(p.x, p.y + 0.05, p.z, 'o', 0.11, 3.0, onHead ? 'head' : 'body');
   }
   return pts;
@@ -249,7 +260,7 @@ const MACHINE_S = { scale: 1.4 },
   STEEL: Color = [0.55, 0.57, 0.6];
 /** 鎖のように並ぶ、水平の輪（明るい縁や継ぎ目） */
 const hoop = (
-  lit: Kit3['lit'],
+  lit: SolidBodyBuilder['lit'],
   [cx, y, cz]: Vec3,
   r: number,
   n: number,
@@ -272,7 +283,7 @@ const TRIPOD = [
 
 /** 清掃機：裾の広がった低い円盤に丸い屋根。継ぎ目に緑の灯り、前に吸い口と回るブラシ、後ろにごみ箱と細い旗竿 */
 export function cleanerForm(ty: BodyType): Body {
-  const { S, pts, lit, stroke, ell, tube, box } = q3(MACHINE_S),
+  const { S, pts, lit, stroke, ell, tube, box } = createSolidBodyBuilder(MACHINE_S),
     C = ty.col;
   // 裾と屋根
   tube([0, 0.07, 0], [0, 0.22, 0], 0.54, 0.5, BRASS_R, PLATE);
@@ -315,7 +326,7 @@ export function cleanerForm(ty: BodyType): Body {
 }
 /** 修復機：丸い胴に横長ののぞき窓、太い三本脚、道具を持つ4本の腕、背中に道具箱 */
 export function repairerForm(ty: BodyType): Body {
-  const { pts, lit, ell, tube, box } = q3(MACHINE_S),
+  const { pts, lit, ell, tube, box } = createSolidBodyBuilder(MACHINE_S),
     C = ty.col,
     TOOL: Color = [0.6, 0.62, 0.62];
   ell([0, 0.78, 0], 0.36, 0.33, 0.34, BRASS_R, () => PLATE);
@@ -371,7 +382,7 @@ export function repairerForm(ty: BodyType): Body {
 }
 /** 監視機：長い三脚の上の、横長のカメラ。前に絞りの羽根と赤い単眼、上に庇、後ろに放熱板と耳のような受信機 */
 export function watcherForm(ty: BodyType): Body {
-  const { S, pts, lit, ell, tube } = q3(MACHINE_S),
+  const { S, pts, lit, ell, tube } = createSolidBodyBuilder(MACHINE_S),
     C = ty.col,
     Y = 1.62;
   for (const [a, part] of TRIPOD) {
@@ -467,7 +478,7 @@ export function beastForm2(ty: { col: Color; spec?: BeastBody | undefined }): Bo
   const spec = must(ty.spec, '忘れられた獣の体の作り spec'),
     C = ty.col,
     A = beastAcc(C),
-    H = q3(BEAST_S),
+    H = createSolidBodyBuilder(BEAST_S),
     { S, pts, lit, stroke, ell, tube } = H;
   const R = ['.', ':', ...spec.glyphs.slice(0, 2), '#'],
     BONE: Color = [0.9, 0.86, 0.76],
@@ -562,7 +573,7 @@ export function beastForm2(ty: { col: Color; spec?: BeastBody | undefined }): Bo
               edge = Math.abs(dz) > 0.3 * (1 - f * 0.35);
             if (Math.abs(dz) > 0.34 * (1 - f * 0.35)) continue;
             const spot = Math.hypot(r - rmax * 0.6, dz) < 0.12,
-              ch = spot ? (Math.hypot(r - rmax * 0.6, dz) < 0.05 ? '@' : 'O') : edge ? '~' : mpick(['%', ':', '.']);
+              ch = spot ? (Math.hypot(r - rmax * 0.6, dz) < 0.05 ? '@' : 'O') : edge ? '~' : pickVisual(['%', ':', '.']);
             lit(0, 0.04 + dz * 0.2, z0 + dz, ch, 1, spot ? 2.6 : edge ? 1.4 : 0.95, spot ? A : edge ? A : C, 'wing', { sd, r });
           }
   } else if (spec.plan === 'centipede') {
@@ -580,7 +591,7 @@ export function beastForm2(ty: { col: Color; spec?: BeastBody | undefined }): Bo
           c[0] + x,
           c[1] + yy,
           c[2],
-          k === 0 || k === 11 ? '=' : mpick(['#', '%', '=']),
+          k === 0 || k === 11 ? '=' : pickVisual(['#', '%', '=']),
           1,
           1.0 + 0.4 * Math.sin(a),
           k === 0 || k === 11 ? A : C,
@@ -624,14 +635,18 @@ export function beastForm2(ty: { col: Color; spec?: BeastBody | undefined }): Bo
   const bodyPts = pts.filter((p) => p.part !== 'wing');
   if (spec.eyes > 0)
     for (let k = 0; k < 32; k++) {
-      const p = nth(bodyPts, Math.floor(mr() * bodyPts.length));
-      lit(p.x * 1.02, p.y + 0.01, p.z * 1.02, mr() < 0.5 ? 'o' : '*', 0.9, 3.2, [1, 0.9, 0.4], p.part, { piv: p.piv, pz: p.pz, ti: p.ti });
+      const p = nth(bodyPts, Math.floor(visualRandom() * bodyPts.length));
+      lit(p.x * 1.02, p.y + 0.01, p.z * 1.02, visualRandom() < 0.5 ? 'o' : '*', 0.9, 3.2, [1, 0.9, 0.4], p.part, {
+        piv: p.piv,
+        pz: p.pz,
+        ti: p.ti,
+      });
     }
   if (spec.fire) {
     for (let k = 0; k < 50; k++) {
-      const p = nth(bodyPts, Math.floor(mr() * bodyPts.length));
+      const p = nth(bodyPts, Math.floor(visualRandom() * bodyPts.length));
       p.col = [1, 0.4, 0.12];
-      p.g = G(mpick(['/', '\\']));
+      p.g = glyphIndex(pickVisual(['/', '\\']));
       p.b = 2.4;
     }
     const tops = bodyPts
@@ -647,7 +662,7 @@ export function beastForm2(ty: { col: Color; spec?: BeastBody | undefined }): Bo
   if (spec.shadow) {
     for (const p of pts) {
       if (p.col === EYE) continue;
-      if (mr() < 0.22) {
+      if (visualRandom() < 0.22) {
         p.col = [0.88, 0.84, 1.0];
         p.b = 2.2;
       } else {
@@ -720,7 +735,7 @@ export function beastSamples(): {
 }
 
 /**
- * 忘れられた獣の種類（生き物の表 MTYPES の X）。年代記の獣（H.beastSpec）から、体の形・色・言い伝えを決める。
+ * 忘れられた獣の種類（生き物の表の X）。年代記の獣（H.beastSpec）から、体の形・色・言い伝えを決める。
  * 色の乱数は探索のシード runSeed で決まる（迷宮の乱数は使わない）
  */
 export function makeBeastType(H: History, runSeed: number) {

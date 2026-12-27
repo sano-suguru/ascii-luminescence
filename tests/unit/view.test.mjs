@@ -1,7 +1,3 @@
-// カメラから見て描く・調べる処理の単体テスト：生き物を描く処理（src/lib/bodies/draw.ts）・罠と鉄格子を描く処理（fixtures.ts の drawTraps）・
-// 見た時の説明（look.ts）・灯りの揺らぎと灯りを描画に渡す配列（lightmap.ts の flicker・updateLights）・照準（aim.ts）。
-// まわりの明かりの頭打ち（lightmap.ts の LIT_MAX・litScale。生き物の体・倒れて崩れた文字・扉が使う）は、倍率そのものと、体の文字1つだけの生き物を火の明かりの強さを変えたマスで描いた色で確かめる。
-// テストを .mjs で書くのは、偽の画面の部品・偽のカメラ・偽の Web Audio を、本物の型に合わせられないため。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -11,10 +7,10 @@ import * as FIX from '../../src/lib/fixtures.ts';
 import * as LM from '../../src/lib/lightmap.ts';
 import * as LOOK from '../../src/lib/look.ts';
 import { LIGHT_TYPES, PARTS, lookName, viewCases } from './view-cases.mjs';
-import { G } from '../../src/lib/glyphs.ts';
-import { dCol } from '../../src/lib/particles.ts';
-import { blaze, buf, gfx, here, player } from '../../src/lib/state.ts';
-import { MW, NCELL } from '../../src/lib/world.ts';
+import { glyphIndex } from '../../src/lib/glyphs.ts';
+import { glyphColors } from '../../src/lib/particles.ts';
+import { blaze, renderCounts, graphics, currentLocation, player } from '../../src/lib/state.ts';
+import { MAP_WIDTH, CELL_COUNT } from '../../src/lib/world.ts';
 
 const NAMES = [
   'drawMonster',
@@ -50,20 +46,27 @@ describe('まわりの明かりの頭打ち（LIT_MAX）', () => {
       expect(Math.max(...l.map((v) => v * k))).toBeCloseTo(LM.LIT_MAX, 10);
     }
   });
-  // 体の文字1つだけの生き物を、灯りの無い階のマス (5,5) に置き、そのマスの火の明かり fireLight を変えて描く。体の文字の色（dCol）を返す
+  // 体の文字1つだけの生き物を、灯りの無い階のマス (5,5) に置き、そのマスの火の明かり fireLight を変えて描く。体の文字の色（glyphColors）を返す
   const colorAt = (fl) => {
-    const keep = { D: here.D, fireLight: blaze.fireLight, dn: buf.dn, px: player.x, pz: player.z, body: gfx.drawBodyOnly },
-      i = 5 * MW + 5;
+    const keep = {
+        D: currentLocation.level,
+        fireLight: blaze.fireLight,
+        dn: renderCounts.dynamicGlyphCount,
+        px: player.x,
+        pz: player.z,
+        body: graphics.drawBodyOnly,
+      },
+      i = 5 * MAP_WIDTH + 5;
     try {
-      here.D = { cellLI: new Float32Array(NCELL * 3).fill(-1), cellLW: new Float32Array(NCELL * 3), lights: [] };
-      blaze.fireLight = new Float32Array(NCELL);
+      currentLocation.level = { cellLI: new Float32Array(CELL_COUNT * 3).fill(-1), cellLW: new Float32Array(CELL_COUNT * 3), lights: [] };
+      blaze.fireLight = new Float32Array(CELL_COUNT);
       blaze.fireLight[i] = fl;
       Object.assign(player, { x: 11, z: 6 });
-      gfx.drawBodyOnly = true;
-      buf.dn = 0;
+      graphics.drawBodyOnly = true;
+      renderCounts.dynamicGlyphCount = 0;
       const m = {
         ty: { col: [0.5, 0.6, 0.4], scale: 1, form: 'test' },
-        form: [{ x: 0, y: 1, z: 0, g: G('%'), s: 0.2, b: 1, part: 'body', ph: 0 }],
+        form: [{ x: 0, y: 1, z: 0, g: glyphIndex('%'), s: 0.2, b: 1, part: 'body', ph: 0 }],
         x: 11,
         z: 11,
         y: 0,
@@ -74,14 +77,14 @@ describe('まわりの明かりの頭打ち（LIT_MAX）', () => {
         glow: 1,
       };
       DRAW.drawMonster0(m, 0);
-      expect(buf.dn).toBe(1);
-      return Array.from(dCol.subarray(0, 3));
+      expect(renderCounts.dynamicGlyphCount).toBe(1);
+      return Array.from(glyphColors.subarray(0, 3));
     } finally {
-      here.D = keep.D;
+      currentLocation.level = keep.D;
       blaze.fireLight = keep.fireLight;
-      buf.dn = keep.dn;
+      renderCounts.dynamicGlyphCount = keep.dn;
       Object.assign(player, { x: keep.px, z: keep.pz });
-      gfx.drawBodyOnly = keep.body;
+      graphics.drawBodyOnly = keep.body;
     }
   };
   it('火の明かりが強さ LIT_MAX を越えても、体の文字はそれより明るくならず、色の比は保つ', () => {
@@ -110,7 +113,6 @@ describe('たくさんの場合', () => {
     expect(calls.filter((c) => c.dn > 0).length).toBeGreaterThan(2000);
     expect(calls.filter((c) => c.pN > 0).length).toBeGreaterThan(50);
     expect(calls.filter((c) => c.threw).length).toBe(0);
-    // 見た時の説明：look.ts に書いてある、決まった名前の説明（lookLine のうち、名前が決まった文字の物）が全部出る（見続けて画面に出た物も、たくさんある）
     const src = readFileSync(join(import.meta.dirname, '../../src/lib/look.ts'), 'utf8'),
       want = [...src.matchAll(/lookLine\(\s*'[^']*',\s*(?:\[[^\]]*\]|[\w.()]+),\s*say\('([^']+)'\)/g)].map((m) => m[1]),
       seen = new Set(calls.filter((c) => c.look).map((c) => lookName(c.look[2])));

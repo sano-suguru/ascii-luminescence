@@ -2,9 +2,9 @@
 // どちらの側も、相手を信じない：形・大きさ・範囲が決まりに合わない物は、直さずに捨てる（null）。知らない欄は読まない。
 // 形を変える時：欄を足すだけなら、そのまま（古いアプリは読み飛ばす）。意味を変える・消す時は、API_V を上げて、前の版の道（/api/v1）も残す。
 import { lookup } from './array.ts';
-import { MTYPES } from './creatures.ts';
+import { MONSTER_TYPES } from './creatures.ts';
 import { RUNE_DEF } from './runes.ts';
-import { BRANCHES, FINAL_DEPTH, NCELL, REALMS } from './world.ts';
+import { BRANCHES, FINAL_DEPTH, CELL_COUNT, REALMS } from './world.ts';
 
 /** API の版。道の頭（/api/v1）になる */
 export const API_V = 1;
@@ -86,7 +86,7 @@ export const okPid = (x: unknown): x is string => typeof x === 'string' && /^[0-
 
 /**
  * 場所の名前の全部。本道は 'd5'、特別な階・異界・支道は 'd2.town'・'d5.ice'・'d2.crypt1'（最後の数は支道の何階目か）。数は、本道のどの深さから入ったか。
- * ゲームが場所のシードを決める物（src/lib/levels.ts の levelSeed）と同じだけの事を表す。実際に行ける所だけを入れる（特別な階の深さは interAt）
+ * ゲームが場所のシードを決める物と同じだけの事を表す。実際に行ける所だけを入れる（特別な階の深さは interAt）
  */
 const levelsOf = (d: number, b: { key: string; len: number }): string[] =>
   Array.from({ length: b.len }, (_, i) => `d${d}.${b.key}${i + 1}`);
@@ -98,7 +98,7 @@ export const PLACES: readonly string[] = [
   'd5.oracle',
   'd9.fortress',
   'd10.fortress',
-  // 支道は、at の範囲のどれかの深さから入る。伝説の物を取り残した支道は、最深部の手前の階に、口がもう一度開く（levels.ts の openLostBranch）
+  // 支道は、at の範囲のどれかの深さから入る。伝説の物を取り残した支道は、最深部の手前の階に、口がもう一度開く
   ...Object.values(BRANCHES).flatMap((b) => {
     const [lo, hi] = b.at,
       ds = new Set([...Array.from({ length: hi - lo + 1 }, (_, i) => lo + i), FINAL_DEPTH - 1]);
@@ -114,7 +114,7 @@ export const HAZARDS = ['@fire', '@blast', '@fall', '@rock', '@?'] as const;
 const MADE = ['lord', 'X', 'final'];
 /** 倒した物：生き物の種類の記号か、HAZARDS のどれか。lord・X・final は、迷宮ごとに作る主と獣と、王の影（サーバーの表には無い） */
 export const okKiller = (x: unknown): x is string =>
-  typeof x === 'string' && (MADE.includes(x) || Object.hasOwn(MTYPES, x) || HAZARDS.some((h) => h === x));
+  typeof x === 'string' && (MADE.includes(x) || Object.hasOwn(MONSTER_TYPES, x) || HAZARDS.some((h) => h === x));
 /** 遺した物：武器でないルーンか護符の種類。無ければ '' */
 export const okGift = (x: unknown): x is string =>
   x === '' || (typeof x === 'string' && Object.hasOwn(RUNE_DEF, x) && ['elem', 'trig', 'mod', 'body'].includes(lookup(RUNE_DEF, x).cat));
@@ -170,7 +170,7 @@ export interface NoteIn {
 export function readEmber(x: unknown): EmberIn | null {
   if (!isObj(x)) return null;
   const { week, place, h, cell, by, gift, lv } = x;
-  if (!int(week, 0, 1e5) || !okPlace(place) || !int(h, 0, U32) || !int(cell, 0, NCELL - 1)) return null;
+  if (!int(week, 0, 1e5) || !okPlace(place) || !int(h, 0, U32) || !int(cell, 0, CELL_COUNT - 1)) return null;
   if (!okKiller(by) || !okGift(gift) || !int(lv, 1, 99)) return null;
   const trace = x['trace'] == null ? null : readTrace(x['trace']);
   if (x['trace'] != null && !trace) return null;
@@ -179,7 +179,7 @@ export function readEmber(x: unknown): EmberIn | null {
 export function readNote(x: unknown): NoteIn | null {
   if (!isObj(x)) return null;
   const { week, place, h, cell, t, w } = x;
-  if (!int(week, 0, 1e5) || !okPlace(place) || !int(h, 0, U32) || !int(cell, 0, NCELL - 1)) return null;
+  if (!int(week, 0, 1e5) || !okPlace(place) || !int(h, 0, U32) || !int(cell, 0, CELL_COUNT - 1)) return null;
   if (!int(t, 0, NOTE_T.length - 1) || !int(w, 0, NOTE_W.length - 1)) return null;
   return { week, place, h, cell, t, w };
 }

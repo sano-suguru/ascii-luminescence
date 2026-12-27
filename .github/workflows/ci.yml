@@ -1,6 +1,4 @@
-# 確かめるだけの CI（公開は Cloudflare Workers Builds が行う）。
-# 速さのために、構文から組み立てまで（static）と、ブラウザのテスト（browser。何台かのランナーに分ける。台数は下の matrix）と、アプリ版（app）を、別のランナーで同時に走らせる。
-# 最後の check が結果をまとめる（ブランチの保護で必須にするのは check だけでよい）。
+# 公開は Cloudflare Workers Builds に任せる。ブランチ保護では全ジョブをまとめる check を必須にする。
 name: check
 on:
   push:
@@ -30,8 +28,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - run: pnpm check
   browser:
-    # ブラウザのテストは CPU で描くので、ランナーの当たり外れで2倍ほど変わる。ランナー（4スレッド）は smoke 1つでも CPU が8割埋まり、1台の中で同時に走らせても全体は速くならないので、
-    # 台数で分けて待ち時間を縮める（分け方は tests/run.mjs の SEC）
+    # CPU 描画でランナーが飽和するため、テストを複数台に分ける。
     name: ブラウザのテストと画面写真の比較（${{ matrix.shard }}/${{ matrix.total }}）
     runs-on: ubuntu-latest
     strategy:

@@ -1,16 +1,9 @@
-// 王の影の二つの姿（六枚羽の王 shadowKingForm・七つ首の獣 shadowBeastForm）の形と、技ごとの構え（lastPose・poseAt）。
-// 形は、ほかの生き物より細かい文字で、前も後ろも作る。面の点は向き n を持ち、描く時（src/lib/bodies/draw.ts）に、カメラの反対を向く点は置かず、
-// 縁に見える点は縁の文字と色（eg・ec・eb）で描く（なので、どこから見ても輪郭が明るい）。
-// 構えは、今の技（m.act の名前と、溜めの進み）だけから決まる。技の名前は src/lib/moves.ts の final・final2 と同じ物を使う（lastking.test.ts が、
-// どの技にも、溜めの間に体が動く構えがあるかを確かめる）。乱数は引かない。
-// 二つの姿のつながり：六枚の羽が六本の首になり、王が一番大きな首になる（WING_OF）。一つ目の姿は、傷つくほど羽が付け根から赤く染まり（taintOf・stained）、
-// 羽の先の口（maw）が時々開く。変身（src/lib/bodies/auras.ts の drawMorph）は、羽の点と首の点の組（morphPairs）で動かす。獣には、王の冠・割れた光の輪・焼け残りの羽・剣が残る。
-// 部位（part）：王は king（体）・feather（羽。ti が 0 上・1 中・2 下、sd が左右）・maw（羽の先の口。動きは羽と同じ）・sword（剣）・skirt（裾）。
-// 獣は torso（胴）・hydra（首と頭。ti が何本目か、fh が付け根 0 から頭 1）・paw（振り上げた前足）・stand（ほかの足。ti が何本目か）・lash（尾）・blade（胸に刺さった王の剣）・sea（足元の波）。
+// 変身前から羽の先に口を見せる。六枚の羽が六本の首に、王自身が中央の首になると分かるようにするため。
+// 構えに乱数を使うと、同じ溜めでも予兆を読めなくなる。
 import { nth } from '../array.ts';
 import type { Color } from '../color.ts';
-import { G } from '../glyphs.ts';
-import { mpick, mr } from '../random.ts';
+import { glyphIndex } from '../glyphs.ts';
+import { pickVisual, visualRandom } from '../random.ts';
 import { clamp } from '../rng.ts';
 import type { Mob } from '../state.ts';
 import type { Body, Extra, Glyph, Vec3 } from './kit.ts';
@@ -99,7 +92,7 @@ interface Skin {
   k: number;
 }
 /**
- * どの点にも、使わない欄まで同じ順で持たせる（値は undefined）。欄のそろわない点が混じると、点を読む所（poseAt と src/lib/bodies/draw.ts の drawMonster0）が、
+ * どの点にも、使わない欄まで同じ順で持たせる（値は undefined）。欄のそろわない点が混じると、点を読む所（poseAt と drawMonster0）が、
  * 毎フレーム1万を越える点で遅くなる
  */
 const BLANK = {
@@ -143,11 +136,11 @@ function brush() {
       x: p[0],
       y: p[1],
       z: p[2],
-      g: G(ch),
+      g: glyphIndex(ch),
       s,
       b: b * GAIN,
       part,
-      ph: mr() * 6.28,
+      ph: visualRandom() * 6.28,
       piv: 0,
       pz: 0,
       col,
@@ -159,11 +152,11 @@ function brush() {
   };
   /** 面の点（向き n。縁に見える時は、向き (dx, dy) の線の文字） */
   const face = (p: Vec3, n: Vec3, k: Skin, dx: number, dy: number, more: Partial<Glyph> = {}): void => {
-    if (mr() < 0.12) return;
+    if (visualRandom() < 0.12) return;
     const l = shade(n);
     pt(p, nth(RAMP, Math.min(4, Math.floor(l * 5))), k.col, (0.22 + 1.05 * l * l) * k.k, S * 0.95, {
       n,
-      eg: G(slant(dx, dy)),
+      eg: glyphIndex(slant(dx, dy)),
       ec: k.edge,
       eb: k.eb * GAIN,
       ...more,
@@ -289,9 +282,9 @@ function plume(B: Brush, P: readonly Vec3[], sd: number, a0: number, a1: number,
           c = mix(PLUME, TIP, row ? 0.3 + t * 0.5 : t * t),
           ch = slant(dx * sd, dy);
         B.pt(flip(add(p, [-dy * w, dx * w, 0])), ch, c, (0.45 + 0.85 * t * t) * br);
-        if (mr() < 0.75) B.pt(flip(add(p, [dy * w, -dx * w, 0])), ch, c, (0.25 + 0.3 * t) * br);
+        if (visualRandom() < 0.75) B.pt(flip(add(p, [dy * w, -dx * w, 0])), ch, c, (0.25 + 0.3 * t) * br);
       }
-      B.pt(flip(e), mpick(['*', '^', '+']), TIP, 1.5 * br, S * 0.9);
+      B.pt(flip(e), pickVisual(['*', '^', '+']), TIP, 1.5 * br, S * 0.9);
     }
 }
 /** 羽の先の口が向く方（右側の形） */
@@ -322,7 +315,9 @@ function maw(B: Brush, o0: Vec3, d0: Vec3, sd: number): void {
     }
   }
   for (let i = 0; i < 14; i++)
-    B.on('maw', { gl: 1 }, () => B.pt(P(0.1 + mr() * 0.55, (mr() - 0.5) * 0.16), mpick(['*', "'", '^']), EMBER, 1.6));
+    B.on('maw', { gl: 1 }, () =>
+      B.pt(P(0.1 + visualRandom() * 0.55, (visualRandom() - 0.5) * 0.16), pickVisual(['*', "'", '^']), EMBER, 1.6),
+    );
   for (const x of [0.12, 0.17, 0.22]) B.on('maw', {}, () => B.pt(P(x, 0.27), '=', [1, 0.22, 0.1], 3));
 }
 /** 羽の付け根と形：上・中・下（骨の道、羽根の向きの範囲、長さの範囲、数、明るさ） */
@@ -501,9 +496,9 @@ export function shadowKingForm(): Body {
           p: Vec3 = [q * w, 1.15 + y - (1.13 + y) * v, side * (0.12 * Math.sqrt(1 - q * q * 0.9) + 0.06 * v + fold * 0.03)],
           low = v > hem - 0.05;
         B.on('skirt', { fh: v }, () => {
-          if (j === 0 || j === m || low) B.pt(p, low ? mpick(["'", '|', '!']) : slant(q, -1), TIP, 0.95);
-          else if (mr() < 0.8)
-            B.pt(p, fold > 0.6 ? '|' : mpick([':', '%', '=']), [0.6, 0.62, 0.95], 0.22 + 0.95 * Math.max(0, fold) ** 2, S, {
+          if (j === 0 || j === m || low) B.pt(p, low ? pickVisual(["'", '|', '!']) : slant(q, -1), TIP, 0.95);
+          else if (visualRandom() < 0.8)
+            B.pt(p, fold > 0.6 ? '|' : pickVisual([':', '%', '=']), [0.6, 0.62, 0.95], 0.22 + 0.95 * Math.max(0, fold) ** 2, S, {
               n: [0, 0, side],
             });
         });
@@ -526,7 +521,7 @@ export function shadowKingForm(): Body {
           P.forEach((p, n) => B.line(p, nth(P, (n + 1) % 5), GOLD, 1.0));
           for (let f = 0.15; f < 0.95; f += 0.16)
             for (const o of [-0.03, 0.03])
-              B.pt([x + q * 0.14 * k * f + o, top - 0.33 * f, side * (z + 0.03 * f)], mpick(['#', '%', '=']), STEEL, 0.55);
+              B.pt([x + q * 0.14 * k * f + o, top - 0.33 * f, side * (z + 0.03 * f)], pickVisual(['#', '%', '=']), STEEL, 0.55);
         }
       }),
     );
@@ -712,24 +707,30 @@ function wyrm(B: Brush, o: Vec3, f0: Vec3, k: number, jaw: number, horns: 1 | 2,
     for (let i = 0; i < 6; i++) B.line(P(0.02 + i * 0.03, -0.05, z * 0.08), J(0.02 + i * 0.03, 0, z * 0.08), FLESH, 0.9, 0.035);
   }
   for (let i = 0; i < 34; i++) {
-    const t = mr(),
-      v = mr();
+    const t = visualRandom(),
+      v = visualRandom();
     B.on('hydra', { gl: 1 }, () =>
       B.pt(
         mix(J(0.08 + t * 0.34, 0.02), P(0.08 + t * 0.34, -0.07), v),
-        mpick(['*', "'", '~', '^']),
-        mix(FLESH, EMBER, mr()),
-        1 + mr() * 0.6,
+        pickVisual(['*', "'", '~', '^']),
+        mix(FLESH, EMBER, visualRandom()),
+        1 + visualRandom() * 0.6,
         S * 0.8,
       ),
     );
   }
   // 首の後ろの毛
   for (let i = 0; i < 26; i++) {
-    const z = (mr() - 0.5) * 0.2,
-      y = 0.1 - mr() * 0.22,
-      L = 0.12 + mr() * 0.16;
-    B.line(P(-0.06, y, z), P(-0.1 - L, y + 0.03 - mr() * 0.1, z * 1.6), mix(HIDE, HIDE_EDGE, mr() * 0.7), 0.6 + mr() * 0.5, 0.045);
+    const z = (visualRandom() - 0.5) * 0.2,
+      y = 0.1 - visualRandom() * 0.22,
+      L = 0.12 + visualRandom() * 0.16;
+    B.line(
+      P(-0.06, y, z),
+      P(-0.1 - L, y + 0.03 - visualRandom() * 0.1, z * 1.6),
+      mix(HIDE, HIDE_EDGE, visualRandom() * 0.7),
+      0.6 + visualRandom() * 0.5,
+      0.045,
+    );
   }
   // 後ろへ反る角（傷のある頭は、片方が途中で折れている）と、角の根元の冠
   for (const q of horns === 2 ? [-1, 1] : [o[0] > 0 ? 1 : -1]) {
@@ -801,9 +802,9 @@ function charred(B: Brush, P: readonly Vec3[], back: (f: number, d: Vec3) => Vec
       w = back(f, d);
     for (const z of [-1, 1]) {
       const a = add(p, add(mul(w, 0.13), [0, 0, z * 0.09])),
-        L = 0.3 + mr() * 0.16,
+        L = 0.3 + visualRandom() * 0.16,
         e = add(a, add(mul(w, L * 0.62), add(mul(d, -L * 0.75), [0, 0, z * 0.1]))),
-        burnt = mr() < 0.35;
+        burnt = visualRandom() < 0.35;
       for (let q = 0; q <= 7; q++) {
         const t = q / 7;
         if (burnt && t > 0.6) break;
@@ -919,10 +920,15 @@ export function shadowBeastForm(): Body {
       [0.9, 1.7, -0.9],
     ];
     for (let i = 0; i < 130; i++) {
-      const f = mr(),
-        a = add(path(back, f), [(mr() - 0.5) * 0.4, 0.06 * (0.6 + mr() * 0.4), (mr() - 0.3) * 0.4]),
-        L = 0.3 * (0.5 + mr() * 0.7);
-      B.line(a, add(add(a, mul(heading(back, f), -L)), [0, 0.06 - mr() * 0.12, 0]), mix(HIDE, HIDE_EDGE, mr() * 0.6), 0.45 + mr() * 0.55);
+      const f = visualRandom(),
+        a = add(path(back, f), [(visualRandom() - 0.5) * 0.4, 0.06 * (0.6 + visualRandom() * 0.4), (visualRandom() - 0.3) * 0.4]),
+        L = 0.3 * (0.5 + visualRandom() * 0.7);
+      B.line(
+        a,
+        add(add(a, mul(heading(back, f), -L)), [0, 0.06 - visualRandom() * 0.12, 0]),
+        mix(HIDE, HIDE_EDGE, visualRandom() * 0.6),
+        0.45 + visualRandom() * 0.55,
+      );
     }
     B.ball([-0.46, 1.6, 0.25], [0.26, 0.38, 0.3], hide(1.1, 1.35));
     B.ball([0.42, 1.6, 0.25], [0.25, 0.36, 0.3], hide(1.1, 1.35));
@@ -1052,13 +1058,13 @@ export function shadowBeastForm(): Body {
   // 足元の波
   B.on('sea', {}, () => {
     for (let i = 0; i < 260; i++) {
-      const a = mr() * Math.PI * 2,
-        r = 0.9 + mr() * 1.1;
+      const a = visualRandom() * Math.PI * 2,
+        r = 0.9 + visualRandom() * 1.1;
       B.pt(
         [Math.cos(a) * r * 1.2, 0.06, Math.sin(a) * r * 0.75],
         '~',
-        mix([0.2, 0.28, 0.5], [0.6, 0.7, 0.85], mr()),
-        0.3 + mr() * 0.45,
+        mix([0.2, 0.28, 0.5], [0.6, 0.7, 0.85], visualRandom()),
+        0.3 + visualRandom() * 0.45,
         S * 1.1,
       );
     }

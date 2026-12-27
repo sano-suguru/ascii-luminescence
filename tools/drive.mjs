@@ -1,9 +1,7 @@
 #!/usr/bin/env node
-// 組み立てた公開用の版（dist/）を、遊ぶ人と同じ入力（キー・マウス・指・ゲームパッド）で動かし、写真と画面の文字を残す道具。
-// 「実際に動かして確かめる」手順（.claude/skills/verify/SKILL.md）が使う。合否は決めない（写真と文字を見て、人か Claude が決める）。
 //   node tools/drive.mjs --query 'seed=202&depth=1&god=1' --do 'wait:2; hold:KeyW 1; shot:walk'
 //   --do 手順     手順を ; で区切って書く（下の表）。--file ファイル なら、1行に1つ書いたファイルを読む（# で始まる行は飛ばす）
-//   --query 指定  URL の指定（src/lib/debug.ts の dbgUrl）。テスト用モード（?test=1。仮想の時計）で開く
+//   --query 指定  URL の指定。テスト用モード（?test=1。仮想の時計）で開く
 //   --real        本物の時計で開く（テスト用モードにしない。CPU で描くので遅い。タイトルから遊ぶ人と同じに始める時・保存を確かめる時）
 //   --size 幅x高さ 画面の大きさ（既定 1280x800）  --device 名前  指で遊ぶ端末（Playwright の端末の名前）
 //   --lang 言語   ブラウザの言語（既定 ja-JP）     --out フォルダ 写真の置き場（既定 tests/out/drive）

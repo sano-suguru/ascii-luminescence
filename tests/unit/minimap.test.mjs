@@ -1,14 +1,9 @@
-// ミニマップ（src/lib/minimap.ts の sizeMap・drawMap）の単体テスト。
-// 指紋は、minimap-cases.mjs の場合の結果。動きを意図して変えた時や、場合の入力を変えた時は、
-// 変わり方を確かめてから作り直す（何が変わったかは、コミットと PR に書く）。
-// 階は Node で本物の迷宮を生成するので、迷宮の生成を変えると、この指紋も変わる（その時は generate.test.ts の指紋と一緒に作り直す）。
-// テストを .mjs で書くのは、偽の描き手とキャンバスを、本物の型に合わせられないため。
 import { afterAll, describe, expect, it } from 'vitest';
 import * as MM from '../../src/lib/minimap.ts';
-import { MCH, MCW, MMC, MMR, MPAD } from '../../src/lib/hud.ts';
+import { MINIMAP_CELL_HEIGHT, MINIMAP_CELL_WIDTH, MINIMAP_COLUMNS, MINIMAP_ROWS, MINIMAP_PADDING } from '../../src/lib/hud.ts';
 import { clamp } from '../../src/lib/rng.ts';
-import { blaze, here, player, ui } from '../../src/lib/state.ts';
-import { CELL, MH, MW, NCELL, SF_DEAD, TF } from '../../src/lib/world.ts';
+import { blaze, currentLocation, player, ui } from '../../src/lib/state.ts';
+import { CELL, MAP_HEIGHT, MAP_WIDTH, CELL_COUNT, SF_DEAD, TILE_FLOOR } from '../../src/lib/world.ts';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
 import { fakeCanvas, minimapCases, readBars } from './minimap-cases.mjs';
 
@@ -17,13 +12,13 @@ const fnv = (s) => {
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
   return (h >>> 0).toString(16).padStart(8, '0');
 };
-const keep = { mapC: ui.mapC, mctx: ui.mctx };
+const keep = { minimapCanvas: ui.minimapCanvas, minimapContext: ui.minimapContext };
 afterAll(() => Object.assign(ui, keep));
 
 describe('指紋', () => {
   it('ミニマップ（画面の倍率9通りと、120の階）の指紋', { timeout: 60000 }, async () => {
     const fake = fakeCanvas();
-    Object.assign(ui, { mapC: fake.canvas, mctx: fake.ctx });
+    Object.assign(ui, { minimapCanvas: fake.canvas, minimapContext: fake.ctx });
     const body = await minimapCases(MM, fake, 120);
     expect([fnv(body), body.length]).toEqual(['7ce16b59', 19350992]);
     // 場合が中身を通っているか：マスの分かれ道と、上に重ねる物の文字が全部出る
@@ -39,27 +34,34 @@ describe('指紋', () => {
 describe('火と灰', () => {
   it('燃えている枯れ草と飾りのマスは火（^）、燃え尽きた枯れ草は灰（,）で描く', async () => {
     const keep = {
-      here: { D: here.D, monsters: here.monsters, explored: here.explored, mem: here.mem, fovVis: here.fovVis, fovStamp: here.fovStamp },
+      currentLocation: {
+        level: currentLocation.level,
+        monsters: currentLocation.monsters,
+        explored: currentLocation.explored,
+        mem: currentLocation.mem,
+        visibleCellStamps: currentLocation.visibleCellStamps,
+        fovStamp: currentLocation.fovStamp,
+      },
       blaze: { fire: blaze.fire, burnt: blaze.burnt, cellFlag: blaze.cellFlag, fireLight: blaze.fireLight },
       player: { ...player },
     };
     const fake = fakeCanvas();
-    Object.assign(ui, { mapC: fake.canvas, mctx: fake.ctx });
+    Object.assign(ui, { minimapCanvas: fake.canvas, minimapContext: fake.ctx });
     try {
       const D = gen(await loadEnv(), 1234, PLACES[0]).level;
-      Object.assign(here, {
-        D,
+      Object.assign(currentLocation, {
+        level: D,
         monsters: [],
-        explored: new Uint8Array(NCELL).fill(1),
-        mem: new Float32Array(NCELL * 3),
-        fovVis: new Uint32Array(NCELL).fill(1),
+        explored: new Uint8Array(CELL_COUNT).fill(1),
+        mem: new Float32Array(CELL_COUNT * 3),
+        visibleCellStamps: new Uint32Array(CELL_COUNT).fill(1),
         fovStamp: 1,
       });
       Object.assign(blaze, {
-        fire: new Float32Array(NCELL),
-        burnt: new Uint8Array(NCELL),
-        cellFlag: new Uint8Array(NCELL),
-        fireLight: new Float32Array(NCELL),
+        fire: new Float32Array(CELL_COUNT),
+        burnt: new Uint8Array(CELL_COUNT),
+        cellFlag: new Uint8Array(CELL_COUNT),
+        fireLight: new Float32Array(CELL_COUNT),
       });
       D.items = [];
       D.traps = [];
@@ -67,17 +69,30 @@ describe('火と灰', () => {
       D.gate = null;
       // ただの床のマス（備品・飾り・扉・液体・橋・穴が無い）
       const plain = [];
-      for (let i = 0; i < NCELL; i++)
-        if (D.tile[i] === TF && !D.liquid[i] && !D.bridge[i] && D.doorAt[i] < 0 && !D.fixCell.has(i) && !D.decoCell.has(i) && !D.pit?.[i])
+      for (let i = 0; i < CELL_COUNT; i++)
+        if (
+          D.tile[i] === TILE_FLOOR &&
+          !D.liquid[i] &&
+          !D.bridge[i] &&
+          D.doorAt[i] < 0 &&
+          !D.fixCell.has(i) &&
+          !D.decoCell.has(i) &&
+          !D.pit?.[i]
+        )
           plain.push(i);
       const p = plain[Math.floor(plain.length / 2)];
-      Object.assign(player, { x: ((p % MW) + 0.5) * CELL, z: (Math.floor(p / MW) + 0.5) * CELL, yaw: 0 });
+      Object.assign(player, { x: ((p % MAP_WIDTH) + 0.5) * CELL, z: (Math.floor(p / MAP_WIDTH) + 0.5) * CELL, yaw: 0 });
       const pcx = player.x / CELL,
         pcz = player.z / CELL,
-        ox = clamp(Math.floor(pcx) - (MMC >> 1), 0, MW - MMC),
-        oy = clamp(Math.floor(pcz) - (MMR >> 1), 0, MH - MMR);
+        ox = clamp(Math.floor(pcx) - (MINIMAP_COLUMNS >> 1), 0, MAP_WIDTH - MINIMAP_COLUMNS),
+        oy = clamp(Math.floor(pcz) - (MINIMAP_ROWS >> 1), 0, MAP_HEIGHT - MINIMAP_ROWS);
       const near = plain.filter(
-        (i) => i !== p && (i % MW) - ox >= 0 && (i % MW) - ox < MMC && Math.floor(i / MW) - oy >= 0 && Math.floor(i / MW) - oy < MMR,
+        (i) =>
+          i !== p &&
+          (i % MAP_WIDTH) - ox >= 0 &&
+          (i % MAP_WIDTH) - ox < MINIMAP_COLUMNS &&
+          Math.floor(i / MAP_WIDTH) - oy >= 0 &&
+          Math.floor(i / MAP_WIDTH) - oy < MINIMAP_ROWS,
       );
       const [deadFire, deadBurnt, decoFire, deco, dead] = near;
       for (const i of [deadFire, deadBurnt, dead]) D.surface[i] = SF_DEAD;
@@ -89,13 +104,13 @@ describe('火と灰', () => {
       const log = readBars(fake.log, MM.BARS);
       // そのマスに描いた文字（マスの文字は、上に重ねる物より先に描く）
       const chAt = (i) => {
-        const x = MPAD + ((i % MW) - ox + 0.5) * MCW,
-          y = MPAD + (Math.floor(i / MW) - oy + 0.5) * MCH;
+        const x = MINIMAP_PADDING + ((i % MAP_WIDTH) - ox + 0.5) * MINIMAP_CELL_WIDTH,
+          y = MINIMAP_PADDING + (Math.floor(i / MAP_WIDTH) - oy + 0.5) * MINIMAP_CELL_HEIGHT;
         return log.find((l) => l.endsWith(`,${x},${y})`) && l.startsWith('fillText('))?.slice(9, 10);
       };
       expect([deadFire, deadBurnt, decoFire, deco, dead].map(chAt)).toEqual(['^', ',', '^', '%', '"']);
     } finally {
-      Object.assign(here, keep.here);
+      Object.assign(currentLocation, keep.currentLocation);
       Object.assign(blaze, keep.blaze);
       Object.assign(player, keep.player);
     }
@@ -105,24 +120,31 @@ describe('火と灰', () => {
 describe('見えていない所の明るさ', () => {
   it('暗い所の壁も、地の色より2倍以上明るい。窓の外で見えて明るさを覚えていない所も同じ。目印は、床より明るいまま残る', async () => {
     const keep = {
-      here: { D: here.D, monsters: here.monsters, explored: here.explored, mem: here.mem, fovVis: here.fovVis, fovStamp: here.fovStamp },
+      currentLocation: {
+        level: currentLocation.level,
+        monsters: currentLocation.monsters,
+        explored: currentLocation.explored,
+        mem: currentLocation.mem,
+        visibleCellStamps: currentLocation.visibleCellStamps,
+        fovStamp: currentLocation.fovStamp,
+      },
       player: { ...player },
     };
     const fake = fakeCanvas();
-    Object.assign(ui, { mapC: fake.canvas, mctx: fake.ctx });
+    Object.assign(ui, { minimapCanvas: fake.canvas, minimapContext: fake.ctx });
     try {
       const D = gen(await loadEnv(), 1234, PLACES[0]).level;
       // 全部のマスが、見たことはあるが今は見えず、明るさも覚えていない
-      Object.assign(here, {
-        D,
+      Object.assign(currentLocation, {
+        level: D,
         monsters: [],
-        explored: new Uint8Array(NCELL).fill(1),
-        mem: new Float32Array(NCELL * 3),
-        fovVis: new Uint32Array(NCELL),
+        explored: new Uint8Array(CELL_COUNT).fill(1),
+        mem: new Float32Array(CELL_COUNT * 3),
+        visibleCellStamps: new Uint32Array(CELL_COUNT),
         fovStamp: 1,
       });
       // 階段が地図の窓に入るように、階段のそばに立つ
-      Object.assign(player, { x: ((D.stairs % MW) + 3) * CELL, z: Math.floor(D.stairs / MW) * CELL, yaw: 0 });
+      Object.assign(player, { x: ((D.stairs % MAP_WIDTH) + 3) * CELL, z: Math.floor(D.stairs / MAP_WIDTH) * CELL, yaw: 0 });
       MM.drawMap();
       const log = readBars(fake.log, MM.BARS);
       const lin = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4),
@@ -141,7 +163,7 @@ describe('見えていない所の明るさ', () => {
       expect(ratio('>')).toBeGreaterThan(ratio('.'));
       expect(ratio('>')).toBeLessThan(Infinity);
     } finally {
-      Object.assign(here, keep.here);
+      Object.assign(currentLocation, keep.currentLocation);
       Object.assign(player, keep.player);
     }
   });

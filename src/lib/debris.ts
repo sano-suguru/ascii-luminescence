@@ -1,7 +1,7 @@
 // 倒れた生き物が崩れる：体の文字が上から順に外れて落ち、床に寝て小山に積もり、しばらくして1つずつ縮んで消える。
-// 倒れた時（src/lib/combat.ts の damageMonster）に crumble が、その時の体を写し取って「崩れる体」を1つ足し、tick の段 debris（src/lib/loop.ts）で updateDebris が動かして描く。
+// 倒れた時に crumble が、その時の体を写し取って「崩れる体」を1つ足し、tick の段 debrisで updateDebris が動かして描く。
 // 写し取る時と、文字ごとのばらつきは、その生き物の鍵の乱数（keyedRand('fall'…)）で決め、動かす間は乱数を引かない。なので、倒した段のほかの物も、ほかの段もずれない。
-// 描くのは体と同じ dyn の文字（足さない描き方で、にじみが無い）。何枚重なっても白くならない。
+// 描くのは体と同じ addDynamicGlyph の文字（足さない描き方で、にじみが無い）。何枚重なっても白くならない。
 // 骨の山から起き上がる生き物（骸骨兵）は、崩れた体を取っておき（held）、起き上がる時に reassemble で文字を元の体の所へ逆回しに戻し、立ち上がったら release で消す。
 // 起き上がる前に骨の山を打たれたら、scatter で塵にする。
 import { must, nth } from './array.ts';
@@ -9,12 +9,24 @@ import { drawMonster0, drawTentacles, krakenArms } from './bodies/draw.ts';
 import type { Body } from './bodies/kit.ts';
 import { levelSeed } from './levels.ts';
 import { cellLight, litScale } from './lightmap.ts';
-import { dCol, dPar, dPos, dyn } from './particles.ts';
-import { DYN_MAX } from './shaders.ts';
+import { glyphColors, glyphParams, glyphPositions, addDynamicGlyph } from './particles.ts';
+import { MAX_DYNAMIC_GLYPHS } from './shaders.ts';
 import { keyedRand, withVisualRand } from './random.ts';
 import { clamp } from './rng.ts';
-import { type Mob, buf, clock, fight, gfx, here, player } from './state.ts';
-import { CELL, LQ_BOG, LQ_DEEP, LQ_LAVA, LQ_WATER, MH, MW, TC, TP, TW, TX } from './world.ts';
+import { currentLevel, type Mob, renderCounts, clock, fight, graphics, player } from './state.ts';
+import {
+  CELL,
+  LQ_BOG,
+  LQ_DEEP,
+  LQ_LAVA,
+  LQ_WATER,
+  MAP_HEIGHT,
+  MAP_WIDTH,
+  TILE_CHASM,
+  TILE_PILLAR,
+  TILE_WALL,
+  TILE_CRYSTAL,
+} from './world.ts';
 
 /** 文字の様子：体に付いたまま・落ちている・床に積もった・塵になって縮む・水に沈む・溶岩で燃える・消えた */
 const ON = 0,
@@ -93,52 +105,52 @@ const lifeOf = (m: Mob): number => (m.ty.dummy ? 3 : m.ty.boss || m.ty.lord ? 20
 
 /**
  * 今の体の文字を写し取る（体だけを描く処理（触手とクラーケンの腕も、生きている時の描き方 drawMonster1 と同じに選ぶ）を、その生き物の鍵の乱数で呼び、置いた文字を読んで、置いた数を戻す）。
- * このフレームに置いた文字で置ける数（DYN_MAX）が足りず、体が途中で切れた時は、置いた文字を取っておいて、初めから置き直して写し、元に戻す
+ * このフレームに置いた文字で置ける数（MAX_DYNAMIC_GLYPHS）が足りず、体が途中で切れた時は、置いた文字を取っておいて、初めから置き直して写し、元に戻す
  */
 function snapBody(m: Mob): { pos: number[]; col: number[]; gs: number[] } {
-  const d0 = buf.dn,
-    p0 = buf.pN,
+  const d0 = renderCounts.dynamicGlyphCount,
+    p0 = renderCounts.particleCount,
     pos: number[] = [],
     col: number[] = [],
     gs: number[] = [];
   const mm: Mob & { form: Body } = { ...m, form: m.form || [] };
   const draw = (from: number): void => {
-    buf.dn = from;
+    renderCounts.dynamicGlyphCount = from;
     withVisualRand(keyedRand('fall look', levelSeed(), m.seq), () => {
-      if (m.ty.habitat === 'deep') (m.ty.form === 'kraken' ? krakenArms : drawTentacles)(mm, clock.time);
-      drawMonster0(mm, clock.time);
+      if (m.ty.habitat === 'deep') (m.ty.form === 'kraken' ? krakenArms : drawTentacles)(mm, clock.gameTimeSeconds);
+      drawMonster0(mm, clock.gameTimeSeconds);
     });
     pos.length = col.length = gs.length = 0;
-    for (let k = from; k < buf.dn; k++) {
-      pos.push(nth(dPos, k * 3), nth(dPos, k * 3 + 1), nth(dPos, k * 3 + 2));
-      col.push(nth(dCol, k * 3), nth(dCol, k * 3 + 1), nth(dCol, k * 3 + 2));
-      gs.push(nth(dPar, k * 4), nth(dPar, k * 4 + 1));
+    for (let k = from; k < renderCounts.dynamicGlyphCount; k++) {
+      pos.push(nth(glyphPositions, k * 3), nth(glyphPositions, k * 3 + 1), nth(glyphPositions, k * 3 + 2));
+      col.push(nth(glyphColors, k * 3), nth(glyphColors, k * 3 + 1), nth(glyphColors, k * 3 + 2));
+      gs.push(nth(glyphParams, k * 4), nth(glyphParams, k * 4 + 1));
     }
   };
-  const keep = { pos: dPos.slice(0, 0), col: dCol.slice(0, 0), par: dPar.slice(0, 0) };
+  const keep = { pos: glyphPositions.slice(0, 0), col: glyphColors.slice(0, 0), par: glyphParams.slice(0, 0) };
   try {
-    gfx.drawBodyOnly = true;
+    graphics.drawBodyOnly = true;
     draw(d0);
-    if (buf.dn >= DYN_MAX && d0 > 0) {
-      keep.pos = dPos.slice(0, d0 * 3);
-      keep.col = dCol.slice(0, d0 * 3);
-      keep.par = dPar.slice(0, d0 * 4);
+    if (renderCounts.dynamicGlyphCount >= MAX_DYNAMIC_GLYPHS && d0 > 0) {
+      keep.pos = glyphPositions.slice(0, d0 * 3);
+      keep.col = glyphColors.slice(0, d0 * 3);
+      keep.par = glyphParams.slice(0, d0 * 4);
       draw(0);
     }
   } finally {
-    gfx.drawBodyOnly = false;
+    graphics.drawBodyOnly = false;
     if (keep.pos.length) {
-      dPos.set(keep.pos);
-      dCol.set(keep.col);
-      dPar.set(keep.par);
+      glyphPositions.set(keep.pos);
+      glyphColors.set(keep.col);
+      glyphParams.set(keep.par);
     }
-    buf.dn = d0;
-    buf.pN = p0;
+    renderCounts.dynamicGlyphCount = d0;
+    renderCounts.particleCount = p0;
   }
   return { pos, col, gs };
 }
 
-/** 倒れた生き物の体を写し取り、崩れる体を足して返す（how が 'fire' なら残り火の色。体の文字が無ければ null）。見た目の乱数 mr() は引かない */
+/** 倒れた生き物の体を写し取り、崩れる体を足して返す（how が 'fire' なら残り火の色。体の文字が無ければ null）。見た目の乱数 visualRandom() は引かない */
 export function crumble(m: Mob, how?: string): Debris | null {
   const { pos, col, gs } = snapBody(m);
   const n = pos.length / 3;
@@ -319,7 +331,7 @@ function stepUp(d: Debris, i: number, lit: readonly number[]): void {
     s = nth(d.s, i) * (REST_K + (1 - REST_K) * e),
     // 動いている間は少し明るく（呼び戻される光）
     k = 1 + 0.6 * Math.sin(Math.PI * p);
-  dyn(
+  addDynamicGlyph(
     x,
     y,
     z,
@@ -337,13 +349,13 @@ function stepUp(d: Debris, i: number, lit: readonly number[]): void {
 function ground(x: number, z: number): 'solid' | 'chasm' | 'water' | 'lava' | 'floor' {
   const cx = Math.floor(x / CELL),
     cz = Math.floor(z / CELL);
-  if (cx < 0 || cz < 0 || cx >= MW || cz >= MH) return 'solid';
-  const D = must(here.D, '今の階 here.D'),
-    i = cz * MW + cx,
-    tt = D.tile[i];
-  if (tt === TW || tt === TP || tt === TX) return 'solid';
-  if (tt === TC && !(D.pit && D.pit[i])) return 'chasm';
-  const lq = D.liquid[i];
+  if (cx < 0 || cz < 0 || cx >= MAP_WIDTH || cz >= MAP_HEIGHT) return 'solid';
+  const level = currentLevel(),
+    i = cz * MAP_WIDTH + cx,
+    tt = level.tile[i];
+  if (tt === TILE_WALL || tt === TILE_PILLAR || tt === TILE_CRYSTAL) return 'solid';
+  if (tt === TILE_CHASM && !(level.pit && level.pit[i])) return 'chasm';
+  const lq = level.liquid[i];
   if (lq === LQ_LAVA) return 'lava';
   if (lq === LQ_WATER || lq === LQ_DEEP || lq === LQ_BOG) return 'water';
   return 'floor';
@@ -363,7 +375,7 @@ function stepOne(d: Debris, dt: number): void {
   d.t += dt;
   const t = d.t,
     far = Math.hypot(d.x0 - player.x, d.z0 - player.z) > 44;
-  // 足すまわりの明かりは、体と同じく強い所で頭打ちにする（src/lib/lightmap.ts の LIT_MAX）
+  // 足すまわりの明かりは、体と同じく強い所で頭打ちにする
   const lit = cellLight(d.x0, d.z0),
     lk = 0.12 * litScale(lit),
     l0 = lit[0] * lk,
@@ -520,7 +532,7 @@ function stepOne(d: Debris, dt: number): void {
       d.alive--;
       continue;
     }
-    if (!far) dyn(nth(d.x, i), nth(d.y, i), nth(d.z, i), nth(d.g, i), size, r * k, g * k, b * k, mode, yaw);
+    if (!far) addDynamicGlyph(nth(d.x, i), nth(d.y, i), nth(d.z, i), nth(d.g, i), size, r * k, g * k, b * k, mode, yaw);
   }
 }
 

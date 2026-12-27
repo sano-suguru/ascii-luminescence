@@ -6,7 +6,7 @@ import { say } from './lang.ts';
 import { setMenu } from './menu.ts';
 import { rebuildWorld } from './build.ts';
 import { menuOnHide } from './screens.ts';
-import { adv, gfx, here, saved, ui } from './state.ts';
+import { adventure, graphics, currentLocation, saved, ui } from './state.ts';
 import { frame } from './loop.ts';
 
 /** 落ちてから、この秒だけ待っても戻らなければ、読み直しの案内を出す */
@@ -25,7 +25,7 @@ function notice(text: string, reload = false): void {
 }
 /** 描く画面が落ちた・戻った事件を受ける（ページの用意の時に1回） */
 export function initLost(): void {
-  const gl = must(gfx.canvas, '描く画面 #gl');
+  const gl = must(graphics.canvas, '描く画面 #gl');
   let n = 0,
     lost = false;
   gl.addEventListener('webglcontextlost', () => {
@@ -37,7 +37,7 @@ export function initLost(): void {
     notice(say('画面が途切れました。作り直しています…'));
     setTimeout(() => {
       if (!lost || k !== n) return;
-      const run = saved.RUN_ON && ui.started && !adv.dead && !adv.won;
+      const run = saved.runSavingEnabled && ui.started && !adventure.dead && !adventure.won;
       notice(
         say('画面を作り直せませんでした。ページを読み直してください。') + (run ? say('探索は、この階の入り口から続けられます。') : ''),
         true,
@@ -46,8 +46,8 @@ export function initLost(): void {
   });
   gl.addEventListener('webglcontextrestored', () => {
     lost = false;
-    // 階の文字の形は、送った後に捨てているので（src/lib/build.ts の sentAttr）、組み立て直す
-    if (here.D) rebuildWorld();
+    // 階の文字の形は、送った後に捨てているので、組み立て直す
+    if (currentLocation.level) rebuildWorld();
     // 止まっている間は描き直さないので、もう一度描かせる
     frame.stillDrawn = false;
     notice('');

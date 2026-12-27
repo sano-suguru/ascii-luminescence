@@ -1,16 +1,12 @@
-// 護符（体の枠）の、動きが戦いにつながる効き目：疾風（走った勢いの一撃）・身軽（転がって体当たり）・灯火（灯りの中の敵が鈍る）・余韻（倒した敵の状態異常が隣へ移る）・
-// 忍び足（気づかれる前の一撃）・守り（光の輪が傷を半分受け止めて押し返す）。早口と癒しは数字だけの物で、使う所（chant.ts・combat.ts）に直に書いてある。
-// 状態の入れ物 player・clock・here・lantern に頼る。呼ぶのは src/lib/combat.ts（applyHit・damageMonster・hurtPlayer）・src/lib/player.ts（updatePlayer）・src/lib/projs.ts（monTimeK）。
-// 数字は、同じ護符を2つ着けた時の事も含めて、下の表 CHARM に置く。乱数：粒だけを look の中で mr() で引く。
 import { nth } from './array.ts';
 import { sWardRing } from './audio.ts';
 import { damageMonster } from './combat.ts';
-import { bodyN } from './gear.ts';
-import { G } from './glyphs.ts';
+import { equippedCharmCount } from './gear.ts';
+import { glyphIndex } from './glyphs.ts';
 import { hostile } from './monsters.ts';
-import { dyn, spawn } from './particles.ts';
-import { look, mr } from './random.ts';
-import { type Mob, clock, here, lantern, player } from './state.ts';
+import { addDynamicGlyph, spawn } from './particles.ts';
+import { look, visualRandom } from './random.ts';
+import { type Mob, clock, currentLocation, lantern, player } from './state.ts';
 
 /** 護符の数字（1つ着けた時と、2つ着けた時） */
 export const CHARM = {
@@ -27,7 +23,7 @@ export const CHARM = {
   /** 守り：光の輪が戻るまでの秒・受ける傷の倍率・押し返す広さ */
   ward: { back: [0, 9, 6], take: 0.5, reach: 3.2 },
 };
-const nOf = (k: string): number => Math.min(2, bodyN(k));
+const nOf = (k: string): number => Math.min(2, equippedCharmCount(k));
 
 /** 走る勢いを貯める（走っている間だけ増え、止まると 0.6 秒で消える）。updatePlayer が呼ぶ */
 export function chargeRun(dt: number, running: boolean): void {
@@ -38,8 +34,8 @@ export function chargeRun(dt: number, running: boolean): void {
   const was = player.runT ?? 0;
   if (running) {
     player.runT = Math.min(CHARM.swift.run, was + dt);
-    player.runEnd = clock.time + 0.6;
-  } else if (clock.time > (player.runEnd ?? 0)) player.runT = 0;
+    player.runEnd = clock.gameTimeSeconds + 0.6;
+  } else if (clock.gameTimeSeconds > (player.runEnd ?? 0)) player.runT = 0;
 }
 /** 生き物 m への一撃の傷の倍率（疾風の勢いは、ここで使い切る。同じ一振りが何体かに当たる間は続く） */
 export function charmMult(m: Mob): number {
@@ -47,9 +43,9 @@ export function charmMult(m: Mob): number {
   const sw = nOf('swift');
   if (sw && (player.runT ?? 0) >= CHARM.swift.run) {
     player.runT = 0;
-    player.runHit = clock.time + 0.25;
+    player.runHit = clock.gameTimeSeconds + 0.25;
   }
-  if (sw && clock.time < (player.runHit ?? 0)) k *= nth(CHARM.swift.mult, sw);
+  if (sw && clock.gameTimeSeconds < (player.runHit ?? 0)) k *= nth(CHARM.swift.mult, sw);
   const hu = nOf('hush');
   if (hu && !m.noticed && hostile(m)) {
     k *= nth(CHARM.hush.mult, hu);
@@ -63,11 +59,11 @@ export function rollBump(): void {
     r = player.roll;
   if (!n || !r) return;
   const hit = (r.hit ??= new Set<Mob>());
-  for (const m of here.monsters) {
+  for (const m of currentLocation.monsters) {
     if (m.dead || hit.has(m) || !hostile(m) || m.ty.flier) continue;
     if (Math.hypot(m.x - player.x, m.z - player.z) > 0.75 + 0.4 * m.ty.scale) continue;
     hit.add(m);
-    m.playerT = clock.time;
+    m.playerT = clock.gameTimeSeconds;
     m.lastAtk = 'gsweep';
     m.lastKnock = 1.6;
     damageMonster(m, nth(CHARM.roll.dmg, n), 'body');
@@ -91,7 +87,7 @@ export function passAilment(m: Mob): void {
   if (!kinds.length) return;
   let to: Mob | null = null,
     bd = nth(CHARM.linger.reach, n);
-  for (const o of here.monsters) {
+  for (const o of currentLocation.monsters) {
     const d = Math.hypot(o.x - m.x, o.z - m.z);
     if (o === m || o.dead || o.down !== undefined || !hostile(o) || d > bd) continue;
     bd = d;
@@ -102,7 +98,7 @@ export function passAilment(m: Mob): void {
     t = to;
   // 移った物は、少なくとも3秒は続く（移るたびに短くなって消えないように）
   for (const k of kinds) ts[k] = Math.max(ts[k] ?? 0, st[k] ?? 0, 3);
-  t.playerT = clock.time;
+  t.playerT = clock.gameTimeSeconds;
   look(() => {
     for (let q = 0; q < 14; q++) {
       const f = q / 13;
@@ -111,10 +107,10 @@ export function passAilment(m: Mob): void {
         0.7 + Math.sin(f * Math.PI) * 0.8,
         m.z + (t.z - m.z) * f,
         0,
-        0.2 + mr() * 0.3,
+        0.2 + visualRandom() * 0.3,
         0,
         0.5,
-        G('o'),
+        glyphIndex('o'),
         0.14,
         1.8,
         1.4,
@@ -127,10 +123,10 @@ export function passAilment(m: Mob): void {
 /** 守りの護符：光の輪が戻っていれば、傷 n を半分受け止め、まわりの敵を押し返す。受けた後の傷を返す */
 export function wardTake(n: number): number {
   const w = nOf('ward');
-  if (!w || clock.time < (player.wardAt ?? 0)) return n;
-  player.wardAt = clock.time + nth(CHARM.ward.back, w);
+  if (!w || clock.gameTimeSeconds < (player.wardAt ?? 0)) return n;
+  player.wardAt = clock.gameTimeSeconds + nth(CHARM.ward.back, w);
   sWardRing();
-  for (const m of here.monsters) {
+  for (const m of currentLocation.monsters) {
     const dx = m.x - player.x,
       dz = m.z - player.z,
       d = Math.hypot(dx, dz) || 1;
@@ -153,7 +149,7 @@ export function wardTake(n: number): number {
         0,
         Math.sin(a) * 6,
         0.42,
-        G('('),
+        glyphIndex('('),
         0.2,
         1.8,
         1.6,
@@ -167,20 +163,43 @@ export function wardTake(n: number): number {
 const burst = (x: number, y: number, z: number, g: string, c: readonly number[], n: number, v: number): void =>
   look(() => {
     for (let q = 0; q < n; q++) {
-      const a = mr() * 6.28;
-      spawn(x, y, z, Math.cos(a) * v, mr() * v * 0.5, Math.sin(a) * v, 0.3, G(g), 0.18, nth(c, 0), nth(c, 1), nth(c, 2), 3);
+      const a = visualRandom() * 6.28;
+      spawn(
+        x,
+        y,
+        z,
+        Math.cos(a) * v,
+        visualRandom() * v * 0.5,
+        Math.sin(a) * v,
+        0.3,
+        glyphIndex(g),
+        0.18,
+        nth(c, 0),
+        nth(c, 1),
+        nth(c, 2),
+        3,
+      );
     }
   });
 /** 守りの輪が戻っている間、足元を回る光（描く段の中で呼ぶ。乱数は引かない） */
 export function drawCharms(t: number): void {
-  if (nOf('ward') && clock.time >= (player.wardAt ?? 0))
+  if (nOf('ward') && clock.gameTimeSeconds >= (player.wardAt ?? 0))
     for (let q = 0; q < 6; q++) {
       const a = t * 1.1 + (q / 6) * Math.PI * 2;
-      dyn(player.x + Math.cos(a) * 1.15, 0.12, player.z + Math.sin(a) * 1.15, G('('), 0.16, 0.8, 0.7, 0.45);
+      addDynamicGlyph(player.x + Math.cos(a) * 1.15, 0.12, player.z + Math.sin(a) * 1.15, glyphIndex('('), 0.16, 0.8, 0.7, 0.45);
     }
   if (nOf('swift') && (player.runT ?? 0) >= CHARM.swift.run)
     for (let q = 0; q < 6; q++) {
       const a = -t * 5 + (q / 6) * Math.PI * 2;
-      dyn(player.x + Math.cos(a) * 0.9, 0.2 + 0.1 * (q % 3), player.z + Math.sin(a) * 0.9, G('-'), 0.16, 1.1, 0.95, 0.6);
+      addDynamicGlyph(
+        player.x + Math.cos(a) * 0.9,
+        0.2 + 0.1 * (q % 3),
+        player.z + Math.sin(a) * 0.9,
+        glyphIndex('-'),
+        0.16,
+        1.1,
+        0.95,
+        0.6,
+      );
     }
 }

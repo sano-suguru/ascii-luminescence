@@ -1,6 +1,3 @@
-// なめらかなノイズ（hash3・vnoise）。迷宮の生成と描画が使う。
-// ノイズの種は、迷宮の乱数と同じく、このモジュールの中に持つ（生成が階ごとに setNoiseSeed で入れ替える。階に入る時も入れ替える）。
-
 let seed = 1;
 /** ノイズの種を入れ替える */
 export const setNoiseSeed = (s: number): void => {

@@ -1,4 +1,4 @@
-// 経験・伝承・解放の表。状態の入れ物（src/lib/state.ts）は読まない（state.ts がここの META_DEF を読むので、読むと輪になる）。
+// 状態の初期化に META_DEF が必要なため、ここから状態を読むと循環する。
 import { say } from './lang.ts';
 import { type SavedRune } from './runes.ts';
 
@@ -29,7 +29,7 @@ export interface Meta {
   grave: Grave | null;
   /** 選んでいる試練（UNLOCKS の t） */
   trials: string[];
-  /** 済んだ始めの案内（src/lib/guide.ts の LESSONS の id） */
+  /** 済んだ始めの案内（LESSONS の id） */
   guide?: string[];
 }
 /** 墓（倒れた層 k・深さ・倒れた訳と、残したルーン。次の探索の同じ深さに置く） */

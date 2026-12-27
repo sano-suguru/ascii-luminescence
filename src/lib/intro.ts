@@ -1,5 +1,3 @@
-// タイトルの画面：記録 META を読む loadMeta、解放の画面 buildUnlockPanel、設定の画面 buildSettingsPanel、タイトルの枠 buildIntroPanel（指で触る端末ではキーボードの操作の一覧を出さない）、
-// 後から描き直す redrawIntroLaterと、タイトルの画面を用意する initIntro（記録を読み、タイトルを描き、[迷宮に入る] を受け取る）。
 import { startDawn } from './dawn.ts';
 import { must, nth } from './array.ts';
 import { sChime, sTick, sndInit } from './audio.ts';
@@ -10,7 +8,7 @@ import { say } from './lang.ts';
 import { buildLicencePanel } from './licence.ts';
 import { appShell } from './shell.ts';
 import { initFitIntro } from './layout.ts';
-import { newLevel, showStratum } from './levels.ts';
+import { newLevel, resetRunProgress, showStratum } from './levels.ts';
 import { renderHotbar } from './hotbar.ts';
 import { padKey } from './padset.ts';
 import { type Meta, META_DEF, UNLOCKS } from './progress.ts';
@@ -18,17 +16,16 @@ import { type RunSave, applyRun, dropRun, loadRun, restoreExtra, runLabel } from
 import { readRec, saveMeta } from './save.ts';
 import { tryLock, updateResume } from './screens.ts';
 import { settingRows, stepSetting } from './settings.ts';
-import { adv, clock, fight, gfx, here, net, placeMem, player, saved, ui } from './state.ts';
+import { adventure, fight, graphics, currentLocation, onlineState, explorationByPlace, player, saved, ui } from './state.ts';
 import { renderStatus } from './status.ts';
 import { STRATA } from './strata.ts';
 import { boxText, padTo, visW } from './text.ts';
 import { took } from './took.ts';
 import { homeHint } from './touch.ts';
-import { loreLeft, startTrials, unlocked } from './unlocks.ts';
+import { loreLeft, unlocked } from './unlocks.ts';
 import { canOnline, forgetMe, loadWorld, setOnline, weekLeft } from './online.ts';
 import { weekOf, weekSeed } from './wire.ts';
 
-/** 記録 META を読む（無い欄は初めの値。読めなければ初めの値だけ） */
 function loadMeta(): Meta {
   const v = readRec('al_meta');
   return Object.assign({}, META_DEF, v !== null && typeof v === 'object' ? v : {});
@@ -62,8 +59,8 @@ export function buildUnlockPanel(): void {
     b.addEventListener('click', () => {
       const u = UNLOCKS.find((x) => x.id === b.dataset['unl']);
       if (!u || unlocked(u.id) || u.cost > loreLeft()) return;
-      saved.META.unl = [...(saved.META.unl || []), u.id];
-      saved.META.spent = (saved.META.spent || 0) + u.cost;
+      saved.progress.unl = [...(saved.progress.unl || []), u.id];
+      saved.progress.spent = (saved.progress.spent || 0) + u.cost;
       saveMeta();
       sndInit();
       sChime(0, 0, 0.5);
@@ -76,10 +73,10 @@ function buildWorldPanel(el: HTMLElement): void {
     row = (t: string) => `${f('|')} ${t}`,
     can = canOnline(),
     // 初めて入る時は、入るボタンで、つなぐかを決めてもらう
-    ask = can && net.on === null,
+    ask = can && onlineState.consent === null,
     btn = (id: string, label: string) => `<button class="sl" id="${id}" type="button">[ ${label} ]</button>`,
-    run = saved.RUN_ON ? loadRun() : null,
-    armed = ui.enterArm > performance.now();
+    run = saved.runSavingEnabled ? loadRun() : null,
+    armed = ui.restartConfirmUntilMs > performance.now();
   el.innerHTML = boxText([
     f(say('+-- 同じ世界 ---')),
     row(say('今週は、誰もが同じ形の迷宮に挑む。')),
@@ -97,10 +94,10 @@ function buildWorldPanel(el: HTMLElement): void {
             ? []
             : [
                 row(
-                  `<button class="sl" id="netB" type="button" data-set="net">${padTo(say('オンライン'), 12)}&lt; ${net.on ? say('つなぐ') : say('切る')} &gt;</button>  <span class="lab">${linkLine()}</span>`,
+                  `<button class="sl" id="netB" type="button" data-set="net">${padTo(say('オンライン'), 12)}&lt; ${onlineState.consent ? say('つなぐ') : say('切る')} &gt;</button>  <span class="lab">${linkLine()}</span>`,
                 ),
-                ...(net.thanks || net.avenged
-                  ? [row(say`もらった「助かった」 <b>${net.thanks}</b>　討ってもらった仇 <b>${net.avenged}</b>`)]
+                ...(onlineState.thanks || onlineState.avenged
+                  ? [row(say`もらった「助かった」 <b>${onlineState.thanks}</b>　討ってもらった仇 <b>${onlineState.avenged}</b>`)]
                   : []),
                 f('|'),
               ]),
@@ -118,7 +115,7 @@ function buildWorldPanel(el: HTMLElement): void {
   const on = (id: string, fn: () => void): void => document.getElementById(id)?.addEventListener('click', fn);
   on('worldBack', () => {
     ui.introMode = 'main';
-    ui.enterArm = 0;
+    ui.restartConfirmUntilMs = 0;
     ui.forget = '';
     buildIntroPanel();
   });
@@ -137,18 +134,18 @@ function buildWorldPanel(el: HTMLElement): void {
   on('netB', () => {
     stepSetting('net', 1);
     ui.forget = '';
-    if (net.on) void loadWorld(weekOf(Date.now()));
+    if (onlineState.consent) void loadWorld(weekOf(Date.now()));
     buildIntroPanel();
   });
 }
 /** つながり具合の一言 */
 function linkLine(): string {
-  if (!net.on) return say('ひとりで挑む');
-  if (net.loading) return say('呼びかけている…');
-  if (net.link === 'down') return say('今はつながらない（そのまま遊べる）');
-  return net.world ? say`残り火 ${net.world.embers.length}　書き置き ${net.world.notes.length}` : '';
+  if (!onlineState.consent) return say('ひとりで挑む');
+  if (onlineState.loadingWorld) return say('呼びかけている…');
+  if (onlineState.connection === 'down') return say('今はつながらない（そのまま遊べる）');
+  return onlineState.world ? say`残り火 ${onlineState.world.embers.length}　書き置き ${onlineState.world.notes.length}` : '';
 }
-/** 設定の画面（タイトルの［設定］）を #intropanel に描く。設定の一覧は、メニューの「設定」と同じ（src/lib/settings.ts） */
+/** 設定の画面（タイトルの［設定］）を #intropanel に描く。設定の一覧は、メニューの「設定」と同じ */
 function buildSettingsPanel(el: HTMLElement): void {
   const f = (t: string) => `<span class="f">${t}</span>`;
   el.innerHTML = boxText([
@@ -171,23 +168,23 @@ function buildSettingsPanel(el: HTMLElement): void {
       buildIntroPanel();
     });
 }
-// 組み立て（vite.config.mjs の define）が埋め込む、版の表示と、licenses.txt を出したか。単体テストでは、どちらも無い
+// ビルドで埋め込む値は単体テストには存在しない。
 declare const __AL_VER__: string | undefined;
 declare const __AL_LICENSES__: boolean | undefined;
 /** タイトルの枠（#intropanel）を描く。解放の画面を開いていれば、そちらを描く */
 export function buildIntroPanel(): void {
-  const devOn = saved.DEVALL;
+  const devOn = saved.unlockAll;
   if (!devOn) ui.startDepth = 1;
   // oxlint-disable-next-line typescript/consistent-type-assertions -- シードの欄は、この関数が <input> で作る（無ければ空の欄として読む）
   const seedKeep = ((document.getElementById('seedIn') || {}) as { value?: string }).value || '';
   // 開発用の物（［開発用モード］・［自動で試す］）は、遊ぶ人には出さない。［開発用モード］は、このページで一度でも開発用モードがオンだった時（?dev=1・al_dev が残っている）か、
-  // Artifact の持ち主の時だけ（Artifact では ?dev=1 が届かない）。［自動で試す］は持ち主の時だけ（src/lib/auto.ts の canOfferAuto）
+  // Artifact の持ち主の時だけ（Artifact では ?dev=1 が届かない）。［自動で試す］は持ち主の時だけ
   // 自動で試している間は、どちらも出さない（開発用モードを変えると、台本の中身が変わるため）
   if (devOn) ui.devSeen = true;
   const devBtn = (ui.devSeen || ui.owner) && !autoSt.on,
     autoBtn = canOfferAuto(),
     // 保存してある探索（あれば［続きから］を出し、［迷宮に入る］はもう一度押して確かめる）
-    run = saved.RUN_ON ? loadRun() : null;
+    run = saved.runSavingEnabled ? loadRun() : null;
   const el = document.getElementById('intropanel');
   if (!el) return;
   el.parentElement?.classList.toggle('sub', ui.introMode !== 'main');
@@ -272,7 +269,7 @@ export function buildIntroPanel(): void {
     say`${f('|')} 壁も床も天井も、そこに棲むものも、`,
     say`${f('|')} すべてが光る文字でできた地下迷宮。`,
     f('|'),
-    // iPhone の Safari で、ホーム画面から開いていない時だけ：ホーム画面に置くと、アドレスバーの無い広い画面で遊べる（src/lib/touch.ts の homeHint）。背の低い横向きの画面に収まるように1行
+    // iPhone の Safari で、ホーム画面から開いていない時だけ：ホーム画面に置くと、アドレスバーの無い広い画面で遊べる。背の低い横向きの画面に収まるように1行
     ...(homeHint() ? [say`${f('|')} <span class="lab">共有の「ホーム画面に追加」で、広い画面で遊べる。</span>`, f('|')] : []),
     ...(coarse ? [] : [...keyRows, f('|')]),
     ...layerRows,
@@ -283,25 +280,25 @@ export function buildIntroPanel(): void {
             UNLOCKS.filter((u) => u.kind === 'trial' && unlocked(u.id))
               .map(
                 (u) =>
-                  `<button class="sl${(saved.META.trials || []).includes(must(u.t, '試練の t')) ? ' on' : ''}" type="button" data-trial="${u.t}"><span class="mk">${(saved.META.trials || []).includes(must(u.t, '試練の t')) ? '&gt;' : ' '}</span> ${say(u.name.replace(/試練|「|」/g, ''))}</button>`,
+                  `<button class="sl${(saved.progress.trials || []).includes(must(u.t, '試練の t')) ? ' on' : ''}" type="button" data-trial="${u.t}"><span class="mk">${(saved.progress.trials || []).includes(must(u.t, '試練の t')) ? '&gt;' : ' '}</span> ${say(u.name.replace(/試練|「|」/g, ''))}</button>`,
               )
               .join('  '),
         ]
       : []),
-    say`${f('|')} 伝承 <b style="color:#ffe3a0">${loreLeft()}</b> <span class="lab">（累計 ${saved.META.lore || 0}）</span>  <button class="sl" id="unlockB" type="button">[ 解放 ]</button>`,
+    say`${f('|')} 伝承 <b style="color:#ffe3a0">${loreLeft()}</b> <span class="lab">（累計 ${saved.progress.lore || 0}）</span>  <button class="sl" id="unlockB" type="button">[ 解放 ]</button>`,
     f('|'),
     ...(run
       ? [
           say`${f('|')}               <button id="cont" type="button">[ 続きから ]</button> <span class="lab">${runLabel(run)}</span>`,
-          ui.enterArm > performance.now()
+          ui.restartConfirmUntilMs > performance.now()
             ? say`${f('|')}               <button id="enter" type="button">[ 今の探索を捨てて入る？ ]</button>`
             : say`${f('|')}               <button id="enter" class="sub" type="button">[ 迷宮に入る ]</button>`,
         ]
       : [say`${f('|')}               <button id="enter" type="button">[ 迷宮に入る ]</button>`]),
     say`${f('|')}               <button id="worldB" class="sub" type="button">[ 同じ世界 ]</button> <span class="lab">今週の迷宮。${weekLeft()}</span>`,
-    ...(net.on && (net.thanks || net.avenged)
+    ...(onlineState.consent && (onlineState.thanks || onlineState.avenged)
       ? [
-          say`${f('|')}               <span class="lab">もらった「助かった」 <b>${net.thanks}</b>　討ってもらった仇 <b>${net.avenged}</b></span>`,
+          say`${f('|')}               <span class="lab">もらった「助かった」 <b>${onlineState.thanks}</b>　討ってもらった仇 <b>${onlineState.avenged}</b></span>`,
         ]
       : []),
     f('|'),
@@ -333,8 +330,8 @@ export function buildIntroPanel(): void {
   document.getElementById('quitB')?.addEventListener('click', () => appShell()?.quit());
   must(document.getElementById('worldB'), '［同じ世界］').addEventListener('click', () => {
     ui.introMode = 'world';
-    ui.enterArm = 0;
-    if (net.on) void loadWorld(weekOf(Date.now()));
+    ui.restartConfirmUntilMs = 0;
+    if (onlineState.consent) void loadWorld(weekOf(Date.now()));
     buildIntroPanel();
   });
   must(document.getElementById('unlockB'), '［解放］').addEventListener('click', () => {
@@ -344,10 +341,10 @@ export function buildIntroPanel(): void {
   for (const b of el.querySelectorAll<HTMLElement>('button[data-trial]'))
     b.addEventListener('click', () => {
       const k = must(b.dataset['trial'], '試練の鍵'),
-        T = new Set(saved.META.trials || []);
+        T = new Set(saved.progress.trials || []);
       if (T.has(k)) T.delete(k);
       else T.add(k);
-      saved.META.trials = [...T];
+      saved.progress.trials = [...T];
       saveMeta();
       buildIntroPanel();
     });
@@ -355,9 +352,9 @@ export function buildIntroPanel(): void {
   if (autoBtn) must(document.getElementById('autoB'), '［自動で試す］').addEventListener('click', () => startAuto());
   if (devBtn)
     must(document.getElementById('galDev'), '［開発用モード］').addEventListener('click', () => {
-      saved.DEVALL = !saved.DEVALL;
+      saved.unlockAll = !saved.unlockAll;
       try {
-        localStorage.setItem('al_dev', saved.DEVALL ? '1' : '0');
+        localStorage.setItem('al_dev', saved.unlockAll ? '1' : '0');
       } catch (er) {}
       buildIntroPanel();
     });
@@ -387,10 +384,10 @@ export function redrawIntroLater(): void {
 
 /** タイトルの画面を用意する：記録を読み、タイトルを描き、[迷宮に入る] を受け取る */
 export function initIntro(): void {
-  saved.META = loadMeta();
-  // developer mode (al_dev) is read here, before the title is built below (the title's trials row depends on it)
+  saved.progress = loadMeta();
+  // タイトルの試練欄が開発モードに依存するので、描画前に設定を読む。
   try {
-    saved.DEVALL = localStorage.getItem('al_dev') === '1';
+    saved.unlockAll = localStorage.getItem('al_dev') === '1';
   } catch (e) {}
   buildIntroPanel();
   initFitIntro();
@@ -400,7 +397,7 @@ export function initIntro(): void {
     const tg = e.target as Element | null,
       hit = (sel: string): boolean => !!(tg && tg.closest && tg.closest(sel));
     if (hit('#cont')) {
-      const s = saved.RUN_ON ? loadRun() : null;
+      const s = saved.runSavingEnabled ? loadRun() : null;
       if (s) resumeRun(s);
       else buildIntroPanel();
       return;
@@ -413,79 +410,72 @@ export function initIntro(): void {
  * 保存してある探索がある時は、もう一度押して確かめる（4秒）。確かめたら、保存を消して新しく入る
  */
 function enterMaze(week?: number, online?: boolean): void {
-  {
-    if (saved.RUN_ON && !(ui.enterArm > performance.now()) && loadRun()) {
-      ui.enterArm = performance.now() + 4000;
-      redrawIntroLater();
-      setTimeout(() => {
-        if (ui.enterArm && ui.enterArm <= performance.now() && !ui.started) {
-          ui.enterArm = 0;
-          redrawIntroLater();
-        }
-      }, 4100);
-      return;
-    }
-    ui.enterArm = 0;
-    dropRun();
-    if (online !== undefined) setOnline(online);
-    const t0 = performance.now();
-    sndInit();
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- シードの欄は buildIntroPanel が <input> で作る
-    const sv = ((document.getElementById('seedIn') as HTMLInputElement | null)?.value || '').trim();
-    let regen = false;
-    adv.week = week;
-    adv.echo = undefined;
-    if (week !== undefined) {
-      adv.runSeed = weekSeed(week);
-      adv.shotN = 0;
-      ui.introMode = 'main';
-      ui.startDepth = 1;
-      regen = true;
-    } else if (/^[0-9]{1,10}$/.test(sv)) {
-      const n = Number(sv) >>> 0;
-      if (n !== adv.runSeed) {
-        adv.runSeed = n;
-        adv.shotN = 0;
-        regen = true;
+  if (saved.runSavingEnabled && !(ui.restartConfirmUntilMs > performance.now()) && loadRun()) {
+    ui.restartConfirmUntilMs = performance.now() + 4000;
+    redrawIntroLater();
+    setTimeout(() => {
+      if (ui.restartConfirmUntilMs && ui.restartConfirmUntilMs <= performance.now() && !ui.started) {
+        ui.restartConfirmUntilMs = 0;
+        redrawIntroLater();
       }
-    }
-    if (ui.startDepth !== here.depth) {
-      here.depth = ui.startDepth;
-      regen = true;
-    }
-    if (regen) {
-      here.branch = null;
-      here.realm = null;
-      here.inter = null;
-    }
-    fight.rains = [];
-    fight.marks = [];
-    fight.zones = [];
-    fight.laters = [];
-    adv.dead = false;
-    {
-      const de = document.getElementById('death');
-      if (de) de.classList.remove('show', 'won');
-    }
-    adv.PLAYER_MAX = 40;
-    adv.lvl = { n: 1, exp: 0, pending: 0, bless: {}, strata: new Set() };
-    adv.runTrials = startTrials();
-    player.hp = adv.PLAYER_MAX;
-    adv.runStats = { kills: 0, t0: clock.time, maxDepth: here.depth, book0: saved.BOOK.size, beastsNew: 0 };
-    resetRunes();
-    if (regen) newLevel();
-    beginPlay();
-    took('start', t0);
+    }, 4100);
+    return;
   }
+  ui.restartConfirmUntilMs = 0;
+  dropRun();
+  if (online !== undefined) setOnline(online);
+  const t0 = performance.now();
+  sndInit();
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- シードの欄は buildIntroPanel が <input> で作る
+  const seedInput = ((document.getElementById('seedIn') as HTMLInputElement | null)?.value || '').trim();
+  let regenerateLevel = false;
+  adventure.week = week;
+  adventure.echo = undefined;
+  if (week !== undefined) {
+    adventure.runSeed = weekSeed(week);
+    adventure.shotSequence = 0;
+    ui.introMode = 'main';
+    ui.startDepth = 1;
+    regenerateLevel = true;
+  } else if (/^[0-9]{1,10}$/.test(seedInput)) {
+    const n = Number(seedInput) >>> 0;
+    if (n !== adventure.runSeed) {
+      adventure.runSeed = n;
+      adventure.shotSequence = 0;
+      regenerateLevel = true;
+    }
+  }
+  if (ui.startDepth !== currentLocation.depth) {
+    currentLocation.depth = ui.startDepth;
+    regenerateLevel = true;
+  }
+  if (regenerateLevel) {
+    currentLocation.branch = null;
+    currentLocation.realm = null;
+    currentLocation.inter = null;
+  }
+  fight.rains = [];
+  fight.marks = [];
+  fight.zones = [];
+  fight.laters = [];
+  adventure.dead = false;
+  {
+    const de = document.getElementById('death');
+    if (de) de.classList.remove('show', 'won');
+  }
+  resetRunProgress();
+  if (regenerateLevel) newLevel();
+  beginPlay();
+  took('start', t0);
 }
 /** タイトルを閉じて、迷宮で遊び始める（新しく入る時と、続きから遊ぶ時） */
 function beginPlay(): void {
   ui.started = true;
   document.body.classList.add('started');
-  if (here.D) showStratum(here.D.stratum);
+  if (currentLocation.level) showStratum(currentLocation.level.stratum);
   startDawn();
   must(ui.introEl, 'タイトルの画面 #intro').classList.add('gone');
-  must(gfx.canvas, '描く画面 gfx.canvas').focus();
+  must(graphics.canvas, '描く画面').focus();
   tryLock();
   updateResume();
 }
@@ -505,14 +495,14 @@ function resumeRun(s: RunSave): void {
     if (de) de.classList.remove('show', 'won');
   }
   resetRunes();
-  placeMem.clear();
-  here.arrive = null;
-  here.trans = null;
-  here.lastStratum = null;
+  explorationByPlace.clear();
+  currentLocation.arrive = null;
+  currentLocation.transition = null;
+  currentLocation.lastStratum = null;
   player.fall = false;
   applyRun(s);
   // タイトルの裏の階を外してから作る（階を作る初めに、選んでいない枠の選択を、今の階で片付ける処理があり、タイトルの裏の階で片付けると枠を失うため）
-  here.D = null;
+  currentLocation.level = null;
   newLevel();
   restoreExtra(s);
   player.hp = s.hp;

@@ -1,27 +1,37 @@
-// 音を鳴らす（Web Audio。術を放つ音 castSound と詠唱の声 chantStart も）。
-// 状態の入れ物 SND（音）・player（聞く位置と向き）・here・blaze（まわりの様子）・gear（詠唱の声が溜めに音節を書く）・MUS（音楽の主音と、曲が鳴っているか。低い持続音を主音に合わせ、鳴っている間はまわりの音を下げる。音切れを測る soundStats は予約の遅れも読む。読むだけ）に頼る物。
-// 音の表と小さな道具（SND_LV・sEnv など）は src/lib/sound.ts。
 import { must, nth } from './array.ts';
-import { sndRand } from './random.ts';
+import { soundRandom } from './random.ts';
 import { clamp } from './rng.ts';
 import { CHANT_STEPS, SND_LV, VOWELS, sEnv } from './sound.ts';
-import { type ChantVoice, type DroneLoop, type SoundLoop, type SoundLoops, MUS, SND, blaze, clock, gear, here, player } from './state.ts';
+import {
+  currentLevel,
+  type ChantVoice,
+  type DroneLoop,
+  type SoundLoop,
+  type SoundLoops,
+  musicState,
+  soundState,
+  blaze,
+  clock,
+  gear,
+  currentLocation,
+  player,
+} from './state.ts';
 import { took } from './took.ts';
-import { CELL, FIRE_TYPES, LQ_BOG, LQ_DEEP, LQ_LAVA, LQ_WATER, MH, MW, TC, TX } from './world.ts';
+import { CELL, FIRE_TYPES, LQ_BOG, LQ_DEEP, LQ_LAVA, LQ_WATER, MAP_HEIGHT, MAP_WIDTH, TILE_CHASM, TILE_CRYSTAL } from './world.ts';
 
 /** 音を鳴らせるか（音の部品があって動いていて、音量がオフでない） */
-export const sndReady = (): boolean | null => SND.ctx && SND.ctx.state === 'running' && SND.on;
+export const sndReady = (): boolean | null => soundState.ctx && soundState.ctx.state === 'running' && soundState.on;
 /** 音の部品 */
-const actx = (): AudioContext => must(SND.ctx, '音の部品 SND.ctx');
+const actx = (): AudioContext => must(soundState.ctx, '音の部品');
 
-/** 作った音の部品（sndInit が SND に入れる） */
+/** 作った音の部品（sndInit が soundState に入れる） */
 interface SoundParts {
   ctx: AudioContext;
   master: GainNode;
-  inp: GainNode;
+  input: GainNode;
   wet: GainNode;
   noise: AudioBuffer;
-  L: SoundLoops;
+  ambientLoops: SoundLoops;
 }
 /**
  * 音の部品を作る。音量 master は 0 のまま（鳴らし始めるのは sndInit）。作れなければ null（作りかけの部品は閉じる）。
@@ -46,7 +56,7 @@ function makeSound(): SoundParts | null {
     const ir = ctx.createBuffer(2, Math.floor(ctx.sampleRate * 3.4), ctx.sampleRate);
     for (let c = 0; c < 2; c++) {
       const d = ir.getChannelData(c);
-      for (let i = 0; i < d.length; i++) d[i] = (sndRand() * 2 - 1) * Math.pow(1 - i / d.length, 2.4);
+      for (let i = 0; i < d.length; i++) d[i] = (soundRandom() * 2 - 1) * Math.pow(1 - i / d.length, 2.4);
     }
     const conv = ctx.createConvolver();
     conv.buffer = ir;
@@ -54,13 +64,13 @@ function makeSound(): SoundParts | null {
     wet.gain.value = 0.35;
     conv.connect(wet);
     wet.connect(comp);
-    const inp = ctx.createGain();
-    inp.connect(dry);
-    inp.connect(conv);
+    const input = ctx.createGain();
+    input.connect(dry);
+    input.connect(conv);
     // 雑音（2秒）
     const nb = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate),
       nd = nb.getChannelData(0);
-    for (let i = 0; i < nd.length; i++) nd[i] = sndRand() * 2 - 1;
+    for (let i = 0; i < nd.length; i++) nd[i] = soundRandom() * 2 - 1;
     const loop = (type: BiquadFilterType, freq: number, q: number): SoundLoop => {
       const s0 = ctx.createBufferSource();
       s0.buffer = nb;
@@ -73,7 +83,7 @@ function makeSound(): SoundParts | null {
       g.gain.value = 0;
       s0.connect(f);
       f.connect(g);
-      g.connect(inp);
+      g.connect(input);
       s0.start();
       return { g, f };
     };
@@ -83,7 +93,7 @@ function makeSound(): SoundParts | null {
     const wind = loop('bandpass', 320, 0.4);
     const drone = ctx.createGain();
     drone.gain.value = 0;
-    drone.connect(inp);
+    drone.connect(input);
     const os = (
       [
         [55, 'sine', 1],
@@ -101,7 +111,7 @@ function makeSound(): SoundParts | null {
       o.start();
       return o;
     });
-    return { ctx, master, inp, wet, noise: nb, L: { rumble, water, fire, wind, drone: { g: drone, o: os } } };
+    return { ctx, master, input, wet, noise: nb, ambientLoops: { rumble, water, fire, wind, drone: { g: drone, o: os } } };
   } catch {
     if (made)
       try {
@@ -112,15 +122,15 @@ function makeSound(): SoundParts | null {
     return null;
   }
 }
-/** 先に作っておいた音の部品（sndPrep。まだ SND に入れていないので、鳴らない） */
+/** 先に作っておいた音の部品（sndPrep。まだ soundState に入れていないので、鳴らない） */
 let prepared: SoundParts | null = null;
 /**
  * 音の部品を先に作っておく（タイトルを出した時に1回）。迷宮に入る時（sndInit）に重い処理をしないため。
- * SND には入れないので、sndInit までは音を鳴らさない。作った部品は止めておき（操作の前に作った部品は、ふつうブラウザの決まりでも止まっている）、
+ * soundState には入れないので、sndInit までは音を鳴らさない。作った部品は止めておき（操作の前に作った部品は、ふつうブラウザの決まりでも止まっている）、
  * sndInit が、押した時に動かす
  */
 export function sndPrep(): void {
-  if (SND.ctx || prepared) return;
+  if (soundState.ctx || prepared) return;
   const t0 = performance.now();
   prepared = makeSound();
   // 自動再生を許すブラウザでは、作った部品がすぐ動く。音量は 0 だが、タイトルの間も鳴り続ける音を作る処理が動くので、押すまで止めておく
@@ -132,8 +142,8 @@ export function sndPrep(): void {
     }
   took('sndPrep', t0);
 }
-/** 音の部品の状態（鳴らし始めた部品か、先に作った部品の state。どちらも無ければ ''。診断の記録 src/lib/diag.ts が見る） */
-export const sndState = (): string => SND.ctx?.state ?? prepared?.ctx.state ?? '';
+/** 音の部品の状態（鳴らし始めた部品か、先に作った部品の state。どちらも無ければ ''。診断の記録 が見る） */
+export const sndState = (): string => soundState.ctx?.state ?? prepared?.ctx.state ?? '';
 /**
  * 音を鳴らし始める（はじめてのクリックで呼ぶ）。先に作った部品があればそれを使って動かし、無ければここで作る。作れなければ音は鳴らない
  * （次のクリックで、はじめから作り直す）。2回目からは、止まっていたのを動かすだけ（動かせなくても、部品はそのまま使う）
@@ -146,8 +156,8 @@ export function sndInit(): void {
       // 動かす関数が無い古いブラウザでは、そのまま使う
     }
   };
-  if (SND.ctx) {
-    resume(SND.ctx);
+  if (soundState.ctx) {
+    resume(soundState.ctx);
     return;
   }
   const t0 = performance.now(),
@@ -155,13 +165,13 @@ export function sndInit(): void {
   prepared = null;
   const p = early ?? makeSound();
   if (!p) return;
-  SND.ctx = p.ctx;
-  SND.master = p.master;
-  SND.inp = p.inp;
-  SND.wet = p.wet;
-  SND.noise = p.noise;
-  SND.L = p.L;
-  p.master.gain.setTargetAtTime(nth(SND_LV, SND.lv), p.ctx.currentTime, 1.5);
+  soundState.ctx = p.ctx;
+  soundState.master = p.master;
+  soundState.input = p.input;
+  soundState.wet = p.wet;
+  soundState.noise = p.noise;
+  soundState.ambientLoops = p.ambientLoops;
+  p.master.gain.setTargetAtTime(nth(SND_LV, soundState.volumeLevel), p.ctx.currentTime, 1.5);
   if (early) resume(p.ctx);
   took('sndInit', t0, { early: !!early });
 }
@@ -170,7 +180,7 @@ export const sDist = (x?: number, z?: number): number =>
   x === undefined ? 1 : Math.pow(clamp(1 - Math.hypot(x - player.x, (z ?? NaN) - player.z) / 24, 0, 1), 1.4);
 /** 音の左右（向きから見た左右。位置が無い音は、でたらめに少し左右へ） */
 export const sPan = (x?: number, z?: number): number => {
-  if (x === undefined) return (sndRand() - 0.5) * 1.2;
+  if (x === undefined) return (soundRandom() - 0.5) * 1.2;
   const dx = x - player.x,
     dz = (z ?? NaN) - player.z,
     l = Math.hypot(dx, dz) || 1;
@@ -185,15 +195,15 @@ export function sOut(x: number | undefined, z: number | undefined, vol: number, 
     const p = ctx.createStereoPanner();
     p.pan.value = sPan(x, z);
     g.connect(p);
-    p.connect(must(SND.inp, '音の入口 SND.inp'));
-  } else g.connect(must(SND.inp, '音の入口 SND.inp'));
+    p.connect(must(soundState.input, '音の入口'));
+  } else g.connect(must(soundState.input, '音の入口'));
   return g;
 }
 /** 雑音を濾した音（時刻 t から dur 秒。f2 があれば、高さを f2 へ動かす）。大きさを付ける部品を返す */
 export function sNoise(t: number, dur: number, type: BiquadFilterType, freq: number, q: number, out: AudioNode, f2?: number): GainNode {
   const ctx = actx(),
     s0 = ctx.createBufferSource();
-  s0.buffer = SND.noise;
+  s0.buffer = soundState.noise;
   const f = ctx.createBiquadFilter();
   f.type = type;
   f.frequency.setValueAtTime(freq, t);
@@ -203,7 +213,7 @@ export function sNoise(t: number, dur: number, type: BiquadFilterType, freq: num
   s0.connect(f);
   f.connect(e);
   e.connect(out);
-  s0.start(t, sndRand() * 1.5);
+  s0.start(t, soundRandom() * 1.5);
   s0.stop(t + dur + 0.05);
   return e;
 }
@@ -227,15 +237,15 @@ export function sTone(t: number, type: OscillatorType, f1: number, f2: number, d
 export function sDrip(x: number | undefined, z: number | undefined, vol: number): void {
   if (!sndReady()) return;
   const t = actx().currentTime,
-    f = 900 + sndRand() * 1500;
+    f = 900 + soundRandom() * 1500;
   sEnv(sTone(t, 'sine', f, f * 0.55, 0.12, sOut(x, z, vol)), t, 0.004, 0.2);
 }
 /** 火のはぜる音 */
 export function sCrackle(x: number | undefined, z: number | undefined, vol: number): void {
   if (!sndReady()) return;
   const t = actx().currentTime,
-    d = 0.004 + sndRand() * 0.014;
-  sEnv(sNoise(t, d, 'highpass', 1800 + sndRand() * 2500, 0.8, sOut(x, z, vol)), t, 0.001, d);
+    d = 0.004 + soundRandom() * 0.014;
+  sEnv(sNoise(t, d, 'highpass', 1800 + soundRandom() * 2500, 0.8, sOut(x, z, vol)), t, 0.001, d);
 }
 /** 続けてはぜる音（35ミリ秒ごとに8回） */
 export function sCrackleBurst(x: number | undefined, z: number | undefined): void {
@@ -251,7 +261,7 @@ export function sBubble(x: number | undefined, z: number | undefined, vol: numbe
 export function sChime(x: number | undefined, z: number | undefined, vol: number): void {
   if (!sndReady()) return;
   const t = actx().currentTime,
-    f = nth([1046.5, 1174.7, 1318.5, 1568, 1760, 2093], Math.floor(sndRand() * 6)),
+    f = nth([1046.5, 1174.7, 1318.5, 1568, 1760, 2093], Math.floor(soundRandom() * 6)),
     o = sOut(x, z, vol);
   sEnv(sTone(t, 'sine', f, 0, 2.2, o), t, 0.005, 2.0, 0.6);
   sEnv(sTone(t, 'sine', f * 2.76, 0, 1.2, o), t, 0.003, 1.0, 0.15);
@@ -337,16 +347,16 @@ export function sSqueak(x: number | undefined, z: number | undefined): void {
 // ---------------------------------------------------------------- 手応えの音（当たる・傷を受ける・倒す・歩く・仕掛け・画面）
 // 小さなスピーカー（スマホ・ノートPC）は 200Hz から 400Hz より下をほとんど鳴らさないので、どの音も芯を 400Hz より上に置き、低い音は重ねるだけにする。
 /**
- * 武器が当たった音（src/lib/feel.ts の表の当たり方と重さ 0 から 1）：切る（高い擦れ）・刺さる（短い打ち込み）・弾ける（鈍い胴鳴り）・焼く（小さなはぜ）・殴る（肉を打つ音）。
+ * 武器が当たった音（当たり方と重さ 0 から 1）：切る（高い擦れ）・刺さる（短い打ち込み）・弾ける（鈍い胴鳴り）・焼く（小さなはぜ）・殴る（肉を打つ音）。
  * 重いほど低く長く、重い物には 400Hz あたりの胴鳴りを重ねる。続けて当たっても、30ミリ秒より詰めて鳴らさない
  */
 export function sImpact(bite: string, heft: number, x: number | undefined, z: number | undefined): void {
   if (!sndReady()) return;
   const t = actx().currentTime;
-  if (t - SND.hitT < 0.03) return;
-  SND.hitT = t;
+  if (t - soundState.lastHitSeconds < 0.03) return;
+  soundState.lastHitSeconds = t;
   const o = sOut(x, z, 0.34 + 0.3 * heft),
-    k = (0.92 + sndRand() * 0.16) * (1.25 - 0.45 * heft),
+    k = (0.92 + soundRandom() * 0.16) * (1.25 - 0.45 * heft),
     len = 0.06 + 0.12 * heft;
   if (bite === 'cut') {
     sEnv(sNoise(t, len + 0.04, 'bandpass', 3600 * k, 1.4, o, 1500 * k), t, 0.002, len);
@@ -408,22 +418,22 @@ export function sFell(x: number | undefined, z: number | undefined): void {
 }
 /**
  * 生き物 m が攻撃を溜める音（溜めの 0.55 秒で、こすれる音が上がっていく）。向きが分かるので、見えない所からの攻撃にも備えられる。
- * 溜めが途切れた時に止められるよう、音の出口を SND.winds に覚える（sWindupCut）
+ * 溜めが途切れた時に止められるよう、音の出口を soundState.winds に覚える（sWindupCut）
  */
 export function sWindup(m: { x: number; z: number }): void {
   if (!sndReady()) return;
   const t = actx().currentTime,
     o = sOut(m.x, m.z, 0.32);
-  SND.winds.set(m, o);
+  soundState.winds.set(m, o);
   sEnv(sNoise(t, 0.5, 'bandpass', 500, 2.5, o, 1800), t, 0.38, 0.12);
   sEnv(sTone(t, 'triangle', 220, 340, 0.5, o), t, 0.35, 0.12, 0.35);
 }
 /** 生き物 m の溜めの音を、すぐに消す（溜めが途切れた・倒れた時。鳴っていなければ何もしない） */
 export function sWindupCut(m: object): void {
-  const o = SND.winds.get(m);
+  const o = soundState.winds.get(m);
   if (!o) return;
-  SND.winds.delete(m);
-  if (SND.ctx) o.gain.setTargetAtTime(0, SND.ctx.currentTime, 0.02);
+  soundState.winds.delete(m);
+  if (soundState.ctx) o.gain.setTargetAtTime(0, soundState.ctx.currentTime, 0.02);
 }
 /** 時刻 t の足音1つ（kind は足元：stone・ice・grass・mud。k は高さの倍率、vol は大きさ） */
 function stepAt(t: number, kind: string, k: number, vol: number): void {
@@ -444,7 +454,7 @@ function stepAt(t: number, kind: string, k: number, vol: number): void {
 /** 足音（right は右足か。左右で高さを少し変える。vol は大きさ） */
 export function sStep(kind: string, right: boolean, vol: number): void {
   if (!sndReady()) return;
-  stepAt(actx().currentTime, kind, (right ? 1.06 : 0.94) * (0.97 + sndRand() * 0.06), vol);
+  stepAt(actx().currentTime, kind, (right ? 1.06 : 0.94) * (0.97 + soundRandom() * 0.06), vol);
 }
 /** 階段を上り下りする音（3歩と、吹き抜ける風。下りは歩くたびに低く、上りは高くなる） */
 export function sStairs(up: boolean): void {
@@ -514,8 +524,8 @@ export function sGate(x: number | undefined, z: number | undefined, delay: numbe
   f.frequency.value = 900;
   f.connect(o);
   for (let i = 0; i < 18; i++) {
-    const ti = t + i * 0.09 + sndRand() * 0.03;
-    sEnv(sNoise(ti, 0.04, 'bandpass', 2600 + sndRand() * 1200, 4, o), ti, 0.001, 0.04, 0.9 - i * 0.03);
+    const ti = t + i * 0.09 + soundRandom() * 0.03;
+    sEnv(sNoise(ti, 0.04, 'bandpass', 2600 + soundRandom() * 1200, 4, o), ti, 0.001, 0.04, 0.9 - i * 0.03);
   }
   sEnv(sNoise(t, 1.8, 'bandpass', 520, 1.5, o, 380), t, 0.2, 1.6, 0.8);
   sEnv(sTone(t + 1.7, 'square', 150, 70, 0.2, f), t + 1.7, 0.004, 0.2);
@@ -525,7 +535,7 @@ export function sPickup(x: number | undefined, z: number | undefined): void {
   if (!sndReady()) return;
   const t = actx().currentTime,
     o = sOut(x, z, 0.4),
-    f = nth([880, 988, 1047], Math.floor(sndRand() * 3));
+    f = nth([880, 988, 1047], Math.floor(soundRandom() * 3));
   sEnv(sTone(t, 'triangle', f, f, 0.3, o), t, 0.003, 0.25);
   sEnv(sTone(t + 0.07, 'sine', f * 1.5, f * 1.5, 0.45, o), t + 0.07, 0.003, 0.4);
 }
@@ -571,8 +581,8 @@ export function sChoose(): void {
 export function sTick(): void {
   if (!sndReady()) return;
   const t = actx().currentTime;
-  if (t === SND.tickT) return;
-  SND.tickT = t;
+  if (t === soundState.lastUiTickSeconds) return;
+  soundState.lastUiTickSeconds = t;
   const o = sOut(undefined, undefined, 0.15);
   sEnv(sTone(t, 'sine', 1800, 1700, 0.03, o), t, 0.001, 0.03);
   sEnv(sNoise(t, 0.015, 'bandpass', 3000, 2, o), t, 0.001, 0.015, 0.5);
@@ -583,12 +593,12 @@ export function sTick(): void {
  * 鳴り続ける音の大きさを変える。しずく・はぜる音・泡・鈴・飛ぶ生き物の声を、ときどき鳴らす
  */
 export function sndUpdate(dt: number): void {
-  if (!SND.ctx || !SND.on) return;
-  const E = SND.env;
-  SND.envT -= dt;
-  if (SND.envT <= 0) {
-    SND.envT = 0.25;
-    const D = must(here.D, '今の階 here.D');
+  if (!soundState.ctx || !soundState.on) return;
+  const E = soundState.env;
+  soundState.secondsUntilAmbientUpdate -= dt;
+  if (soundState.secondsUntilAmbientUpdate <= 0) {
+    soundState.secondsUntilAmbientUpdate = 0.25;
+    const level = currentLevel();
     const pcx = Math.floor(player.x / CELL),
       pcz = Math.floor(player.z / CELL);
     let water = 0,
@@ -602,24 +612,24 @@ export function sndUpdate(dt: number): void {
       for (let dx = -6; dx <= 6; dx++) {
         const x = pcx + dx,
           z = pcz + dz;
-        if (x < 0 || z < 0 || x >= MW || z >= MH) continue;
-        const i = z * MW + x,
+        if (x < 0 || z < 0 || x >= MAP_WIDTH || z >= MAP_HEIGHT) continue;
+        const i = z * MAP_WIDTH + x,
           w = Math.max(0, 1 - Math.hypot(dx, dz) / 7);
         n += w;
-        const lq = D.liquid[i],
-          tt = D.tile[i],
+        const lq = level.liquid[i],
+          tt = level.tile[i],
           fi = blaze.fire[i] ?? 0;
         if (lq === LQ_WATER || lq === LQ_DEEP) water += w;
         else if (lq === LQ_LAVA) lava += w;
         else if (lq === LQ_BOG) bog += w;
-        if (tt === TC) chasm += w;
-        if (tt === TX) xtal += w;
+        if (tt === TILE_CHASM) chasm += w;
+        if (tt === TILE_CRYSTAL) xtal += w;
         if (fi > 0) burn += w * fi;
       }
     let fb = 0,
       fx = 0,
       fz = 0;
-    for (const f of here.fixtures) {
+    for (const f of currentLocation.fixtures) {
       if (!FIRE_TYPES.has(f.type) || f.type === 'lava' || f.type === 'abyss') continue;
       const d = Math.hypot(f.x - player.x, f.z - player.z),
         v = Math.max(0, 1 - d / 7);
@@ -629,9 +639,9 @@ export function sndUpdate(dt: number): void {
         fz = f.z;
       }
     }
-    const ri = D.roomOf[pcz * MW + pcx] ?? NaN;
+    const ri = level.roomOf[pcz * MAP_WIDTH + pcx] ?? NaN;
     let fallN = 0;
-    for (const f of here.fixtures) {
+    for (const f of currentLocation.fixtures) {
       if (f.type === 'fall') fallN = Math.max(fallN, 1 - Math.hypot(f.x - player.x, f.z - player.z) / 16);
     }
     Object.assign(E, {
@@ -645,38 +655,38 @@ export function sndUpdate(dt: number): void {
       fire: fb,
       fx,
       fz,
-      cave: ri >= 0 && nth(D.rooms, ri).cave,
+      cave: ri >= 0 && nth(level.rooms, ri).cave,
     });
-    const now = SND.ctx.currentTime,
+    const now = soundState.ctx.currentTime,
       set = (lp: SoundLoop | DroneLoop | undefined, v: number): void => {
-        must(lp, '鳴り続ける音 SND.L').g.gain.setTargetAtTime(v, now, 0.6);
+        must(lp, '鳴り続ける音').g.gain.setTargetAtTime(v, now, 0.6);
       },
-      drone = must(SND.L.drone, '低い音 SND.L.drone'),
+      drone = must(soundState.ambientLoops.drone, '低い音'),
       // 曲が鳴っている間は、どこでも鳴る地鳴りと風を半分にする（曲の下で雑音がずっと鳴って聞こえないように）。崖・溶岩・水・火の音はそのまま。
-      // 場面に入っても、楽器を作り終えて小節を予約し始める（MUS.nextBar が決まる）までは鳴っていないので、下げない
-      bed = MUS.root !== null && MUS.nextBar < Infinity ? 0.5 : 1;
-    set(SND.L.rumble, (0.05 + (E.cave ? 0.04 : 0)) * bed + E.chasm * 0.45 + E.lava * 0.3);
-    set(SND.L.water, E.water * 0.05 + (E.fall ?? 0) * 0.22);
-    set(SND.L.fire, Math.min(0.3, E.burn * 0.25 + E.fire * 0.03));
-    set(SND.L.wind, (E.cave ? 0.01 : 0.004) * bed);
+      // 場面に入っても、楽器を作り終えて小節を予約し始める（musicState.nextBar が決まる）までは鳴っていないので、下げない
+      bed = musicState.root !== null && musicState.nextBar < Infinity ? 0.5 : 1;
+    set(soundState.ambientLoops.rumble, (0.05 + (E.cave ? 0.04 : 0)) * bed + E.chasm * 0.45 + E.lava * 0.3);
+    set(soundState.ambientLoops.water, E.water * 0.05 + (E.fall ?? 0) * 0.22);
+    set(soundState.ambientLoops.fire, Math.min(0.3, E.burn * 0.25 + E.fire * 0.03));
+    set(soundState.ambientLoops.wind, (E.cave ? 0.01 : 0.004) * bed);
     set(drone, 0.03);
     const [d0, d1] = droneHz();
     must(drone.o[0], '低い音の波').frequency.setTargetAtTime(d0, now, 2);
     must(drone.o[1], '低い音の波').frequency.setTargetAtTime(d1, now, 2);
-    must(SND.wet, '響き SND.wet').gain.setTargetAtTime(E.cave ? 0.6 : 0.32, now, 1);
+    must(soundState.wet, '響き').gain.setTargetAtTime(E.cave ? 0.6 : 0.32, now, 1);
   }
-  const roll = (r: number): boolean => sndRand() < r * dt;
+  const roll = (r: number): boolean => soundRandom() < r * dt;
   if (roll(0.25 + E.water * 2.4 + (E.cave ? 0.4 : 0))) {
-    const a = sndRand() * 6.28,
-      r = 2 + sndRand() * 9;
-    sDrip(player.x + Math.cos(a) * r, player.z + Math.sin(a) * r, 0.2 + sndRand() * 0.15);
+    const a = soundRandom() * 6.28,
+      r = 2 + soundRandom() * 9;
+    sDrip(player.x + Math.cos(a) * r, player.z + Math.sin(a) * r, 0.2 + soundRandom() * 0.15);
   }
   if (roll(E.fire * 14 + E.burn * 30))
-    sCrackle(E.burn > E.fire ? undefined : E.fx, E.burn > E.fire ? undefined : E.fz, 0.25 + sndRand() * 0.25);
+    sCrackle(E.burn > E.fire ? undefined : E.fx, E.burn > E.fire ? undefined : E.fz, 0.25 + soundRandom() * 0.25);
   if (roll(E.bog * 2.5)) sBubble(undefined, undefined, 0.2, false);
   if (roll(E.lava * 2)) sBubble(undefined, undefined, 0.3, true);
   if (roll(E.xtal * 0.8)) sChime(undefined, undefined, 0.12);
-  for (const m of here.monsters) {
+  for (const m of currentLocation.monsters) {
     if (m.ty.flier && Math.hypot(m.x - player.x, m.z - player.z) < 10 && roll(0.35)) sSqueak(m.x, m.z);
   }
 }
@@ -685,8 +695,8 @@ export function sndUpdate(dt: number): void {
  * 鳴らしていない時は、深いほど少し下げる。返すのは、主音と5度上の2つ
  */
 function droneHz(): [number, number] {
-  if (MUS.root === null) return [55 * Math.pow(0.97, here.depth - 1), 82.6 * Math.pow(0.97, here.depth - 1)];
-  let f = 440 * 2 ** ((MUS.root - 69) / 12);
+  if (musicState.root === null) return [55 * Math.pow(0.97, currentLocation.depth - 1), 82.6 * Math.pow(0.97, currentLocation.depth - 1)];
+  let f = 440 * 2 ** ((musicState.root - 69) / 12);
   while (f >= 80) f /= 2;
   while (f < 40) f *= 2;
   return [f, f * 1.5];
@@ -700,9 +710,9 @@ function numIn(o: unknown, k: string): number | null {
 /** 秒を ms にする（null はそのまま） */
 const msOf = (s: number | null): number | null => (s === null ? null : Math.round(s * 1000));
 /**
- * 音切れを測る数。診断の記録（src/lib/diag.ts）と速度の表示（src/lib/status.ts）が読む。音の部品が無ければ null。
+ * 音切れを測る数。診断の記録と速度の表示が読む。音の部品が無ければ null。
  * under・underMs：音の出力が途切れた回数と長さ（AudioContext.playbackStats。新しい Chrome だけで、取れなければ null。音の処理が重すぎると増える）。
- * late・lateMax：BGMの予約が遅れた回数（一歩に1回まで）と、一番の遅れ（ms。src/lib/music.ts が数える。画面の処理が止まると増える）。
+ * late・lateMax：BGMの予約が遅れた回数（一歩に1回まで）と、一番の遅れ（ms。画面の処理が止まると増える）。
  * base・out：音の遅れ（ms。取れなければ null）
  */
 export function soundStats(): {
@@ -713,14 +723,14 @@ export function soundStats(): {
   base: number | null;
   out: number | null;
 } | null {
-  const ctx = SND.ctx;
+  const ctx = soundState.ctx;
   if (!ctx) return null;
   const ps: unknown = Reflect.get(ctx, 'playbackStats');
   return {
     under: numIn(ps, 'underrunEvents'),
     underMs: msOf(numIn(ps, 'underrunDuration')),
-    late: MUS.late.n,
-    lateMax: MUS.late.max,
+    late: musicState.late.n,
+    lateMax: musicState.late.max,
     base: msOf(numIn(ctx, 'baseLatency')),
     out: msOf(numIn(ctx, 'outputLatency')),
   };
@@ -802,7 +812,7 @@ export function sAlarm(x: number | undefined, z: number | undefined): void {
 /** 術を放つ音（性質ごと：火はこもった音とぱちぱち、氷は高い澄んだ音、雷は鋭い音と低いうなり、毒は泡、ほかは風切り） */
 export function castSound(sp: { elem: string | null }, x?: number, z?: number): void {
   if (!sndReady()) return;
-  const t = must(SND.ctx).currentTime,
+  const t = must(soundState.ctx).currentTime,
     o = sOut(x, z, 0.32),
     el = sp.elem;
   if (el === 'fire') {
@@ -826,7 +836,7 @@ const ELEM_ROOT: Partial<Record<string, number>> = { fire: 110, ice: 294, thunde
  */
 export function chantStart(el: string | null): ChantVoice | null {
   if (!sndReady()) return null;
-  const ctx = must(SND.ctx),
+  const ctx = must(soundState.ctx),
     out = ctx.createGain();
   out.gain.value = 1;
   out.connect(sOut(undefined, undefined, 0.85));
@@ -861,7 +871,7 @@ export function chantStart(el: string | null): ChantVoice | null {
     for (let j = 0; j < n; j++) {
       const o = ctx.createOscillator();
       o.type = 'sawtooth';
-      o.frequency.value = f * nth([1, 2, 1.5, 0.5], j) * Math.pow(2, (sndRand() - 0.5) * 0.014);
+      o.frequency.value = f * nth([1, 2, 1.5, 0.5], j) * Math.pow(2, (soundRandom() - 0.5) * 0.014);
       o.connect(f1);
       o.connect(f2);
       o.start(t);
@@ -869,7 +879,7 @@ export function chantStart(el: string | null): ChantVoice | null {
     }
     // the whisper: breath through a vowel-shaped band
     const s0 = ctx.createBufferSource();
-    s0.buffer = SND.noise;
+    s0.buffer = soundState.noise;
     const wf = ctx.createBiquadFilter();
     wf.type = 'bandpass';
     wf.frequency.value = nth(vow, 1);
@@ -881,14 +891,14 @@ export function chantStart(el: string | null): ChantVoice | null {
     s0.connect(wf);
     wf.connect(wg);
     wg.connect(out);
-    s0.start(t, sndRand() * 1.5);
+    s0.start(t, soundRandom() * 1.5);
     s0.stop(t + dur + 0.05);
     // a consonant at the front of the syllable
-    sEnv(sNoise(t, 0.04, 'highpass', 3500 + sndRand() * 2500, 0.8, out), t, 0.003, 0.035, 0.02 * (0.5 + 0.5 * (1 - k)));
+    sEnv(sNoise(t, 0.04, 'highpass', 3500 + soundRandom() * 2500, 0.8, out), t, 0.003, 0.035, 0.02 * (0.5 + 0.5 * (1 - k)));
     // the element's own colour
     if (el === 'ice') sEnv(sTone(t, 'sine', f * 4, f * 4, 0.5, out), t, 0.004, 0.45, 0.012);
-    else if (el === 'thunder' && sndRand() < 0.6) {
-      const tc = t + dur * (0.2 + 0.6 * sndRand());
+    else if (el === 'thunder' && soundRandom() < 0.6) {
+      const tc = t + dur * (0.2 + 0.6 * soundRandom());
       sEnv(sNoise(tc, 0.04, 'highpass', 4500, 1, out), tc, 0.004, 0.03, 0.018);
     } else if (el === 'fire') sEnv(sTone(t, 'sawtooth', f * 0.5, f * 0.5, dur, out), t, 0.03, dur * 0.9, 0.01);
     else if (el === 'poison') {
@@ -910,7 +920,7 @@ export function chantStart(el: string | null): ChantVoice | null {
         lg = ctx.createGain();
       o.type = 'sawtooth';
       o.frequency.value = root * mul;
-      lfo.frequency.value = 5 + sndRand();
+      lfo.frequency.value = 5 + soundRandom();
       lg.gain.value = root * mul * 0.006;
       lfo.connect(lg);
       lg.connect(o.frequency);
@@ -944,7 +954,7 @@ export function chantStart(el: string | null): ChantVoice | null {
         syllable(next, f, nth(VOWELS, (syl * 3) % 5), dur);
         if (gear.castSt) {
           gear.castSt.syl = syl;
-          gear.castSt.sylT = clock.time;
+          gear.castSt.sylT = clock.gameTimeSeconds;
         }
         syl++;
         next += full ? 0.3 : 0.21;

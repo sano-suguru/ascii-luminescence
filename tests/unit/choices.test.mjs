@@ -1,9 +1,3 @@
-// 選択肢の乱数の単体テスト：祭壇の中身（src/lib/altars.ts の altarFill）とレベルアップの選択肢（src/lib/panels.ts の levelChoices）は、
-// 見た目の乱数（mr・Math.random）を引かず、出来事ごとに keyedRand で作った乱数で決める（祭壇は階のシードと祭壇のマス、レベルアップは探索のシードと何レベル目か）。
-//   - 見た目の乱数を1回も引かない（Math.random を、呼ばれたら止まる物に入れ替えて確かめる）
-//   - 鍵が同じなら、見た目の乱数をどれだけ進めても、ほかの出来事をどの順番で起こしても、同じ選択肢になる
-//   - 選び方：見た目の乱数と同じ乱数を渡すと、決まった選択肢になる（レベルアップは下の指紋。祭壇は altars.test.mjs の指紋で確かめる）
-// テストの中で作る小さな階を、生成の結果の型に合わせられないので .mjs で書く
 import { afterEach, describe, expect, it } from 'vitest';
 import { altarFill, placeAltar } from '../../src/lib/altars.ts';
 import { makeRune } from '../../src/lib/gear.ts';
@@ -13,7 +7,7 @@ import { BLESS, UNLOCKS } from '../../src/lib/progress.ts';
 import { keyedRand } from '../../src/lib/random.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 import { rollTraits } from '../../src/lib/runes.ts';
-import { adv, gear, here, player, saved } from '../../src/lib/state.ts';
+import { adventure, gear, currentLocation, player, saved } from '../../src/lib/state.ts';
 import { caseOut } from './case-out.mjs';
 
 const fnv = (s) => {
@@ -23,24 +17,30 @@ const fnv = (s) => {
 };
 const random = Math.random;
 const keep = {
-  lvl: adv.lvl,
-  runSeed: adv.runSeed,
-  runState: adv.runState,
-  PLAYER_MAX: adv.PLAYER_MAX,
+  runProgress: adventure.progress,
+  runSeed: adventure.runSeed,
+  runState: adventure.runState,
+  maxHp: adventure.maxHp,
   hands: gear.hands,
   runeUid: gear.runeUid,
-  here: { D: here.D, depth: here.depth, branch: here.branch, realm: here.realm, inter: here.inter },
+  currentLocation: {
+    level: currentLocation.level,
+    depth: currentLocation.depth,
+    branch: currentLocation.branch,
+    realm: currentLocation.realm,
+    inter: currentLocation.inter,
+  },
   hp: player.hp,
-  DEVALL: saved.DEVALL,
-  META: saved.META,
+  unlockAll: saved.unlockAll,
+  progress: saved.progress,
 };
 afterEach(() => {
   Math.random = random;
-  Object.assign(adv, { lvl: keep.lvl, runSeed: keep.runSeed, runState: keep.runState, PLAYER_MAX: keep.PLAYER_MAX });
+  Object.assign(adventure, { progress: keep.runProgress, runSeed: keep.runSeed, runState: keep.runState, maxHp: keep.maxHp });
   Object.assign(gear, { hands: keep.hands, runeUid: keep.runeUid });
-  Object.assign(here, keep.here);
+  Object.assign(currentLocation, keep.currentLocation);
   player.hp = keep.hp;
-  Object.assign(saved, { DEVALL: keep.DEVALL, META: keep.META });
+  Object.assign(saved, { unlockAll: keep.unlockAll, progress: keep.progress });
 });
 /** 見た目の乱数を引いたら止まるようにする */
 const forbidLookRandom = () => {
@@ -61,11 +61,11 @@ const levelScene = (s) => {
   const bless = {};
   for (const k of Object.keys(BLESS)) if (r() < 0.4) bless[k] = 1 + Math.floor(r() * 2);
   const pending = Math.floor(r() * 3);
-  adv.lvl = { n: 2 + pending + Math.floor(r() * 20), exp: 0, pending, bless, strata: new Set(), firstDone: r() < 0.6 };
-  adv.runState = { ...keep.runState, bodyOpen: Math.floor(r() * 3) };
-  adv.runSeed = Math.floor(r() * 2 ** 31);
-  saved.DEVALL = r() < 0.3;
-  saved.META = { ...keep.META, unl: UNLOCKS.filter(() => r() < 0.5).map((u) => u.id) };
+  adventure.progress = { n: 2 + pending + Math.floor(r() * 20), exp: 0, pending, bless, strata: new Set(), firstDone: r() < 0.6 };
+  adventure.runState = { ...keep.runState, bodyOpen: Math.floor(r() * 3) };
+  adventure.runSeed = Math.floor(r() * 2 ** 31);
+  saved.unlockAll = r() < 0.3;
+  saved.progress = { ...keep.progress, unl: UNLOCKS.filter(() => r() < 0.5).map((u) => u.id) };
   gear.runeUid = 100;
 };
 const showLevel = (out) => JSON.stringify(out.map((o) => (o.kind === 'bless' ? o.k : [o.ru.type, Boolean(o.ru.strong)])));
@@ -87,7 +87,7 @@ describe('レベルアップの選択肢', () => {
       levelScene(s);
       const a = showLevel(levelChoices());
       levelScene(s);
-      adv.lvl.n++;
+      adventure.progress.n++;
       if (showLevel(levelChoices()) === a) same++;
     }
     expect(same).toBeLessThan(20);
@@ -110,18 +110,18 @@ const WEAPONS = ['blade', 'bolt', 'orb', 'beam'];
 /** シード s の祭壇の場面（深さ・探索のシード・体力・手の武器と空いた枠・護符の枠・解放）を入れ、ルーンの祭壇2つ・主の祭壇・鍛えの祭壇を置く */
 const altarScene = (s) => {
   const r = mulberry32(s * 11 + 3);
-  here.D = { items: [] };
-  here.depth = 1 + Math.floor(r() * 13);
-  Object.assign(here, { branch: null, realm: null, inter: null });
-  adv.runSeed = Math.floor(r() * 2 ** 31);
-  adv.PLAYER_MAX = 40 + Math.floor(r() * 40);
-  adv.runState = { ...keep.runState, bodyOpen: Math.floor(r() * 3) };
-  player.hp = r() * adv.PLAYER_MAX;
-  saved.DEVALL = r() < 0.3;
-  saved.META = { ...keep.META, unl: UNLOCKS.filter(() => r() < 0.5).map((u) => u.id) };
+  currentLocation.level = { items: [] };
+  currentLocation.depth = 1 + Math.floor(r() * 13);
+  Object.assign(currentLocation, { branch: null, realm: null, inter: null });
+  adventure.runSeed = Math.floor(r() * 2 ** 31);
+  adventure.maxHp = 40 + Math.floor(r() * 40);
+  adventure.runState = { ...keep.runState, bodyOpen: Math.floor(r() * 3) };
+  player.hp = r() * adventure.maxHp;
+  saved.unlockAll = r() < 0.3;
+  saved.progress = { ...keep.progress, unl: UNLOCKS.filter(() => r() < 0.5).map((u) => u.id) };
   gear.runeUid = 100;
   const hand = () => ({
-    atk: rollTraits(makeRune(WEAPONS[Math.floor(r() * WEAPONS.length)]), here.depth, 0),
+    atk: rollTraits(makeRune(WEAPONS[Math.floor(r() * WEAPONS.length)]), currentLocation.depth, 0),
     slots: [r() < 0.5 ? makeRune('fire') : null, null, null],
     slotN: 2 + Math.floor(r() * 2),
     turn: 0,
@@ -138,7 +138,7 @@ const GRPS = ['a', 'b', 'lord', 'forge'];
 /** 祭壇の組 grp の中身（ルーンの番号 uid は、作った順で変わるので見ない） */
 const showAltar = (grp) =>
   JSON.stringify(
-    here.D.items
+    currentLocation.level.items
       .filter((o) => o.grp === grp)
       .map((o) => [o.opt, o.rune?.type, Boolean(o.rune?.strong), o.rune?.traits, o.forgeK, o.forgeTo, o.forgeW?.type]),
   );
@@ -149,7 +149,7 @@ describe('祭壇の中身', () => {
       altarScene(s);
       forbidLookRandom();
       for (const g of GRPS) altarFill(g);
-      for (const g of GRPS) expect(here.D.items.filter((o) => o.grp === g).every((o) => o.opt)).toBe(true);
+      for (const g of GRPS) expect(currentLocation.level.items.filter((o) => o.grp === g).every((o) => o.opt)).toBe(true);
     }
   });
   it('近づく順番を変えても、間に見た目の乱数をどれだけ進めても、同じ祭壇は同じ中身になる（200の場合）', () => {
@@ -175,7 +175,7 @@ describe('祭壇の中身', () => {
       const a = showAltar('a');
       if (showAltar('b') === a) sameCell++;
       altarScene(s);
-      here.depth++;
+      currentLocation.depth++;
       altarFill('a');
       if (showAltar('a') === a) sameDepth++;
     }

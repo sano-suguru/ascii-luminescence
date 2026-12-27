@@ -1,4 +1,3 @@
-// tests/reach.mjs の型（TypeScript の単体テストから使うため）
 /** 歩いて行けるかを調べるのに要る、階の部分 */
 export interface ReachLevel {
   tile: ArrayLike<number>;

@@ -1,35 +1,56 @@
-// テストの道具：詠唱と転がり（src/lib/chant.ts）・飛ぶ物と戦いの跡を進める処理（projs.ts）・詠唱の声（audio.ts の chantStart）・剣の波を描く（fx.ts の drawWave）・
-// 火とガスと地面を進める処理（ground.ts の stepFire・stepGas・regrow・brimRecover）・部屋の出来事と罠（events.ts）・神託所の伝説の物の手がかり（legend.ts の oracleLegendHints）を、
-// たくさんの場合で呼び、結果を1つの文字列にまとめる。F は関数をまとめた物。step.test.mjs が、この文字列の指紋を確かめる。
-// 階は Node で本物の迷宮を生成する（gen-places.ts の全部の場所）ので、迷宮の生成を変えると、この指紋も変わる。
-// 1つの場合では、本物の階に、表の全部の種類の生き物を置き、両手の武器と特性と加護をシードの乱数で選んで、分かれ道ごとの「場面」を通す
-// （詠唱を始めて溜める・離す・溜めすぎる、転がる、武器ごとに撃って飛ぶ物を何歩も進める、状態異常・魔法の場・雨・毒の霧、火とガス、部屋の出来事の種類ごと、罠の種類ごと）。
-// 遅れて起きること（fight.laters）は、ゲームと同じく updateZones（updateStatuses から）が流す。fight.zapQueue と setTimeout は、時計を進めながらここで流す。
-// 返す値と、呼ぶたびの状態（プレイヤー・生き物・戦いの状態・火と地面のマス・部屋の出来事・罠・粒子と置いた文字・伝言・画面の部品・音の記録）と、
-// 見た目の乱数と音の乱数を引いた数を記録する。テストを .mjs で書くのは、偽の画面の部品・偽の Web Audio を、本物の型に合わせられないため。
-// 書き換えた状態と、document・window・localStorage・performance・setTimeout・Math.random・音の乱数は、終わったら元に戻す。
+// 遅れて当たる攻撃は updateZones が処理する。ここでも処理すると二重に発動する。
 import { sndInit } from '../../src/lib/audio.ts';
 import { addLooks } from '../../src/lib/bodies/build.ts';
 import { castNow, fireWave, later, addZone, orbBurst, startRain } from '../../src/lib/combat.ts';
-import { MTYPES } from '../../src/lib/creatures.ts';
+import { MONSTER_TYPES } from '../../src/lib/creatures.ts';
 import { makeRune, snapHands, specOf } from '../../src/lib/gear.ts';
 import { ignite, initFire, regrow } from '../../src/lib/ground.ts';
 import { makeHistory } from '../../src/lib/history.ts';
 import { initEvents } from '../../src/lib/levels.ts';
 import { makeMonster } from '../../src/lib/monsters.ts';
-import { P, dCol, dPar, dPos } from '../../src/lib/particles.ts';
+import { particles, glyphColors, glyphParams, glyphPositions } from '../../src/lib/particles.ts';
 import { setSoundRand } from '../../src/lib/random.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 import { RUNE_TYPES, TRAITS } from '../../src/lib/runes.ts';
-import { SND, adv, blaze, buf, clock, fight, gear, gfx, here, keys, msgs, player, saved, stealth, ui, vfx } from '../../src/lib/state.ts';
-import { CELL, LQ_BOG, LQ_DEEP, LQ_LAVA, LQ_WATER, MW, NCELL, SF_BRIM, SF_DEAD, SF_ICE, TF, TW, cpos } from '../../src/lib/world.ts';
+import {
+  soundState,
+  adventure,
+  blaze,
+  renderCounts,
+  clock,
+  fight,
+  gear,
+  graphics,
+  currentLocation,
+  keys,
+  logMessages,
+  player,
+  saved,
+  stealth,
+  ui,
+  vfx,
+} from '../../src/lib/state.ts';
+import {
+  CELL,
+  LQ_BOG,
+  LQ_DEEP,
+  LQ_LAVA,
+  LQ_WATER,
+  MAP_WIDTH,
+  CELL_COUNT,
+  SF_BRIM,
+  SF_DEAD,
+  SF_ICE,
+  TILE_FLOOR,
+  TILE_WALL,
+  cellCenter,
+} from '../../src/lib/world.ts';
 import { fakeAudioClass } from './fake-audio.mjs';
 import { fakeCamera, fakeTimers, fakeUniforms, fnv, hashArr, text } from './fight-cases.mjs';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
 import { plain, swapGlobals } from './ui-cases.mjs';
 import { VISUAL_KEYS, asPhase, stateFp } from './case-out.mjs';
 
-/** 確かめる関数の名前（場合が全部を呼ぶか、step.test.mjs が確かめる） */
 export const NAMES = [
   'timeScale',
   'beginCast',
@@ -65,36 +86,36 @@ export async function stepCases(F, seeds, page) {
   const env = await loadEnv(),
     out = [];
   const keep = {
-    here: { ...here },
-    adv: { ...adv },
+    currentLocation: { ...currentLocation },
+    adventure: { ...adventure },
     player: { ...player },
     ui: { ...ui },
     vfx: { ...vfx },
     blaze: { ...blaze },
     fight: { ...fight },
     stealth: { ...stealth },
-    SND: { ...SND },
-    buf: { ...buf },
+    soundState: { ...soundState },
+    renderCounts: { ...renderCounts },
     gear: { ...gear },
-    gfx: { ...gfx },
+    graphics: { ...graphics },
     keys: { ...keys },
     saved: { ...saved },
-    time: clock.time,
-    lord: MTYPES['lord'],
-    X: MTYPES['X'],
+    time: clock.gameTimeSeconds,
+    lord: MONSTER_TYPES['lord'],
+    X: MONSTER_TYPES['X'],
     random: Math.random,
     sound: setSoundRand(Math.random),
-    msgs: [...msgs],
+    msgs: [...logMessages],
   };
   const LOOK_FIELDS = ['look', 'form', 'trail', 'col', 'lcol'],
-    keptTypes = Object.entries(MTYPES).map(([k, t]) => [k, LOOK_FIELDS.map((f) => [f, Object.getOwnPropertyDescriptor(t, f)])]);
+    keptTypes = Object.entries(MONSTER_TYPES).map(([k, t]) => [k, LOOK_FIELDS.map((f) => [f, Object.getOwnPropertyDescriptor(t, f)])]);
   addLooks();
   const alog = [],
     timers = fakeTimers(),
     errs = [];
   let msgN = 0,
     noStore = false;
-  msgs.push = (...a) => (msgN++, Array.prototype.push.apply(msgs, a));
+  logMessages.push = (...a) => (msgN++, Array.prototype.push.apply(logMessages, a));
   const restoreGlobals = swapGlobals({
     document: page.document,
     window: { AudioContext: fakeAudioClass(alog, 'running') },
@@ -105,7 +126,7 @@ export async function stepCases(F, seeds, page) {
       },
       getItem: () => null,
     },
-    performance: { now: () => clock.time * 1000 },
+    performance: { now: () => clock.gameTimeSeconds * 1000 },
     setTimeout: timers.setTimeout,
     clearTimeout: timers.clearTimeout,
   });
@@ -113,9 +134,9 @@ export async function stepCases(F, seeds, page) {
   console.error = (e) => errs.push(String(e && e.message));
   try {
     Math.random = mulberry32(1);
-    Object.assign(SND, { ctx: null, master: null, inp: null, wet: null, noise: null, on: true });
+    Object.assign(soundState, { ctx: null, master: null, input: null, wet: null, noise: null, on: true });
     sndInit();
-    const actx = SND.ctx;
+    const actx = soundState.ctx;
     for (let s = 1; s <= seeds; s++) {
       const r = mulberry32(s * 48271 + 29),
         pick = (a) => a[Math.floor(r() * a.length)],
@@ -130,39 +151,39 @@ export async function stepCases(F, seeds, page) {
       page.reset();
       timers.clear();
       alog.length = 0;
-      msgs.length = 0;
+      logMessages.length = 0;
       errs.length = 0;
-      SND.ctx = actx;
-      SND.on = true;
-      SND.hitT = SND.tickT = -1;
+      soundState.ctx = actx;
+      soundState.on = true;
+      soundState.lastHitSeconds = soundState.lastUiTickSeconds = -1;
       const place = pick(PLACES);
-      adv.runSeed = (r() * 4294967296) >>> 0;
-      adv.shotN = 0;
-      Object.assign(here, {
+      adventure.runSeed = (r() * 4294967296) >>> 0;
+      adventure.shotSequence = 0;
+      Object.assign(currentLocation, {
         depth: place.depth,
         branch: place.branch ? { ...place.branch } : null,
         realm: place.realm ? { ...place.realm } : null,
         inter: place.inter ? { ...place.inter } : null,
       });
-      const res = gen(env, (r() * 4294967296) >>> 0, place, adv.runSeed);
-      if (res.lordType) MTYPES['lord'] = res.lordType;
-      if (res.beastType) MTYPES['X'] = res.beastType;
+      const res = gen(env, (r() * 4294967296) >>> 0, place, adventure.runSeed);
+      if (res.lordType) MONSTER_TYPES['lord'] = res.lordType;
+      if (res.beastType) MONSTER_TYPES['X'] = res.beastType;
       const D = res.level;
-      here.D = D;
-      here.fixtures = D.fixtures;
-      here.fovVis = new Uint32Array(NCELL);
-      here.fovStamp = 1;
-      adv.HIST = makeHistory(adv.runSeed);
-      adv.HIST_SEED = adv.runSeed;
-      saved.BOOK = new Set(chance(0.5) ? [] : ['blast']);
-      saved.LEGEND = null;
-      adv.dead = false;
-      adv.won = false;
-      adv.PLAYER_MAX = 40;
-      adv.lvl = { n: 3, exp: 0, pending: 0, bless: {}, strata: new Set() };
-      for (const b of BLESS_KEYS) if (chance(0.4)) adv.lvl.bless[b] = 1 + Math.floor(r() * 2);
-      adv.runStats = { kills: 0, t0: 0, maxDepth: here.depth, book0: 0, beastsNew: 0 };
-      adv.runState = { startChosen: true, altar1: true, taken: new Set(), lordsDone: new Set(), bodyOpen: 0 };
+      currentLocation.level = D;
+      currentLocation.fixtures = D.fixtures;
+      currentLocation.visibleCellStamps = new Uint32Array(CELL_COUNT);
+      currentLocation.fovStamp = 1;
+      adventure.history = makeHistory(adventure.runSeed);
+      adventure.historySeed = adventure.runSeed;
+      saved.knownReactions = new Set(chance(0.5) ? [] : ['blast']);
+      saved.legend = null;
+      adventure.dead = false;
+      adventure.won = false;
+      adventure.maxHp = 40;
+      adventure.progress = { n: 3, exp: 0, pending: 0, bless: {}, strata: new Set() };
+      for (const b of BLESS_KEYS) if (chance(0.4)) adventure.progress.bless[b] = 1 + Math.floor(r() * 2);
+      adventure.runStats = { kills: 0, startedAtSeconds: 0, maxDepth: currentLocation.depth, initialReactionCount: 0, beastsNew: 0 };
+      adventure.runState = { startChosen: true, altar1: true, taken: new Set(), lordsDone: new Set(), bodyOpen: 0 };
       Object.assign(ui, {
         started: true,
         gallery: null,
@@ -172,19 +193,26 @@ export async function stepCases(F, seeds, page) {
         dbgOpen: false,
         altarOpen: false,
         lvlOpen: false,
-        aimT: -9,
+        targetCheckedAtSeconds: -9,
         crossMon: null,
         locked: true,
         noticeMsgT: {},
       });
-      Object.assign(here, { finalSt: null, trans: null, lockCell: -1 });
-      clock.time = 20 + r() * 100;
+      Object.assign(currentLocation, { finalEncounter: null, transition: null, lockCell: -1 });
+      clock.gameTimeSeconds = 20 + r() * 100;
       Object.assign(vfx, { shake: 0, flash: 0, hurtFlash: 0, zapFlash: null });
-      buf.pN = 0;
-      buf.dn = 0;
+      renderCounts.particleCount = 0;
+      renderCounts.dynamicGlyphCount = 0;
       stealth.sneak = chance(0.3);
       initFire();
-      Object.assign(blaze, { scent: new Float32Array(NCELL), frozen: new Map(), trampled: [], gasAny: false, lastBoom: -10, brimT: 0 });
+      Object.assign(blaze, {
+        scent: new Float32Array(CELL_COUNT),
+        frozen: new Map(),
+        trampled: [],
+        gasAny: false,
+        lastBoom: -10,
+        brimT: 0,
+      });
       Object.assign(fight, {
         projs: [],
         beamSegs: [],
@@ -203,14 +231,14 @@ export async function stepCases(F, seeds, page) {
         rallyMotes: [],
       });
       for (const k of Object.keys(keys)) delete keys[k];
-      gfx.camera = fakeCamera();
-      gfx.U = fakeUniforms();
-      gfx.finalPass = { uniforms: { uHeat: { value: 0 } } };
-      gfx.cellTex = { needsUpdate: false };
+      graphics.camera = fakeCamera();
+      graphics.uniforms = fakeUniforms();
+      graphics.finalPass = { uniforms: { uHeat: { value: 0 } } };
+      graphics.cellTexture = { needsUpdate: false };
       const floors = [];
-      for (let i = 0; i < NCELL; i++) if (D.tile[i] === TF) floors.push(i);
+      for (let i = 0; i < CELL_COUNT; i++) if (D.tile[i] === TILE_FLOOR) floors.push(i);
       const c0 = pick(floors),
-        [px, pz] = cpos(c0);
+        [px, pz] = cellCenter(c0);
       Object.assign(player, {
         x: px,
         z: pz,
@@ -220,7 +248,7 @@ export async function stepCases(F, seeds, page) {
         pitch: (r() - 0.5) * 0.3,
         eye: 1.62,
         bob: 0,
-        hp: adv.PLAYER_MAX,
+        hp: adventure.maxHp,
         rally: 0,
         roll: null,
         rollCd: 0,
@@ -232,7 +260,7 @@ export async function stepCases(F, seeds, page) {
         ctrUntil: 0,
         swapEdgeUntil: 0,
       });
-      gfx.camera.position.set(player.x, player.eye, player.z);
+      graphics.camera.position.set(player.x, player.eye, player.z);
       // 両手：武器（両手持ちも）と特性。atk の無い手（素手）も
       const atk = [...RUNE_TYPES.atk],
         withTraits = (w, lv) => {
@@ -272,41 +300,43 @@ export async function stepCases(F, seeds, page) {
       gear.swapSt = null;
       gear.humNode = null;
       // 生き物：表の全部の種類の一部（プレイヤーのまわりに）
-      here.monsters = [];
-      here.mobSeq = 0;
+      currentLocation.monsters = [];
+      currentLocation.nextMonsterSequence = 0;
       const near = (rr) => {
         const cx = Math.floor((player.x + (r() - 0.5) * rr) / CELL),
           cz = Math.floor((player.z + (r() - 0.5) * rr) / CELL);
-        return Math.max(0, Math.min(NCELL - 1, cz * MW + cx));
+        return Math.max(0, Math.min(CELL_COUNT - 1, cz * MAP_WIDTH + cx));
       };
       const nearFloor = (rr) => {
         for (let k = 0; k < 20; k++) {
           const i = near(rr);
-          if (D.tile[i] === TF) return i;
+          if (D.tile[i] === TILE_FLOOR) return i;
         }
         return c0;
       };
-      const kinds = Object.keys(MTYPES).filter((k) => MTYPES[k].col && !MTYPES[k].dummy);
+      const kinds = Object.keys(MONSTER_TYPES).filter((k) => MONSTER_TYPES[k].col && !MONSTER_TYPES[k].dummy);
       for (const key of kinds) {
-        if (!chance(0.45) && MTYPES[key].critter !== 'mimic') continue;
+        if (!chance(0.45) && MONSTER_TYPES[key].critter !== 'mimic') continue;
         const i = nearFloor(chance(0.6) ? 6 : 14);
-        here.monsters.push(makeMonster({ key, cx: i % MW, cz: (i / MW) | 0, g: -1 }));
+        currentLocation.monsters.push(makeMonster({ key, cx: i % MAP_WIDTH, cz: (i / MAP_WIDTH) | 0, g: -1 }));
       }
-      for (const m of here.monsters) {
+      for (const m of currentLocation.monsters) {
         m.hp = m.maxHp = 5 + Math.floor(r() * 30);
         m.noticed = chance(0.5);
         m.sleep = chance(0.2);
         m.visible = chance(0.8);
         if (chance(0.2)) m.rise = r();
       }
-      const foes = () => here.monsters.filter((m) => !m.dead && !m.ty.critter && !m.ty.peaceful);
+      const foes = () => currentLocation.monsters.filter((m) => !m.dead && !m.ty.critter && !m.ty.peaceful);
       // 新しく置く（前の場面で倒れた生き物が多い時のため）。飛ばない・水に住まない種類
-      const walkers = kinds.filter((k2) => !MTYPES[k2].critter && !MTYPES[k2].peaceful && !MTYPES[k2].habitat && !MTYPES[k2].boss);
+      const walkers = kinds.filter(
+        (k2) => !MONSTER_TYPES[k2].critter && !MONSTER_TYPES[k2].peaceful && !MONSTER_TYPES[k2].habitat && !MONSTER_TYPES[k2].boss,
+      );
       const fresh = (x, z) => {
         const key = pick(walkers),
           m = makeMonster({ key, cx: Math.floor(x / CELL), cz: Math.floor(z / CELL), g: -1 });
         Object.assign(m, { x, z, hp: 20, maxHp: 20, visible: true });
-        here.monsters.push(m);
+        currentLocation.monsters.push(m);
         return m;
       };
       // 前に並べる：見ている向きの先に、距離 d で
@@ -333,7 +363,7 @@ export async function stepCases(F, seeds, page) {
       const state = () =>
         text({
           player: { ...player },
-          mons: here.monsters,
+          mons: currentLocation.monsters,
           fight: { ...fight, laters: fight.laters.map((l) => [l.t, !!l.done]), zapQueue: fight.zapQueue.map((z) => [z.t, !!z.done]) },
           vfx,
           blaze: {
@@ -361,20 +391,24 @@ export async function stepCases(F, seeds, page) {
             gate: D.gate,
             lights: D.lights.map((l) => l.active),
           },
-          events: here.events,
-          fixtures: here.fixtures.map((f) => f.active),
-          adv: { dead: adv.dead },
-          here: { trans: here.trans },
+          events: currentLocation.events,
+          fixtures: currentLocation.fixtures.map((f) => f.active),
+          adv: { dead: adventure.dead },
+          here: { trans: currentLocation.transition },
           gear: { castSt: gear.castSt, swapSt: gear.swapSt, hum: !!gear.humNode, hands: gear.hands },
-          U: gfx.U,
-          cellTex: gfx.cellTex.needsUpdate,
-          pN: buf.pN,
-          p: Object.values(P)
-            .map((a) => hashArr(a, 0, buf.pN))
+          U: graphics.uniforms,
+          cellTex: graphics.cellTexture.needsUpdate,
+          pN: renderCounts.particleCount,
+          p: Object.values(particles)
+            .map((a) => hashArr(a, 0, renderCounts.particleCount))
             .join(''),
-          dn: buf.dn,
-          dyn: [hashArr(dPos, 0, buf.dn * 3), hashArr(dCol, 0, buf.dn * 3), hashArr(dPar, 0, buf.dn * 4)].join(''),
-          book: [...saved.BOOK],
+          dn: renderCounts.dynamicGlyphCount,
+          dyn: [
+            hashArr(glyphPositions, 0, renderCounts.dynamicGlyphCount * 3),
+            hashArr(glyphColors, 0, renderCounts.dynamicGlyphCount * 3),
+            hashArr(glyphParams, 0, renderCounts.dynamicGlyphCount * 4),
+          ].join(''),
+          book: [...saved.knownReactions],
           fn: FN_FIELDS.map(([f, k]) => F[f][k]),
           errs,
         });
@@ -400,13 +434,13 @@ export async function stepCases(F, seeds, page) {
           timers: timers.st.n - t0,
           audio: fnv(JSON.stringify(alog.slice(a0))),
           state: stateFp(state(), fnv),
-          msgs: msgs.map((m) => m.html).join('|'),
+          msgs: logMessages.map((m) => m.html).join('|'),
         });
         return ret;
       };
       // ゲームの時計を進め、稲妻の順番待ちと setTimeout を流す（遅れて起きること fight.laters は updateZones が流す）
       const tick = (dt) => {
-        clock.time += dt;
+        clock.gameTimeSeconds += dt;
         actx.currentTime += dt;
         for (const z of fight.zapQueue) {
           z.t -= dt;
@@ -421,7 +455,7 @@ export async function stepCases(F, seeds, page) {
         }
         fight.zapQueue = fight.zapQueue.filter((z) => !z.done);
         asPhase(calls.length, () => timers.flush());
-        buf.dn = 0;
+        renderCounts.dynamicGlyphCount = 0;
       };
 
       // ---- 場面：詠唱（始められない時・素手・溜めの要らない武器・溜めて離す・溜めすぎる・持ち替えの途中）
@@ -438,8 +472,8 @@ export async function stepCases(F, seeds, page) {
         ['roll', 1],
         ['recover', 1],
       ]) {
-        if (k === 'dead') adv.dead = true;
-        if (k === 'trans') here.trans = { t: 0 };
+        if (k === 'dead') adventure.dead = true;
+        if (k === 'trans') currentLocation.transition = { t: 0 };
         if (k === 'started') ui.started = false;
         if (k === 'paused') ui.menuOpen = true;
         if (k === 'swap') gear.swapSt = { t: 0, dur: 1, snap: snapHands(), last: 0 };
@@ -449,8 +483,8 @@ export async function stepCases(F, seeds, page) {
         if (k === 'roll') player.roll = { t: 0, dx: 1, dz: 0 };
         if (k === 'recover') player.recover = 0.5;
         call('beginCast', pick(['L', 'R']));
-        Object.assign(adv, { dead: false });
-        Object.assign(here, { trans: null });
+        Object.assign(adventure, { dead: false });
+        Object.assign(currentLocation, { transition: null });
         Object.assign(ui, { started: true, menuOpen: false });
         Object.assign(gear, { swapSt: null, castSt: null });
         fight.beamRun = null;
@@ -462,7 +496,7 @@ export async function stepCases(F, seeds, page) {
         if (w === 'bare') setHands(null, null);
         else arm(w);
         const h = pick(['L', 'R']);
-        if (chance(0.3)) player.qcUntil = clock.time + 1;
+        if (chance(0.3)) player.qcUntil = clock.gameTimeSeconds + 1;
         if (chance(0.3)) player.hp = 10;
         for (const m of foes().slice(0, 3)) ahead(m, 2 + r() * 6, (r() - 0.5) * 2);
         call('beginCast', h);
@@ -476,7 +510,7 @@ export async function stepCases(F, seeds, page) {
           if (mode === 'wrong' && q === 2) call('releaseCast', h === 'L' ? 'R' : 'L');
         }
         call('releaseCast', h);
-        player.hp = adv.PLAYER_MAX;
+        player.hp = adventure.maxHp;
         for (let q = 0; q < 4; q++) {
           call('updateCast', 0.1);
           tick(0.1);
@@ -485,7 +519,7 @@ export async function stepCases(F, seeds, page) {
       // 溜め終わらずに離して、声が残っているうちにまた始める（声を止めてから始め直す）。体力が少なく、捨て身の加護がある
       setHands(withTraits('orb'), withTraits('blade'));
       player.hp = 5;
-      adv.lvl.bless.desperate = 2;
+      adventure.progress.bless.desperate = 2;
       call('beginCast', 'L');
       call('releaseCast', 'L');
       call('beginCast', 'R');
@@ -494,7 +528,7 @@ export async function stepCases(F, seeds, page) {
         call('updateCast', 0.1);
         tick(0.1);
       }
-      player.hp = adv.PLAYER_MAX;
+      player.hp = adventure.maxHp;
       // 詠唱の途中で、探索が止まる・持ち替えが進む・光線を撃ち続ける
       setHands(withTraits('orb'), withTraits('beam'));
       call('beginCast', 'L');
@@ -502,7 +536,7 @@ export async function stepCases(F, seeds, page) {
       call('updateCast', 0.1);
       ui.started = true;
       for (const edgeOn of [false, true]) {
-        adv.lvl.bless.swapedge = edgeOn ? 1 : 0;
+        adventure.progress.bless.swapedge = edgeOn ? 1 : 0;
         gear.swapSt = { t: 0, dur: 0.35, snap: snapHands(), last: 0 };
         for (let q = 0; q < 5; q++) call('updateCast', 0.1);
       }
@@ -511,7 +545,7 @@ export async function stepCases(F, seeds, page) {
         call('updateCast', 0.1);
         tick(0.1);
       }
-      fight.hitStopUntil = clock.time * 1000 + 50;
+      fight.hitStopUntil = clock.gameTimeSeconds * 1000 + 50;
       call('timeScale');
       fight.hitStopUntil = 0;
       // ---- 場面：詠唱の声（性質ごと・溜まる・溜め終わる・止める・二度止める・音が鳴らない）
@@ -528,20 +562,20 @@ export async function stepCases(F, seeds, page) {
           v.stop();
         }
       }
-      SND.on = false;
+      soundState.on = false;
       call('chantStart', 'fire');
-      SND.on = true;
-      SND.hitT = SND.tickT = -1;
+      soundState.on = true;
+      soundState.lastHitSeconds = soundState.lastUiTickSeconds = -1;
       // ---- 場面：転がる（転がれない時・向き・持ち替えと詠唱と光線の途中）
       for (const k of ['dead', 'trans', 'cd', 'net', 'roll']) {
-        if (k === 'dead') adv.dead = true;
-        if (k === 'trans') here.trans = { t: 0 };
+        if (k === 'dead') adventure.dead = true;
+        if (k === 'trans') currentLocation.transition = { t: 0 };
         if (k === 'cd') player.rollCd = 0.5;
         if (k === 'net') player.netT = 1;
         if (k === 'roll') player.roll = { t: 0, dx: 1, dz: 0 };
         call('startRoll');
-        adv.dead = false;
-        here.trans = null;
+        adventure.dead = false;
+        currentLocation.transition = null;
         Object.assign(player, { rollCd: 0, netT: 0, roll: null });
       }
       for (const ks of [[], ['KeyW'], ['ArrowUp', 'KeyD'], ['KeyS', 'KeyA'], ['ArrowDown'], ['KeyW', 'KeyS']]) {
@@ -592,7 +626,7 @@ export async function stepCases(F, seeds, page) {
           dz = z - player.z;
         player.yaw = Math.atan2(-dx, -dz);
         player.pitch = Math.atan2(y - player.eye, Math.hypot(dx, dz));
-        gfx.camera.position.set(player.x, player.eye, player.z);
+        graphics.camera.position.set(player.x, player.eye, player.z);
       };
       for (let k = 0; k < 16; k++) {
         // 1回目は、貫きの特性が1の短弓で生き物を射る（1体だけ貫き、次は弱くなる）
@@ -608,15 +642,15 @@ export async function stepCases(F, seeds, page) {
           faceTo(m.x, m.y + (m.ty.flier ? 0 : 0.6 * m.ty.scale), m.z);
         } else if (to === 1 && doorCells.length) {
           const di = pick(doorCells),
-            [x, z] = cpos(di);
+            [x, z] = cellCenter(di);
           for (const [ox, oz] of [
             [2.5, 0],
             [-2.5, 0],
             [0, 2.5],
             [0, -2.5],
           ]) {
-            const c = Math.floor((z + oz) / CELL) * MW + Math.floor((x + ox) / CELL);
-            if (D.tile[c] === TF) {
+            const c = Math.floor((z + oz) / CELL) * MAP_WIDTH + Math.floor((x + ox) / CELL);
+            if (D.tile[c] === TILE_FLOOR) {
               player.x = x + ox;
               player.z = z + oz;
               break;
@@ -638,7 +672,7 @@ export async function stepCases(F, seeds, page) {
         }
         fight.projs = [];
         Object.assign(player, { x: px, z: pz, pitch: 0 });
-        gfx.camera.position.set(player.x, player.eye, player.z);
+        graphics.camera.position.set(player.x, player.eye, player.z);
       }
       // 直に：月が弾ける（状態異常の残り・引き寄せた生き物）
       for (let k = 0; k < 4; k++) {
@@ -646,7 +680,7 @@ export async function stepCases(F, seeds, page) {
         if (!fs.length) break;
         const m = pick(fs);
         if (k === 3) delete m.st;
-        if (chance(0.5)) m.st = { burn: 1, chill: 1, shock: 1, poison: 1, pinCd: chance(0.5) ? clock.time + 1 : 0 };
+        if (chance(0.5)) m.st = { burn: 1, chill: 1, shock: 1, poison: 1, pinCd: chance(0.5) ? clock.gameTimeSeconds + 1 : 0 };
         const s3 = sp('mstaff', pick(ELEMS)),
           pulled = new Set(fs.slice(0, 2));
         if (k === 1) for (const o of pulled) delete o.st;
@@ -654,7 +688,7 @@ export async function stepCases(F, seeds, page) {
       }
       // ---- 場面：状態異常・吹き飛び（壁で止まる）・毒の霧・魔法の場・雨・遅れて起きること
       for (let k = 0; k < 3; k++) {
-        adv.lvl.bless.scorch = k === 1 ? 1 : 0;
+        adventure.progress.bless.scorch = k === 1 ? 1 : 0;
         for (const m of foes()) {
           if (!chance(0.5)) continue;
           m.st = {
@@ -674,10 +708,10 @@ export async function stepCases(F, seeds, page) {
         const fs = foes();
         if (fs.length) {
           const m = pick(fs);
-          for (let i = 0; i < NCELL; i++)
-            if (D.tile[i] === TF && D.tile[i + 1] === TW) {
-              const [x, z] = cpos(i);
-              Object.assign(m, { x: x + 0.3, z, cx: i % MW, cz: (i / MW) | 0, kx: 8, kz: 0, st: m.st || {} });
+          for (let i = 0; i < CELL_COUNT; i++)
+            if (D.tile[i] === TILE_FLOOR && D.tile[i + 1] === TILE_WALL) {
+              const [x, z] = cellCenter(i);
+              Object.assign(m, { x: x + 0.3, z, cx: i % MAP_WIDTH, cz: (i / MAP_WIDTH) | 0, kx: 8, kz: 0, st: m.st || {} });
               break;
             }
         }
@@ -715,16 +749,16 @@ export async function stepCases(F, seeds, page) {
         call('updateZones', 0.1);
         call('updateRains', 0.1);
       }
-      for (const m of here.monsters.slice(0, 12)) {
+      for (const m of currentLocation.monsters.slice(0, 12)) {
         if (chance(0.3)) m.st = { shock: chance(0.5) ? 1 : 0, pin: chance(0.3) ? 1 : 0, chill: chance(0.5) ? 1 : 0 };
         call('monTimeK', m);
       }
-      const mim = here.monsters.find((m) => m.ty.critter === 'mimic');
+      const mim = currentLocation.monsters.find((m) => m.ty.critter === 'mimic');
       if (mim) {
         for (const hid of [true, false]) {
           mim.hidden = hid;
           call('monTimeK', mim);
-          clock.time += 0.4;
+          clock.gameTimeSeconds += 0.4;
           call('monTimeK', mim);
         }
       }
@@ -737,22 +771,22 @@ export async function stepCases(F, seeds, page) {
           { x: player.x, z: player.z + 1, r: 1.5, t: 2, tick: 1 },
         ];
         if (k > 0) {
-          const i = Math.floor(player.z / CELL) * MW + Math.floor(player.x / CELL);
+          const i = Math.floor(player.z / CELL) * MAP_WIDTH + Math.floor(player.x / CELL);
           blaze.fire[i] = 0.5;
-          blaze.fire[Math.floor(cz / CELL) * MW + Math.floor(cx / CELL)] = 0.5;
+          blaze.fire[Math.floor(cz / CELL) * MAP_WIDTH + Math.floor(cx / CELL)] = 0.5;
         }
         for (let q = 0; q < 2; q++) fresh(cx + (r() - 0.5) * 0.6, cz + (r() - 0.5) * 0.6);
         if (k === 1) {
-          saved.BOOK.delete('blast');
+          saved.knownReactions.delete('blast');
           noStore = true;
         }
-        if (k === 2) saved.BOOK.add('blast');
+        if (k === 2) saved.knownReactions.add('blast');
         call('cloudsMeetFire');
         noStore = false;
         tick(0.1);
       }
-      if (adv.dead) adv.dead = false;
-      player.hp = adv.PLAYER_MAX;
+      if (adventure.dead) adventure.dead = false;
+      player.hp = adventure.maxHp;
       // ---- 場面：剣の波を描く（大剣の払い・突き・左右の手・飛んだ割合）
       for (const w of ['blade', 'gsword']) {
         arm(w);
@@ -766,14 +800,14 @@ export async function stepCases(F, seeds, page) {
         call('drawWave', { ...fight.projs[0], thrust: true, sp: { ...s2, h: 'L' } });
         call('drawWave', { x: player.x, y: 1, z: player.z, vx: 0, vy: 0, vz: 0, t: 0, sp: s2, big: true });
         fight.projs = [];
-        buf.dn = 0;
+        renderCounts.dynamicGlyphCount = 0;
       }
       // ---- 場面：火とガス（火の備品がガスに触れる・燃え広がる・燃え尽きる・水の隣で湯気）
       {
         const i0 = nearFloor(8);
         if (blaze.fireSrc.length) {
           const s0 = pick(blaze.fireSrc);
-          for (const j of [s0, s0 + 1, s0 - 1, s0 + MW, s0 - MW]) if (j >= 0 && j < NCELL) D.gas[j] = 0.3;
+          for (const j of [s0, s0 + 1, s0 - 1, s0 + MAP_WIDTH, s0 - MAP_WIDTH]) if (j >= 0 && j < CELL_COUNT) D.gas[j] = 0.3;
         }
         for (let k = 0; k < 30; k++) {
           const i = nearFloor(10);
@@ -804,7 +838,7 @@ export async function stepCases(F, seeds, page) {
           tick(0.1);
         }
         // 沼のガスが湧く（沼のマスを、プレイヤーの近くと遠くに）
-        D.bogList = [nearFloor(6), nearFloor(6), ...Array.from({ length: 30 }, () => Math.floor(r() * NCELL))];
+        D.bogList = [nearFloor(6), nearFloor(6), ...Array.from({ length: 30 }, () => Math.floor(r() * CELL_COUNT))];
         for (const i of D.bogList) D.liquid[i] = LQ_BOG;
         for (let q = 0; q < 40; q++) call('stepGas');
         // 燃えた硫黄が戻る
@@ -818,13 +852,13 @@ export async function stepCases(F, seeds, page) {
         for (let q = 0; q < 4; q++) call('brimRecover', 0.9);
         // 踏み分けた茂みが戻る（時間がたった・たっていない・プレイヤーの立つマス）
         call('regrow');
-        const pc = Math.floor(player.z / CELL) * MW + Math.floor(player.x / CELL);
+        const pc = Math.floor(player.z / CELL) * MAP_WIDTH + Math.floor(player.x / CELL);
         const tr = [pc, nearFloor(6), nearFloor(6), nearFloor(6)];
         for (const i of tr) blaze.cellFlag[i] = 20;
         blaze.cellFlag[tr[3]] = 0;
-        blaze.trampled = tr.map((i, j) => [i, clock.time - (j === 2 ? 10 : 60)]);
+        blaze.trampled = tr.map((i, j) => [i, clock.gameTimeSeconds - (j === 2 ? 10 : 60)]);
         call('regrow');
-        blaze.trampled = [[tr[2], clock.time - 10]];
+        blaze.trampled = [[tr[2], clock.gameTimeSeconds - 10]];
         call('regrow');
       }
       // ---- 場面：部屋の出来事（本物の階の出来事と、種類ごとに作った物）
@@ -834,11 +868,11 @@ export async function stepCases(F, seeds, page) {
       const rooms = D.rooms,
         roomCells = (ri) => {
           const out2 = [];
-          for (let i = 0; i < NCELL; i++) if (D.roomOf[i] === ri && D.tile[i] === TF && !D.solid.has(i)) out2.push(i);
+          for (let i = 0; i < CELL_COUNT; i++) if (D.roomOf[i] === ri && D.tile[i] === TILE_FLOOR && !D.solid.has(i)) out2.push(i);
           return out2;
         };
       const goto = (i, dx = 0) => {
-        const [x, z] = cpos(i);
+        const [x, z] = cellCenter(i);
         player.x = x + dx;
         player.z = z;
       };
@@ -847,11 +881,12 @@ export async function stepCases(F, seeds, page) {
       const ri1 = (ri0 + 1) % rooms.length,
         cells1 = roomCells(ri1);
       if (cells0.length > 6 && cells1.length > 6) {
-        const spring = here.fixtures.findIndex((f) => f.type === 'spring'),
-          crater = here.fixtures.findIndex((f) => f.type === 'crater'),
-          fixCell = (k) => (k < 0 ? -1 : Math.floor(here.fixtures[k].z / CELL) * MW + Math.floor(here.fixtures[k].x / CELL));
+        const spring = currentLocation.fixtures.findIndex((f) => f.type === 'spring'),
+          crater = currentLocation.fixtures.findIndex((f) => f.type === 'crater'),
+          fixCell = (k) =>
+            k < 0 ? -1 : Math.floor(currentLocation.fixtures[k].z / CELL) * MAP_WIDTH + Math.floor(currentLocation.fixtures[k].x / CELL);
         const order = cells0.slice(-8);
-        here.events.push(
+        currentLocation.events.push(
           { type: 'statue', cell: cells0[0], done: false, active: false, t: 0 },
           { type: 'collapse', cells: cells0.slice(1, 4), ri: ri0, state: 0, t: 0 },
           { type: 'oracle', cell: cells0[2], done: false },
@@ -862,29 +897,34 @@ export async function stepCases(F, seeds, page) {
           { type: 'haunt', ri: ri0, tombs: cells0.slice(4, 6), done: false, t: -1 },
         );
         for (const m of foes().slice(0, 2))
-          Object.assign(m, { x: cpos(order[0])[0], z: cpos(order[0])[1], cx: order[0] % MW, cz: (order[0] / MW) | 0 });
+          Object.assign(m, {
+            x: cellCenter(order[0])[0],
+            z: cellCenter(order[0])[1],
+            cx: order[0] % MAP_WIDTH,
+            cz: (order[0] / MAP_WIDTH) | 0,
+          });
         // 崩れる床の上に、飛ぶ物と飛ばない物
-        const flier = kinds.find((k2) => MTYPES[k2].flier && !MTYPES[k2].critter),
-          walker = kinds.find((k2) => !MTYPES[k2].flier && !MTYPES[k2].critter && !MTYPES[k2].habitat),
+        const flier = kinds.find((k2) => MONSTER_TYPES[k2].flier && !MONSTER_TYPES[k2].critter),
+          walker = kinds.find((k2) => !MONSTER_TYPES[k2].flier && !MONSTER_TYPES[k2].critter && !MONSTER_TYPES[k2].habitat),
           pitM = [flier, walker].filter(Boolean).map((key, j) => {
             const c = cells0[1 + j];
-            return makeMonster({ key, cx: c % MW, cz: (c / MW) | 0, g: -1 });
+            return makeMonster({ key, cx: c % MAP_WIDTH, cz: (c / MAP_WIDTH) | 0, g: -1 });
           });
-        here.monsters.push(...pitM);
+        currentLocation.monsters.push(...pitM);
         // 溶岩の流れる所に燃えるガス
         D.gas[order[2]] = 0.5;
         const src2 = cells0[Math.floor(cells0.length / 2)];
-        here.fovVis[src2] = here.fovStamp;
-        here.events.push({ type: 'erupt', src: src2, order: cells1.slice(0, 4), state: 0, t: 0.1, k: 0 });
-        if (chance(0.5)) here.fovVis[cells1[1]] = here.fovStamp;
-        if (chance(0.5)) saved.LEGEND = null;
+        currentLocation.visibleCellStamps[src2] = currentLocation.fovStamp;
+        currentLocation.events.push({ type: 'erupt', src: src2, order: cells1.slice(0, 4), state: 0, t: 0.1, k: 0 });
+        if (chance(0.5)) currentLocation.visibleCellStamps[cells1[1]] = currentLocation.fovStamp;
+        if (chance(0.5)) saved.legend = null;
         // 場合の前提：溶岩の流れる道（噴き上がりと部屋の出来事の流れ）に、通れない所が無い（迷宮の生成と同じ。通れない所に流れると、引いても残ることがある）。
         // 崩れていたら、たまたま通る・落ちるのを待たず、ここで止める
-        const solidWay = here.events
+        const solidWay = currentLocation.events
           .filter((e) => e.type === 'erupt' || e.type === 'lavaflow')
           .flatMap((e) => e.order.filter((i) => D.solid.has(i)));
         if (solidWay.length) throw new Error(`場合の前提が崩れた：溶岩の流れる道に通れないマス ${solidWay.join(',')}（seed ${s}）`);
-        const erupts = here.events.filter((e) => e.type === 'erupt'),
+        const erupts = currentLocation.events.filter((e) => e.type === 'erupt'),
           seen = new Map(erupts.map((e) => [e, new Set([e.state])]));
         // 流れる順の写し（噴き上がりの後も、並びが変わらないか）と、水のマスを1つ（引いた後に水へ戻るか）
         const order0 = erupts.map((e) => e.order.slice()),
@@ -898,7 +938,7 @@ export async function stepCases(F, seeds, page) {
         D.surface[ice] = SF_ICE;
         D.liquid[grass] = 0;
         blaze.cellFlag[grass] = 20;
-        blaze.trampled.push([grass, clock.time]);
+        blaze.trampled.push([grass, clock.gameTimeSeconds]);
         // 流れる道のマスで、初めから溶岩でない物（引き終えたら、どれも溶岩でなくなる）
         const dry = [...new Set(erupts.flatMap((e) => e.order))].filter((i) => D.liquid[i] !== LQ_LAVA);
         let wetLava = false,
@@ -911,14 +951,14 @@ export async function stepCases(F, seeds, page) {
         };
         // 体の大きな生き物（トロル）を、流れる道の隣のマスの、道との境の近くに止めておく（体が道のマスにかかる。溶岩はそこへ流れない）
         const way = erupts[0].order[2];
-        for (const d of [1, -1, MW, -MW]) {
+        for (const d of [1, -1, MAP_WIDTH, -MAP_WIDTH]) {
           const j = way + d;
-          if (D.tile[j] !== TF || D.liquid[j] || erupts.some((e) => e.order.includes(j))) continue;
-          const big = makeMonster({ key: 'T', cx: j % MW, cz: (j / MW) | 0, g: -1 }),
-            [jx, jz] = cpos(j),
-            [wx, wz] = cpos(way);
+          if (D.tile[j] !== TILE_FLOOR || D.liquid[j] || erupts.some((e) => e.order.includes(j))) continue;
+          const big = makeMonster({ key: 'T', cx: j % MAP_WIDTH, cz: (j / MAP_WIDTH) | 0, g: -1 }),
+            [jx, jz] = cellCenter(j),
+            [wx, wz] = cellCenter(way);
           Object.assign(big, { x: jx + (wx - jx) * 0.45, z: jz + (wz - jz) * 0.45, wait: 999 });
-          here.monsters.push(big);
+          currentLocation.monsters.push(big);
           bigCell = way;
           break;
         }
@@ -929,7 +969,7 @@ export async function stepCases(F, seeds, page) {
           if (q === 26) goto(cells1[0], 1.5);
           if (q === 28) goto(cells1[0]);
           if (q === 30) goto(cells0[5]);
-          call('updateEvents', pick([0.1, 0.3]), clock.time);
+          call('updateEvents', pick([0.1, 0.3]), clock.gameTimeSeconds);
           tick(0.2);
           for (const e of erupts) seen.get(e).add(e.state);
           if (bigCell >= 0 && D.liquid[bigCell] === LQ_LAVA) bigLava = true;
@@ -940,7 +980,7 @@ export async function stepCases(F, seeds, page) {
         // 噴き上がりを最後まで（流れ出す 1 → 待つ 2 → 引く 3 → 次まで待つ 0）。足もとには流れないので、離れて立つ
         goto(cells0[5]);
         for (let q = 0; q < 70 && !erupts.every((e) => seen.get(e).has(3) && e.state === 0); q++) {
-          call('updateEvents', pick([0.2, 0.4]), clock.time);
+          call('updateEvents', pick([0.2, 0.4]), clock.gameTimeSeconds);
           tick(0.2);
           for (const e of erupts) seen.get(e).add(e.state);
           if (bigCell >= 0 && D.liquid[bigCell] === LQ_LAVA) bigLava = true;
@@ -955,43 +995,43 @@ export async function stepCases(F, seeds, page) {
         lavaLeft = erupts.every((e) => e.state === 0) ? dry.filter((i) => D.liquid[i] === LQ_LAVA).length : null;
         eruptSeen = erupts.map((e) => [...seen.get(e)].sort((a, b) => a - b).join(''));
         // 部屋の出来事の溶岩の流れ：状態と、流れる順のマスで、溶岩でなく、塞がれてもいない物の数
-        // （塞がれている：プレイヤーの近くか、溶岩を歩けない生き物がいる・向かっている・体がかかる。src/lib/events.ts の lavaBlocked と同じ決まり）
+        // （塞がれている：プレイヤーの近くか、溶岩を歩けない生き物がいる・向かっている・体がかかる。lavaBlocked と同じ決まり）
         const blocked = (i) => {
-          const [x, z] = cpos(i),
-            x0 = (i % MW) * CELL,
-            z0 = Math.floor(i / MW) * CELL;
+          const [x, z] = cellCenter(i),
+            x0 = (i % MAP_WIDTH) * CELL,
+            z0 = Math.floor(i / MAP_WIDTH) * CELL;
           return (
             Math.hypot(x - player.x, z - player.z) < 1.6 ||
-            here.monsters.some(
+            currentLocation.monsters.some(
               (m) =>
                 !m.ty.flier &&
                 m.ty.habitat !== 'lava' &&
-                (m.cz * MW + m.cx === i ||
-                  m.tz * MW + m.tx === i ||
+                (m.cz * MAP_WIDTH + m.cx === i ||
+                  m.tz * MAP_WIDTH + m.tx === i ||
                   Math.hypot(m.x - Math.max(x0, Math.min(m.x, x0 + CELL)), m.z - Math.max(z0, Math.min(m.z, z0 + CELL))) <
                     0.35 * m.ty.scale),
             )
           );
         };
-        const lf = here.events.find((e) => e.type === 'lavaflow');
+        const lf = currentLocation.events.find((e) => e.type === 'lavaflow');
         lavaflow = lf ? [lf.state, lf.order.filter((i) => D.liquid[i] !== LQ_LAVA && !blocked(i)).length] : null;
         call('oracleLegendHints');
-        adv.HIST = null;
-        saved.LEGEND = null;
+        adventure.history = null;
+        saved.legend = null;
         call('oracleLegendHints');
-        adv.HIST = makeHistory(adv.runSeed);
+        adventure.history = makeHistory(adventure.runSeed);
       }
       // ---- 場面：罠（種類ごとに踏む・隠れた罠を見つける・網・鉄格子のレバー）
       goto(c0);
-      here.trans = null;
+      currentLocation.transition = null;
       for (const type of ['alarm', 'trapdoor', 'net', 'flood', 'methane']) {
         const i = nearFloor(4);
         call('triggerTrap', { i, type, hidden: true, used: false, order: [i, i + 1, i - 1] });
-        here.trans = null;
+        currentLocation.transition = null;
         player.fall = null;
       }
       {
-        const pc = Math.floor(player.z / CELL) * MW + Math.floor(player.x / CELL);
+        const pc = Math.floor(player.z / CELL) * MAP_WIDTH + Math.floor(player.x / CELL);
         D.traps = [
           { i: pc, type: pick(['net', 'alarm', 'methane']), hidden: true, used: false },
           { i: pc + 1, type: 'net', hidden: true, used: false },
@@ -1006,7 +1046,7 @@ export async function stepCases(F, seeds, page) {
         }
         delete keys.KeyW;
         const lever = nearFloor(6),
-          [lx, lz] = cpos(lever);
+          [lx, lz] = cellCenter(lever);
         D.gate = { cell: nearFloor(6), lever, ld: [1, 0], open: false, o: 0, axis: 0 };
         call('updateTraps', 0.2);
         Object.assign(player, { x: lx + 0.6, z: lz });
@@ -1032,29 +1072,43 @@ export async function stepCases(F, seeds, page) {
   } finally {
     console.error = keepErr;
     restoreGlobals();
-    delete msgs.push;
+    delete logMessages.push;
     Math.random = keep.random;
     setSoundRand(keep.sound);
-    const boxes = { here, adv, player, ui, vfx, blaze, fight, stealth, SND, buf, gear, gfx, keys, saved };
+    const boxes = {
+      currentLocation,
+      adventure,
+      player,
+      ui,
+      vfx,
+      blaze,
+      fight,
+      stealth,
+      soundState,
+      renderCounts,
+      gear,
+      graphics,
+      keys,
+      saved,
+    };
     for (const [k, obj] of Object.entries(boxes)) {
       for (const f of Object.keys(obj)) if (!(f in keep[k])) delete obj[f];
       Object.assign(obj, keep[k]);
     }
-    clock.time = keep.time;
-    MTYPES['lord'] = keep.lord;
-    MTYPES['X'] = keep.X;
-    msgs.length = 0;
-    msgs.push(...keep.msgs);
+    clock.gameTimeSeconds = keep.time;
+    MONSTER_TYPES['lord'] = keep.lord;
+    MONSTER_TYPES['X'] = keep.X;
+    logMessages.length = 0;
+    logMessages.push(...keep.msgs);
     for (const [k, fs] of keptTypes)
       for (const [f, d] of fs) {
-        if (d) Object.defineProperty(MTYPES[k], f, d);
-        else delete MTYPES[k][f];
+        if (d) Object.defineProperty(MONSTER_TYPES[k], f, d);
+        else delete MONSTER_TYPES[k][f];
       }
   }
   return out;
 }
 
-/** 記録を1つの文字列にする（step.test.mjs が指紋を取る） */
 export const stepText = (all) =>
   all
     .map((c) =>

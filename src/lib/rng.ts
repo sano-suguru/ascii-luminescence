@@ -1,5 +1,3 @@
-// 乱数と小さな道具。
-
 /** シードで決まる乱数（0 以上 1 未満）を返す関数を作る。同じシードなら、いつも同じ並びになる */
 export const mulberry32 = (seed: number): (() => number) => mulberryOn({ a: seed });
 /** mulberry32 の、どこまで引いたかを s.a に持つ物（s.a を覚えておけば、同じ所から引き直せる） */

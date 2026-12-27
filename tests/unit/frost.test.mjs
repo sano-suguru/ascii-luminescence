@@ -1,22 +1,20 @@
-// 凍る見た目の決まり：冷えを付ける処理（src/lib/ground.ts の chillMob）、凍らせた水の氷の文字とひび（src/lib/fx.ts の drawFrozen・iceCrackKey）。
-// 置いた文字は、置いた文字の配列（src/lib/particles.ts の dPar）から読む。
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ICE_CRACK, ICE_N, drawFrozen, iceCrackKey } from '../../src/lib/fx.ts';
-import { G } from '../../src/lib/glyphs.ts';
+import { glyphIndex } from '../../src/lib/glyphs.ts';
 import { chillMob } from '../../src/lib/ground.ts';
-import { dPar } from '../../src/lib/particles.ts';
-import { blaze, buf, here, player } from '../../src/lib/state.ts';
-import { MW, NCELL } from '../../src/lib/world.ts';
+import { glyphParams } from '../../src/lib/particles.ts';
+import { blaze, renderCounts, currentLocation, player } from '../../src/lib/state.ts';
+import { MAP_WIDTH, CELL_COUNT } from '../../src/lib/world.ts';
 
 /** 今までに置いた文字の番号の並び */
-const placed = () => Array.from({ length: buf.dn }, (_, k) => dPar[k * 4]);
-const count = (g) => placed().filter((v) => v === G(g)).length;
+const placed = () => Array.from({ length: renderCounts.dynamicGlyphCount }, (_, k) => glyphParams[k * 4]);
+const count = (g) => placed().filter((v) => v === glyphIndex(g)).length;
 
 beforeEach(() => {
-  buf.dn = 0;
-  here.D = { surface: new Uint8Array(NCELL), liquid: new Uint8Array(NCELL) };
-  blaze.cellFlag = new Uint8Array(NCELL);
-  blaze.burnt = new Uint8Array(NCELL);
+  renderCounts.dynamicGlyphCount = 0;
+  currentLocation.level = { surface: new Uint8Array(CELL_COUNT), liquid: new Uint8Array(CELL_COUNT) };
+  blaze.cellFlag = new Uint8Array(CELL_COUNT);
+  blaze.burnt = new Uint8Array(CELL_COUNT);
 });
 
 describe('冷えを付ける（chillMob）', () => {
@@ -34,8 +32,8 @@ describe('冷えを付ける（chillMob）', () => {
 
 describe('凍らせた水（drawFrozen・iceCrackKey）', () => {
   // 2×2 マスの凍らせた水（左上のマスの番号 i0）
-  const i0 = 20 * MW + 20,
-    block = [i0, i0 + 1, i0 + MW, i0 + MW + 1];
+  const i0 = 20 * MAP_WIDTH + 20,
+    block = [i0, i0 + 1, i0 + MAP_WIDTH, i0 + MAP_WIDTH + 1];
   const freeze = (t) => {
     blaze.frozen = new Map(block.map((i) => [i, { t, liq: 1, surf: 0 }]));
     player.x = 41;
@@ -45,14 +43,14 @@ describe('凍らせた水（drawFrozen・iceCrackKey）', () => {
   it('1マスに ICE_N×ICE_N の文字を床に寝かせて置き、水と同じ = は使わない', () => {
     freeze(25);
     drawFrozen(0);
-    expect(buf.dn).toBe(block.length * ICE_N * ICE_N);
+    expect(renderCounts.dynamicGlyphCount).toBe(block.length * ICE_N * ICE_N);
     expect(count('=')).toBe(0);
-    expect(count('#') + count('+')).toBe(buf.dn);
-    expect(placed().every((_, k) => dPar[k * 4 + 2] === 1)).toBe(true);
+    expect(count('#') + count('+')).toBe(renderCounts.dynamicGlyphCount);
+    expect(placed().every((_, k) => glyphParams[k * 4 + 2] === 1)).toBe(true);
   });
   it('残りが ICE_CRACK 秒より長い間は、ひびが無い', () => {
     for (const t of [25, 15, ICE_CRACK]) {
-      buf.dn = 0;
+      renderCounts.dynamicGlyphCount = 0;
       freeze(t);
       drawFrozen(0);
       expect(cracks()).toBe(0);
@@ -63,7 +61,7 @@ describe('凍らせた水（drawFrozen・iceCrackKey）', () => {
       edge = 4 * N - 4; // 2×2 マスの外周の文字
     let prev = 0;
     for (const t of [9, 7.5, 6, 5, 4, 2, 1, 0.01]) {
-      buf.dn = 0;
+      renderCounts.dynamicGlyphCount = 0;
       freeze(t);
       drawFrozen(0);
       const n = cracks(),
@@ -82,8 +80,8 @@ describe('凍らせた水（drawFrozen・iceCrackKey）', () => {
     for (const i of block)
       for (let a = 0; a < ICE_N; a++)
         for (let b = 0; b < ICE_N; b++) {
-          const x = (i % MW) - 20,
-            z = Math.floor(i / MW) - 20,
+          const x = (i % MAP_WIDTH) - 20,
+            z = Math.floor(i / MAP_WIDTH) - 20,
             outer = (x === 0 && a === 0) || (x === 1 && a === ICE_N - 1) || (z === 0 && b === 0) || (z === 1 && b === ICE_N - 1),
             k = iceCrackKey(i, a, b);
           expect(k).toBeGreaterThanOrEqual(0);
@@ -92,7 +90,7 @@ describe('凍らせた水（drawFrozen・iceCrackKey）', () => {
         }
   });
   it('行の端のマスの横は、隣の行に凍ったマスがあっても、縁と見る', () => {
-    const left = 21 * MW,
+    const left = 21 * MAP_WIDTH,
       prevEnd = left - 1; // 前の行の右の端
     blaze.frozen = new Map([left, prevEnd].map((i) => [i, { t: 25, liq: 1, surf: 0 }]));
     expect(iceCrackKey(left, 0, 1)).toBeLessThan(0.5);
@@ -102,6 +100,6 @@ describe('凍らせた水（drawFrozen・iceCrackKey）', () => {
     freeze(25);
     player.x = 41 + 40;
     drawFrozen(0);
-    expect(buf.dn).toBe(0);
+    expect(renderCounts.dynamicGlyphCount).toBe(0);
   });
 });

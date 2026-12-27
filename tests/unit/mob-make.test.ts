@@ -1,10 +1,7 @@
-// 生き物を作る makeMonster（src/lib/monsters.ts）の単体テスト：形を作る時に見た目の乱数を引く回数が変わっても（形を作り直した時）、
-// 遊びに効く初めの値（向き・待つ秒・位相・水面に出る間・攻撃の間・体力など）は変わらないか。
-// 形を作る buildForm を、乱数を余分に引く物に差し替えて比べる。差し替えが効いていることは、形が変わることで確かめる。
 import { describe, expect, it, vi } from 'vitest';
-import { MTYPES } from '../../src/lib/creatures.ts';
+import { MONSTER_TYPES } from '../../src/lib/creatures.ts';
 import { makeMonster } from '../../src/lib/monsters.ts';
-import { mr } from '../../src/lib/random.ts';
+import { visualRandom } from '../../src/lib/random.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 
 const extra = vi.hoisted(() => ({ n: 0 }));
@@ -13,7 +10,7 @@ vi.mock('../../src/lib/bodies/build.ts', async (importOriginal) => {
   return {
     ...real,
     buildForm: (...a: Parameters<typeof real.buildForm>) => {
-      for (let i = 0; i < extra.n; i++) mr();
+      for (let i = 0; i < extra.n; i++) visualRandom();
       return real.buildForm(...a);
     },
   };
@@ -36,7 +33,7 @@ const play = (m: ReturnType<typeof makeMonster>) => {
 };
 
 describe('makeMonster', () => {
-  const keys = Object.keys(MTYPES);
+  const keys = Object.keys(MONSTER_TYPES);
   it('形を作る時に乱数を余分に引いても、遊びに効く初めの値は変わらない（全部の種類）', () => {
     expect(keys.length).toBeGreaterThan(30);
     for (const key of keys) expect([key, play(make(key, 7))]).toEqual([key, play(make(key, 0))]);

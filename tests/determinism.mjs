@@ -1,15 +1,5 @@
 #!/usr/bin/env node
-// 同じ結果になるかのテスト：同じシードで2回、同じ手順を踏み、ゲームの状態（__test.state）が一致するか。
-// 違うシードでは違う結果になることも確かめる（何も動いていないのに「一致」するのを防ぐ）。
-// もう1つ：シードだけの指定（seed=）で開いても、タイトルの裏の階と、そのまま入った階が、シードどおりか。
-// もう1つ：見た目の乱数（Math.random）を余分に進めても、遊びの中身（階に入った時に眠っている生き物・祭壇の中身・レベルアップの選択肢・
-// 開ける枠が無い時の代わりのルーン・宝物庫の番人の場所）と、生き物の形と初めの値（階の生き物・途中で呼び出した生き物・宝物庫の番人）は変わらないか。
-// これらは出来事ごとの乱数（keyedRand）や、生き物ごとの見た目の乱数の並び（makeMonster）で決めるので、粒子を1つ足すような見た目だけの変更では変わらないはず。
-// それと、世界を組み立てる間（buildWorld。像の形を作る所も）は、見た目の乱数 mr() を引かないか（__test.worldDraws）。
-// もう1つ：tick の段の終わりごとに見た目の乱数を余分に引いても（__test.tickNoise）、tick の外で余分に引いても、戦いと生き物の動き・伝言・画面写真が変わらないか。
-// tick は段ごと・生き物ごとに、鍵の並び（keyedRand）を読むので、ある段で引く回数が変わっても、後の段と次の tick は変わらないはず（src/lib/loop.ts の inPhase）。
-// もう1つ：描くだけの段（手元の武器 hands・振った線 swing・生き物の描画 mob draw）を止めても（__test.skipPhase）、戦いと生き物の動き・伝言が変わらないか
-// （画面写真は、止めた物が描かれないので比べない）。止めた段の分の乱数を引かなくなっても、ほかの段は自分の並びを読むので、変わらないはず。
+// 何も動いていないのに「一致」するのを防ぐため、別のシードでも試す。
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 import { withBrowser, newPage, openTest, advance, frames, nearAltar } from './lib.mjs';
@@ -83,7 +73,7 @@ const contents = async (pg, extra) => {
     return __test.mobLooks(n0).join(' ');
   });
   await burn(pg, extra);
-  // 世界を組み立てる間に、見た目の乱数 mr() を引く回数（0回のはず。シード 202 の深さ7は、像が5か所ある）。組み立て直すので、このページの最後に
+  // 世界を組み立てる間に、見た目の乱数 を引く回数（0回のはず。シード 202 の深さ7は、像が5か所ある）。組み立て直すので、このページの最後に
   const world = await pg.evaluate(() => {
     dbg.go(7);
     return __test.worldDraws();
@@ -207,11 +197,11 @@ if (!runs[0].monsters.length) {
     fail = true;
     console.log(`✗ 遊びの中身が集まっていない：${empty.join('・')}`, A);
   }
-  // 世界を組み立てる間は、見た目の乱数 mr() を引かない（像の形は、像ごとの並びで作る）
+  // 世界を組み立てる間は、見た目の乱数 を引かない（像の形は、像ごとの並びで作る）
   if (looks.some((L) => !L.world.startsWith('0回'))) {
     fail = true;
-    console.log(`✗ 世界を組み立てる間に、見た目の乱数 mr() を引いた：${looks.map((L) => L.world).join(' / ')}`);
-  } else console.log(`✓ 世界を組み立てる間に、見た目の乱数 mr() を引かない（${A.world.split(' ')[1]}）`);
+    console.log(`✗ 世界を組み立てる間に、見た目の乱数 を引いた：${looks.map((L) => L.world).join(' / ')}`);
+  } else console.log(`✓ 世界を組み立てる間に、見た目の乱数 を引かない（${A.world.split(' ')[1]}）`);
   const diff = Object.keys(A).filter((k) => A[k] !== B[k]);
   if (diff.length) {
     fail = true;

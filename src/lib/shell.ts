@@ -1,5 +1,4 @@
-// アプリ版（Electron。app/）の窓口：終了・全画面と窓・前面から外れた時の一時停止・保存を書けない時の知らせ。
-// アプリの側（app/preload.cjs）が window.alApp を用意する。Web 版には無いので、appShell() は null になり、どの行も出ない。
+// window.alApp は Electron の preload.cjs が用意する。Web 版でも同じゲームを読み込むため、存在を前提にしない。
 import { say } from './lang.ts';
 import { msg } from './log.ts';
 import { ui } from './state.ts';

@@ -1,10 +1,7 @@
-// 層・テーマ・特別な階・支道と異界の中身・地形・群れ。
-// 迷宮の生成が読む表と、層・支道・階の大きさを決める小さな関数（stratumOf・branchAtDepth・levelDims）。
-// 生き物の表 MTYPES は src/lib/creatures.ts。
 import { lookup, nth } from './array.ts';
 import type { Color } from './color.ts';
 import { clamp } from './rng.ts';
-import { BRANCHES, MH, MW } from './world.ts';
+import { BRANCHES, MAP_HEIGHT, MAP_WIDTH } from './world.ts';
 
 /** 部屋や洞窟のテーマ（灯りの色・備品・入った時の言葉。洞窟は地形 BIOMES） */
 export interface Theme {
@@ -41,7 +38,7 @@ export interface Stratum {
   freeze?: boolean;
   fall?: string;
 }
-/** 群れ（strata.ts の HORDES の1つ）：頭の生き物 lead と、ついてくる生き物 [種類, 最少, 最多]、出る深さ d、重み w */
+/** 群れ：頭の生き物 lead と、ついてくる生き物 [種類, 最少, 最多]、出る深さ d、重み w */
 export interface Horde {
   lead: string;
   fol: [string, number, number][];
@@ -229,11 +226,11 @@ export interface PlaceKind {
 export function levelDims(st: { k: string; special?: boolean; realm?: boolean }, d: number, place: PlaceKind): [number, number] {
   if (st.k === 'bigroom' && !place.showroom) return [56, 34];
   if (st.k === 'fortress') return [56, 36];
-  if (place.realm || st.special || st.realm) return [MW, MH];
+  if (place.realm || st.special || st.realm) return [MAP_WIDTH, MAP_HEIGHT];
   if (place.branch) return [46, 32];
   const k = st.k;
-  let w = MW,
-    h = MH;
+  let w = MAP_WIDTH,
+    h = MAP_HEIGHT;
   if (k === 'maze') {
     if (d <= 1) {
       w = 40;
@@ -253,7 +250,7 @@ export function levelDims(st: { k: string; special?: boolean; realm?: boolean },
     w = 52;
     h = 36;
   }
-  return [Math.min(MW, w), Math.min(MH, h)];
+  return [Math.min(MAP_WIDTH, w), Math.min(MAP_HEIGHT, h)];
 }
 /** 地形（湖・茸の森・裂け目 など）。迷宮の中の大きな場所の種類 */
 export const BIOMES = {

@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-// パッドだけで遊べるか（src/lib/gamepad.ts・padnav.ts）：まねのパッド（tools/pad.mjs）だけを使い、キーボード・マウス・指には触れずに、
-// タイトルから設定・解放・図鑑・試しの間へ行って戻り、迷宮に入り、歩く・見回す・走る・転がる・溜めて放つ、装備・祭壇・レベルアップ・メニュー・結果の画面を、開いて、選んで、閉じる。
-// ボタンの表示が最後に使った物に合うか、先に押した引き金が無駄にならないか、パッドが外れたら止まるかも見る。
 // 本物のパッドの手触りと振動は、ここでは分からない（頼んだ振動の強さと長さだけを見る）。
 import { PAD, padInit } from '../tools/pad.mjs';
 import { withBrowser, newPage, openTest, advance, frames, nearAltar } from './lib.mjs';

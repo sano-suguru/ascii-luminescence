@@ -1,5 +1,3 @@
-// 結果の画面：死んだ時と勝った時の画面に出す場所・伝承・墓に遺す物、勝った時の画面。
-// 状態の入れ物 adv・saved・here・gear・ui（墓に遺せる物と選んでいる物）に頼る。
 import { lookup, must, nth } from './array.ts';
 import { sChime, sRumble } from './audio.ts';
 import { css } from './color.ts';
@@ -8,10 +6,10 @@ import { getLegend } from './legend.ts';
 import { LEGEND_KINDS, LEGEND_ORDER } from './names.ts';
 import { padKey } from './padset.ts';
 import { UNLOCKS } from './progress.ts';
-import { RUNE_DEF, type Rune, serRune, thingLabel } from './runes.ts';
+import { RUNE_DEF, type Rune, serializeRune, thingLabel } from './runes.ts';
 import { saveMeta } from './save.ts';
 import { clamp } from './rng.ts';
-import { adv, clock, fight, gear, here, keys, player, saved, ui, vfx } from './state.ts';
+import { elapsedRunSeconds, adventure, fight, gear, currentLocation, keys, player, saved, ui, vfx } from './state.ts';
 import { dropRun } from './runsave.ts';
 import { placeLabel } from './status.ts';
 import { STRATA } from './strata.ts';
@@ -31,8 +29,8 @@ export interface LoreResult {
 export function resultPlace(): string {
   const pl = placeLabel();
   return /^[0-9]+$/.test(String(pl).trim())
-    ? say`深度${here.depth}（${(here.D && here.D.stratum && here.D.stratum.name) || ''}）`
-    : say`${pl}（深度${here.depth}）`;
+    ? say`深度${currentLocation.depth}（${(currentLocation.level && currentLocation.level.stratum && currentLocation.level.stratum.name) || ''}）`
+    : say`${pl}（深度${currentLocation.depth}）`;
 }
 /** この探索で得る伝承（届いた深さ・倒した主・最深部へ持ち帰った伝説の物・王の影に勝った・上がったレベル・新しく記した反応・初めて会った忘れられた獣。試練で倍になる） */
 export function runLore(victory: boolean): LoreResult {
@@ -41,31 +39,31 @@ export function runLore(victory: boolean): LoreResult {
     add = (lab: string, n: string, v: number) => {
       if (v > 0) parts.push([lab, n, v]);
     },
-    md = (adv.runStats && adv.runStats.maxDepth) || here.depth;
+    md = (adventure.runStats && adventure.runStats.maxDepth) || currentLocation.depth;
   add(say('到達した深さ'), say`深度${md}`, md * 2);
-  const lords = adv.runState.lordsDone ? adv.runState.lordsDone.size : 0;
+  const lords = adventure.runState.lordsDone ? adventure.runState.lordsDone.size : 0;
   add(say('倒した支道の主'), say`${lords}体`, lords * 8);
   const pl = L && md >= FINAL_DEPTH ? L.have.size : 0;
   add(say('最深部へ持ち帰った伝説の物'), say`${pl}つ`, pl * 6); // only those brought to the bottom
   if (victory) add(say('王の影に勝った'), '', 30);
-  const lg = Math.max(0, (adv.lvl.n || 1) - 1);
+  const lg = Math.max(0, (adventure.progress.n || 1) - 1);
   add(say('上がったレベル'), say`${lg}つ`, lg);
-  const nb = Math.max(0, saved.BOOK.size - ((adv.runStats && adv.runStats.book0) || 0));
+  const nb = Math.max(0, saved.knownReactions.size - (adventure.runStats?.initialReactionCount ?? 0));
   add(say('新しく記した反応'), say`${nb}つ`, nb * 3);
-  const nbe = (adv.runStats && adv.runStats.beastsNew) || 0;
+  const nbe = (adventure.runStats && adventure.runStats.beastsNew) || 0;
   add(say('初めて出会った忘れられた獣'), say`${nbe}体`, nbe * 4);
   const base = parts.reduce((a, p) => a + p[2], 0),
-    mult = 1 + 0.25 * adv.runTrials.length;
+    mult = 1 + 0.25 * adventure.runTrials.length;
   return { parts, base, mult, total: Math.round(base * mult) };
 }
 /** 伝承を受け取る（探索で一度だけ。図鑑では受け取らない。2度目からは前の答え） */
 export function awardLore(victory: boolean): LoreResult | null {
-  if (!adv.runStats || ui.gallery) return null;
-  if (adv.runStats.loreRes) return adv.runStats.loreRes;
+  if (!adventure.runStats || ui.gallery) return null;
+  if (adventure.runStats.loreRes) return adventure.runStats.loreRes;
   const R = runLore(victory);
-  saved.META.lore = (saved.META.lore || 0) + R.total;
+  saved.progress.lore = (saved.progress.lore || 0) + R.total;
   saveMeta();
-  adv.runStats.loreRes = R;
+  adventure.runStats.loreRes = R;
   return R;
 }
 /** 結果の画面の、残ったもの（伝承）の行（f は枠の文字を包む関数） */
@@ -73,13 +71,13 @@ export function loreRows(R: LoreResult | null, f: (t: string) => string): string
   if (!R) return [];
   const rows = [
     say`${f('|')}  <b>残ったもの</b>`,
-    say`${f('|')}    <b class="got">伝承 +${R.total}</b>　<span class="lab">これまでの合計 ${saved.META.lore ?? 0}</span>`,
+    say`${f('|')}    <b class="got">伝承 +${R.total}</b>　<span class="lab">これまでの合計 ${saved.progress.lore ?? 0}</span>`,
   ];
   for (const [lab, n, v] of R.parts)
     rows.push(`${f('|')}      <span class="lab">${padTo(lab + (n ? say`（${n}）` : ''), 34)}${String(v).padStart(4)}</span>`);
   if (R.mult > 1)
     rows.push(
-      `${f('|')}      <span class="lab">${padTo(say`試練（${adv.runTrials.map((k) => lookup({ dusk: say('薄明'), fury: say('猛り') }, k)).join(say('・'))}）`, 34)}×${R.mult.toFixed(2)}</span>`,
+      `${f('|')}      <span class="lab">${padTo(say`試練（${adventure.runTrials.map((k) => lookup({ dusk: say('薄明'), fury: say('猛り') }, k)).join(say('・'))}）`, 34)}×${R.mult.toFixed(2)}</span>`,
     );
   return rows;
 }
@@ -125,15 +123,15 @@ export const graveFirst = (list: readonly Rune[]): number => list.findIndex((ru)
 /** 選んだ墓を記録する（勝った時は記録しない。遺さない時は墓を消す） */
 export function saveGrave(): void {
   // 「同じ世界」では、墓を作らず、前の墓もそのまま次のふだんの探索に残す（墓は迷宮に物を足すので、人によって迷宮が変わる）
-  if (adv.won || adv.week !== undefined || !ui.graveCands) return;
+  if (adventure.won || adventure.week !== undefined || !ui.graveCands) return;
   const ru = ui.graveSel > 0 ? nth(ui.graveCands, ui.graveSel - 1) : null;
-  saved.META.grave = ru
+  saved.progress.grave = ru
     ? {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- 層が見つからない時の空の物（欄を読むための型だけ）
-        k: (STRATA.find((st) => here.depth >= st.from && here.depth <= st.to) || ({} as { k?: string })).k || '',
-        depth: here.depth,
-        cause: adv.runStats.cause || '',
-        item: serRune(ru),
+        k: (STRATA.find((st) => currentLocation.depth >= st.from && currentLocation.depth <= st.to) || ({} as { k?: string })).k || '',
+        depth: currentLocation.depth,
+        cause: adventure.runStats.cause || '',
+        item: serializeRune(ru),
       }
     : null;
   saveMeta();
@@ -148,21 +146,21 @@ export function graveRows(f: (t: string) => string): string[] {
   ui.graveCands.forEach((ru, i) => rows.push(opt(i + 1, clipHtml(thingLabel(ru), 48))));
   return rows;
 }
-/** ［新しい探索へ］と［タイトルに戻る］のボタン（頭に、キーかパッドのボタンの名前。指の時は押すだけなので付けない。［タイトルに戻る］を受け取るのは src/lib/input.ts） */
+/** タッチ操作ではキーやボタン名を省く。 */
 export const newRunButton = (): string =>
-  `<span class="go"><button class="row" id="newRunB">${byInput('<b>[Enter]</b> ', '', `<b>[${padKey('A')}]</b> `)}${adv.week === undefined ? say('新しい探索へ') : say('もう一度、同じ世界へ')}</button>    <button class="row" id="toTitleB">${say('タイトルに戻る')}</button></span>`;
+  `<span class="go"><button class="row" id="newRunB">${byInput('<b>[Enter]</b> ', '', `<b>[${padKey('A')}]</b> `)}${adventure.week === undefined ? say('新しい探索へ') : say('もう一度、同じ世界へ')}</button>    <button class="row" id="toTitleB">${say('タイトルに戻る')}</button></span>`;
 /**
  * 王の影 m を倒した瞬間（倒れた後に、残った炎や毒で倒れた時は、勝ちにしない）：勝ちを決めて、伝承を受け取り、途中の保存を消す（この後の見せ場の途中で閉じても、失わない）。
- * 長く止めて重く揺らし、見せ場を始める（src/lib/ending.ts。その終わりに victory を呼ぶ）
+ * 演出が終わるまで勝利画面を出さない。
  */
 export function winRun(m: { x: number; z: number }): void {
-  if (adv.won || adv.dead) return;
-  adv.won = true;
+  if (adventure.won || adventure.dead) return;
+  adventure.won = true;
   dropRun();
   awardLore(true);
-  if (here.finalSt) here.finalSt.won = { x: m.x, z: m.z, t: 0 };
+  if (currentLocation.finalEncounter) currentLocation.finalEncounter.won = { x: m.x, z: m.z, t: 0 };
   // 裂け目へ落ちる途中なら、落ちずに、暗くなった所から明るく戻す
-  if (here.trans?.phase === 'out') here.trans = { phase: 'in', t: here.fade * 1.3 };
+  if (currentLocation.transition?.phase === 'out') currentLocation.transition = { phase: 'in', t: currentLocation.fade * 1.3 };
   player.fall = false;
   fight.hitStopUntil = performance.now() + 420;
   vfx.shake = Math.max(vfx.shake, 0.8);
@@ -172,13 +170,13 @@ export function winRun(m: { x: number; z: number }): void {
 }
 /** 勝った（王の影を倒した）時の画面（死んだ時の画面と同じ所に、明るく。墓は遺さない） */
 export function victory(): void {
-  if (adv.dead) return;
-  adv.dead = true;
+  if (adventure.dead) return;
+  adventure.dead = true;
   keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = false;
   const el = document.getElementById('death');
   if (!el) return;
   const L = getLegend();
-  const secs = Math.floor(clock.time - adv.runStats.t0),
+  const secs = Math.floor(elapsedRunSeconds()),
     mm = Math.floor(secs / 60),
     ss = String(secs % 60).padStart(2, '0'),
     f = (t: string) => `<span class="f">${t}</span>`;
@@ -195,13 +193,13 @@ export function victory(): void {
           `${f('|')}  <b style="color:${css(lookup(LEGEND_KINDS, k).col)}">${lookup(LEGEND_KINDS, k).ch}</b> ${sayTitle(lookup(must(L, '伝説の物').items, k).name)}`,
       ),
       f('|'),
-      say`${f('|')}  Lv${adv.lvl.n}　倒した敵 ${adv.runStats.kills}　時間 ${mm}:${ss}　シード ${adv.runSeed}`,
+      say`${f('|')}  Lv${adventure.progress.n}　倒した敵 ${adventure.runStats.kills}　時間 ${mm}:${ss}　シード ${adventure.runSeed}`,
       f('|'),
       ...loreRows(R, f),
       ...unlockRows(f),
       f('|'),
-      say`${f('|')}  ${must(adv.HIST).civ.name}の地の底に、ひとつの灯りがともった。`,
-      ...(adv.week === undefined && adv.runTrials.length < 2
+      say`${f('|')}  ${must(adventure.history).civ.name}の地の底に、ひとつの灯りがともった。`,
+      ...(adventure.week === undefined && adventure.runTrials.length < 2
         ? [`${f('|')}  <span class="lab">${say('さらに深い闇には、タイトルの［試練］をつけて挑める。')}</span>`]
         : []),
       f('|'),
@@ -221,12 +219,12 @@ export function victory(): void {
   for (let k = 0; k < 3; k++) setTimeout(() => sChime(player.x, player.z, 0.5), k * 380);
 }
 /**
- * 結果の画面から新しい探索へ（［新しい探索へ］・Enter・R）：結果の画面を消し、暗くして、真っ暗になった時に newRun する（src/lib/loop.ts の tick。newRun は src/lib/levels.ts）。
+ * 次の迷宮の生成は暗転が完了するまで待つ。
  * 新しい階を作るのは重く、スマホでは何百ミリ秒も止まるので、止まるのを真っ暗な間にする。階を移る途中なら、今の暗さから続けて暗くする
  */
 export function startNewRun(): void {
-  if (here.trans?.run) return;
+  if (currentLocation.transition?.run) return;
   const el = document.getElementById('death');
   if (el) el.classList.remove('show', 'won');
-  here.trans = { phase: 'out', t: clamp((1 - here.fade) * 0.8, 0, 0.8), run: true };
+  currentLocation.transition = { phase: 'out', t: clamp((1 - currentLocation.fade) * 0.8, 0, 0.8), run: true };
 }

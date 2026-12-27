@@ -1,6 +1,4 @@
-// 最期の跡を覚えておく所（「同じ世界」の時だけ）。足どりと、放った攻撃・爆発・受けた傷・倒した敵の、直前の数秒だけを持ち、倒れた時に tracePack で送る形にする。
-// 書くのは src/lib/combat.ts（放つ castNow・爆発 boom と orbBurst・傷 hurtPlayer・倒した onKilledBy）と、足どりを書く src/lib/echo.ts。遊びと乱数には触らない。
-import { adv, clock, player } from './state.ts';
+import { adventure, clock, player } from './state.ts';
 import { ACT, STEP_SEC, TRACE_SEC, type Trace } from './wire.ts';
 
 interface Step {
@@ -26,8 +24,8 @@ export function traceReset(): void {
 /** 足どりを1つ書く（STEP_SEC ごと） */
 export function traceStep(): void {
   const last = steps[steps.length - 1];
-  if (last && clock.time - last.t < STEP_SEC) return;
-  steps.push({ t: clock.time, x: player.x, z: player.z });
+  if (last && clock.gameTimeSeconds - last.t < STEP_SEC) return;
+  steps.push({ t: clock.gameTimeSeconds, x: player.x, z: player.z });
   if (steps.length > TRACE_SEC / STEP_SEC) steps.shift();
 }
 /** 色（0 から 1 ほど）を 12 ビットにする */
@@ -42,14 +40,14 @@ export function traceAct(
   z2 = z,
   c: readonly number[] | null | undefined = null,
 ): void {
-  if (adv.week === undefined || adv.dead) return;
-  acts.push({ t: clock.time, k: ACT[kind], x, z, x2, z2, c: col12(c) });
+  if (adventure.week === undefined || adventure.dead) return;
+  acts.push({ t: clock.gameTimeSeconds, k: ACT[kind], x, z, x2, z2, c: col12(c) });
   if (acts.length > ACTS_MAX) acts.shift();
 }
 /** 今までの跡を、送る形にする（時刻は、今から何秒前か） */
 export function tracePack(): Trace {
   const u = (v: number): number => Math.max(0, Math.min(2000, Math.round(v * 10))),
-    now = clock.time;
+    now = clock.gameTimeSeconds;
   return {
     p: steps.flatMap((s) => [u(s.x), u(s.z)]),
     a: acts

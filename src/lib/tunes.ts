@@ -1,7 +1,4 @@
-// 音楽の曲の表：場面ごとの主題・和音・拍子・速さ・楽器・伴奏の型と、どの場所でどの場面を鳴らすか（TUNE_OF）。
-// 鳴らす仕組みは src/lib/music.ts。主題は手で書いた物で、変奏だけを鳴らす時に付ける。
-// 主題を書き換えたら、単体テスト tunes.test.ts（小節ごとの拍の合計・全部の場所に場面があるか）を走らせる。
-
+// 主題は手で書き、演奏時の変化は変奏に限る。
 /** 音階（主音からの半音） */
 const AEOL = [0, 2, 3, 5, 7, 8, 10],
   DOR = [0, 2, 3, 5, 7, 9, 10],
@@ -38,11 +35,11 @@ export interface Tune {
   rub: number;
   /** 旋律の主音の、root からの高さ（半音） */
   melBase: number;
-  /** 旋律の楽器（src/lib/music.ts の INST の名前） */
+  /** 旋律の楽器（INST の名前） */
   lead: string;
-  /** 伴奏の型（src/lib/music.ts の ACC の名前） */
+  /** 伴奏の型（ACC の名前） */
   acc: string | null;
-  /** 低音と軽い刻みの型（src/lib/music.ts の GROOVE の名前） */
+  /** 低音と軽い刻みの型（GROOVE の名前） */
   groove: string | null;
   pad: PadShape;
   /** 響きの長さ（低い音・高い音の秒）と量 */
@@ -50,7 +47,7 @@ export interface Tune {
   wet: number;
   /** 旋律のこだまの量 */
   echo: number;
-  /** 目印の音（src/lib/music.ts の SIG の名前）と、鳴らす間（秒） */
+  /** 目印の音（SIG の名前）と、鳴らす間（秒） */
   sig: string | null;
   sigEvery: [number, number];
   /** 和音の持続音の明るさ（濾す高さ）と、偶数倍音の弱さ */
@@ -859,7 +856,7 @@ export const TUNES: Tune[] = [
 ];
 
 /**
- * 場所（層・特別な階・支道・異界の名前。src/lib/strata.ts の name）→ 鳴らす場面（TUNES の番号）。
+ * 場所（層・特別な階・支道・異界の名前）→ 鳴らす場面（TUNES の番号）。
  * 似た場所は、1つの曲を分け合う。場所を足したら、ここにも足す（単体テストが、全部の場所にあるかを確かめる）
  */
 export const TUNE_OF: Record<string, number> = {

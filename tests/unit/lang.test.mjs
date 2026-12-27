@@ -1,6 +1,3 @@
-// 言葉（src/lib/lang.ts）と英語の表（src/lib/lang/en.ts）：ゲームの中の日本語の文を全部拾い、表に英語があるかを調べる（無ければ、その文を挙げて落とす）。
-// 差し込む所・印・使わなくなった文・英語に残った日本語と、保存から読んだ文の引き直し、名前のローマ字、端末の言葉も確かめる。
-// 実際の画面に日本語が残っていないかと、枠からはみ出さないかは tests/english.mjs。
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

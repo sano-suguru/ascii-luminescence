@@ -1,9 +1,3 @@
-// タイトルの画面（src/lib/intro.ts）・入力（src/lib/input.ts）・開発用の命令（src/lib/debug.ts）の単体テスト。
-// 指紋は、intro-cases.mjs の場合の結果。
-// ここで確かめない処理は、下の vi.mock で、呼んだ時の記録（globalThis.__alMock.log）だけ取る物にする（返す値は __alMock.ret）。
-// 動きを意図して変えた時や、場合の入力を変えた時は、変わり方を確かめてから作り直す（何が変わったかは、コミットと PR に書く）。
-// 開発用の命令の場合は Node で本物の迷宮を生成するので、迷宮の生成を変えると、この指紋も変わる。
-// テストを .mjs で書くのは、偽の画面の部品を、本物の型に合わせられないため。
 import { describe, expect, it, vi } from 'vitest';
 import { dbg, dbgUrl, initDbg, setDbg } from '../../src/lib/debug.ts';
 import { initInput, initPointer, nextBuild, toggleMenu, togglePack } from '../../src/lib/input.ts';
@@ -117,13 +111,13 @@ vi.mock('../../src/lib/diag.ts', async (orig) => ({
 }));
 vi.mock('../../src/lib/save.ts', async (orig) => {
   const { saved } = await import('../../src/lib/state.ts');
-  return { ...(await orig()), saveMeta: rec('saveMeta', () => void M.log.push(['META', JSON.stringify(saved.META)])) };
+  return { ...(await orig()), saveMeta: rec('saveMeta', () => void M.log.push(['META', JSON.stringify(saved.progress)])) };
 });
 vi.mock('../../src/lib/combat.ts', async (orig) => {
-  const { here } = await import('../../src/lib/state.ts');
+  const { currentLocation } = await import('../../src/lib/state.ts');
   return {
     ...(await orig()),
-    damageMonster: (m, n, why) => (M.log.push(['damageMonster', here.monsters.indexOf(m), n, why]), (m.dead = true)),
+    damageMonster: (m, n, why) => (M.log.push(['damageMonster', currentLocation.monsters.indexOf(m), n, why]), (m.dead = true)),
     gainExp: rec('gainExp'),
     hurtPlayer: rec('hurtPlayer'),
   };

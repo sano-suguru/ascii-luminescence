@@ -1,5 +1,3 @@
-// 王の影の二つの姿の構え（src/lib/bodies/lastking.ts の lastPose・poseAt）の単体テスト：どの技も、溜めの間に体がはっきり動くか、技ごとに違う構えか、
-// 終わると元に戻るか。見た目の良し悪しは、画面写真で見る。
 import { describe, expect, it } from 'vitest';
 import {
   type Pose,
@@ -16,7 +14,7 @@ import {
   taintOf,
 } from '../../src/lib/bodies/lastking.ts';
 import type { Body } from '../../src/lib/bodies/kit.ts';
-import { MTYPES } from '../../src/lib/creatures.ts';
+import { MONSTER_TYPES } from '../../src/lib/creatures.ts';
 import { lookup, nth } from '../../src/lib/array.ts';
 import { MOVES, type Move } from '../../src/lib/moves.ts';
 
@@ -24,7 +22,7 @@ type Act = NonNullable<Posed['act']>;
 
 const FORMS = { final: { form: 'shadowking', make: shadowKingForm }, final2: { form: 'shadowbeast', make: shadowBeastForm } } as const;
 const mob = (form: string, act?: Act): Posed => ({
-  ty: { ...lookup(MTYPES, 'L'), form, boss: true },
+  ty: { ...lookup(MONSTER_TYPES, 'L'), form, boss: true },
   ph: 1,
   walk: 0,
   moving: 0,

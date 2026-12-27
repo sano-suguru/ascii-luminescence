@@ -1,50 +1,52 @@
-// テストの道具：階を移る処理（src/lib/levels.ts の newLevel・advance・checkEvents・die・newRun など）と、世界の組み立て（build.ts の buildWorld・setFog・updateWater）・
-// 火と出来事と塵の用意（ground.ts の initFire、particles.ts の initDust・respawnDust）を、たくさんの場合で呼び、結果を1つの文字列にまとめる。
-// F は関数をまとめた物。level.test.mjs が、この文字列の指紋を確かめる。
-// 階は Node で本物の迷宮を生成する（newLevel の中の generate）ので、迷宮の生成を変えると、この指紋も変わる。
-// 1つの場合では、探索を始め（newRun）、次の場所へ進む向き（下り・上り・支道・異界、押し返される最深部）と着く所を変えながら階を移り、
-// 階の中で、階段・支道・門・崩れた穴・封じられた階段を踏む場面と、死んで結果の画面のボタンを押す場面を通す。
-// three.js の物（場面・水面の絵・階の文字の部品）は Node でも本物を作り、描画する部品 renderer だけ偽物にする（したことを記録する）。
-// 書き換えた状態と、document・window・localStorage・performance・setTimeout・Math.random・音の乱数は、終わったら元に戻す。
 import { sndInit } from '../../src/lib/audio.ts';
 import { addLooks } from '../../src/lib/bodies/build.ts';
 import { resetGlyphWork } from '../../src/lib/build.ts';
-import { MTYPES } from '../../src/lib/creatures.ts';
+import { MONSTER_TYPES } from '../../src/lib/creatures.ts';
 import { getLegend } from '../../src/lib/legend.ts';
 import { setSoundRand } from '../../src/lib/random.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
-import { DUST_N } from '../../src/lib/shaders.ts';
+import { DUST_COUNT } from '../../src/lib/shaders.ts';
 import {
-  SND,
-  adv,
+  soundState,
+  adventure,
   blaze,
-  buf,
+  renderCounts,
   clock,
   dust,
   edge,
   fight,
   gear,
-  gfx,
-  here,
+  graphics,
+  currentLocation,
   hudInfo,
   keys,
   lantern,
-  msgs,
-  placeMem,
+  logMessages,
+  explorationByPlace,
   player,
   saved,
   stealth,
   ui,
   vfx,
 } from '../../src/lib/state.ts';
-import { T, fogCol } from '../../src/lib/three.ts';
-import { BRANCHES, CELL, FINAL_DEPTH, MH, MW, NCELL, REALMS, SF_HAY, TF, TP } from '../../src/lib/world.ts';
+import { THREE, fogCol } from '../../src/lib/three.ts';
+import {
+  BRANCHES,
+  CELL,
+  FINAL_DEPTH,
+  MAP_HEIGHT,
+  MAP_WIDTH,
+  CELL_COUNT,
+  REALMS,
+  SF_HAY,
+  TILE_FLOOR,
+  TILE_PILLAR,
+} from '../../src/lib/world.ts';
 import { fakeAudioClass } from './fake-audio.mjs';
 import { fakeCamera, fakeTimers, fakeUniforms, hashArr } from './fight-cases.mjs';
 import { plain, swapGlobals } from './ui-cases.mjs';
-import { VISUAL_KEYS, asPhase, stateFp } from './case-out.mjs';
+import { snapshotRunStats, VISUAL_KEYS, asPhase, stateFp } from './case-out.mjs';
 
-/** 確かめる関数の名前（場合が全部を呼ぶか、level.test.mjs が確かめる） */
 export const NAMES = [
   'placeKey',
   'advance',
@@ -98,7 +100,7 @@ const text = (v) =>
                   : k === 'ty' && x && typeof x === 'object'
                     ? (x.name ?? 'ty')
                     : k === 'leader' && x && typeof x === 'object'
-                      ? `#${here.monsters.indexOf(x)}`
+                      ? `#${currentLocation.monsters.indexOf(x)}`
                       : x,
   );
 const restore = (obj, copy) => {
@@ -109,62 +111,74 @@ const restore = (obj, copy) => {
 export async function levelCases(F, seeds, page) {
   const out = [];
   const keep = {
-    here: { ...here },
-    adv: { ...adv },
+    currentLocation: { ...currentLocation },
+    adventure: { ...adventure },
     player: { ...player },
     ui: { ...ui },
     vfx: { ...vfx },
     blaze: { ...blaze },
     fight: { ...fight },
     stealth: { ...stealth },
-    SND: { ...SND },
-    buf: { ...buf },
+    soundState: { ...soundState },
+    renderCounts: { ...renderCounts },
     gear: { ...gear },
-    gfx: { ...gfx },
+    graphics: { ...graphics },
     edge: { ...edge },
     lantern: { ...lantern },
     hudInfo: { ...hudInfo },
     keys: { ...keys },
     saved: { ...saved },
-    time: clock.time,
-    lord: MTYPES['lord'],
-    X: MTYPES['X'],
+    time: clock.gameTimeSeconds,
+    lord: MONSTER_TYPES['lord'],
+    X: MONSTER_TYPES['X'],
     random: Math.random,
     sound: setSoundRand(Math.random),
-    msgs: [...msgs],
-    mem: [...placeMem],
+    msgs: [...logMessages],
+    mem: [...explorationByPlace],
     fog: fogCol.clone(),
   };
   const LOOK_FIELDS = ['look', 'form', 'trail', 'col', 'lcol'],
-    keptTypes = Object.entries(MTYPES).map(([k, t]) => [k, LOOK_FIELDS.map((f) => [f, Object.getOwnPropertyDescriptor(t, f)])]);
+    keptTypes = Object.entries(MONSTER_TYPES).map(([k, t]) => [k, LOOK_FIELDS.map((f) => [f, Object.getOwnPropertyDescriptor(t, f)])]);
   addLooks();
   const alog = [],
     stored = [],
     rlog = [],
     timers = fakeTimers();
   let msgN = 0;
-  msgs.push = (...a) => (msgN++, Array.prototype.push.apply(msgs, a));
+  logMessages.push = (...a) => (msgN++, Array.prototype.push.apply(logMessages, a));
   const restoreGlobals = swapGlobals({
     document: page.document,
     window: { AudioContext: fakeAudioClass(alog, 'running') },
     localStorage: { setItem: (k, v) => stored.push([k, plain(v)]), getItem: () => null },
-    performance: { now: () => clock.time * 1000 },
+    performance: { now: () => clock.gameTimeSeconds * 1000 },
     setTimeout: timers.setTimeout,
     clearTimeout: timers.clearTimeout,
   });
   try {
     Math.random = mulberry32(2);
-    Object.assign(SND, { ctx: null, master: null, inp: null, wet: null, noise: null, on: true });
+    Object.assign(soundState, { ctx: null, master: null, input: null, wet: null, noise: null, on: true });
     sndInit();
     // three.js の物は、乱数を数える前に作る（作る時に Math.random を引く）
-    gfx.scene = new T.Scene();
-    gfx.staticMat = new T.ShaderMaterial();
-    gfx.occMat = new T.ShaderMaterial();
-    gfx.waterTex = new T.DataTexture(new Float32Array(NCELL * 4), MW, MH, T.RGBAFormat, T.FloatType);
-    gfx.waterLTex = new T.DataTexture(new Float32Array(NCELL * 4), MW, MH, T.RGBAFormat, T.FloatType);
-    gfx.renderer = { setClearColor: (c, a) => rlog.push([c.r, c.g, c.b, a]) };
-    gfx.chunks = [];
-    gfx.occMesh = null;
+    graphics.scene = new THREE.Scene();
+    graphics.staticMaterial = new THREE.ShaderMaterial();
+    graphics.occlusionMaterial = new THREE.ShaderMaterial();
+    graphics.waterTexture = new THREE.DataTexture(
+      new Float32Array(CELL_COUNT * 4),
+      MAP_WIDTH,
+      MAP_HEIGHT,
+      THREE.RGBAFormat,
+      THREE.FloatType,
+    );
+    graphics.waterLightTexture = new THREE.DataTexture(
+      new Float32Array(CELL_COUNT * 4),
+      MAP_WIDTH,
+      MAP_HEIGHT,
+      THREE.RGBAFormat,
+      THREE.FloatType,
+    );
+    graphics.renderer = { setClearColor: (c, a) => rlog.push([c.r, c.g, c.b, a]) };
+    graphics.chunks = [];
+    graphics.occlusionMesh = null;
     for (let s = 1; s <= seeds; s++) {
       const r = mulberry32(s * 16807 + 5),
         pick = (a) => a[Math.floor(r() * a.length)],
@@ -181,11 +195,11 @@ export async function levelCases(F, seeds, page) {
       stored.length = 0;
       alog.length = 0;
       rlog.length = 0;
-      msgs.length = 0;
-      placeMem.clear();
-      gfx.camera = fakeCamera();
-      gfx.U = { ...fakeUniforms(), uFogDen: { value: 0.05 } };
-      gfx.cellTex = { needsUpdate: false };
+      logMessages.length = 0;
+      explorationByPlace.clear();
+      graphics.camera = fakeCamera();
+      graphics.uniforms = { ...fakeUniforms(), uFogDen: { value: 0.05 } };
+      graphics.cellTexture = { needsUpdate: false };
       // 前の階の場所ごとの空気（分かれ道の明るさ・階段へ向かう道の暗さ）が残っている時も（新しい階は 1 から始める。場合の乱数を引かないように、場合の番号で選ぶ）
       vfx.ambK = [1, 1.25, 0.85][s % 3];
       Object.assign(ui, {
@@ -198,52 +212,66 @@ export async function levelCases(F, seeds, page) {
         hintSeq: 0,
       });
       edge.hint = 0;
-      here.lastStratum = null;
-      here.showroomGen = false;
-      saved.META = { lore: chance(0.5) ? 0 : Math.floor(r() * 100), spent: 0, unl: [], grave: null, trials: chance(0.3) ? ['dusk'] : [] };
-      saved.DEVALL = chance(0.5);
-      saved.BOOK = new Set();
-      saved.RSEEN = new Set(chance(0.5) ? ['blade', 'bolt'] : []);
-      saved.LEGEND = null;
-      adv.HIST_SEED = -1;
-      adv.won = false;
-      adv.dead = chance(0.1);
-      clock.time = 10 + r() * 50;
+      currentLocation.lastStratum = null;
+      currentLocation.showroomGen = false;
+      saved.progress = {
+        lore: chance(0.5) ? 0 : Math.floor(r() * 100),
+        spent: 0,
+        unl: [],
+        grave: null,
+        trials: chance(0.3) ? ['dusk'] : [],
+      };
+      saved.unlockAll = chance(0.5);
+      saved.knownReactions = new Set();
+      saved.seenRunes = new Set(chance(0.5) ? ['blade', 'bolt'] : []);
+      saved.legend = null;
+      adventure.historySeed = -1;
+      adventure.won = false;
+      adventure.dead = chance(0.1);
+      clock.gameTimeSeconds = 10 + r() * 50;
       player.fall = false;
       const calls = [];
       const state = () =>
         text({
-          place: [here.depth, here.branch, here.realm, here.inter, here.arrive, here.trans, here.lockCell],
+          place: [
+            currentLocation.depth,
+            currentLocation.branch,
+            currentLocation.realm,
+            currentLocation.inter,
+            currentLocation.arrive,
+            currentLocation.transition,
+            currentLocation.lockCell,
+          ],
           player: { ...player },
-          mons: here.monsters,
+          mons: currentLocation.monsters,
           adv: {
-            seed: adv.runSeed,
-            lvl: adv.lvl,
-            runStats: adv.runStats,
-            runState: adv.runState,
-            dead: adv.dead,
-            max: adv.PLAYER_MAX,
-            trials: adv.runTrials,
+            seed: adventure.runSeed,
+            lvl: adventure.progress,
+            runStats: snapshotRunStats(adventure.runStats),
+            runState: adventure.runState,
+            dead: adventure.dead,
+            max: adventure.maxHp,
+            trials: adventure.runTrials,
           },
           here: {
-            explored: hashArr(here.explored),
-            mem: hashArr(here.mem),
-            fovVis: hashArr(here.fovVis),
-            fovStamp: here.fovStamp,
-            events: here.events,
-            river: here.riverCells.length,
-            finalSt: here.finalSt,
-            visited: here.visitedRooms,
-            stairsSeen: here.stairsSeen,
-            flags: [here.webMsg, here.brimMsg, here.repairMsg, here.webBurnMsg],
+            explored: hashArr(currentLocation.explored),
+            mem: hashArr(currentLocation.mem),
+            fovVis: hashArr(currentLocation.visibleCellStamps),
+            fovStamp: currentLocation.fovStamp,
+            events: currentLocation.events,
+            river: currentLocation.riverCells.length,
+            finalSt: currentLocation.finalEncounter,
+            visited: currentLocation.visitedRooms,
+            stairsSeen: currentLocation.stairsSeen,
+            flags: [currentLocation.webMsg, currentLocation.brimMsg, currentLocation.repairMsg, currentLocation.webBurnMsg],
           },
-          D: here.D && {
-            items: here.D.items,
-            finalVault: here.D.finalVault,
-            pit: here.D.pit,
-            collapsed: here.D.collapsed,
-            engrSeen: here.D.engrSeen,
-            web: here.D.webAt && here.D.webAt.size,
+          D: currentLocation.level && {
+            items: currentLocation.level.items,
+            finalVault: currentLocation.level.finalVault,
+            pit: currentLocation.level.pit,
+            collapsed: currentLocation.level.collapsed,
+            engrSeen: currentLocation.level.engrSeen,
+            web: currentLocation.level.webAt && currentLocation.level.webAt.size,
           },
           blaze: {
             fire: hashArr(blaze.fire),
@@ -254,8 +282,8 @@ export async function levelCases(F, seeds, page) {
             frozen: blaze.frozen.size,
           },
           dust: Object.values(dust).map((a) => hashArr(a)),
-          water: [hashArr(gfx.waterTex.image.data), hashArr(gfx.waterLTex.image.data)],
-          fog: [fogCol.x, fogCol.y, fogCol.z, gfx.fogBase, gfx.U.uFogDen.value, gfx.U.uAmb.value, vfx.ambK],
+          water: [hashArr(graphics.waterTexture.image.data), hashArr(graphics.waterLightTexture.image.data)],
+          fog: [fogCol.x, fogCol.y, fogCol.z, graphics.fogBase, graphics.uniforms.uFogDen.value, graphics.uniforms.uAmb.value, vfx.ambK],
           rlog,
           explored: hudInfo.explored,
           ui: [ui.graveCands.map((x) => x.uid), ui.graveSel, ui.tallMsg, ui.gallery],
@@ -263,12 +291,12 @@ export async function levelCases(F, seeds, page) {
           lantern,
           edge,
           stealth: [stealth.sneak, stealth.hudKey],
-          pN: buf.pN,
-          meta: saved.META,
-          mem: [...placeMem.keys()],
+          pN: renderCounts.particleCount,
+          meta: saved.progress,
+          mem: [...explorationByPlace.keys()],
           fn: FN_FIELDS.map(([f, k]) => F[f][k]),
-          lord: MTYPES['lord'] && MTYPES['lord'].name,
-          X: MTYPES['X'] && MTYPES['X'].name,
+          lord: MONSTER_TYPES['lord'] && MONSTER_TYPES['lord'].name,
+          X: MONSTER_TYPES['X'] && MONSTER_TYPES['X'].name,
         });
       const call = (name, ...args) => {
         const m0 = mrN,
@@ -290,12 +318,12 @@ export async function levelCases(F, seeds, page) {
           msg: msgN - g0,
           timers: timers.st.n - t0,
           state: stateFp(state(), fnv),
-          msgs: msgs.map((m) => m.html).join('|'),
+          msgs: logMessages.map((m) => m.html).join('|'),
         });
         return ret;
       };
       const flush = () => {
-        clock.time += 3;
+        clock.gameTimeSeconds += 3;
         asPhase(calls.length, () => timers.flush());
       };
       // 探索を始める（墓の記録を持つ・持たない）
@@ -308,7 +336,7 @@ export async function levelCases(F, seeds, page) {
         const B = pick(Object.values(BRANCHES)),
           R = pick(Object.values(REALMS)),
           L = getLegend(),
-          set = (o) => Object.assign(here, { inter: null, realm: null, branch: null, depth: 3 }, o);
+          set = (o) => Object.assign(currentLocation, { inter: null, realm: null, branch: null, depth: 3 }, o);
         const cases = [
           [{ inter: { key: 'town', after: 2 } }, 'up'],
           [{ realm: { key: R.key, ret: 5 } }, 'up'],
@@ -331,9 +359,11 @@ export async function levelCases(F, seeds, page) {
         for (const [o, go, legends] of cases) {
           set(o);
           if (L && legends !== undefined) L.have = new Set(legends ? Object.keys(L.items) : []);
-          if (here.D) {
-            here.D.bstairs = go === 'branch' ? { key: B.key, cell: here.D.stairs } : here.D.bstairs;
-            here.D.portal = go === 'realm' ? { key: R.key, cell: here.D.stairs } : here.D.portal;
+          if (currentLocation.level) {
+            currentLocation.level.bstairs =
+              go === 'branch' ? { key: B.key, cell: currentLocation.level.stairs } : currentLocation.level.bstairs;
+            currentLocation.level.portal =
+              go === 'realm' ? { key: R.key, cell: currentLocation.level.stairs } : currentLocation.level.portal;
           }
           call('placeKey');
           call('advance', go);
@@ -345,27 +375,27 @@ export async function levelCases(F, seeds, page) {
         const L = getLegend(),
           B = pick(Object.values(BRANCHES));
         const cases = [
-          () => Object.assign(here, { inter: null, realm: null, branch: null, depth: FINAL_DEPTH }),
+          () => Object.assign(currentLocation, { inter: null, realm: null, branch: null, depth: FINAL_DEPTH }),
           () =>
-            Object.assign(here, {
+            Object.assign(currentLocation, {
               inter: null,
               realm: null,
               depth: B.at[0],
               branch: { key: B.key, lvl: B.len, len: B.len, ret: B.at[0] + 1 },
             }),
           () => {
-            Object.assign(here, {
+            Object.assign(currentLocation, {
               inter: null,
               realm: null,
               depth: B.at[0],
               branch: { key: B.key, lvl: B.len, len: B.len, ret: B.at[0] + 1 },
             });
-            adv.runState.lordsDone.add(B.key);
+            adventure.runState.lordsDone.add(B.key);
           },
-          () => Object.assign(here, { inter: null, realm: null, branch: null, depth: pick([9, 10, 11]) }),
-          () => Object.assign(here, { arrive: 'portal' }),
-          () => Object.assign(here, { arrive: 'bstairs' }),
-          () => Object.assign(here, { arrive: 'stairs' }),
+          () => Object.assign(currentLocation, { inter: null, realm: null, branch: null, depth: pick([9, 10, 11]) }),
+          () => Object.assign(currentLocation, { arrive: 'portal' }),
+          () => Object.assign(currentLocation, { arrive: 'bstairs' }),
+          () => Object.assign(currentLocation, { arrive: 'stairs' }),
         ];
         for (const c of cases) {
           if (!chance(0.5)) continue;
@@ -373,38 +403,38 @@ export async function levelCases(F, seeds, page) {
           c();
           call('newLevel');
           flush();
-          const D = here.D;
+          const D = currentLocation.level;
           // 最深部の一つ手前の階段（封じられている・開いている）と、上り階段
-          if (D && here.depth === FINAL_DEPTH - 1) {
-            here.trans = null;
-            player.x = ((D.stairs % MW) + 0.5) * CELL;
-            player.z = (((D.stairs / MW) | 0) + 0.5) * CELL;
-            here.lockCell = -1;
+          if (D && currentLocation.depth === FINAL_DEPTH - 1) {
+            currentLocation.transition = null;
+            player.x = ((D.stairs % MAP_WIDTH) + 0.5) * CELL;
+            player.z = (((D.stairs / MAP_WIDTH) | 0) + 0.5) * CELL;
+            currentLocation.lockCell = -1;
             call('checkEvents');
           }
           if (D && D.upstairs >= 0) {
-            here.trans = null;
-            here.lockCell = -1;
-            player.x = ((D.upstairs % MW) + 0.5) * CELL;
-            player.z = (((D.upstairs / MW) | 0) + 0.5) * CELL;
+            currentLocation.transition = null;
+            currentLocation.lockCell = -1;
+            player.x = ((D.upstairs % MAP_WIDTH) + 0.5) * CELL;
+            player.z = (((D.upstairs / MAP_WIDTH) | 0) + 0.5) * CELL;
             call('checkEvents');
           }
         }
         if (L) L.have = new Set();
-        Object.assign(here, { inter: null, realm: null, branch: null, depth: FINAL_DEPTH - 1, trans: null });
+        Object.assign(currentLocation, { inter: null, realm: null, branch: null, depth: FINAL_DEPTH - 1, transition: null });
         if (L && s % 2 === 0) L.have = new Set(Object.keys(L.items));
         call('newLevel');
         flush();
-        if (here.D) {
+        if (currentLocation.level) {
           // 階段の前の群れは倒れている（封じられた階段の伝言を通すため）
-          for (const m of here.monsters) if (m.g === here.D.stairGuard) m.dead = true;
-          here.lockCell = -1;
-          here.trans = null;
-          player.x = ((here.D.stairs % MW) + 0.5) * CELL;
-          player.z = (((here.D.stairs / MW) | 0) + 0.5) * CELL;
+          for (const m of currentLocation.monsters) if (m.g === currentLocation.level.stairGuard) m.dead = true;
+          currentLocation.lockCell = -1;
+          currentLocation.transition = null;
+          player.x = ((currentLocation.level.stairs % MAP_WIDTH) + 0.5) * CELL;
+          player.z = (((currentLocation.level.stairs / MAP_WIDTH) | 0) + 0.5) * CELL;
           call('checkEvents');
-          clock.time += 20;
-          here.trans = null;
+          clock.gameTimeSeconds += 20;
+          currentLocation.transition = null;
           call('checkEvents');
         }
         if (L) L.have = new Set();
@@ -424,29 +454,29 @@ export async function levelCases(F, seeds, page) {
           ...Object.values(REALMS).map((R) => ({ depth: R.minD + 2, realm: { key: R.key, ret: R.minD + 3 } })),
         ];
         for (const pl of [TOUR[((s - 1) * 2) % TOUR.length], TOUR[((s - 1) * 2 + 1) % TOUR.length]]) {
-          Object.assign(here, {
+          Object.assign(currentLocation, {
             depth: pl.depth,
             inter: pl.inter ? { ...pl.inter } : null,
             realm: pl.realm ? { ...pl.realm } : null,
             branch: null,
             arrive: null,
-            trans: null,
+            transition: null,
           });
           ui.started = true;
-          adv.dead = false;
+          adventure.dead = false;
           player.hp = 5;
           call('newLevel');
           flush();
-          const D = here.D;
+          const D = currentLocation.level;
           if (D && D.bstairs) {
-            here.lockCell = -1;
-            here.trans = null;
-            player.x = ((D.bstairs.cell % MW) + 0.5) * CELL;
-            player.z = (((D.bstairs.cell / MW) | 0) + 0.5) * CELL;
+            currentLocation.lockCell = -1;
+            currentLocation.transition = null;
+            player.x = ((D.bstairs.cell % MAP_WIDTH) + 0.5) * CELL;
+            player.z = (((D.bstairs.cell / MAP_WIDTH) | 0) + 0.5) * CELL;
             call('checkEvents');
           }
           if (D) {
-            adv.runState.slotPend = 'g2';
+            adventure.runState.slotPend = 'g2';
             D.items.push({ i: 0, kind: 'open', grp: 'g2', taken: false, target: pick(['slotL', 'slotR', 'body']), label: '右手の枠' });
             call('settleSlotPick');
           }
@@ -457,23 +487,23 @@ export async function levelCases(F, seeds, page) {
       for (let k = 0; k < nMoves; k++) {
         const w = Math.floor(r() * 9);
         let go;
-        if (w === 0 && here.D && here.D.bstairs) go = 'branch';
-        else if (w === 1 && here.D && here.D.portal) go = 'realm';
+        if (w === 0 && currentLocation.level && currentLocation.level.bstairs) go = 'branch';
+        else if (w === 1 && currentLocation.level && currentLocation.level.portal) go = 'realm';
         else if (w === 2) go = 'up';
         else if (w === 3) {
           // 支道・異界・特別な階・最深部のそばへ飛ぶ（dbg と同じく、場所を直に書き換える）
           const v = Math.floor(r() * 5);
-          here.inter = here.realm = here.branch = null;
+          currentLocation.inter = currentLocation.realm = currentLocation.branch = null;
           if (v === 0) {
             const B = pick(Object.values(BRANCHES));
-            here.depth = B.at[0];
-            here.branch = { key: B.key, lvl: 1 + Math.floor(r() * B.len), len: B.len, ret: B.at[0] + 1 };
+            currentLocation.depth = B.at[0];
+            currentLocation.branch = { key: B.key, lvl: 1 + Math.floor(r() * B.len), len: B.len, ret: B.at[0] + 1 };
           } else if (v === 1) {
             const R = pick(Object.values(REALMS));
-            here.depth = chance(0.5) ? R.minD + 2 : FINAL_DEPTH - 1;
-            here.realm = { key: R.key, ret: here.depth + 1 };
-          } else if (v === 2) here.inter = { key: pick(['town', 'oracle', 'bigroom', 'fortress']), after: 3 };
-          else here.depth = chance(0.5) ? pick([FINAL_DEPTH - 1, FINAL_DEPTH]) : 1 + Math.floor(r() * FINAL_DEPTH);
+            currentLocation.depth = chance(0.5) ? R.minD + 2 : FINAL_DEPTH - 1;
+            currentLocation.realm = { key: R.key, ret: currentLocation.depth + 1 };
+          } else if (v === 2) currentLocation.inter = { key: pick(['town', 'oracle', 'bigroom', 'fortress']), after: 3 };
+          else currentLocation.depth = chance(0.5) ? pick([FINAL_DEPTH - 1, FINAL_DEPTH]) : 1 + Math.floor(r() * FINAL_DEPTH);
           // 伝説の物を揃える・揃えない
           const L = getLegend();
           if (L) L.have = new Set(chance(0.5) ? Object.keys(L.items) : []);
@@ -482,24 +512,24 @@ export async function levelCases(F, seeds, page) {
           call('placeKey');
           call('advance', w === 3 ? pick([undefined, 'up']) : go);
         }
-        here.arrive = chance(0.3) ? null : chance(0.3) ? pick(['portal', 'bstairs', 'stairs']) : here.arrive;
-        if (here.branch && chance(0.3)) adv.runState.lordsDone.add(here.branch.key);
+        currentLocation.arrive = chance(0.3) ? null : chance(0.3) ? pick(['portal', 'bstairs', 'stairs']) : currentLocation.arrive;
+        if (currentLocation.branch && chance(0.3)) adventure.runState.lordsDone.add(currentLocation.branch.key);
         if (chance(0.15)) player.fall = true;
-        if (chance(0.2)) adv.runState.slotPend = 'slotgrp';
+        if (chance(0.2)) adventure.runState.slotPend = 'slotgrp';
         if (chance(0.15)) ui.gallery = { mode: 'range' };
         if (k === nMoves - 1 && chance(0.5)) call('newLevel', 424242);
         else call('newLevel');
         ui.gallery = null;
         flush();
         // 階の中：踏む場面
-        const D = here.D;
+        const D = currentLocation.level;
         if (!D) continue;
         const atCell = (c) => {
-          player.x = ((c % MW) + 0.5) * CELL;
-          player.z = (((c / MW) | 0) + 0.5) * CELL;
+          player.x = ((c % MAP_WIDTH) + 0.5) * CELL;
+          player.z = (((c / MAP_WIDTH) | 0) + 0.5) * CELL;
         };
         for (let q = 0; q < 6; q++) {
-          here.trans = null;
+          currentLocation.transition = null;
           ui.started = chance(0.9);
           const v = Math.floor(r() * 8);
           if (v === 0 && D.upstairs >= 0) atCell(D.upstairs);
@@ -508,37 +538,37 @@ export async function levelCases(F, seeds, page) {
           else if (v === 3) {
             const c = pick(D.rooms.flatMap((rm) => rm.cells.slice(0, 3)));
             if (c !== undefined) {
-              D.pit = D.pit || new Uint8Array(NCELL);
+              D.pit = D.pit || new Uint8Array(CELL_COUNT);
               D.pit[c] = 1;
               atCell(c);
             }
           } else if (v === 4) {
             atCell(D.stairs);
-            if (chance(0.5)) here.lockCell = D.stairs;
-            if (chance(0.3)) here.lockCell = pick([D.stairs + 3, D.stairs + MW * 2]);
+            if (chance(0.5)) currentLocation.lockCell = D.stairs;
+            if (chance(0.3)) currentLocation.lockCell = pick([D.stairs + 3, D.stairs + MAP_WIDTH * 2]);
           } else if (v === 5) {
             // 部屋の中（初めて入った部屋の伝言・彫刻・見つけた階段）
             const rm = pick(D.rooms.filter((x) => x.cells.length));
             if (rm) atCell(pick(rm.cells));
-            for (let i = 0; i < NCELL; i++) if (chance(0.5)) here.fovVis[i] = here.fovStamp;
+            for (let i = 0; i < CELL_COUNT; i++) if (chance(0.5)) currentLocation.visibleCellStamps[i] = currentLocation.fovStamp;
           } else if (v === 6) {
             atCell(D.stairs);
-            here.lockCell = -1;
+            currentLocation.lockCell = -1;
           } else {
             const fl = [];
-            for (let i = 0; i < NCELL; i++) if (D.tile[i] === TF) fl.push(i);
+            for (let i = 0; i < CELL_COUNT; i++) if (D.tile[i] === TILE_FLOOR) fl.push(i);
             atCell(pick(fl));
           }
           call('checkEvents', chance(0.2));
           if (chance(0.3)) {
             // 柱のマスが見える所にある
-            const pc = Math.floor(player.z / CELL) * MW + Math.floor(player.x / CELL);
-            if (chance(0.5) && D.tile[pc + 1] === TF) D.tile[pc + 1] = TP;
+            const pc = Math.floor(player.z / CELL) * MAP_WIDTH + Math.floor(player.x / CELL);
+            if (chance(0.5) && D.tile[pc + 1] === TILE_FLOOR) D.tile[pc + 1] = TILE_PILLAR;
             call('computeFOV');
           }
           if (q === 0) {
-            const pc = Math.floor(player.z / CELL) * MW + Math.floor(player.x / CELL);
-            D.tile[pc + 1] = TP;
+            const pc = Math.floor(player.z / CELL) * MAP_WIDTH + Math.floor(player.x / CELL);
+            D.tile[pc + 1] = TILE_PILLAR;
             call('computeFOV');
           }
         }
@@ -548,7 +578,7 @@ export async function levelCases(F, seeds, page) {
           page.hide.delete('stratum');
         }
         if (chance(0.3)) {
-          adv.runState.slotPend = chance(0.5) ? 'g' : null;
+          adventure.runState.slotPend = chance(0.5) ? 'g' : null;
           if (chance(0.5))
             D.items.push({ i: 0, kind: 'open', grp: 'g', taken: false, target: pick(['slotL', 'slotR', 'body']), label: '左手の枠' });
           call('settleSlotPick');
@@ -560,14 +590,14 @@ export async function levelCases(F, seeds, page) {
         if (chance(0.2)) call('initEvents');
         if (chance(0.2)) call('initDust');
         if (k === 0) {
-          call('respawnDust', Math.floor(r() * DUST_N), true);
-          call('respawnDust', Math.floor(r() * DUST_N), false);
+          call('respawnDust', Math.floor(r() * DUST_COUNT), true);
+          call('respawnDust', Math.floor(r() * DUST_COUNT), false);
           // 干し草の床も燃える
-          for (let q = 0; q < 3; q++) D.surface[Math.floor(r() * NCELL)] = SF_HAY;
+          for (let q = 0; q < 3; q++) D.surface[Math.floor(r() * CELL_COUNT)] = SF_HAY;
           call('initFire');
         }
         if (chance(0.15) || k === 1) call('setupFinal');
-        if (k === 0 && s % 2 === 0) call('generate', (r() * 1e9) >>> 0, here.depth);
+        if (k === 0 && s % 2 === 0) call('generate', (r() * 1e9) >>> 0, currentLocation.depth);
         // 作業用の配列が小さい時に、伸ばしながら組み立てても、同じ世界になる（使い回した時と、指紋が同じ）
         if (k === 2 && s === 1) resetGlyphWork(1000);
         if (chance(0.1) || k === 2) call('buildWorld');
@@ -575,7 +605,7 @@ export async function levelCases(F, seeds, page) {
       }
       // 死んで、結果の画面のボタンを押す（墓を選ぶ・新しい探索へ）
       {
-        adv.won = s % 7 === 3;
+        adventure.won = s % 7 === 3;
         ui.gallery = s % 5 === 2 ? { mode: 'beast' } : null;
         ui.locked = s % 2 === 1;
         if (s % 6 === 4) page.hide.add('death');
@@ -592,7 +622,7 @@ export async function levelCases(F, seeds, page) {
             // ［新しい探索へ］は暗くし始めるだけ（startNewRun）。真っ暗になった時に tick が呼ぶ newRun を、ここで呼ぶ
             el.onclick(btn({}, 'newRunB'));
             calls.push({ name: 'newRunB', state: stateFp(state(), fnv) });
-            if (here.trans && here.trans.run) call('newRun');
+            if (currentLocation.transition && currentLocation.transition.run) call('newRun');
           }
         }
         flush();
@@ -602,41 +632,41 @@ export async function levelCases(F, seeds, page) {
   } finally {
     // 終わった階の部品を持ち続けない
     restoreGlobals();
-    delete msgs.push;
+    delete logMessages.push;
     for (const [k, fields] of keptTypes)
       for (const [f, d] of fields) {
-        if (d) Object.defineProperty(MTYPES[k], f, d);
-        else delete MTYPES[k][f];
+        if (d) Object.defineProperty(MONSTER_TYPES[k], f, d);
+        else delete MONSTER_TYPES[k][f];
       }
-    for (const c of gfx.chunks) c.mesh.geometry.dispose();
-    restore(here, keep.here);
-    restore(adv, keep.adv);
+    for (const c of graphics.chunks) c.mesh.geometry.dispose();
+    restore(currentLocation, keep.currentLocation);
+    restore(adventure, keep.adventure);
     restore(player, keep.player);
     restore(ui, keep.ui);
     restore(vfx, keep.vfx);
     restore(blaze, keep.blaze);
     restore(fight, keep.fight);
     restore(stealth, keep.stealth);
-    restore(SND, keep.SND);
-    restore(buf, keep.buf);
+    restore(soundState, keep.soundState);
+    restore(renderCounts, keep.renderCounts);
     restore(gear, keep.gear);
-    restore(gfx, keep.gfx);
+    restore(graphics, keep.graphics);
     restore(edge, keep.edge);
     restore(lantern, keep.lantern);
     restore(hudInfo, keep.hudInfo);
     restore(keys, keep.keys);
     restore(saved, keep.saved);
-    clock.time = keep.time;
-    if (keep.lord) MTYPES['lord'] = keep.lord;
-    else delete MTYPES['lord'];
-    if (keep.X) MTYPES['X'] = keep.X;
-    else delete MTYPES['X'];
+    clock.gameTimeSeconds = keep.time;
+    if (keep.lord) MONSTER_TYPES['lord'] = keep.lord;
+    else delete MONSTER_TYPES['lord'];
+    if (keep.X) MONSTER_TYPES['X'] = keep.X;
+    else delete MONSTER_TYPES['X'];
     Math.random = keep.random;
     setSoundRand(keep.sound);
-    msgs.length = 0;
-    msgs.push(...keep.msgs);
-    placeMem.clear();
-    for (const [k, v] of keep.mem) placeMem.set(k, v);
+    logMessages.length = 0;
+    logMessages.push(...keep.msgs);
+    explorationByPlace.clear();
+    for (const [k, v] of keep.mem) explorationByPlace.set(k, v);
     fogCol.copy(keep.fog);
     for (const [f, k] of FN_FIELDS) delete F[f][k];
   }

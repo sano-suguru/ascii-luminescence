@@ -1,5 +1,3 @@
-// プレイヤーの動き：通れない所の当たり判定、歩く・泳ぐ・滑る・転がる・
-// 突進、通れない所の一言、生き物に押されること、カメラ。状態の入れ物 player・here・ui・gfx・edge・keys に頼る。
 import { shakeK } from './calm.ts';
 import { say } from './lang.ts';
 import { steer } from './steer.ts';
@@ -9,14 +7,14 @@ import { dashCuts } from './combat.ts';
 import { webTouch } from './fixtures.ts';
 import { addWake } from './fx.ts';
 import { chargeRun, rollBump } from './charms.ts';
-import { bodyN } from './gear.ts';
-import { G } from './glyphs.ts';
+import { equippedCharmCount } from './gear.ts';
+import { glyphIndex } from './glyphs.ts';
 import { brimFlare, crackIce, tallAt, trample } from './ground.ts';
 import { msg } from './log.ts';
 import { spawn } from './particles.ts';
-import { mr } from './random.ts';
+import { visualRandom } from './random.ts';
 import { clamp } from './rng.ts';
-import { adv, blaze, clock, edge, gfx, here, keys, thumb, player, stealth, ui, vfx } from './state.ts';
+import { currentLevel, adventure, blaze, clock, edge, graphics, currentLocation, keys, thumb, player, stealth, ui, vfx } from './state.ts';
 import { clearHint, showHint } from './status.ts';
 import {
   CELL,
@@ -25,22 +23,19 @@ import {
   LQ_DEEP,
   LQ_LAVA,
   LQ_WATER,
-  MH,
-  MW,
-  PR,
+  MAP_HEIGHT,
+  MAP_WIDTH,
+  PLAYER_RADIUS,
   SF_FOLIAGE,
   SF_FUNGFOR,
   SF_GRASS,
   SF_ICE,
   SF_MUD,
-  TC,
-  TP,
-  TW,
-  TX,
+  TILE_CHASM,
+  TILE_PILLAR,
+  TILE_WALL,
+  TILE_CRYSTAL,
 } from './world.ts';
-
-/** 今の階 */
-const level = () => must(here.D, '今の階 here.D');
 
 /** 半径 r の丸が、(x, z) で通れない所に重なるか（壁・裂け目・結晶・溶岩・閉じた鉄格子・柱・置物。重なった物を player.blockType に入れる） */
 export function solidAt(x: number, z: number, r: number): boolean {
@@ -50,11 +45,11 @@ export function solidAt(x: number, z: number, r: number): boolean {
     z1 = Math.floor((z + r) / CELL);
   for (let cz = z0; cz <= z1; cz++)
     for (let cx = x0; cx <= x1; cx++) {
-      if (cx < 0 || cz < 0 || cx >= MW || cz >= MH) {
+      if (cx < 0 || cz < 0 || cx >= MAP_WIDTH || cz >= MAP_HEIGHT) {
         player.blockType = 'wall';
         return true;
       }
-      if (level().gate && must(level().gate).o < 0.7 && cz * MW + cx === must(level().gate).cell) {
+      if (currentLevel().gate && must(currentLevel().gate).o < 0.7 && cz * MAP_WIDTH + cx === must(currentLevel().gate).cell) {
         const nx = clamp(x, cx * CELL, (cx + 1) * CELL),
           nz = clamp(z, cz * CELL, (cz + 1) * CELL);
         if ((x - nx) ** 2 + (z - nz) ** 2 < r * r) {
@@ -62,22 +57,27 @@ export function solidAt(x: number, z: number, r: number): boolean {
           return true;
         }
       }
-      const tt = level().tile[cz * MW + cx];
-      const lqc = level().liquid[cz * MW + cx];
-      if (tt === TW || (tt === TC && !(level().pit && must(level().pit)[cz * MW + cx])) || tt === TX || lqc === LQ_LAVA) {
+      const tt = currentLevel().tile[cz * MAP_WIDTH + cx];
+      const lqc = currentLevel().liquid[cz * MAP_WIDTH + cx];
+      if (
+        tt === TILE_WALL ||
+        (tt === TILE_CHASM && !(currentLevel().pit && must(currentLevel().pit)[cz * MAP_WIDTH + cx])) ||
+        tt === TILE_CRYSTAL ||
+        lqc === LQ_LAVA
+      ) {
         const nx = clamp(x, cx * CELL, (cx + 1) * CELL),
           nz = clamp(z, cz * CELL, (cz + 1) * CELL);
         if ((x - nx) ** 2 + (z - nz) ** 2 < r * r) {
-          player.blockType = tt === TC ? 'chasm' : tt === TX ? 'xtal' : lqc === LQ_LAVA ? 'lava' : 'wall';
+          player.blockType = tt === TILE_CHASM ? 'chasm' : tt === TILE_CRYSTAL ? 'xtal' : lqc === LQ_LAVA ? 'lava' : 'wall';
           return true;
         }
-      } else if (tt === TP) {
+      } else if (tt === TILE_PILLAR) {
         if (Math.hypot(x - (cx + 0.5) * CELL, z - (cz + 0.5) * CELL) < 0.55 + r) {
           player.blockType = 'wall';
           return true;
         }
       } else {
-        const sr = level().solid.get(cz * MW + cx);
+        const sr = currentLevel().solid.get(cz * MAP_WIDTH + cx);
         if (sr && Math.hypot(x - (cx + 0.5) * CELL, z - (cz + 0.5) * CELL) < sr + r) {
           player.blockType = 'wall';
           return true;
@@ -100,7 +100,7 @@ function footsteps(pci: number, walking: boolean, moved: number, run: boolean): 
   if (player.step < stride) return;
   player.step -= stride;
   player.stepR = !player.stepR;
-  const sf = level().surface[pci],
+  const sf = currentLevel().surface[pci],
     kind = sf === SF_ICE ? 'ice' : sf === SF_MUD ? 'mud' : sf === SF_GRASS || sf === SF_FOLIAGE || sf === SF_FUNGFOR ? 'grass' : 'stone';
   sStep(kind, player.stepR, stealth.sneak ? 0.06 : run ? 0.16 : 0.12);
 }
@@ -109,7 +109,7 @@ function footsteps(pci: number, walking: boolean, moved: number, run: boolean): 
  * 生き物に押される、目の高さ（深い水では低く）とカメラ
  */
 export function updatePlayer(dt: number): void {
-  if (adv.dead) return;
+  if (adventure.dead) return;
   if (!ui.started) {
     player.yaw += dt * 0.07;
   } else {
@@ -121,12 +121,12 @@ export function updatePlayer(dt: number): void {
     if (k['ArrowRight']) player.yaw -= dt * 2.0;
     const sy = Math.sin(player.yaw),
       cy = Math.cos(player.yaw);
-    const pci = Math.floor(player.z / CELL) * MW + Math.floor(player.x / CELL),
-      lq = level().liquid[pci],
+    const pci = Math.floor(player.z / CELL) * MAP_WIDTH + Math.floor(player.x / CELL),
+      lq = currentLevel().liquid[pci],
       wade =
-        (level().bridge[pci] ? 1 : lq === LQ_DEEP ? 0.45 : lq === LQ_BOG ? 0.55 : lq === LQ_WATER ? 0.8 : 1) *
+        (currentLevel().bridge[pci] ? 1 : lq === LQ_DEEP ? 0.45 : lq === LQ_BOG ? 0.55 : lq === LQ_WATER ? 0.8 : 1) *
         (webTouch(pci) ? 0.35 : 1) *
-        (level().surface[pci] === SF_MUD && !lq ? 0.72 : 1) *
+        (currentLevel().surface[pci] === SF_MUD && !lq ? 0.72 : 1) *
         ((player.numbT ?? 0) > 0 ? 0.6 : 1) *
         ((player.netT ?? NaN) > 0 ? 0 : 1);
     if ((player.numbT ?? 0) > 0) player.numbT = (player.numbT ?? 0) - dt;
@@ -145,9 +145,9 @@ export function updatePlayer(dt: number): void {
         trample(pci);
       }
     }
-    if (!lq) blaze.scent[pci] = clock.time;
-    if (lq === LQ_DEEP && !level().swimMsg) {
-      level().swimMsg = true;
+    if (!lq) blaze.scent[pci] = clock.gameTimeSeconds;
+    if (lq === LQ_DEEP && !currentLevel().swimMsg) {
+      currentLevel().swimMsg = true;
       msg(say('<b style="color:#5aa0ff">~</b>深い水に入った。足が届かない。ゆっくりと泳いで進む。'));
     }
     const ix = -sy * fw + cy * st,
@@ -158,7 +158,7 @@ export function updatePlayer(dt: number): void {
       player.splash = (player.splash || 0) + dt * Math.hypot(player.vx, player.vz) * 1.4;
       while (player.splash > 1) {
         player.splash--;
-        const a0 = mr() * 6.28;
+        const a0 = visualRandom() * 6.28;
         // 水の無い所（泥・クモの巣）は、足音（sStep）が鳴るので、水しぶきの音は鳴らさない
         if (lq) sSplash(lq === LQ_DEEP ? 0.22 : 0.12);
         if (lq === LQ_WATER || lq === LQ_DEEP) addWake(player.x, player.z, 0.5);
@@ -172,7 +172,7 @@ export function updatePlayer(dt: number): void {
             0.02,
             Math.sin(a) * 0.5,
             0.8,
-            G(lq === LQ_BOG ? 'o' : '~'),
+            glyphIndex(lq === LQ_BOG ? 'o' : '~'),
             0.12,
             lq === LQ_BOG ? 0.3 : 0.15,
             lq === LQ_BOG ? 0.34 : 0.3,
@@ -182,13 +182,13 @@ export function updatePlayer(dt: number): void {
         }
       }
     }
-    const onIce = level().surface[pci] === SF_ICE && !level().liquid[pci] && !level().bridge[pci];
-    if (onIce && !level().iceMsg) {
-      level().iceMsg = true;
+    const onIce = currentLevel().surface[pci] === SF_ICE && !currentLevel().liquid[pci] && !currentLevel().bridge[pci];
+    if (onIce && !currentLevel().iceMsg) {
+      currentLevel().iceMsg = true;
       msg(say('<b style="color:#b8e4ff">=</b>氷の上だ。足が滑る。止まるにも、曲がるにも時間がかかる。'));
     }
-    if (level().thin[pci] && !level().liquid[pci]) crackIce(pci, dt);
-    const BSP = 1 + 0.15 * bodyN('swift'),
+    if (currentLevel().thin[pci] && !currentLevel().liquid[pci]) crackIce(pci, dt);
+    const BSP = 1 + 0.15 * equippedCharmCount('swift'),
       tx = len ? (ix / len) * sp * BSP : 0,
       tz = len ? (iz / len) * sp * BSP : 0,
       a = 1 - Math.exp(-dt * (onIce ? 1.3 : 9));
@@ -207,7 +207,7 @@ export function updatePlayer(dt: number): void {
       player.vx = player.roll.dx * rs;
       player.vz = player.roll.dz * rs;
       rollBump();
-      if (player.roll && player.roll.t >= 0.32 * (1 + 0.35 * bodyN('roll'))) player.roll = null;
+      if (player.roll && player.roll.t >= 0.32 * (1 + 0.35 * equippedCharmCount('roll'))) player.roll = null;
     }
     chargeRun(dt, len > 0 && !!(k['ShiftLeft'] || k['ShiftRight']) && !stealth.sneak && Math.hypot(player.vx, player.vz) > 3.5);
     player.rollCd = Math.max(0, (player.rollCd || 0) - dt);
@@ -215,26 +215,26 @@ export function updatePlayer(dt: number): void {
       oz = player.z;
     let blocked = '';
     const nx = player.x + player.vx * dt;
-    if (!solidAt(nx, player.z, PR)) player.x = nx;
+    if (!solidAt(nx, player.z, PLAYER_RADIUS)) player.x = nx;
     else {
       player.vx = 0;
       blocked = player.blockType;
     }
     const nz = player.z + player.vz * dt;
-    if (!solidAt(player.x, nz, PR)) player.z = nz;
+    if (!solidAt(player.x, nz, PLAYER_RADIUS)) player.z = nz;
     else {
       player.vz = 0;
       blocked = blocked || player.blockType;
     }
     footsteps(
       pci,
-      len > 0 && (!lq || !!level().bridge[pci]),
+      len > 0 && (!lq || !!currentLevel().bridge[pci]),
       Math.hypot(player.x - ox, player.z - oz),
       !!(k['ShiftLeft'] || k['ShiftRight']) && !stealth.sneak,
     );
     // make impassable terrain legible: say what is in the way; at a chasm's edge, keep pushing to jump (as in Brogue).
     // 王の影を倒した後の見せ場では、飛び降りさせない（階を作り直すと、結果の画面が出ないまま残る）
-    if (len && blocked && blocked !== 'wall' && !adv.won) {
+    if (len && blocked && blocked !== 'wall' && !adventure.won) {
       edge.t += dt;
       edge.k = blocked;
       edge.idle = 0;
@@ -242,8 +242,8 @@ export function updatePlayer(dt: number): void {
         edge.hint = showHint(
           say`裂け目の縁だ。このまま進み続けると飛び降りる <b>[${'#'.repeat(Math.min(5, Math.floor(edge.t / 0.24)))}${'-'.repeat(5 - Math.min(5, Math.floor(edge.t / 0.24)))}]</b>`,
         );
-        if (edge.t > 1.2 && !here.trans) {
-          here.trans = { phase: 'out', t: 0, regen: false };
+        if (edge.t > 1.2 && !currentLocation.transition) {
+          currentLocation.transition = { phase: 'out', t: 0, regen: false };
           player.fall = true;
           sRumble(0.5, 1.4);
           sFall();
@@ -251,7 +251,10 @@ export function updatePlayer(dt: number): void {
         }
       } else if (blocked === 'lava') {
         edge.hint = showHint(say('溶岩の熱が行く手を阻んでいる。これ以上は近づけない'));
-        must(must(gfx.finalPass).uniforms['uHeat']).value = Math.min(1.4, must(must(gfx.finalPass).uniforms['uHeat']).value + dt * 2);
+        must(must(graphics.finalPass).uniforms['uHeat']).value = Math.min(
+          1.4,
+          must(must(graphics.finalPass).uniforms['uHeat']).value + dt * 2,
+        );
       } else if (blocked === 'gate') edge.hint = showHint(say('鉄格子が行く手を塞いでいる。どこかに開ける仕掛けがあるはずだ'));
       else if (blocked === 'xtal') edge.hint = showHint(say('結晶に行く手を塞がれている。光は通るが、体は通れない'));
     } else {
@@ -260,7 +263,7 @@ export function updatePlayer(dt: number): void {
       // 塞がれた時の一言は、塞がれなくなって0.9秒たったら消す（その後にほかの所が出した一言は消さない）
       if (edge.idle > 0.9) clearHint(edge.hint);
     }
-    for (const m of here.monsters) {
+    for (const m of currentLocation.monsters) {
       // 骨の山（骸骨兵が崩れている間）は体が無いので、押されない
       if (m.ty.flier || m.ty.form === 'eel' || m.down !== undefined) continue;
       const dx = player.x - m.x,
@@ -270,8 +273,8 @@ export function updatePlayer(dt: number): void {
       if (d < rr && d > 1e-4) {
         const qx = m.x + (dx / d) * rr,
           qz = m.z + (dz / d) * rr;
-        if (!solidAt(qx, player.z, PR)) player.x = qx;
-        if (!solidAt(player.x, qz, PR)) player.z = qz;
+        if (!solidAt(qx, player.z, PLAYER_RADIUS)) player.x = qx;
+        if (!solidAt(player.x, qz, PLAYER_RADIUS)) player.z = qz;
       }
     }
     player.bob += dt * Math.hypot(player.vx, player.vz) * 2.1;
@@ -280,21 +283,21 @@ export function updatePlayer(dt: number): void {
   const sk = vfx.shake * 0.08 * shakeK();
   vfx.shake = Math.max(0, vfx.shake - dt * 1.2);
   {
-    const pci = Math.floor(player.z / CELL) * MW + Math.floor(player.x / CELL),
-      deep = level().liquid[pci] === LQ_DEEP && !level().bridge[pci];
+    const pci = Math.floor(player.z / CELL) * MAP_WIDTH + Math.floor(player.x / CELL),
+      deep = currentLevel().liquid[pci] === LQ_DEEP && !currentLevel().bridge[pci];
     player.eye += ((deep ? 0.62 : EYE) - player.eye) * Math.min(1, dt * 3);
   }
-  must(gfx.U).uCut.value = 0;
-  gfx.camera.position.set(
-    player.x + (mr() - 0.5) * sk,
-    (mr() - 0.5) * sk +
+  must(graphics.uniforms).uCut.value = 0;
+  graphics.camera.position.set(
+    player.x + (visualRandom() - 0.5) * sk,
+    (visualRandom() - 0.5) * sk +
       player.eye -
       (player.roll ? Math.sin((Math.PI * player.roll.t) / 0.32) * 0.55 : 0) +
       Math.sin(player.bob * 2) * 0.035 * spd * (player.eye < 1 ? 0.3 : 1) +
-      (player.eye < 1 ? Math.sin(clock.time * 1.8) * 0.04 : 0),
+      (player.eye < 1 ? Math.sin(clock.gameTimeSeconds * 1.8) * 0.04 : 0),
     player.z,
   );
-  gfx.camera.rotation.set(
+  graphics.camera.rotation.set(
     player.pitch,
     player.yaw,
     Math.sin(player.bob) * 0.004 * spd - vfx.hurtX * 0.05 * shakeK() * Math.min(1, vfx.hurtFlash),
@@ -302,6 +305,6 @@ export function updatePlayer(dt: number): void {
 }
 // 型だけの declare namespace で、関数の欄の型を付ける（組み立てで消える）
 export declare namespace updatePlayer {
-  /** 階段の封の伝言を最後に出したゲームの時刻（src/lib/levels.ts の checkEvents が読み書きする） */
+  /** 階段の封の伝言を最後に出したゲームの時刻（checkEvents が読み書きする） */
   let sealT: number | undefined;
 }

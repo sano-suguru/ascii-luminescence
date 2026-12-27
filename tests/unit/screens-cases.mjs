@@ -1,17 +1,11 @@
-// テストの道具：粒子と世界の中に置く文字（src/lib/particles.ts）・頭の上の印（status.ts の drawMark）・装備の画面の開け閉めと付け替えの詠唱
-// （inventory.ts の setInv・startSwap）・マウスを捕まえる・音量（screens.ts）を、たくさんの場合で呼び、配列の中身と数・状態の変わり方・
-// 画面の部品にしたこと（偽の画面の部品が記録する）を、1つの文字列にまとめる。screens.test.mjs が、この文字列の指紋を確かめる。
-// F は関数をまとめた物。粒子の場合（particleCases）は、F の配列（P・dPos・dCol・dPar）を読む。ほかの場合（screenCases）は、粒子と文字を
-// 本物の src/lib/particles.ts に置く物として、その配列を読む。
-// テストを .mjs で書くのは、偽の画面の部品・偽の Web Audio の音量・偽の localStorage を、本物の型に合わせられないため。
-// 書き換えた状態と、document・localStorage・setTimeout・Math.random・音の乱数・performance.now は、終わったら元に戻す。
-import { MTYPES } from '../../src/lib/creatures.ts';
-import { dCol, dPar, dPos, P as PP } from '../../src/lib/particles.ts';
+// 画面を経由する場合は本物の粒子バッファに書き込む。
+import { MONSTER_TYPES } from '../../src/lib/creatures.ts';
+import { glyphColors, glyphParams, glyphPositions, particles } from '../../src/lib/particles.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 import { RUNE_TYPES, TRAITS } from '../../src/lib/runes.ts';
-import { DYN_MAX, P_MAX } from '../../src/lib/shaders.ts';
-import { SND, adv, buf, fight, gear, here, player, ui } from '../../src/lib/state.ts';
-import { cpos } from '../../src/lib/world.ts';
+import { MAX_DYNAMIC_GLYPHS, MAX_PARTICLES } from '../../src/lib/shaders.ts';
+import { soundState, adventure, renderCounts, fight, gear, currentLocation, player, ui } from '../../src/lib/state.ts';
+import { cellCenter } from '../../src/lib/world.ts';
 import { setSoundRand } from '../../src/lib/random.ts';
 import { fakeAudio } from './fake-audio.mjs';
 import { swapGlobals } from './ui-cases.mjs';
@@ -26,9 +20,9 @@ const hashArr = (a, from = 0, to = a.length) => {
   return (h >>> 0).toString(16).padStart(8, '0');
 };
 /** 0 から n までの、置いた文字の配列の中身 */
-const dynSlice = (A, n) => [hashArr(A.dPos, 0, n * 3), hashArr(A.dCol, 0, n * 3), hashArr(A.dPar, 0, n * 4)];
+const dynSlice = (A, n) => [hashArr(A.glyphPositions, 0, n * 3), hashArr(A.glyphColors, 0, n * 3), hashArr(A.glyphParams, 0, n * 4)];
 
-/** Math.random（見た目の乱数 mr は、呼んだ時に Math.random を読む）と音の乱数（別の並び）を、シードの乱数に入れ替える。元に戻す関数を返す */
+/** Math.random（見た目の乱数は、呼んだ時に Math.random を読む）と音の乱数（別の並び）を、シードの乱数に入れ替える。元に戻す関数を返す */
 function seedRandom(seed) {
   const keep = Math.random,
     keepSound = setSoundRand(mulberry32(seed + 0x5bd1e995));
@@ -40,14 +34,14 @@ function seedRandom(seed) {
 }
 
 /**
- * 粒子と置く文字：場合ごとに数（buf.pN・buf.dn）を、0・少し・上限の手前・上限から始め、出す・消す・置く・数を0に戻すを、シードの乱数で20回続ける。
+ * 粒子と置く文字：場合ごとに数（renderCounts.particleCount・renderCounts.dynamicGlyphCount）を、0・少し・上限の手前・上限から始め、出す・消す・置く・数を0に戻すを、シードの乱数で20回続ける。
  * 消す番号は、生きている粒子の外（-1 や数そのもの）も混ぜる。終わった時の数と、全部の配列の中身を記録する
  */
 export function particleCases(F, seeds) {
-  const keep = { dn: buf.dn, pN: buf.pN },
-    PF = Object.values(F.P),
+  const keep = { ...renderCounts },
+    PF = Object.values(F.particles),
     out = [];
-  for (const a of [...PF, F.dPos, F.dCol, F.dPar]) a.fill(0);
+  for (const a of [...PF, F.glyphPositions, F.glyphColors, F.glyphParams]) a.fill(0);
   try {
     for (let s = 1; s <= seeds; s++) {
       const r = mulberry32(s * 2654435761 + 11),
@@ -55,8 +49,8 @@ export function particleCases(F, seeds) {
         num = () => (r() < 0.05 ? pick([0, -1.5, 1e6]) : (r() - 0.5) * 40),
         restore = seedRandom(s);
       try {
-        buf.pN = pick([0, Math.floor(r() * 50), P_MAX - 3, P_MAX]);
-        buf.dn = pick([0, Math.floor(r() * 50), DYN_MAX - 3, DYN_MAX]);
+        renderCounts.particleCount = pick([0, Math.floor(r() * 50), MAX_PARTICLES - 3, MAX_PARTICLES]);
+        renderCounts.dynamicGlyphCount = pick([0, Math.floor(r() * 50), MAX_DYNAMIC_GLYPHS - 3, MAX_DYNAMIC_GLYPHS]);
         const calls = [];
         for (let n = 0; n < 20; n++) {
           const k = r();
@@ -66,28 +60,31 @@ export function particleCases(F, seeds) {
             F.spawn(...a);
             calls.push('s');
           } else if (k < 0.6) {
-            const i = r() < 0.2 ? pick([-1, buf.pN, buf.pN + 3]) : Math.floor(r() * Math.max(1, buf.pN));
-            F.killP(i);
+            const i =
+              r() < 0.2
+                ? pick([-1, renderCounts.particleCount, renderCounts.particleCount + 3])
+                : Math.floor(r() * Math.max(1, renderCounts.particleCount));
+            F.removeParticle(i);
             calls.push('k' + i);
           } else if (k < 0.95) {
             const a = [num(), num(), num(), Math.floor(r() * 300), r(), r() * 3, r() * 3, r() * 3];
             const tail = r();
             if (tail < 0.4) a.push(pick([undefined, 0, 1, 2]));
             if (tail < 0.2) a.push(pick([undefined, 0, r() * 6.28]));
-            F.dyn(...a);
+            F.addDynamicGlyph(...a);
             calls.push('d');
           } else {
-            buf.dn = 0;
+            renderCounts.dynamicGlyphCount = 0;
             calls.push('0');
           }
         }
         out.push(
           text({
             calls: calls.join(','),
-            dn: buf.dn,
-            pN: buf.pN,
+            dn: renderCounts.dynamicGlyphCount,
+            pN: renderCounts.particleCount,
             P: PF.map((a) => hashArr(a)),
-            dyn: dynSlice(F, DYN_MAX),
+            dyn: dynSlice(F, MAX_DYNAMIC_GLYPHS),
           }),
         );
       } finally {
@@ -95,12 +92,12 @@ export function particleCases(F, seeds) {
       }
     }
   } finally {
-    Object.assign(buf, keep);
+    Object.assign(renderCounts, keep);
   }
   return out.join('\n');
 }
 
-const KINDS = Object.keys(MTYPES);
+const KINDS = Object.keys(MONSTER_TYPES);
 const ALL = Object.values(RUNE_TYPES).flat();
 
 /**
@@ -181,15 +178,21 @@ export async function screenCases(F, seeds, page) {
     castSt: gear.castSt,
     swapSt: gear.swapSt,
     runeUid: gear.runeUid,
-    runState: adv.runState,
-    dead: adv.dead,
+    runState: adventure.runState,
+    dead: adventure.dead,
     beamSegs: fight.beamSegs,
-    D: here.D,
+    D: currentLocation.level,
     px: player.x,
     pz: player.z,
     ui: { ...ui },
-    snd: { lv: SND.lv, on: SND.on, master: SND.master, ctx: SND.ctx, inp: SND.inp },
-    buf: { ...buf },
+    snd: {
+      volumeLevel: soundState.volumeLevel,
+      on: soundState.on,
+      master: soundState.master,
+      ctx: soundState.ctx,
+      input: soundState.input,
+    },
+    renderCounts: { ...renderCounts },
     now: Object.getOwnPropertyDescriptor(performance, 'now'),
   };
   const timers = [],
@@ -232,20 +235,20 @@ export async function screenCases(F, seeds, page) {
         gear.castSt = r() < 0.4 ? { h: pick(['L', 'R']), t: r() * 2, need: 0.5 + r() } : null;
         gear.swapSt = null;
         fight.beamSegs = r() < 0.5 ? [{ x: 1 }] : [];
-        adv.runState = { startChosen: false, altar1: false, taken: new Set(), lordsDone: new Set(), bodyOpen: Math.floor(r() * 3) };
-        adv.dead = r() < 0.15;
+        adventure.runState = { startChosen: false, altar1: false, taken: new Set(), lordsDone: new Set(), bodyOpen: Math.floor(r() * 3) };
+        adventure.dead = r() < 0.15;
         // 石碑と祭壇（真ん中の台 slot 1）：プレイヤーのそばか、遠くに置く
         player.x = 20 + r() * 20;
         player.z = 20 + r() * 20;
         const cellNear = (near) => {
           for (let i = 0; i < 200000; i += 37 + Math.floor(r() * 50)) {
-            const [x, z] = cpos(i),
+            const [x, z] = cellCenter(i),
               d = Math.hypot(x - player.x, z - player.z);
             if (near ? d < 2.4 : d > 3) return i;
           }
           return 0;
         };
-        here.D = {
+        currentLocation.level = {
           steles: r() < 0.5 ? [{ i: cellNear(r() < 0.5) }] : undefined,
           items: r() < 0.3 ? [{ i: cellNear(r() < 0.5), altar: true, slot: pick([0, 1]) }] : [],
         };
@@ -260,25 +263,25 @@ export async function screenCases(F, seeds, page) {
           packHover: r() < 0.3 ? rune() : null,
           packSnap: null,
         });
-        SND.lv = Math.floor(r() * 4);
+        soundState.volumeLevel = Math.floor(r() * 4);
         // 音：鳴らせる偽の Web Audio（鈴の音の部品も記録する）か、時刻だけの物か、無い
         if (r() < 0.35) {
           const ctx = fakeAudio(page.log, 'running');
-          Object.assign(SND, { on: true, ctx, inp: ctx.createGain(), master: r() < 0.8 ? ctx.createGain() : null });
+          Object.assign(soundState, { on: true, ctx, input: ctx.createGain(), master: r() < 0.8 ? ctx.createGain() : null });
         } else {
-          SND.on = r() < 0.5;
-          SND.ctx = r() < 0.7 ? { currentTime: Math.floor(r() * 100) } : null;
-          SND.master = SND.ctx && r() < 0.8 ? { gain: { setTargetAtTime: (...a) => page.log.push(['gain', ...a]) } } : null;
-          SND.inp = null;
+          soundState.on = r() < 0.5;
+          soundState.ctx = r() < 0.7 ? { currentTime: Math.floor(r() * 100) } : null;
+          soundState.master = soundState.ctx && r() < 0.8 ? { gain: { setTargetAtTime: (...a) => page.log.push(['gain', ...a]) } } : null;
+          soundState.input = null;
         }
         page.st.lock = pick(['reject', 'reject', 'ok', 'plain', 'throw', 'none']);
         page.st.store = r() < 0.8;
-        buf.pN = r() < 0.1 ? P_MAX - 5 : Math.floor(r() * 20);
-        const pN0 = buf.pN;
+        renderCounts.particleCount = r() < 0.1 ? MAX_PARTICLES - 5 : Math.floor(r() * 20);
+        const pN0 = renderCounts.particleCount;
         // 生き物（頭の上の印）
         const mon = () => {
           const key = pick(KINDS),
-            m = { key, x: r() * 50, z: r() * 50, ty: { ...MTYPES[key] } };
+            m = { key, x: r() * 50, z: r() * 50, ty: { ...MONSTER_TYPES[key] } };
           if (r() < 0.1) m.ty.peaceful = true;
           if (r() < 0.1) m.ty.invisible = true;
           if (r() < 0.1) m.ty.form = 'nope';
@@ -297,21 +300,30 @@ export async function screenCases(F, seeds, page) {
             const m = mon(),
               t = r() * 100,
               dp = pick([0, 1, 3.9, 8, 22, 22.01, 30]) * (r() < 0.5 ? 1 : r());
-            buf.dn = 0;
+            renderCounts.dynamicGlyphCount = 0;
             F.drawMark(m, t, dp);
-            const gs = Array.from({ length: buf.dn }, (_, i) => dPar[i * 4]);
-            calls.push({ f: 'drawMark', key: m.key, t, dp, dn: buf.dn, gs, dyn: dynSlice({ dPos, dCol, dPar }, buf.dn), mark: m.mark });
+            const gs = Array.from({ length: renderCounts.dynamicGlyphCount }, (_, i) => glyphParams[i * 4]);
+            calls.push({
+              f: 'drawMark',
+              key: m.key,
+              t,
+              dp,
+              dn: renderCounts.dynamicGlyphCount,
+              gs,
+              dyn: dynSlice({ glyphPositions, glyphColors, glyphParams }, renderCounts.dynamicGlyphCount),
+              mark: m.mark,
+            });
           } else if (k < 0.5) {
             const on = r() < 0.5;
             // 開けている間に両手を変える（閉じた時に付け替えの詠唱になる）
             if (!on && ui.packSnap && r() < 0.6) gear.hands.L.atk = rune('atk');
-            const p0 = buf.pN;
+            const p0 = renderCounts.particleCount;
             F.setInv(on);
-            calls.push({ f: 'setInv', on, swap: !!gear.swapSt, grew: buf.pN - p0 });
+            calls.push({ f: 'setInv', on, swap: !!gear.swapSt, grew: renderCounts.particleCount - p0 });
           } else if (k < 0.6) {
-            const p0 = buf.pN;
+            const p0 = renderCounts.particleCount;
             F.startSwap({ snapOf: s });
-            calls.push({ f: 'startSwap', swap: !!gear.swapSt, grew: buf.pN - p0 });
+            calls.push({ f: 'startSwap', swap: !!gear.swapSt, grew: renderCounts.particleCount - p0 });
           } else if (k < 0.72) {
             F.tryLock();
             calls.push({ f: 'tryLock' });
@@ -344,9 +356,11 @@ export async function screenCases(F, seeds, page) {
             swapSt: gear.swapSt,
             castSt: gear.castSt,
             beamSegs: fight.beamSegs.length,
-            snd: [SND.lv, SND.on],
-            pN: [pN0, buf.pN],
-            P: Object.values(PP).map((a) => hashArr(a, Math.min(pN0, P_MAX), Math.min(buf.pN, P_MAX))),
+            snd: [soundState.volumeLevel, soundState.on],
+            pN: [pN0, renderCounts.particleCount],
+            P: Object.values(particles).map((a) =>
+              hashArr(a, Math.min(pN0, MAX_PARTICLES), Math.min(renderCounts.particleCount, MAX_PARTICLES)),
+            ),
           }),
         );
       } finally {
@@ -355,14 +369,14 @@ export async function screenCases(F, seeds, page) {
     }
   } finally {
     Object.assign(gear, { hands: keep.hands, bag: keep.bag, castSt: keep.castSt, swapSt: keep.swapSt, runeUid: keep.runeUid });
-    Object.assign(adv, { runState: keep.runState, dead: keep.dead });
+    Object.assign(adventure, { runState: keep.runState, dead: keep.dead });
     fight.beamSegs = keep.beamSegs;
-    here.D = keep.D;
+    currentLocation.level = keep.D;
     player.x = keep.px;
     player.z = keep.pz;
     Object.assign(ui, keep.ui);
-    Object.assign(SND, keep.snd);
-    Object.assign(buf, keep.buf);
+    Object.assign(soundState, keep.snd);
+    Object.assign(renderCounts, keep.renderCounts);
     restoreGlobals();
     if (keep.now) Object.defineProperty(performance, 'now', keep.now);
     else Reflect.deleteProperty(performance, 'now');

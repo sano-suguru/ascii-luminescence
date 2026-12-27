@@ -1,4 +1,3 @@
-// 画面の外で溜めている敵の向き threats（src/lib/arrows.ts）の単体テスト：溜めていて、画面の外にいて、近い敵だけを挙げるか。向きの正と負（右と左）が合っているか。
 import { PerspectiveCamera } from 'three';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { threats } from '../../src/lib/arrows.ts';
@@ -6,7 +5,7 @@ import { lookup, nth } from '../../src/lib/array.ts';
 import { MOVES } from '../../src/lib/moves.ts';
 import { makeMonster } from '../../src/lib/monsters.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
-import { gfx, here, player } from '../../src/lib/state.ts';
+import { graphics, currentLocation, player } from '../../src/lib/state.ts';
 
 /** プレイヤーから見て (dx, dz) の所に、放つまで wind 秒の敵を置く */
 function foe(dx: number, dz: number, wind: number) {
@@ -15,24 +14,24 @@ function foe(dx: number, dz: number, wind: number) {
   m.z = player.z + dz;
   m.wind = wind;
   m.noticed = true;
-  here.monsters.push(m);
+  currentLocation.monsters.push(m);
   return m;
 }
 
 describe('threats', () => {
-  const old = { camera: gfx.camera, monsters: here.monsters };
+  const old = { camera: graphics.camera, monsters: currentLocation.monsters };
   beforeEach(() => {
-    gfx.camera = new PerspectiveCamera(70, 16 / 9, 0.05, 80);
-    gfx.camera.position.y = 1.6;
-    here.monsters = [];
+    graphics.camera = new PerspectiveCamera(70, 16 / 9, 0.05, 80);
+    graphics.camera.position.y = 1.6;
+    currentLocation.monsters = [];
     player.x = 50;
     player.z = 50;
     player.pitch = 0;
     player.yaw = 0; // 向き 0 は、z が減る方を見る
   });
   afterEach(() => {
-    gfx.camera = old.camera;
-    here.monsters = old.monsters;
+    graphics.camera = old.camera;
+    currentLocation.monsters = old.monsters;
   });
   it('後ろと横で溜めている敵を、向きと放つまでの秒で挙げる', () => {
     foe(0, 3, 0.4);

@@ -1,5 +1,3 @@
-// メニュー（Esc・[メニュー]・パッドのメニューのボタン）と、タイトルへ戻る処理（探索の途中を保存している時は、保存を残して戻る「中断」）。
-// 操作の案内・年代記・魔導書・設定は、メニューの中に開き、[戻る] で一覧に戻る（ui.menuPage）。探索しながら見る操作の案内と年代記（? と J のキー）は、案内の欄 #help に出す。
 import { must, nth } from './array.ts';
 import { sTick } from './audio.ts';
 import { resetRunes } from './gear.ts';
@@ -13,7 +11,7 @@ import { newLevel, newRun } from './levels.ts';
 import { tryLock } from './screens.ts';
 import { appShell } from './shell.ts';
 import { settingRows, stepSetting } from './settings.ts';
-import { adv, gear, here, net, placeMem, player, saved, ui, vfx } from './state.ts';
+import { adventure, gear, currentLocation, onlineState, explorationByPlace, player, saved, ui, vfx } from './state.ts';
 import { bookRows, chronRows, helpRows, isPaused, renderStatus, setHelp } from './status.ts';
 import { boxText, padTo } from './text.ts';
 import { NOTE_T, NOTE_W } from './wire.ts';
@@ -36,10 +34,10 @@ const noteRows = (): string[] => {
     f(say('+-- 書き置き ----------------------')),
     row(say('<span class="lab">足元に残す。読む人には、その人の言葉で出る。</span>')),
     f('|'),
-    pick('note-t', say('文'), say(nth(NOTE_T, net.pen.t)).replace('{0}', '...')),
-    pick('note-w', say('言葉'), say(nth(NOTE_W, net.pen.w))),
+    pick('note-t', say('文'), say(nth(NOTE_T, onlineState.noteDraft.t)).replace('{0}', '...')),
+    pick('note-w', say('言葉'), say(nth(NOTE_W, onlineState.noteDraft.w))),
     f('|'),
-    row(`  <b style="color:#ffd98c">${padTo(noteText(net.pen.t, net.pen.w), 40)}</b>`),
+    row(`  <b style="color:#ffd98c">${padTo(noteText(onlineState.noteDraft.t, onlineState.noteDraft.w), 40)}</b>`),
     f('|'),
     row(say('<button class="row" data-k="leave"><span class="mk"> </span>[ここに残す]</button>')),
   ];
@@ -77,13 +75,13 @@ export function renderMenu(): void {
         'title',
         ui.gallery
           ? say('タイトルに戻る')
-          : saved.RUN_ON && !adv.won
+          : saved.runSavingEnabled && !adventure.won
             ? say('中断してタイトルへ')
             : ui.titleArm > performance.now()
               ? say('本当にタイトルに戻る？（探索は終わる）')
               : say('タイトルに戻る'),
       ],
-      ...(appShell() ? [['quit', saved.RUN_ON && !adv.won ? say('中断してゲームを終える') : say('ゲームを終える')]] : []),
+      ...(appShell() ? [['quit', saved.runSavingEnabled && !adventure.won ? say('中断してゲームを終える') : say('ゲームを終える')]] : []),
     ];
     el.innerHTML = boxText([
       f(say('+-- メニュー --------------------')),
@@ -100,8 +98,8 @@ export function renderMenu(): void {
 /** メニューの中の設定 k（か、書き置きの文と言葉）を dir だけ動かす */
 export function menuSet(k: string, dir: number): void {
   const turn = (at: number, n: number): number => (at + dir + n) % n;
-  if (k === 'note-t') net.pen.t = turn(net.pen.t, NOTE_T.length);
-  else if (k === 'note-w') net.pen.w = turn(net.pen.w, NOTE_W.length);
+  if (k === 'note-t') onlineState.noteDraft.t = turn(onlineState.noteDraft.t, NOTE_T.length);
+  else if (k === 'note-w') onlineState.noteDraft.w = turn(onlineState.noteDraft.w, NOTE_W.length);
   else stepSetting(k, dir);
   sTick();
   renderMenu();
@@ -142,7 +140,7 @@ export function menuAct(k: string | undefined): void {
     menuGo(k);
   } else if (k === 'title') {
     // 探索の途中を保存している時は、確かめずに戻る（保存は残り、タイトルの［続きから］で続けられる）
-    if (ui.gallery || saved.RUN_ON || ui.titleArm > performance.now()) {
+    if (ui.gallery || saved.runSavingEnabled || ui.titleArm > performance.now()) {
       ui.titleArm = 0;
       returnToTitle();
     } else {
@@ -187,8 +185,8 @@ export function returnToTitle(): void {
   // oxlint-disable-next-line typescript/no-unnecessary-condition
   if (ui.locked && document.exitPointerLock) document.exitPointerLock();
   ui.started = false;
-  adv.dead = false;
-  adv.won = false;
+  adventure.dead = false;
+  adventure.won = false;
   ui.gallery = null;
   gear.castSt = null;
   gear.swapSt = null;
@@ -199,18 +197,18 @@ export function returnToTitle(): void {
   ui.endDraw = null;
   const gp = document.getElementById('gal');
   if (gp) gp.classList.remove('show');
-  adv.week = adv.echo = undefined;
-  adv.runSeed = (Math.random() * 1e9) >>> 0;
-  adv.shotN = 0;
-  here.depth = ui.startDepth;
-  here.branch = null;
-  here.realm = null;
-  here.inter = null;
-  placeMem.clear();
-  here.arrive = null;
-  here.trans = null;
+  adventure.week = adventure.echo = undefined;
+  adventure.runSeed = (Math.random() * 1e9) >>> 0;
+  adventure.shotSequence = 0;
+  currentLocation.depth = ui.startDepth;
+  currentLocation.branch = null;
+  currentLocation.realm = null;
+  currentLocation.inter = null;
+  explorationByPlace.clear();
+  currentLocation.arrive = null;
+  currentLocation.transition = null;
   player.fall = false;
-  player.hp = adv.PLAYER_MAX;
+  player.hp = adventure.maxHp;
   resetRunes();
   newLevel();
   must(ui.introEl, 'タイトルの画面 #intro').classList.remove('gone');

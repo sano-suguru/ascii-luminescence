@@ -1,11 +1,12 @@
-// 指紋を取る単体テストの、場合の書き出し（tools/case-diff.mjs が使う）。
-// 環境変数 AL_CASES_OUT が無い時は、何もしない（caseOut）・今までどおりの指紋を返す（stateFp）。
-// ある時は、指紋の元の文を <AL_CASES_OUT>/<名前>.txt に書き、状態は指紋の代わりに欄ごとの指紋にする
-// （なので、その時は指紋のテストが落ちる。tools/case-diff.mjs は、テストの成否を見ずに書き出しだけを比べる）。
-// 見た目だけの欄の一覧（VISUAL_KEYS）と、関数を tick の段と同じように呼ぶ asPhase も置く。
+// AL_CASES_OUT を指定すると比較用に指紋を欄ごとに分ける。その実行では通常の指紋と一致しなくてよい。
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { keyedRand, withLookRand } from '../../src/lib/random.ts';
+
+// 内部の改名で指紋を変えないよう、記録時だけ元のキーと順序を使う。
+const statsKeys = { startedAtSeconds: 't0', initialReactionCount: 'book0' };
+export const snapshotRunStats = (stats) =>
+  stats && Object.fromEntries(Object.entries(stats).map(([key, value]) => [statsKeys[key] ?? key, value]));
 
 const dir = () => process.env.AL_CASES_OUT || '';
 
@@ -34,13 +35,7 @@ export function stateFp(text, hash) {
   return out;
 }
 
-/**
- * 遊びの指紋の元の文に入れない、見た目だけの欄（各 *-cases.mjs の text が、この名前の欄を書き出さない）。
- * 見た目を作り直すたびに遊びの指紋が落ちないように。見た目の良し悪しは、図鑑と画面写真と目視で見る（docs/TESTING.md）。
- * 生き物の形（form・formSleep・drawForm）・図鑑で写す形（bodyFor・midFor）・崩れた体の文字（debris）・立ち直りの粒（rallyMotes）・
- * 粒子の配列（p・pN）と、書き直した粒子の配列の長さ（bp）・描く文字の配列と数（dyn・inst・dn）・描いた文字と区切りの数（glyphCount・chunksDrawn）・見た目の乱数を引いた数（mr）。
- * 名前だけで、どの深さの欄でも外すので、遊びの欄に同じ名前を付けない
- */
+// 階層を問わず除外するため、ゲーム進行に関わる値に同じ名前を使わない。
 export const VISUAL_KEYS = new Set([
   'form',
   'formSleep',

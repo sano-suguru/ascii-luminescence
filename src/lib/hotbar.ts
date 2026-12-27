@@ -1,10 +1,9 @@
-// 下の HUD。状態の入れ物 gear（両手・詠唱・付け替え）に頼り、画面の #hotbar に書く。
 // 指の操作の [持ち替え]（#swapB）も、ここで出し分ける（ビルドが変わった後は、いつも下の HUD を描き直すため）。
 import { lookup } from './array.ts';
 import { cssOf } from './color.ts';
 import { type Side, effHand } from './gear.ts';
 import { say } from './lang.ts';
-import { RUNE_DEF, TIER_COL, elemCol, handName, handRunes, syncHand } from './runes.ts';
+import { RUNE_DEF, TIER_COL, elementColor, handName, handRunes, syncHand } from './runes.ts';
 import { gear } from './state.ts';
 import { unlocked } from './unlocks.ts';
 
@@ -18,7 +17,7 @@ export function renderHotbar(): void {
   const part = (h: Side): string => {
     const H = effHand(h);
     syncHand(H);
-    const c = elemCol(H.elem ? H.elem.type : null),
+    const c = elementColor(H.elem ? H.elem.type : null),
       gl = [
         ...new Set(
           handRunes(H)

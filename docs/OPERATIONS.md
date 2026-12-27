@@ -1,78 +1,48 @@
-# 公開・依存・hooks
+# 公開と依存管理
 
-公開と依存の追加は外に出す操作なので、ユーザーに確かめてから行う。
+Steam の配布は [アプリ](STEAM_APP.md)、申請は [ストア](STORE.md)、本番 D1 の準備は [オンライン](ONLINE.md) を参照。
 
-## 公開版の種類
-| 公開先 | 誰が遊ぶ | 組み立て |
-|---|---|---|
-| Cloudflare Workers（ふだんの公開） | 誰でも | `pnpm build` → dist/ と、オンラインの API（worker/。`docs/ONLINE.md`） |
-| claude.ai の Artifact | 持ち主と、共有した人。スマホの実機で速さを測るのにも使う | `pnpm build:artifact` → .build/artifact/index.html（JS・CSS・フォントを入れた HTML 1つ） |
-| Steam（Windows・Linux） | 買った人 | `pnpm app:pack` → .build/release/（`docs/STEAM_APP.md`） |
+## Cloudflare に公開する
 
-## Cloudflare に公開する（ふだん）
-1. 変更を PR にして、CI（`pnpm check` とブラウザのテスト）が通ってからマージする。
-2. Cloudflare の Workers Builds が git の push を受けて、`pnpm build` で組み立て、`npx wrangler deploy` で dist/ と API を公開する。
-   どの枝を公開するかは Cloudflare の設定で決まる（リポジトリには無い）。組み立ての結果は Cloudflare のダッシュボードの組み立ての記録で見る。
-3. SNS に貼った時の絵（og:image）は、絶対の URL でないと読まない所が多い。Workers Builds の変数 `AL_SITE` に公開先の URL（例 `https://example.com`）を入れておくと、
-   組み立ての時に絶対の URL にする（リポジトリには URL を書かない）。絵は `node tools/icons.mjs` で作り直す。
-4. Node と pnpm の版を Workers Builds に合わせる時の注意は、wrangler.jsonc の頭のコメント。
+CI が通った PR をマージする。Workers Builds の公開対象ブランチと実行結果は Cloudflare のダッシュボードで確認する。
 
-手元から公開する時は `pnpm run deploy`（組み立ててから wrangler で公開する。Cloudflare へのログインが要る）。`pnpm deploy` は pnpm に組み込みの別のコマンドなので使わない。
+- SNS 用の画像を絶対 URL で示すため、Workers Builds の `AL_SITE` に公開先 URL を設定する。画像の再生成には `node tools/icons.mjs` を使う。
+- Node と pnpm の版が合わない場合は [Workers Builds の設定](../wrangler.jsonc) を確認する。
+- 手元から公開する場合は Cloudflare にログインし、`pnpm run deploy` を使う。`pnpm deploy` は pnpm 内蔵の別コマンド。
 
 ## Artifact に公開する
-1. `pnpm build:artifact` で組み立てる。
-2. Artifact の道具で `.build/artifact/index.html` を公開する。上げ直す時は、今の公開先 https://claude.ai/artifact/SHDFv8eNiDcWgkmwWvmNn6 を `url` に渡す
-   （渡さないと別の Artifact になる）。初めは非公開で、見せる相手はユーザーが共有の画面で決める。
-3. 初めて公開する時だけ、capabilities に `{db: {rules: [{path: "diag", read: "owner", write: "owner"}]}, user: {}}` を渡す（診断の記録のため。上げ直す時に省くと、そのまま残る）。
 
-### プレビューを見せる（作業中の版を、決まった状態で試してもらう）
-claude.ai はリンクに付けた指定をゲームのページに渡さないので、開いた時の状態は組み立ての時に埋め込む。
-1. 環境変数 `AL_PRESET` に URL の指定の形で書いて組み立てる。例：`AL_PRESET='dev=1&depth=1&hands=L:dash,R:orb&bag=gsword,fire' pnpm build:artifact`。
-   使える指定は src/lib/debug.ts の `dbgUrl` の頭（`hands`：手に持つ武器。手を書かなければ右手、両手持ちはそのまま、`L:-` は素手。`bag`：袋に入れるルーン）。
-   効くのは `dev=1` がある時だけ。表に無い鍵は飛ばして、コンソールにわけを出す。手から外れた武器は袋に入る。
-   開くと、タイトルを飛ばして、その階（階の指定が無ければ深さ1）からその状態で始まる。
-2. プレビュー用の Artifact https://claude.ai/artifact/UMsm2njJgTxe6NsrtqM6DQ を `url` に渡して上げ直す。いつもの公開先には上げない。
-   上げ直した後は、ふだんの公開の前に `AL_PRESET` を付けずに組み立て直す（付けたままの組み立てを、いつもの公開先に上げない）。
+`pnpm build:artifact` で作った `.build/artifact/index.html` を公開する。更新時は対象の URL を `url` に渡す。省くと別の Artifact が作られる。
 
-### 実機の様子を読む（診断の記録）
-持ち主が開いた時だけ、端末・フレームの速さ・遅いフレーム・場面の切り替えにかかった時間・音切れ・エラーなどを、Artifact のデータベースの diag に書く。
-- 音切れは2つに分けて数える。音の出力の途切れ（音の処理が重い。新しい Chrome だけ取れる）と、曲の予約の遅れ（画面の処理が止まった）。
-  同じ数は、メニューの「速度の表示」をオンにすると画面にも出る。
-- 何を書くかは src/lib/diag.ts。読むのは、ArtifactData の道具の list でコレクション diag を `out_dir` に保存し、`node tools/diag-report.mjs <フォルダ>` で表にする。
-- 本物の iPhone で人が触らずに測る時は、公開先をユーザーに開いてもらい、タイトルの［自動で試す］（持ち主の時だけ出る）を押して横向きで置いてもらう。
-  終わったら記録の欄 auto を読む。これは性能の計測で、操作感は分からない（`docs/TESTING.md`）。
-- リンクに付けた `?auto` などは、claude.ai がゲームのページに渡さない（記録の device.query で見られる）。
+- 本番は https://claude.ai/artifact/SHDFv8eNiDcWgkmwWvmNn6
+- プレビューは https://claude.ai/artifact/UMsm2njJgTxe6NsrtqM6DQ
+
+初回は非公開で作り、共有先は持ち主が決める。診断記録を持ち主だけに許可するため、初回の capabilities に `{db: {rules: [{path: "diag", read: "owner", write: "owner"}]}, user: {}}` を指定する。更新時は省略しても維持される。
+
+### 開始状態を指定して試す
+
+`AL_PRESET` に `dev=1` と[開始条件](../.claude/skills/verify/SKILL.md#場面への行き方)を指定する。
+
+```sh
+AL_PRESET='dev=1&depth=1&hands=L:dash,R:orb&bag=gsword,fire' pnpm build:artifact
+```
+
+このビルドはプレビュー専用。本番公開前に `AL_PRESET` を外して再ビルドする。
+
+### 実機の診断
+持ち主が Artifact を開くと診断結果が `diag` に残る。ArtifactData の list で `diag` を `out_dir` に保存し、`node tools/diag-report.mjs <フォルダ>` で集計する。
+
+- 音声出力の途切れ（対応する Chrome のみ）と、描画が止まって曲の予約が遅れた場合を区別する。メニューの［速度の表示］でも確認できる。
+- iPhone での自動計測は、持ち主がタイトルの［自動で試す］を押して横向きに置く。完了後に `auto` を確認する。操作感は[実際に遊んで確認](TESTING.md#自動テストで判断できないこと)する。
+
+## クラウドでの開発
+
+公開用の鍵は不要。Codex Cloud は[セットアップ手順](../AGENTS.md)で CI と同じ Chromium を取得するため、配布元への通信が必要。
+Claude Code Cloud では開始時の hook が環境を用意し、ブラウザは同梱のものを使う。Claude Code の hooks と権限設定は Codex には適用されない。
 
 ## 依存
-- **足す・上げる**：`pnpm add -D --save-exact 名前@版`（確認が出る）。公開から24時間未満の版は入らない（pnpm-workspace.yaml）。
-  インストールの時にスクリプトを動かす依存は、中身を読んでから `pnpm approve-builds` で許す。npm では入れない（権限で止めている）。
-- **Dependabot**：設定は .github/dependabot.yml。自動ではマージしない。
-  - three.js と Playwright は minor 以上を止めている。Playwright は、中の Chromium の版が Claude Code Cloud の /opt/pw-browsers と合うかを確かめてから上げる（`docs/TESTING.md`）。
-  - Dependabot は自分の pnpm で lockfile を作るので、合わない lockfile は CI の `pnpm install --frozen-lockfile` が止める。
-    Dependabot の処理そのものの失敗は PR にならず、GitHub の Insights → Dependency graph → Dependabot にしか出ない。PR が長く来ない時はそこを見る。
-- **Electron**：中の Chromium と Node ごと替わるので、上げたら `pnpm app:test` と、配る形（`docs/STEAM_APP.md`）を確かめる。CI も Linux と Windows で起動する。
-- **Node（.node-version）と pnpm（package.json の packageManager）は手で上げる**：新しい版が公開から24時間以上たっているかを確かめ、版を書き換えて `pnpm install`、
-  `pnpm verify` を通してから、専用のコミットにする。CI もクラウドのセッションも同じファイルを読む。
-- ワークフローのアクションは、コミットのハッシュで固定する（`uses: owner/name@<40文字> # vX.Y.Z`）。単体テストが止める。
-
-## クラウドで開発する
-
-Node と pnpm の用意と依存のインストールは両方とも `tools/cloud-setup.sh` が行う。ゲームの開発とテストに公開用の秘密鍵は要らない。
-
-- **Codex Cloud**：セットアップコマンドはリポジトリのルートで `bash tools/cloud-setup.sh`。新しいシェルでは
-  `source .build/cloud-env.sh` を実行する。セットアップ時に CI と同じ Chromium を Playwright で取得するため、配布元への通信が必要。
-- **Claude Code Cloud**：下の開始時の hook が呼び出し、`CLAUDE_ENV_FILE` に PATH を書く。ブラウザは用意済みの物を使う。
-
-## Claude Code の hooks と権限
-hooks の中身は .claude/hooks/、つなぎ方と権限は .claude/settings.json。
-| いつ | すること | 飛ばす時 |
-|---|---|---|
-| セッションの始め（クラウドのみ） | .node-version の Node と packageManager の pnpm を用意し、依存を決めるファイルが前回から変わっていれば `pnpm install --frozen-lockfile` | Node を用意できない時は、環境の Node で続ける |
-| 編集の直後（Edit・Write） | JS は構文と lint、TypeScript は型（tsc）と型の情報を使う lint。エラーなら差し戻す（警告では止めない） | JS・TS 以外、node_modules・dist などの下 |
-| 終える前 | `pnpm check`。落ちたら差し戻す | 作業ツリーに変更が無い時（コミット済みも含む）・変更が docs/ と .md と画面写真の基準だけの時・差し戻しの後の2回目・依存が入っていない時 |
-
-なので、hooks は「コミットした物で check が通る」ことを保証しない。コミットと push の前に自分で `pnpm check` を走らせ、ブラウザのテストは CI で見る。
-
-権限：ふだんの読み書き・テスト・git の commit と push は確認なし。依存の追加と更新・公開・`rm -rf`・`git reset --hard` などの変更を捨てる操作は確認あり。
-force push・リモートの枝の削除・npm でのインストール・dist/ と pnpm-lock.yaml の直接編集・.env を読むことは禁止。
-権限は文字列の一致で見るだけなので、完全な安全柵ではない（別の書き方ならすり抜けうる）。
+- 追加時は版を固定し、インストール時のスクリプトは中身を確認してから `pnpm approve-builds` で許可する。例外を判断する前に [依存の保護設定](../pnpm-workspace.yaml) を確認する。
+- Dependabot の PR は自動マージしない。更新が来ない時は GitHub の Insights → Dependency graph → Dependabot で失敗を確認する。
+- Playwright はClaude Code Cloud の Chromium（`/opt/pw-browsers`） と組で更新する。描画の差は [テスト](TESTING.md#差分の調べ方) を参照。
+- Electron の更新では Chromium と Node も替わる。開発時の起動と [配布用のアプリ](STEAM_APP.md) の両方で保存と復帰を確認する。
+- Node と pnpm は公開から24時間以上経過した版に手で更新する。`.node-version` と `package.json` の `packageManager` を確認し、`pnpm install` と `pnpm verify` を通して専用のコミットにする。

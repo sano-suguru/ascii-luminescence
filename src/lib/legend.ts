@@ -1,25 +1,23 @@
-// 伝説の物。状態の入れ物 saved（今の探索の伝説の物 LEGEND）・adv（探索のシードと年代記）・here（今いる場所）に頼る物。
-// 伝説の物の読み方（どの支道にあるか・3つそろったか・最深部の手前の封）と、世界の中に描く物（床の伝説の物・封の印）と、神託所が告げる在りか。
 import { lookup, must, nth } from './array.ts';
 import { cssOf } from './color.ts';
-import { G } from './glyphs.ts';
+import { glyphIndex } from './glyphs.ts';
 import { jp, say } from './lang.ts';
 import { msg } from './log.ts';
 import { BRANCH_HINT, LEGEND_KINDS, LEGEND_ORDER } from './names.ts';
-import { dyn } from './particles.ts';
+import { addDynamicGlyph } from './particles.ts';
 import { mulberry32 } from './rng.ts';
-import { type Legend, adv, here, player, saved } from './state.ts';
-import { BRANCHES, FINAL_DEPTH, cpos } from './world.ts';
+import { type Legend, adventure, currentLocation, player, saved } from './state.ts';
+import { BRANCHES, FINAL_DEPTH, cellCenter } from './world.ts';
 
 /**
- * 今の探索の伝説の物（燭台・鐘・鏡。名前と言い伝えは年代記から、ある支道は探索のシードで決める）。はじめて読んだ時に作って saved.LEGEND に入れる。
+ * 今の探索の伝説の物（燭台・鐘・鏡。名前と言い伝えは年代記から、ある支道は探索のシードで決める）。はじめて読んだ時に作って saved.legend に入れる。
  * まだ年代記が無ければ null
  */
 export function getLegend(): Legend | null {
-  if (saved.LEGEND && saved.LEGEND.seed === adv.runSeed) return saved.LEGEND;
-  const H = adv.HIST;
+  if (saved.legend && saved.legend.seed === adventure.runSeed) return saved.legend;
+  const H = adventure.history;
   if (!H) return null;
-  const r = mulberry32((adv.runSeed ^ 0x1e9e3) >>> 0),
+  const r = mulberry32((adventure.runSeed ^ 0x1e9e3) >>> 0),
     pk = (a: string[]): string | undefined => a[Math.floor(r() * a.length)],
     R = H.rulers,
     last = nth(R, R.length - 1),
@@ -58,8 +56,8 @@ export function getLegend(): Legend | null {
       kind: 'mirror',
     },
   };
-  saved.LEGEND = { seed: adv.runSeed, items, have: new Set() };
-  return saved.LEGEND;
+  saved.legend = { seed: adventure.runSeed, items, have: new Set() };
+  return saved.legend;
 }
 /** 状態の表示の1行：伝説の物の印（手にした物は光る）と名前 */
 export function legendLine(): string {
@@ -86,28 +84,47 @@ export const legendAll = (): boolean => {
   return !!L && L.have.size >= 3;
 };
 /** 最深部の手前の階で、下りが封じられているか（伝説の物が3つそろうまで。支道・異界にはない） */
-export const descentSealed = (): boolean => here.depth === FINAL_DEPTH - 1 && !here.branch && !here.realm && !legendAll();
+export const descentSealed = (): boolean =>
+  currentLocation.depth === FINAL_DEPTH - 1 && !currentLocation.branch && !currentLocation.realm && !legendAll();
 /** 伝説の物を世界の中に描く：床に落ちている伝説の物（光の柱）と、封じられた下り階段のまわりの3つの印（手にした物は光る） */
 export function drawLegendWorld(t: number): void {
   const L = getLegend();
-  if (!L || !here.D) return;
-  const D = here.D;
-  for (const it of D.items || []) {
+  if (!L || !currentLocation.level) return;
+  const level = currentLocation.level;
+  for (const it of level.items || []) {
     if (it.taken || it.kind !== 'legend') continue;
-    const [x, z] = cpos(it.i),
+    const [x, z] = cellCenter(it.i),
       kd = lookup(LEGEND_KINDS, must(it.legend, '伝説の物の種類')),
       c = kd.col,
       b = 2.4 + 0.6 * Math.sin(t * 2.5);
-    dyn(x, 1.0 + Math.sin(t * 1.6) * 0.08, z, G(kd.ch), 0.7, nth(c, 0) * b, nth(c, 1) * b, nth(c, 2) * b);
+    addDynamicGlyph(x, 1.0 + Math.sin(t * 1.6) * 0.08, z, glyphIndex(kd.ch), 0.7, nth(c, 0) * b, nth(c, 1) * b, nth(c, 2) * b);
     for (let k = 0; k < 10; k++) {
       const a = t * 0.9 + (k / 10) * Math.PI * 2;
-      dyn(x + Math.cos(a) * 0.5, 0.3 + k * 0.04, z + Math.sin(a) * 0.5, G('*'), 0.1, nth(c, 0) * 2, nth(c, 1) * 2, nth(c, 2) * 2);
+      addDynamicGlyph(
+        x + Math.cos(a) * 0.5,
+        0.3 + k * 0.04,
+        z + Math.sin(a) * 0.5,
+        glyphIndex('*'),
+        0.1,
+        nth(c, 0) * 2,
+        nth(c, 1) * 2,
+        nth(c, 2) * 2,
+      );
     }
     for (let y = 0; y < 10; y++)
-      dyn(x, 1.4 + y * 0.5, z, G('|'), 0.2, nth(c, 0) * (1.2 - y * 0.1), nth(c, 1) * (1.2 - y * 0.1), nth(c, 2) * (1.2 - y * 0.1));
+      addDynamicGlyph(
+        x,
+        1.4 + y * 0.5,
+        z,
+        glyphIndex('|'),
+        0.2,
+        nth(c, 0) * (1.2 - y * 0.1),
+        nth(c, 1) * (1.2 - y * 0.1),
+        nth(c, 2) * (1.2 - y * 0.1),
+      );
   }
   if (descentSealed()) {
-    const [x, z] = cpos(D.stairs);
+    const [x, z] = cellCenter(level.stairs);
     if (Math.hypot(x - player.x, z - player.z) < 30)
       LEGEND_ORDER.forEach((k, j) => {
         const a = (j / 3) * Math.PI * 2 + t * 0.3,
@@ -115,10 +132,19 @@ export function drawLegendWorld(t: number): void {
           has = L.have.has(k),
           c = kd.col,
           br = has ? 2.4 : 0.35;
-        dyn(x + Math.cos(a) * 1.1, 0.9, z + Math.sin(a) * 1.1, G(kd.ch), 0.4, nth(c, 0) * br, nth(c, 1) * br, nth(c, 2) * br);
+        addDynamicGlyph(
+          x + Math.cos(a) * 1.1,
+          0.9,
+          z + Math.sin(a) * 1.1,
+          glyphIndex(kd.ch),
+          0.4,
+          nth(c, 0) * br,
+          nth(c, 1) * br,
+          nth(c, 2) * br,
+        );
         for (let q = 0; q < 8; q++) {
           const b2 = a + q * 0.09;
-          dyn(x + Math.cos(b2) * 1.1, 0.12, z + Math.sin(b2) * 1.1, G('.'), 0.1, 0.5, 0.45, 0.7);
+          addDynamicGlyph(x + Math.cos(b2) * 1.1, 0.12, z + Math.sin(b2) * 1.1, glyphIndex('.'), 0.1, 0.5, 0.45, 0.7);
         }
       });
   }

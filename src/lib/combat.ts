@@ -1,6 +1,3 @@
-// 詠唱と当たり：遅れて起きること、魔法の場、雨、連射、
-// 剣の波、当たった時の見た目と音、ひるみと吹き飛び、水の中か、稲妻の線、近くの敵、冷気、立ち直り（光の粒が戻る updateRally も）、主が倒れた時の祭壇と伝説の物、経験。
-// 状態の入れ物 fight・player・here・adv・clock に頼る。
 import { lookup, must, nth } from './array.ts';
 import {
   bowShotPoint,
@@ -42,31 +39,43 @@ import {
 import { css } from './color.ts';
 import { RIPPLE_SPEED, WATER_ZAP_Y, addBolt, addBurst, addRipple, shockRise, sparkCrown } from './fx.ts';
 import { parryShots } from './foeshots.ts';
-import { type Spec, bodyN, type Side, atkType, heldWeapon, isTwo, specOf, turnElem } from './gear.ts';
-import { G } from './glyphs.ts';
+import { type Spec, equippedCharmCount, type Side, atkType, heldWeapon, isTwo, specOf, turnElem } from './gear.ts';
+import { glyphIndex } from './glyphs.ts';
 import { VOLLEY_GAP, vmLowL } from './hands.ts';
 import { chillArea, chillMob, ignite } from './ground.ts';
 import { say } from './lang.ts';
 import { getLegend, legendOfBranch } from './legend.ts';
 import { msg } from './log.ts';
-import { foe, BL, canStep, hostile, seekable, shapeShift, statOf, summon } from './monsters.ts';
+import { foe, blessingLevel, canStep, hostile, seekable, shapeShift, statOf, summon } from './monsters.ts';
 import { mCenter, turnDir } from './math.ts';
-import { LEGEND_KINDS, mname } from './names.ts';
+import { LEGEND_KINDS, monsterName } from './names.ts';
 import { charmMult, passAilment, wardTake } from './charms.ts';
-import { dyn, spawn } from './particles.ts';
+import { addDynamicGlyph, spawn } from './particles.ts';
 import { feltFrom, impact } from './feel.ts';
 import { expNeed, expOf } from './progress.ts';
 import { traceAct } from './trace.ts';
-import { keyedRand, look, mpick, mr, roll } from './random.ts';
-import { RALLY_FROM, REACT, RUNE_DEF, SPEED_HIT, TL, TRAIT_V, elemCol, tv, RES, SLEEP_MULT } from './runes.ts';
+import { keyedRand, look, pickVisual, visualRandom, roll } from './random.ts';
+import {
+  RALLY_FROM,
+  REACT,
+  RUNE_DEF,
+  SPEED_HIT,
+  traitLevel,
+  TRAIT_VALUES,
+  elementColor,
+  traitValue,
+  ELEMENT_MULTIPLIERS,
+  SLEEP_MULT,
+} from './runes.ts';
 import { sEnv } from './sound.ts';
 import {
+  currentLevel,
   type Mob,
-  SND,
-  adv,
+  soundState,
+  adventure,
   clock,
   fight,
-  here,
+  currentLocation,
   hudInfo,
   player,
   beamHold,
@@ -75,26 +84,36 @@ import {
   saved,
   ui,
   vfx,
-  vmKick,
-  vmKickLift,
-  vmPunchEl,
-  vmSwing,
+  weaponKickTime,
+  bowReleaseDraw,
+  punchElement,
+  swingStartTime,
 } from './state.ts';
 import { renderStatus, makeNoise, onNoticed } from './status.ts';
-import { D4, LQ_DEEP, LQ_WATER, MW, TF, CELL, MH, NCELL, TC, TW, TX } from './world.ts';
+import {
+  CARDINAL_DIRECTIONS,
+  LQ_DEEP,
+  LQ_WATER,
+  MAP_WIDTH,
+  TILE_FLOOR,
+  CELL,
+  MAP_HEIGHT,
+  CELL_COUNT,
+  TILE_CHASM,
+  TILE_WALL,
+  TILE_CRYSTAL,
+} from './world.ts';
 import { clamp } from './rng.ts';
 import { die, openCell } from './levels.ts';
 import { crumble, scatter } from './debris.ts';
 import { winRun } from './results.ts';
 import { saveBook } from './save.ts';
 
-/** 今の階 */
-const level = () => must(here.D, '今の階 here.D');
 type V3 = readonly [number, number, number];
 
 /** dt 秒後に fn を呼ぶ（ゲームの時刻で数える。fight.laters） */
 export function later(dt: number, fn: () => void): void {
-  fight.laters.push({ t: clock.time + dt, fn });
+  fight.laters.push({ t: clock.gameTimeSeconds + dt, fn });
 }
 /** 魔法の場を置く（同じ性質の場が近くにあれば、その場の残りの秒を延ばして中身を入れ替える。多くても14。古い物から消す） */
 export function addZone(x: number, z: number, r: number, sp: Spec, dur: number, grow: boolean): void {
@@ -110,23 +129,23 @@ export function addZone(x: number, z: number, r: number, sp: Spec, dur: number, 
 /** 性質の雨を降らせる（範囲と長さは特性で変わる。床に目印を出す） */
 export function startRain(sp: Spec, x: number, z: number, again?: boolean): void {
   const n = 8 + 3 * (sp.aff.count || 0),
-    r = 1.8 * (tv(sp, 'area') ?? NaN),
-    span = 0.6 * (tv(sp, 'span') ?? NaN);
+    r = 1.8 * (traitValue(sp, 'area') ?? NaN),
+    span = 0.6 * (traitValue(sp, 'span') ?? NaN);
   fight.rains.push({ x, z, r, n, left: n, iv: span / n, tick: again ? 0 : 0.45, sp, follow: false, elemK: 0.25, again: !!again });
-  fight.marks.push({ x, z, r, t: (again ? 0 : 0.45) + span, c: must(elemCol(sp.elem)) });
+  fight.marks.push({ x, z, r, t: (again ? 0 : 0.45) + span, c: must(elementColor(sp.elem)) });
 }
 /**
  * 連射（VOLLEY_GAP 秒ごとに矢を撃つ。手元の連弩の矢じりから、opt.dir があればその向きへ、ほかは照準へ。少しばらつく）。
  * ばらつきは当たり外れを変えるので、撃った時に、撃った回数の鍵の乱数（keyedRand('rapid'…)）で全部の矢の分を決めておく
  */
 export function castRapid(h: Side, sp: Spec, opt: { dir?: V3 | null | undefined; auto?: boolean | undefined }): void {
-  const ac = TL(sp, 'accuracy'),
+  const ac = traitLevel(sp, 'accuracy'),
     n = 3 + (sp.aff.count || 0),
-    r = keyedRand('rapid', adv.runSeed, ++adv.shotN),
+    r = keyedRand('rapid', adventure.runSeed, ++adventure.shotSequence),
     jit = Array.from({ length: n }, () => r() - 0.5);
   for (let k = 0; k < n; k++)
     later(k * VOLLEY_GAP, () => {
-      if (adv.dead) return;
+      if (adventure.dead) return;
       sXbow();
       const held = heldWeapon(h),
         fr = shotFrame(h, false, 'bolt', held, n),
@@ -158,15 +177,15 @@ export function castRapid(h: Side, sp: Spec, opt: { dir?: V3 | null | undefined;
 }
 /** 手元の剣の振りを始める（見た目だけ。両手持ちは右手の絵で描く） */
 function markSwing(h: 'L' | 'R'): void {
-  vmSwing[h] = clock.time;
-  if (isTwo()) vmSwing.R = clock.time;
+  swingStartTime[h] = clock.gameTimeSeconds;
+  if (isTwo()) swingStartTime.R = clock.gameTimeSeconds;
 }
 /** 剣の波（武器を振った向きに、飛ぶ刃を撃つ。大剣の払いは広く短い。素手は撃たない。cut はもう当たった生き物） */
 export function fireWave(sp: Spec, dir: V3, cut?: Iterable<Mob> | null): void {
   if (sp.atk === 'bare') return;
   player.swingWave = true;
   const wide = sp.atk === 'gsweep',
-    W = (wide ? 2.0 : 1.2) + 2 * nth(TRAIT_V.width, TL(sp, 'width')),
+    W = (wide ? 2.0 : 1.2) + 2 * nth(TRAIT_VALUES.width, traitLevel(sp, 'width')),
     n = 1 + (sp.aff.count || 0),
     HP = handPoint(sp.h || 'R'),
     dm = must(lookup(RUNE_DEF, wide ? 'gsweep' : 'blade').dmg),
@@ -186,7 +205,7 @@ export function fireWave(sp: Spec, dir: V3, cut?: Iterable<Mob> | null): void {
       vy: d[1] * v,
       vz: d[2] * v,
       t: 0,
-      maxT: (wide ? 0.28 : 0.32) * (tv(sp, 'range') ?? NaN),
+      maxT: (wide ? 0.28 : 0.32) * (traitValue(sp, 'range') ?? NaN),
       sp,
       bounce: sp.aff.bounce || 0,
       homing: sp.aff.homing || 0,
@@ -202,12 +221,26 @@ export function fireWave(sp: Spec, dir: V3, cut?: Iterable<Mob> | null): void {
 /** 当たった時の見た目と音（効きが弱い 0.25 以下は灰色の火花と鈍い音、強い 1.5 以上は性質の色の火花と鋭い音、間は叩く音と、性質があれば小さな火花。quiet なら音を出さず火花を減らす） */
 export function hitFeedback(m: Mob, mult: number, el: string | null | undefined, quiet?: boolean): void {
   const cy = m.y + 0.6 * m.ty.scale,
-    c = elemCol(el);
+    c = elementColor(el);
   if (mult <= 0.25) {
     look(() => {
       for (let q = 0; q < 9; q++) {
-        const a = mr() * 6.28;
-        spawn(m.x, cy, m.z, Math.cos(a) * 2.2, 0.6 + mr(), Math.sin(a) * 2.2, 0.45, G(mpick(['x', '.', "'"])), 0.12, 0.45, 0.45, 0.5, 0);
+        const a = visualRandom() * 6.28;
+        spawn(
+          m.x,
+          cy,
+          m.z,
+          Math.cos(a) * 2.2,
+          0.6 + visualRandom(),
+          Math.sin(a) * 2.2,
+          0.45,
+          glyphIndex(pickVisual(['x', '.', "'"])),
+          0.12,
+          0.45,
+          0.45,
+          0.5,
+          0,
+        );
       }
     });
     if (!quiet) sDull(m.x, m.z);
@@ -216,16 +249,16 @@ export function hitFeedback(m: Mob, mult: number, el: string | null | undefined,
   if (mult >= 1.5) {
     look(() => {
       for (let q = 0; q < (quiet ? 6 : 18); q++) {
-        const a = mr() * 6.28;
+        const a = visualRandom() * 6.28;
         spawn(
           m.x,
           cy,
           m.z,
           Math.cos(a) * 3,
-          0.8 + mr() * 2,
+          0.8 + visualRandom() * 2,
           Math.sin(a) * 3,
-          0.6 + mr() * 0.4,
-          G(mpick(['*', '+', '#', '%'])),
+          0.6 + visualRandom() * 0.4,
+          glyphIndex(pickVisual(['*', '+', '#', '%'])),
           0.2,
           nth(must(c), 0) * 3,
           nth(must(c), 1) * 3,
@@ -236,22 +269,22 @@ export function hitFeedback(m: Mob, mult: number, el: string | null | undefined,
     });
     m.hitT = 0.35;
     if (sndReady() && !quiet) {
-      const t = must(SND.ctx).currentTime;
+      const t = must(soundState.ctx).currentTime;
       sEnv(sNoise(t, 0.25, 'highpass', 2400, 0.8, sOut(m.x, m.z, 0.35)), t, 0.003, 0.22);
     }
   } else if (el) {
     look(() => {
       for (let q = 0; q < 6; q++) {
-        const a = mr() * 6.28;
+        const a = visualRandom() * 6.28;
         spawn(
           m.x,
           cy,
           m.z,
           Math.cos(a) * 1.4,
-          0.5 + mr(),
+          0.5 + visualRandom(),
           Math.sin(a) * 1.4,
           0.5,
-          G(mpick(['*', '.'])),
+          glyphIndex(pickVisual(['*', '.'])),
           0.14,
           nth(must(c), 0) * 2.2,
           nth(must(c), 1) * 2.2,
@@ -283,11 +316,11 @@ const PUSH: Partial<Record<string, number>> = {
   beam: 0.12,
   bare: 0.6,
 };
-/** 当たった生き物のひるみと吹き飛び（主・住む所のある物・きのこ・深みの主は吹き飛ばない）。溜めを崩す（当たりの間と火花は src/lib/feel.ts の impact） */
+/** 当たった生き物のひるみと吹き飛び（主・住む所のある物・きのこ・深みの主は吹き飛ばない）。溜めを崩す（当たりの間と火花は impact） */
 export function hitReact(m: Mob, n: number): void {
   const ty = m.ty,
     boss = ty.boss || m.key === 'lord' || m.key === 'final';
-  m.flinchUntil = clock.time + Math.min(0.26, 0.08 + n * 0.015);
+  m.flinchUntil = clock.gameTimeSeconds + Math.min(0.26, 0.08 + n * 0.015);
   if (!boss && !ty.habitat && !['shroom', 'kraken', 'deepkraken'].includes(ty.form)) {
     const heavy = ['O', 'T', 'Y', 'B', 'D', 'X'].includes(m.key) || ty.beast || ty.heavy ? 2.5 : 1,
       w = Math.max(0.3, (ty.scale || 1) * (ty.scale || 1) * heavy),
@@ -311,15 +344,29 @@ export function hitReact(m: Mob, n: number): void {
     const cy = m.y + 1.2 * (ty.scale || 1);
     look(() => {
       for (let q = 0; q < 8; q++) {
-        const a = mr() * 6.28;
-        spawn(m.x, cy, m.z, Math.cos(a) * 1.6, 0.4 + mr(), Math.sin(a) * 1.6, 0.35, G(mpick(['!', "'", '.'])), 0.14, 2.4, 1.4, 0.6, 0);
+        const a = visualRandom() * 6.28;
+        spawn(
+          m.x,
+          cy,
+          m.z,
+          Math.cos(a) * 1.6,
+          0.4 + visualRandom(),
+          Math.sin(a) * 1.6,
+          0.35,
+          glyphIndex(pickVisual(['!', "'", '.'])),
+          0.14,
+          2.4,
+          1.4,
+          0.6,
+          0,
+        );
       }
     });
   }
 }
 /** 生き物が水（浅い・深い）の中にいるか */
 export const inWater = (m: Mob): boolean => {
-  const l = level().liquid[m.cz * MW + m.cx];
+  const l = currentLevel().liquid[m.cz * MAP_WIDTH + m.cx];
   return l === LQ_WATER || l === LQ_DEEP;
 };
 /** 2つの生き物の体の間に、稲妻の線を引く（style の既定は雷） */
@@ -330,7 +377,7 @@ export function zapLine(a: Mob, b: Mob, c: readonly number[], style?: string): v
 export function nearestFoe(x: number, z: number, r: number, skip: Set<Mob>, fy?: number): Mob | null {
   let b = null,
     bd = r;
-  for (const o of here.monsters) {
+  for (const o of currentLocation.monsters) {
     if (!seekable(o) || skip.has(o)) continue;
     const d = Math.hypot(o.x - x, o.z - z);
     if (d < bd && (fy === undefined || losClear(x, fy, z, ...mCenter(o)))) {
@@ -343,7 +390,7 @@ export function nearestFoe(x: number, z: number, r: number, skip: Set<Mob>, fy?:
 /** 冷気が弾ける（まわりを冷やし、中の生き物を4秒冷えさせる。輪の形の粒） */
 export function coldSnap(x: number, z: number, r: number): void {
   chillArea(x, z, r);
-  for (const m of here.monsters) {
+  for (const m of currentLocation.monsters) {
     if (m.dead || m.ty.critter) continue;
     if (Math.hypot(m.x - x, m.z - z) < r + 0.3 * m.ty.scale) {
       chillMob(m.st || (m.st = {}), 4);
@@ -360,7 +407,7 @@ export function coldSnap(x: number, z: number, r: number): void {
         0.4,
         Math.sin(a) * 0.6,
         0.6,
-        G(mpick(['*', '.', '+'])),
+        glyphIndex(pickVisual(['*', '.', '+'])),
         0.14,
         1.2,
         1.7,
@@ -377,11 +424,11 @@ const RALLY = 0.3;
  * 取り戻した分は、生き物の体から手元へ飛ぶ光の粒（fight.rallyMotes）になる
  */
 export function rallyOnHit(m: Mob, n: number, how: string): void {
-  if (!((player.rally ?? NaN) > 0) || !RALLY_FROM.has(how) || m.ty.critter || !(clock.time - (m.playerT || -99) < 1.2)) return;
-  const mn = bodyN('mend');
+  if (!((player.rally ?? NaN) > 0) || !RALLY_FROM.has(how) || m.ty.critter || !(clock.gameTimeSeconds - (m.playerT || -99) < 1.2)) return;
+  const mn = equippedCharmCount('mend');
   let gain = Math.min(must(player.rally), n * RALLY * (1 + 0.5 * mn));
   const kill = (m.hp ?? NaN) <= 0;
-  if (kill) gain = Math.min(must(player.rally), gain + 3 + 2 * mn + 3 * BL('devour'));
+  if (kill) gain = Math.min(must(player.rally), gain + 3 + 2 * mn + 3 * blessingLevel('devour'));
   if (gain <= 0.05) return;
   player.rally = must(player.rally) - gain;
   const sc = m.ty.scale || 1,
@@ -393,7 +440,7 @@ export function rallyOnHit(m: Mob, n: number, how: string): void {
       y = m.y + 0.6 * sc,
       z = m.z;
     if (src) {
-      const p = nth(src, Math.floor(mr() * src.length)),
+      const p = nth(src, Math.floor(visualRandom() * src.length)),
         cy = Math.cos(m.yaw),
         sy = Math.sin(m.yaw);
       x = m.x + (p.x * cy + p.z * sy) * sc;
@@ -405,10 +452,10 @@ export function rallyOnHit(m: Mob, n: number, how: string): void {
       y0: y,
       z0: z,
       t: -q * 0.03,
-      dur: 0.38 + mr() * 0.12,
+      dur: 0.38 + visualRandom() * 0.12,
       amt: per,
       c: m.ty.col || [1, 0.9, 0.7],
-      wob: mr() * 6.28,
+      wob: visualRandom() * 6.28,
     });
   }
 }
@@ -417,17 +464,17 @@ export function rallyOnHit(m: Mob, n: number, how: string): void {
  * 0.5秒ごとに、火の中にいるプレイヤーと生き物（小さな生き物・溶岩に住む物・飛ぶ物は除く）が焼ける
  */
 export function updateLife(dt: number): void {
-  if (adv.dead) return;
+  if (adventure.dead) return;
   player.swing = Math.max(0, (player.swing || 0) - dt);
   updateRally(dt);
-  if (Math.round(player.hp) !== adv.hpShown) {
-    adv.hpShown = Math.round(player.hp);
+  if (Math.round(player.hp) !== adventure.hpShown) {
+    adventure.hpShown = Math.round(player.hp);
     renderStatus();
   }
   vfx.hurtFlash = Math.max(0, vfx.hurtFlash - dt * 1.6);
   if (vfx.hurtFlash <= 0) vfx.hurtX = vfx.hurtY = 0;
   // fire hurts whoever stands in it
-  const pc = Math.floor(player.z / CELL) * MW + Math.floor(player.x / CELL);
+  const pc = Math.floor(player.z / CELL) * MAP_WIDTH + Math.floor(player.x / CELL);
   // プレイヤーは、火の中に続けて 0.5 秒いるごとに傷を受ける（駆け抜ける間は受けない）
   player.burnT = (blaze.fire[pc] ?? NaN) > 0.1 ? (player.burnT ?? 0) + dt : 0;
   if (player.burnT > 0.5) {
@@ -437,9 +484,9 @@ export function updateLife(dt: number): void {
   player.fireT = (player.fireT || 0) + dt;
   if (player.fireT > 0.5) {
     player.fireT = 0;
-    for (const m of here.monsters) {
+    for (const m of currentLocation.monsters) {
       if (m.dead || m.ty.critter || fireproof(m)) continue;
-      const ci = m.cz * MW + m.cx;
+      const ci = m.cz * MAP_WIDTH + m.cx;
       if ((blaze.fire[ci] ?? NaN) > 0.1 && !m.ty.flier) damageMonster(m, 3, 'fire');
     }
   }
@@ -449,8 +496,8 @@ export function updateLife(dt: number): void {
  * 取り戻せる分か光りが変わった時だけ、状態の表示を描き直す
  */
 export function updateRally(dt: number): void {
-  if (adv.dead) return;
-  if ((player.rally ?? NaN) > 0 && clock.time - (player.lastHurt || -99) > 0.6) {
+  if (adventure.dead) return;
+  if ((player.rally ?? NaN) > 0 && clock.gameTimeSeconds - (player.lastHurt || -99) > 0.6) {
     player.rally = Math.max(0, (player.rally ?? NaN) - dt * (player.rallyRate || 2));
   }
   const tx = player.x,
@@ -466,11 +513,11 @@ export function updateRally(dt: number): void {
       y = p.y0 + (ty - p.y0) * e + arc,
       z = p.z0 + (tz - p.z0) * e + Math.sin(p.wob) * arc * 0.4,
       b = 1.6 + 1.2 * f;
-    dyn(
+    addDynamicGlyph(
       x,
       y,
       z,
-      G(f < 0.5 ? '*' : '.'),
+      glyphIndex(f < 0.5 ? '*' : '.'),
       0.12,
       (nth(p.c, 0) * 0.5 + 0.6) * b,
       (nth(p.c, 1) * 0.5 + 0.55) * b,
@@ -480,10 +527,10 @@ export function updateRally(dt: number): void {
     );
     if (f >= 1 && !p.done) {
       p.done = true;
-      player.hp = Math.min(adv.PLAYER_MAX, player.hp + p.amt);
+      player.hp = Math.min(adventure.maxHp, player.hp + p.amt);
       vfx.hpFlash = 0.35;
-      if (sndReady() && clock.time - fight.rallyChime > 0.12) {
-        fight.rallyChime = clock.time;
+      if (sndReady() && clock.gameTimeSeconds - fight.rallyChime > 0.12) {
+        fight.rallyChime = clock.gameTimeSeconds;
         sHeal(player.x, player.z, true);
       }
     }
@@ -502,50 +549,60 @@ export function dropRune(m: Mob): void {
   const lord = m.key === 'lord' || m.ty.lord;
   if (m.key === 'final') return;
   if (!lord) return;
-  let at = m.cz * MW + m.cx;
-  for (const d of [-1, MW, -MW, 1, MW + 1, -MW - 1])
-    if (level().tile[at + d] === TF && !level().liquid[at + d] && !level().items.some((o) => o.i === at + d && !o.taken)) {
+  let at = m.cz * MAP_WIDTH + m.cx;
+  for (const d of [-1, MAP_WIDTH, -MAP_WIDTH, 1, MAP_WIDTH + 1, -MAP_WIDTH - 1])
+    if (
+      currentLevel().tile[at + d] === TILE_FLOOR &&
+      !currentLevel().liquid[at + d] &&
+      !currentLevel().items.some((o) => o.i === at + d && !o.taken)
+    ) {
       at += d;
       break;
     }
-  placeAltar(openCell(at), 'lordaltar' + clock.time, { lord: true, born: clock.time });
+  placeAltar(openCell(at), 'lordaltar' + clock.gameTimeSeconds, { lord: true, born: clock.gameTimeSeconds });
   look(() => {
     for (let q = 0; q < 14; q++) {
-      const a = mr() * 6.28;
-      spawn(m.x, 0.6, m.z, Math.cos(a) * 1.2, 0.6 + mr(), Math.sin(a) * 1.2, 0.8, G('.'), 0.12, 1.6, 1.4, 2.2, 0);
+      const a = visualRandom() * 6.28;
+      spawn(m.x, 0.6, m.z, Math.cos(a) * 1.2, 0.6 + visualRandom(), Math.sin(a) * 1.2, 0.8, glyphIndex('.'), 0.12, 1.6, 1.4, 2.2, 0);
     }
   });
 }
 /** 支道の主が倒れた時：主を倒した記録、枠を開ける台、まだ持っていない伝説の物（光の粒と音と伝言） */
 export function lordFell(m: Mob): void {
-  if (m.key !== 'lord' || !here.branch) return;
-  adv.runState.lordsDone.add(here.branch.key);
+  if (m.key !== 'lord' || !currentLocation.branch) return;
+  adventure.runState.lordsDone.add(currentLocation.branch.key);
   {
-    let si = m.cz * MW + m.cx;
-    for (const d of [1, -1, MW, -MW])
-      if (level().tile[si + d] === TF && !level().liquid[si + d]) {
+    let si = m.cz * MAP_WIDTH + m.cx;
+    for (const d of [1, -1, MAP_WIDTH, -MAP_WIDTH])
+      if (currentLevel().tile[si + d] === TILE_FLOOR && !currentLevel().liquid[si + d]) {
         si += d;
         break;
       }
-    level().items.push({ i: openCell(si), kind: 'slot', taken: false, born: clock.time });
+    currentLevel().items.push({ i: openCell(si), kind: 'slot', taken: false, born: clock.gameTimeSeconds });
   }
-  const k = legendOfBranch(here.branch.key),
+  const k = legendOfBranch(currentLocation.branch.key),
     L = getLegend();
   if (k && L && !L.have.has(k)) {
-    level().items.push({ i: openCell(m.cz * MW + m.cx), kind: 'legend', legend: k, taken: false, born: clock.time });
+    currentLevel().items.push({
+      i: openCell(m.cz * MAP_WIDTH + m.cx),
+      kind: 'legend',
+      legend: k,
+      taken: false,
+      born: clock.gameTimeSeconds,
+    });
     const c = lookup(LEGEND_KINDS, k).col;
     look(() => {
       for (let q = 0; q < 60; q++) {
-        const a = mr() * 6.28;
+        const a = visualRandom() * 6.28;
         spawn(
           m.x,
-          0.8 + mr() * 1.5,
+          0.8 + visualRandom() * 1.5,
           m.z,
           Math.cos(a) * 2.2,
-          0.5 + mr() * 2.4,
+          0.5 + visualRandom() * 2.4,
           Math.sin(a) * 2.2,
-          1.2 + mr(),
-          G(mpick(['*', '+', '.', "'"])),
+          1.2 + visualRandom(),
+          glyphIndex(pickVisual(['*', '+', '.', "'"])),
           0.2,
           c[0] * 3,
           c[1] * 3,
@@ -557,19 +614,19 @@ export function lordFell(m: Mob): void {
     sChime(m.x, m.z, 0.6);
     setTimeout(() => sChime(m.x, m.z, 0.5), 300);
     msg(
-      say`<b style="color:${css(c)}">${lookup(LEGEND_KINDS, k).ch}</b>${mname(m)}が崩れ落ちた。その胸の奥から、ひとつの光がこぼれ落ちた。`,
+      say`<b style="color:${css(c)}">${lookup(LEGEND_KINDS, k).ch}</b>${monsterName(m)}が崩れ落ちた。その胸の奥から、ひとつの光がこぼれ落ちた。`,
     );
   }
 }
 /** 経験を得る（溜まればレベルが上がり、上がった数だけ選ぶ機会が増える。上がった時は音と光の輪） */
 export function gainExp(e: number): void {
-  if (!(e > 0) || adv.dead) return;
-  adv.lvl.exp += e;
+  if (!(e > 0) || adventure.dead) return;
+  adventure.progress.exp += e;
   let up = 0;
-  while (adv.lvl.exp >= expNeed(adv.lvl.n)) {
-    adv.lvl.exp -= expNeed(adv.lvl.n);
-    adv.lvl.n++;
-    adv.lvl.pending++;
+  while (adventure.progress.exp >= expNeed(adventure.progress.n)) {
+    adventure.progress.exp -= expNeed(adventure.progress.n);
+    adventure.progress.n++;
+    adventure.progress.pending++;
     up++;
   }
   renderStatus();
@@ -577,17 +634,17 @@ export function gainExp(e: number): void {
     sLevelUp();
     look(() => {
       for (let q = 0; q < 40; q++) {
-        const a = mr() * 6.28,
-          r = 1.6 + mr();
+        const a = visualRandom() * 6.28,
+          r = 1.6 + visualRandom();
         spawn(
           player.x + Math.cos(a) * r,
-          0.4 + mr() * 1.6,
+          0.4 + visualRandom() * 1.6,
           player.z + Math.sin(a) * r,
           -Math.cos(a) * r * 2.2,
           0.2,
           -Math.sin(a) * r * 2.2,
           0.45,
-          G(mpick(['*', '+', '.'])),
+          glyphIndex(pickVisual(['*', '+', '.'])),
           0.14,
           2.6,
           2.3,
@@ -614,13 +671,13 @@ type Col3 = [number, number, number];
 export function castNow(h: Side, opt?: CastOpt): void {
   opt = opt || {};
   const sp = specOf(h);
-  if (BL('charge') && (opt.hold || 0) > 0.35) sp.powK = BL('charge') >= 2 ? 1.5 : 1.3;
-  vmKick[h] = clock.time;
-  // 放った時の掲げた割合（両手の杖を左手で溜めた時は、少しだけ掲げていた：src/lib/hands.ts の lowL）
-  vmKickLift[h] = opt.chanted ? (h === 'L' ? vmLowL(heldWeapon(h)) : 1) : 0.15;
+  if (blessingLevel('charge') && (opt.hold || 0) > 0.35) sp.powK = blessingLevel('charge') >= 2 ? 1.5 : 1.3;
+  weaponKickTime[h] = clock.gameTimeSeconds;
+  // 放った時の掲げた割合（両手の杖を左手で溜めた時は、少しだけ掲げていた：lowL）
+  bowReleaseDraw[h] = opt.chanted ? (h === 'L' ? vmLowL(heldWeapon(h)) : 1) : 0.15;
   if (isTwo()) {
-    vmKick.R = clock.time;
-    vmKickLift.R = vmKickLift[h];
+    weaponKickTime.R = clock.gameTimeSeconds;
+    bowReleaseDraw.R = bowReleaseDraw[h];
   }
   if (sp.atk !== 'beam') turnElem(h);
   // 弓と小杖は、向きを決めて撃つ時も、構えた矢じり・先の玉から放つ
@@ -633,7 +690,7 @@ export function castNow(h: Side, opt?: CastOpt): void {
     // 最期の跡に残す攻撃の筋（剣は近くまで、ほかは 8 m 先まで）
     const [ax, , az] = opt.dir || viewDir(),
       far = sp.atk === 'blade' || sp.atk === 'bare' || sp.atk === 'gsweep' ? 2.2 : 8;
-    traceAct('swing', player.x, player.z, player.x + ax * far, player.z + az * far, elemCol(sp.elem));
+    traceAct('swing', player.x, player.z, player.x + ax * far, player.z + az * far, elementColor(sp.elem));
   }
   if (sp.atk === 'blade' || sp.atk === 'bare') {
     meleeCast(sp, opt.dir || viewDir());
@@ -689,7 +746,7 @@ export function castNow(h: Side, opt?: CastOpt): void {
     makeNoise(player.x, player.z, 5, 0.3);
     const n = 1 + (sp.aff.count || 0),
       pw = sp.atk === 'bpower',
-      v = (pw ? 28 : 24) * (tv(sp, 'speed') ?? NaN);
+      v = (pw ? 28 : 24) * (traitValue(sp, 'speed') ?? NaN);
     for (let k = 0; k < n; k++) {
       const d = turnDir(dir, (k - (n - 1) / 2) * 0.1);
       fight.projs.push({
@@ -707,7 +764,7 @@ export function castNow(h: Side, opt?: CastOpt): void {
         homing: sp.aff.homing || 0,
         hit: new Set(),
         dmg: lookup(RUNE_DEF, sp.atk).dmg,
-        ...(pw ? { pierce: 2 + nth([0, 1, 1, 2, 3, 3], TL(sp, 'pierce')), keep: true } : {}),
+        ...(pw ? { pierce: 2 + nth([0, 1, 1, 2, 3, 3], traitLevel(sp, 'pierce')), keep: true } : {}),
       });
     }
     return;
@@ -739,8 +796,8 @@ export function castNow(h: Side, opt?: CastOpt): void {
   if (sp.atk === 'mmoon') {
     castSound(sp);
     makeNoise(player.x, player.z, 6, 0.4);
-    const k = clamp((opt.hold || 0) / (2 * (tv(sp, 'charge') ?? NaN)), 0, 1),
-      f = 1 + k * 2 * (tv(sp, 'size') ?? NaN),
+    const k = clamp((opt.hold || 0) / (2 * (traitValue(sp, 'charge') ?? NaN)), 0, 1),
+      f = 1 + k * 2 * (traitValue(sp, 'size') ?? NaN),
       n = 1 + (sp.aff.count || 0);
     for (let i = 0; i < n; i++) {
       const d = turnDir(dir, (i - (n - 1) / 2) * 0.2);
@@ -759,7 +816,7 @@ export function castNow(h: Side, opt?: CastOpt): void {
         bounce: 0,
         homing: 0,
         hit: new Set(),
-        tide: TL(sp, 'pull'),
+        tide: traitLevel(sp, 'pull'),
       });
     }
     return;
@@ -773,18 +830,18 @@ export function castNow(h: Side, opt?: CastOpt): void {
       castStar(sp, tp[0], tp[1]);
       // 隕鉄の小杖は、先の欠片から火花が1つ空へ上がる（見た目だけ）。マウスやタッチで離した時は段の外で撃つので、look は今の並びのまま引く
       const p = wandPoint(h, held, opt.chanted ? 1 : 0),
-        c = must(elemCol(sp.elem));
+        c = must(elementColor(sp.elem));
       if (p)
         look(() =>
           spawn(
             p[0],
             p[1],
             p[2],
-            (mr() - 0.5) * 0.3,
-            6 + mr() * 1.5,
-            (mr() - 0.5) * 0.3,
+            (visualRandom() - 0.5) * 0.3,
+            6 + visualRandom() * 1.5,
+            (visualRandom() - 0.5) * 0.3,
             0.5,
-            G('*'),
+            glyphIndex('*'),
             0.08,
             nth(c, 0) * 3,
             nth(c, 1) * 3,
@@ -808,7 +865,7 @@ export function castNow(h: Side, opt?: CastOpt): void {
     for (let k = 0; k < n; k++) {
       const off = (k - (n - 1) / 2) * 0.11,
         d = turnDir(dir, off);
-      const v = 20 * (tv(sp, 'speed') ?? NaN);
+      const v = 20 * (traitValue(sp, 'speed') ?? NaN);
       fight.projs.push({
         kind: 'bolt',
         auto: !!opt.auto,
@@ -830,7 +887,7 @@ export function castNow(h: Side, opt?: CastOpt): void {
     for (let k = 0; k < n; k++) {
       const off = (k - (n - 1) / 2) * 0.16,
         d = turnDir(dir, off);
-      const v = 12 * (tv(sp, 'speed') ?? NaN);
+      const v = 12 * (traitValue(sp, 'speed') ?? NaN);
       fight.projs.push({
         kind: 'orb',
         auto: !!opt.auto,
@@ -848,8 +905,8 @@ export function castNow(h: Side, opt?: CastOpt): void {
       });
     }
   } else if (sp.atk === 'beam') {
-    // 撃ち続ける記録を先に入れる（籠手は、撃っている姿の手のひらから撃つ：src/lib/aim.ts の gauntPoint）
-    fight.beamRun = { h, at: clock.time, t: opt.auto ? 0.5 : 1.5, tick: 0.15, auto: !!opt.auto, dir: opt.dir || null };
+    // 撃ち続ける記録を先に入れる（籠手は、撃っている姿の手のひらから撃つ：gauntPoint）
+    fight.beamRun = { h, at: clock.gameTimeSeconds, t: opt.auto ? 0.5 : 1.5, tick: 0.15, auto: !!opt.auto, dir: opt.dir || null };
     fireBeam(h, opt.dir || null, opt.dir ? HP : null, !!opt.auto);
     if (!opt.auto) player.recover = Math.max(player.recover || 0, 1.6);
   }
@@ -859,17 +916,17 @@ export function dashCast(sp: Spec, dir: V3, auto: boolean): void {
   const hx = dir[0],
     hz = dir[2],
     l = Math.hypot(hx, hz) || 1,
-    dist = 3 + nth(TRAIT_V.stride, TL(sp, 'stride')),
+    dist = 3 + nth(TRAIT_VALUES.stride, traitLevel(sp, 'stride')),
     dur = 0.2,
     x0 = player.x,
     z0 = player.z,
-    af = nth(TRAIT_V.after, TL(sp, 'after'));
+    af = nth(TRAIT_VALUES.after, traitLevel(sp, 'after'));
   player.swing = 0.22;
-  player.swingCol = elemCol(sp.elem);
+  player.swingCol = elementColor(sp.elem);
   markSwing(sp.h || 'R');
   sWhoosh();
   player.lunge = { t: 0, dur, dx: hx / l, dz: hz / l, sp: dist / dur, cut: { sp, hit: new Set(), w: 1.0, dK: 1, link: false } };
-  if (!auto) player.recover = (lookup(RUNE_DEF, 'dash').rec ?? NaN) * nth(TRAIT_V.link, TL(sp, 'link'));
+  if (!auto) player.recover = (lookup(RUNE_DEF, 'dash').rec ?? NaN) * nth(TRAIT_VALUES.link, traitLevel(sp, 'link'));
   later(dur, () => {
     const HP = handPoint(sp.h || 'R'),
       d = viewDir(),
@@ -887,7 +944,7 @@ export function dashCast(sp: Spec, dir: V3, auto: boolean): void {
         vy: dd[1] * 22,
         vz: dd[2] * 22,
         t: 0,
-        maxT: 0.36 * (tv(sp, 'range') ?? NaN),
+        maxT: 0.36 * (traitValue(sp, 'range') ?? NaN),
         sp,
         bounce: 0,
         homing: 0,
@@ -911,25 +968,25 @@ export function dashCast(sp: Spec, dir: V3, auto: boolean): void {
         look(() => {
           for (let q = 0; q < 8; q++)
             spawn(
-              ax + (mr() - 0.5) * 0.4,
-              0.6 + mr() * 1.0,
-              az + (mr() - 0.5) * 0.4,
+              ax + (visualRandom() - 0.5) * 0.4,
+              0.6 + visualRandom() * 1.0,
+              az + (visualRandom() - 0.5) * 0.4,
               0,
               0.1,
               0,
               0.5,
-              G(mpick([')', '(', '|'])),
+              glyphIndex(pickVisual([')', '(', '|'])),
               0.16,
               // oxlint-disable-next-line typescript/consistent-type-assertions -- 性質の色は3つの数（そのまま広げて渡す）
-              ...(must(elemCol(sp.elem)).map((v) => v * 1.6) as Col3),
+              ...(must(elementColor(sp.elem)).map((v) => v * 1.6) as Col3),
               0,
             );
         });
         later(0.35, () => {
-          for (const m of here.monsters) {
+          for (const m of currentLocation.monsters) {
             if (!hittable(m)) continue;
             if (Math.hypot(m.x - ax, m.z - az) < 1.0 + 0.3 * m.ty.scale) {
-              m.playerT = clock.time;
+              m.playerT = clock.gameTimeSeconds;
               applyHit(
                 m,
                 Math.max(
@@ -952,11 +1009,11 @@ export function dashCuts(): void {
   if (!L) return;
   const c = L.cut;
   const dm = must(lookup(RUNE_DEF, 'dash').dmg);
-  for (const m of here.monsters) {
+  for (const m of currentLocation.monsters) {
     if (!hittable(m) || c.hit.has(m)) continue;
     if (Math.hypot(m.x - player.x, m.z - player.z) < c.w + 0.35 * m.ty.scale) {
       c.hit.add(m);
-      m.playerT = clock.time;
+      m.playerT = clock.gameTimeSeconds;
       applyHit(m, Math.max(1, Math.round(roll(nth(dm, 0), nth(dm, 1)) * c.dK)), c.sp);
       if (c.link) player.recover = Math.min(player.recover || 0, 0.05);
     }
@@ -967,11 +1024,11 @@ export function dashCuts(): void {
  * まわりの柱の位置は、撃った回数の鍵の乱数（keyedRand('star'…)）で決める
  */
 export function castStar(sp: Spec, x: number, z: number): void {
-  const pl = TL(sp, 'pull'),
-    sz = tv(sp, 'size'),
-    delay = 0.6 * (tv(sp, 'fall') ?? NaN),
+  const pl = traitLevel(sp, 'pull'),
+    sz = traitValue(sp, 'size'),
+    delay = 0.6 * (traitValue(sp, 'fall') ?? NaN),
     pts: [number, number][] = [[x, z]],
-    r = keyedRand('star', adv.runSeed, ++adv.shotN);
+    r = keyedRand('star', adventure.runSeed, ++adventure.shotSequence);
   const extra = sp.aff.count || 0;
   for (let i = 0; i < extra; i++) {
     const a = r() * 6.28;
@@ -979,11 +1036,11 @@ export function castStar(sp: Spec, x: number, z: number): void {
   }
   pts.forEach(([px, pz], i) => {
     const dl = delay + i * 0.18;
-    fight.marks.push({ x: px, z: pz, r: must(sz), t: dl, c: must(elemCol(sp.elem)), star: true });
+    fight.marks.push({ x: px, z: pz, r: must(sz), t: dl, c: must(elementColor(sp.elem)), star: true });
     if (pl && i === 0)
       later(dl * 0.35, () => {
-        const R = nth(TRAIT_V.pull, pl);
-        for (const m of here.monsters) {
+        const R = nth(TRAIT_VALUES.pull, pl);
+        for (const m of currentLocation.monsters) {
           if (!hittable(m) || m.ty.boss || m.key === 'lord' || m.key === 'final' || m.ty.habitat) continue;
           const ax = px - m.x,
             az = pz - m.z,
@@ -996,18 +1053,18 @@ export function castStar(sp: Spec, x: number, z: number): void {
         }
       });
     later(dl, () => {
-      const c = elemCol(sp.elem);
+      const c = elementColor(sp.elem);
       look(() => {
         for (let y = 0; y < 7; y += 0.35)
           spawn(
-            px + (mr() - 0.5) * 0.2,
+            px + (visualRandom() - 0.5) * 0.2,
             y,
-            pz + (mr() - 0.5) * 0.2,
+            pz + (visualRandom() - 0.5) * 0.2,
             0,
             -2,
             0,
             0.4,
-            G(mpick(['|', '*', '+'])),
+            glyphIndex(pickVisual(['|', '*', '+'])),
             0.2,
             nth(must(c), 0) * 3,
             nth(must(c), 1) * 3,
@@ -1027,12 +1084,12 @@ export function castStar(sp: Spec, x: number, z: number): void {
  */
 export function meleeCast(sp: Spec, dir: V3): void {
   // 素手は振った線の弧を描かず、弧の欄（両手で1つ）にも触らない（もう片方の手の剣の弧を消さないため）。
-  // 代わりに、突いた拳の先から照準の方へ衝撃波の輪を飛ばす（src/lib/held.ts。色は殴った時の性質 vmPunchEl）
-  if (sp.atk === 'bare') vmPunchEl[sp.h || 'R'] = sp.elem;
+  // 衝撃波の色は次の性質に切り替わる前のものを使う。
+  if (sp.atk === 'bare') punchElement[sp.h || 'R'] = sp.elem;
   else {
     player.swingWave = false;
     player.swing = 0.22;
-    player.swingCol = elemCol(sp.elem);
+    player.swingCol = elementColor(sp.elem);
   }
   markSwing(sp.h || 'R');
   sWhoosh();
@@ -1042,7 +1099,7 @@ export function meleeCast(sp: Spec, dir: V3): void {
     reach = MD.reach || 2.2,
     maxT = 1 + (sp.aff.count || 0) + (sp.atk === 'gsweep' ? 2 : 0),
     cands: [number, Mob][] = [];
-  for (const m of here.monsters) {
+  for (const m of currentLocation.monsters) {
     if (!hittable(m)) continue;
     if (m.ty.habitat === 'deep' && (m.rise || 0) < 0.3) continue;
     if (m.ty.habitat === 'bog' && (m.rise || 0) < 0.3) continue;
@@ -1065,7 +1122,7 @@ export function meleeCast(sp: Spec, dir: V3): void {
   if (sp.elem) {
     const fx = player.x + vx * 1.5,
       fz = player.z + vz * 1.5,
-      ci = Math.floor(fz / CELL) * MW + Math.floor(fx / CELL);
+      ci = Math.floor(fz / CELL) * MAP_WIDTH + Math.floor(fx / CELL);
     if (sp.elem !== 'fire' || doorBlock(ci) || (blaze.fuel[ci] ?? NaN) > 0) landElem(sp, fx, 0.3, fz, ci);
   }
 }
@@ -1081,18 +1138,18 @@ export function fireBeam(h: Side, dirIn: V3 | null, orgIn: readonly number[] | n
     [ox, oy, oz] = orgIn || must(fr).o;
   fight.beamSegs = [];
   const fb = beamHold[h] || beamHold.R,
-    gap = clock.time - fb.last;
+    gap = clock.gameTimeSeconds - fb.last;
   fb.hold = gap > 0.4 ? 0 : fb.hold + gap;
-  fb.last = clock.time;
-  const fL = TL(sp, 'focus'),
-    fMax = nth(TRAIT_V.focus, fL),
+  fb.last = clock.gameTimeSeconds;
+  const fL = traitLevel(sp, 'focus'),
+    fMax = nth(TRAIT_VALUES.focus, fL),
     fK = 1 + Math.min(fMax, fb.hold * 0.35);
   for (let k = 0; k < n; k++) {
     let d: V3 = turnDir(base, (k - (n - 1) / 2) * 0.12),
       x = must(ox),
       y = must(oy),
       z = must(oz),
-      left = 12 * (tv(sp, 'length') ?? NaN),
+      left = 12 * (traitValue(sp, 'length') ?? NaN),
       bounces = sp.aff.bounce || 0;
     const seg: [number, number, number][] = [[x, y, z]],
       hitSet = new Set<Mob>();
@@ -1102,7 +1159,7 @@ export function fireBeam(h: Side, dirIn: V3 | null, orgIn: readonly number[] | n
         nz = z + d[2] * 0.25;
       left -= 0.25;
       let hitM = null;
-      for (const m of here.monsters) {
+      for (const m of currentLocation.monsters) {
         if (!hittable(m) || hitSet.has(m)) continue;
         if (m.ty.habitat === 'deep' && (m.rise || 0) < 0.3) continue;
         const cy = m.y + (m.ty.flier ? 0 : 0.6 * m.ty.scale);
@@ -1122,22 +1179,22 @@ export function fireBeam(h: Side, dirIn: V3 | null, orgIn: readonly number[] | n
         );
         break;
       }
-      const ci = Math.floor(nz / CELL) * MW + Math.floor(nx / CELL),
+      const ci = Math.floor(nz / CELL) * MAP_WIDTH + Math.floor(nx / CELL),
         wall =
           nx < 0 ||
           nz < 0 ||
-          nx >= MW * CELL ||
-          nz >= MH * CELL ||
-          level().tile[ci] === TW ||
-          level().tile[ci] === TX ||
+          nx >= MAP_WIDTH * CELL ||
+          nz >= MAP_HEIGHT * CELL ||
+          currentLevel().tile[ci] === TILE_WALL ||
+          currentLevel().tile[ci] === TILE_CRYSTAL ||
           doorBlock(ci) ||
           ny < 0.02 ||
-          ny > (level().ceil[ci] ?? NaN);
+          ny > (currentLevel().ceil[ci] ?? NaN);
       if (wall) {
         seg.push([x, y, z]);
-        if (clock.time - fight.beamIgT >= 0.5) {
-          fight.beamIgT = clock.time;
-          landElem(sp, x, y, z, doorBlock(ci) ? ci : Math.floor(z / CELL) * MW + Math.floor(x / CELL));
+        if (clock.gameTimeSeconds - fight.beamIgT >= 0.5) {
+          fight.beamIgT = clock.gameTimeSeconds;
+          landElem(sp, x, y, z, doorBlock(ci) ? ci : Math.floor(z / CELL) * MAP_WIDTH + Math.floor(x / CELL));
         }
         if (bounces <= 0) break;
         bounces--;
@@ -1153,25 +1210,29 @@ export function fireBeam(h: Side, dirIn: V3 | null, orgIn: readonly number[] | n
     const e = nth(seg, seg.length - 1);
     look(() => {
       for (let q = 0; q < 3; q++) {
-        const a = mr() * 6.28;
+        const a = visualRandom() * 6.28;
         spawn(
           nth(e, 0),
           nth(e, 1),
           nth(e, 2),
           Math.cos(a) * 1.2,
-          0.4 + mr(),
+          0.4 + visualRandom(),
           Math.sin(a) * 1.2,
           0.3,
-          G(mpick(['*', '+'])),
+          glyphIndex(pickVisual(['*', '+'])),
           0.12,
-          nth(must(elemCol(sp.elem)), 0) * 2.8,
-          nth(must(elemCol(sp.elem)), 1) * 2.8,
-          nth(must(elemCol(sp.elem)), 2) * 2.8,
+          nth(must(elementColor(sp.elem)), 0) * 2.8,
+          nth(must(elementColor(sp.elem)), 1) * 2.8,
+          nth(must(elementColor(sp.elem)), 2) * 2.8,
           0,
         );
       }
     });
-    fight.beamSegs.push({ pts: seg, col: auto ? must(elemCol(sp.elem)).map((v) => v * 0.6 + 0.4) : must(elemCol(sp.elem)), t: 0.16 });
+    fight.beamSegs.push({
+      pts: seg,
+      col: auto ? must(elementColor(sp.elem)).map((v) => v * 0.6 + 0.4) : must(elementColor(sp.elem)),
+      t: 0.16,
+    });
   }
 }
 /** 玉が弾ける（まわりの見通せる生き物に当て、性質ごとに火・冷気・稲妻・毒の霧を残す） */
@@ -1186,22 +1247,22 @@ export function orbBurst(
   const dK = opt.dmg || 1,
     areaK = 1 + (sp.aff.area || 0) / 100,
     R = 1.7 * areaK * (opt.rad || 1),
-    c = elemCol(sp.elem),
-    ci = Math.floor(z / CELL) * MW + Math.floor(x / CELL);
+    c = elementColor(sp.elem),
+    ci = Math.floor(z / CELL) * MAP_WIDTH + Math.floor(x / CELL);
   traceAct('blast', x, z, x, z, c);
   look(() => {
     for (let q = 0; q < 28; q++) {
-      const a = mr() * 6.28,
-        e = mr();
+      const a = visualRandom() * 6.28,
+        e = visualRandom();
       spawn(
         x,
         y,
         z,
         Math.cos(a) * R * 1.6 * (0.4 + e),
-        0.5 + mr() * 1.8,
+        0.5 + visualRandom() * 1.8,
         Math.sin(a) * R * 1.6 * (0.4 + e),
-        0.6 + mr() * 0.4,
-        G(mpick(['*', 'o', '.', '+'])),
+        0.6 + visualRandom() * 0.4,
+        glyphIndex(pickVisual(['*', 'o', '.', '+'])),
         0.18,
         nth(must(c), 0) * 2.6,
         nth(must(c), 1) * 2.6,
@@ -1213,7 +1274,7 @@ export function orbBurst(
   sCrackleBurst(x, z);
   makeNoise(x, z, 9, 0.6);
   vfx.shake = Math.max(vfx.shake, 0.08);
-  for (const m of here.monsters) {
+  for (const m of currentLocation.monsters) {
     if (!hittable(m)) continue;
     if (Math.hypot(m.x - x, m.z - z) < R + 0.3 * m.ty.scale && losClear(x, Math.max(0.4, y), z, ...mCenter(m))) {
       fight.hitSrcPoint = [x, z];
@@ -1226,7 +1287,7 @@ export function orbBurst(
       fight.hitSrcPoint = null;
     }
   }
-  if (sp.elem === 'fire' && ci >= 0 && ci < NCELL && !level().liquid[ci]) burstFire(ci, R / CELL + 0.6, 0.9);
+  if (sp.elem === 'fire' && ci >= 0 && ci < CELL_COUNT && !currentLevel().liquid[ci]) burstFire(ci, R / CELL + 0.6, 0.9);
   if (sp.elem === 'ice') chillArea(x, z, R);
   if (sp.elem === 'thunder') landElem(sp, x, y, z, ci);
   if (sp.elem === 'poison' && opt.cloud !== false) fight.clouds.push({ x, z, r: R * 1.1, t: 3 * (1 + (sp.aff.dur || 0) / 100), tick: 0 });
@@ -1238,23 +1299,23 @@ export function orbBurst(
 export function burstFire(i: number, r: number, str: number): void {
   const px = Math.floor(player.x / CELL),
     pz = Math.floor(player.z / CELL);
-  const cx = i % MW,
-    cz = (i / MW) | 0,
+  const cx = i % MAP_WIDTH,
+    cz = (i / MAP_WIDTH) | 0,
     rr = Math.ceil(r);
   for (let dz = -rr; dz <= rr; dz++)
     for (let dx = -rr; dx <= rr; dx++) {
       if (Math.hypot(dx, dz) > r) continue;
       const x = cx + dx,
         z = cz + dz;
-      if (x < 0 || z < 0 || x >= MW || z >= MH) continue;
-      const j = z * MW + x;
-      const web = level().webAt?.get(j);
+      if (x < 0 || z < 0 || x >= MAP_WIDTH || z >= MAP_HEIGHT) continue;
+      const j = z * MAP_WIDTH + x;
+      const web = currentLevel().webAt?.get(j);
       if (Math.max(Math.abs(x - px), Math.abs(z - pz)) <= 1 && !(web && !web.gone)) continue;
-      const tt = level().tile[j];
-      if (tt === TW || tt === TC || level().liquid[j] === LQ_WATER || level().liquid[j] === LQ_DEEP) continue;
+      const tt = currentLevel().tile[j];
+      if (tt === TILE_WALL || tt === TILE_CHASM || currentLevel().liquid[j] === LQ_WATER || currentLevel().liquid[j] === LQ_DEEP) continue;
       blaze.fuel[j] = Math.max(nth(blaze.fuel, j), 0.5);
       ignite(j, str, false);
-      if ((level().gas[j] ?? NaN) > 0.1) boom(j);
+      if ((currentLevel().gas[j] ?? NaN) > 0.1) boom(j);
     }
 }
 /** 床の火とガスの爆発で傷を受けない生き物（溶岩に住む物・炎のハウンド・王の影の二つ目の姿。自分の吐いた火で倒れない） */
@@ -1266,13 +1327,14 @@ const BOG_REST = 40,
   BOG_REST_R = 5;
 /** 燃えるガスがマス i で爆ぜる（音と光と揺れ、近くのプレイヤーと生き物に火のダメージ。伝言は3秒あける） */
 export function boom(i: number): void {
-  const x = ((i % MW) + 0.5) * CELL,
-    z = (((i / MW) | 0) + 0.5) * CELL,
+  const x = ((i % MAP_WIDTH) + 0.5) * CELL,
+    z = (((i / MAP_WIDTH) | 0) + 0.5) * CELL,
     dd = Math.hypot(x - player.x, z - player.z);
-  for (const b of level().bogList)
-    if (Math.hypot((b % MW) - (i % MW), ((b / MW) | 0) - ((i / MW) | 0)) <= BOG_REST_R) blaze.bogRest[b] = clock.time + BOG_REST;
-  if (clock.time - (boom.last || -9) > 0.35) {
-    boom.last = clock.time;
+  for (const b of currentLevel().bogList)
+    if (Math.hypot((b % MAP_WIDTH) - (i % MAP_WIDTH), ((b / MAP_WIDTH) | 0) - ((i / MAP_WIDTH) | 0)) <= BOG_REST_R)
+      blaze.bogRest[b] = clock.gameTimeSeconds + BOG_REST;
+  if (clock.gameTimeSeconds - (boom.last || -9) > 0.35) {
+    boom.last = clock.gameTimeSeconds;
     sBoom(clamp(1 - dd / 34, 0.05, 1));
     makeNoise(x, z, 20, 1.3);
   }
@@ -1280,18 +1342,18 @@ export function boom(i: number): void {
   if (dd < 30) {
     look(() => {
       for (let q = 0; q < 10; q++) {
-        const a = mr() * 6.28,
-          e2 = mr();
+        const a = visualRandom() * 6.28,
+          e2 = visualRandom();
         spawn(
           x,
-          0.6 + mr(),
+          0.6 + visualRandom(),
           z,
           Math.cos(a) * 3 * e2,
-          0.5 + mr() * 2.5,
+          0.5 + visualRandom() * 2.5,
           Math.sin(a) * 3 * e2,
-          0.6 + mr() * 0.6,
-          G(mpick(['*', '#', '^', '%'])),
-          0.3 + mr() * 0.2,
+          0.6 + visualRandom() * 0.6,
+          glyphIndex(pickVisual(['*', '#', '^', '%'])),
+          0.3 + visualRandom() * 0.2,
           3.2,
           1.6,
           0.5,
@@ -1304,8 +1366,8 @@ export function boom(i: number): void {
   vfx.shake = Math.max(vfx.shake, clamp(1 - dd / 22, 0, 1) * 0.6);
   if (dd < 3.6) {
     // ガスはマスごとに爆ぜるので、続けて起きた爆発は、合わせて一番強い1つぶんの傷にする（いくつ重なっても、満タンから一度に倒れない）
-    if (clock.time - (boom.hurtAt ?? -9) > BOOM_ONE) {
-      boom.hurtAt = clock.time;
+    if (clock.gameTimeSeconds - (boom.hurtAt ?? -9) > BOOM_ONE) {
+      boom.hurtAt = clock.gameTimeSeconds;
       boom.took = 0;
     }
     const n = Math.round(12 * (1 - dd / 3.6)) + 2 - (boom.took ?? 0);
@@ -1314,13 +1376,13 @@ export function boom(i: number): void {
       hurtPlayer(n, '爆発', { x, z });
     }
   }
-  for (const m of here.monsters) {
+  for (const m of currentLocation.monsters) {
     if (m.dead || m.ty.critter || fireproof(m)) continue;
     const dm = Math.hypot(m.x - x, m.z - z);
     if (dm < 3.6) damageMonster(m, Math.round(16 * (1 - dm / 3.6)) + 3, 'fire');
   }
-  if (clock.time - blaze.lastBoom > 3 && dd < 34) {
-    blaze.lastBoom = clock.time;
+  if (clock.gameTimeSeconds - blaze.lastBoom > 3 && dd < 34) {
+    blaze.lastBoom = clock.gameTimeSeconds;
     msg(say('<b style="color:#ffb347">*</b>沼のガスに火が回り、轟音とともに爆ぜた！'));
   }
 }
@@ -1340,7 +1402,21 @@ export function wallSlam(m: Mob, v: number): void {
   m.atkCd = Math.max(m.atkCd || 0, 0.8);
   look(() => {
     for (let q = 0; q < 6; q++)
-      spawn(m.x, m.y + 0.6 * m.ty.scale, m.z, (mr() - 0.5) * 3, mr() * 2, (mr() - 0.5) * 3, 0.4, G('#'), 0.12, 1.4, 1.2, 1, 0);
+      spawn(
+        m.x,
+        m.y + 0.6 * m.ty.scale,
+        m.z,
+        (visualRandom() - 0.5) * 3,
+        visualRandom() * 2,
+        (visualRandom() - 0.5) * 3,
+        0.4,
+        glyphIndex('#'),
+        0.12,
+        1.4,
+        1.2,
+        1,
+        0,
+      );
   });
   damageMonster(m, Math.max(2, Math.round(Math.min(v, 4) * k)), 'magic');
 }
@@ -1349,12 +1425,12 @@ export function wallSlam(m: Mob, v: number): void {
  */
 export function applyHit(m: Mob, dmg: number, sp: Spec, quiet?: boolean): void {
   if (m.dead) return;
-  m.playerT = clock.time;
+  m.playerT = clock.gameTimeSeconds;
   m.lastAtk = sp.atk;
-  m.lastKnock = tv(sp, 'knock');
+  m.lastKnock = traitValue(sp, 'knock');
   {
-    const sg = TL(sp, 'stagger');
-    if (sg && ((m.wind ?? NaN) > 0 || (m.charge ?? 0) > 0) && !m.ty.boss && mr() < nth(TRAIT_V.stagger, sg)) {
+    const sg = traitLevel(sp, 'stagger');
+    if (sg && ((m.wind ?? NaN) > 0 || (m.charge ?? 0) > 0) && !m.ty.boss && visualRandom() < nth(TRAIT_VALUES.stagger, sg)) {
       m.wind = 0;
       m.charge = 0;
       m.atkCd = Math.max(m.atkCd || 0, 0.8);
@@ -1363,7 +1439,7 @@ export function applyHit(m: Mob, dmg: number, sp: Spec, quiet?: boolean): void {
   const el = sp.elem;
   let mult = 1;
   if (el) {
-    const r = (RES[m.key] || {})[el];
+    const r = (ELEMENT_MULTIPLIERS[m.key] || {})[el];
     if (r !== undefined) mult = r;
     if (el === 'thunder' && inWater(m)) mult *= 1.5;
   }
@@ -1372,25 +1448,25 @@ export function applyHit(m: Mob, dmg: number, sp: Spec, quiet?: boolean): void {
     clang(m);
   }
   hitFeedback(m, mult, el, quiet);
-  if (clock.time < (player.ctrUntil || 0)) mult *= BL('counter') >= 2 ? 1.8 : 1.5;
-  if (clock.time < (player.swapEdgeUntil || 0)) mult *= BL('swapedge') >= 2 ? 1.9 : 1.6;
-  if (BL('reckless')) mult *= BL('reckless') >= 2 ? 1.4 : 1.25;
+  if (clock.gameTimeSeconds < (player.ctrUntil || 0)) mult *= blessingLevel('counter') >= 2 ? 1.8 : 1.5;
+  if (clock.gameTimeSeconds < (player.swapEdgeUntil || 0)) mult *= blessingLevel('swapedge') >= 2 ? 1.9 : 1.6;
+  if (blessingLevel('reckless')) mult *= blessingLevel('reckless') >= 2 ? 1.4 : 1.25;
   mult *= charmMult(m);
   // 特性「矢の速さ」「弾の速さ」は、速いほど強く刺さる
-  mult *= 1 + ((tv(sp, 'speed') ?? 1) - 1) * SPEED_HIT;
+  mult *= 1 + ((traitValue(sp, 'speed') ?? 1) - 1) * SPEED_HIT;
   if (sp.powK) mult *= sp.powK;
-  if (el && clock.time < (player.momUntil || 0)) mult *= BL('momentum') >= 2 ? 1.4 : 1.25;
+  if (el && clock.gameTimeSeconds < (player.momUntil || 0)) mult *= blessingLevel('momentum') >= 2 ? 1.4 : 1.25;
   if (m.st && (m.st.burn ?? NaN) > 0) {
-    if (BL('kindle')) mult *= BL('kindle') >= 2 ? 1.4 : 1.25;
-    if (BL('scorch')) {
-      mult *= BL('scorch') >= 2 ? 1.7 : 1.5;
+    if (blessingLevel('kindle')) mult *= blessingLevel('kindle') >= 2 ? 1.4 : 1.25;
+    if (blessingLevel('scorch')) {
+      mult *= blessingLevel('scorch') >= 2 ? 1.7 : 1.5;
       m.st.scorched = true;
     }
   }
   const n = Math.round(dmg * mult);
   if (n > 0) {
     damageMonster(m, n, el === 'fire' ? 'fire' : el || 'magic');
-    if (mult > 0.25) impact(m, sp.atk, el ? must(elemCol(el)) : [1, 0.68, 0.28]);
+    if (mult > 0.25) impact(m, sp.atk, el ? must(elementColor(el)) : [1, 0.68, 0.28]);
   } else if (!m.noticed && hostile(m)) {
     m.sleep = false;
     m.aware = 1.25;
@@ -1398,9 +1474,9 @@ export function applyHit(m: Mob, dmg: number, sp: Spec, quiet?: boolean): void {
   }
   // 崩れたばかりの骨の山には、倒した一撃の性質を移さない
   if (el && mult > 0.25 && !m.dead && m.down === undefined) applyElem(m, el, sp, dmg);
-  else if (el === 'thunder' && mult > 0.25 && m.dead && clock.time - (m.chainT || -9) >= 0.5) {
+  else if (el === 'thunder' && mult > 0.25 && m.dead && clock.gameTimeSeconds - (m.chainT || -9) >= 0.5) {
     // 倒した一撃でも、水には伝わる
-    m.chainT = clock.time;
+    m.chainT = clock.gameTimeSeconds;
     conductWater(m, dmg);
   }
 }
@@ -1424,16 +1500,16 @@ function clang(m: Mob): void {
     fz = Math.cos(m.yaw);
   look(() => {
     for (let q = 0; q < 8; q++) {
-      const a = mr() * 6.28;
+      const a = visualRandom() * 6.28;
       spawn(
         m.x + fx * 0.4 * s,
         m.y + 0.9 * s,
         m.z + fz * 0.4 * s,
         Math.cos(a) * 1.8 + fx,
-        0.6 + mr(),
+        0.6 + visualRandom(),
         Math.sin(a) * 1.8 + fz,
         0.3,
-        G(mpick(['+', '*', "'"])),
+        glyphIndex(pickVisual(['+', '*', "'"])),
         0.1,
         2.6,
         2.4,
@@ -1443,12 +1519,12 @@ function clang(m: Mob): void {
     }
   });
   if (sndReady()) {
-    const t = must(SND.ctx).currentTime;
+    const t = must(soundState.ctx).currentTime;
     sEnv(sTone(t, 'square', 1500, 1100, 0.12, sOut(m.x, m.z, 0.22)), t, 0.002, 0.18);
   }
-  if (clock.time - ui.clangMsgT > 4) {
-    ui.clangMsgT = clock.time;
-    msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}の盾に弾かれた。横か背中を狙うか、上から落とすとよい。`);
+  if (clock.gameTimeSeconds - ui.clangMsgT > 4) {
+    ui.clangMsgT = clock.gameTimeSeconds;
+    msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${monsterName(m)}の盾に弾かれた。横か背中を狙うか、上から落とすとよい。`);
   }
 }
 /**
@@ -1456,7 +1532,7 @@ function clang(m: Mob): void {
  */
 export function applyElem(m: Mob, el: string, sp: Spec, base: number): void {
   const st = m.st || (m.st = {}),
-    durK = (1 + (sp.aff.dur || 0) / 100) * sp.pow * (1 + 0.5 * bodyN('linger')),
+    durK = (1 + (sp.aff.dur || 0) / 100) * sp.pow * (1 + 0.5 * equippedCharmCount('linger')),
     areaK = 1 + (sp.aff.area || 0) / 100;
   if (el === 'fire') {
     if ((st.chill ?? NaN) > 0) react('steam', m, sp, base);
@@ -1464,9 +1540,9 @@ export function applyElem(m: Mob, el: string, sp: Spec, base: number): void {
     else if ((st.shock ?? NaN) > 0) react('overload', m, sp, base);
     if (!m.dead) {
       st.burn = Math.max(st.burn || 0, 3 * durK);
-      const ci = m.cz * MW + m.cx;
-      if (!level().liquid[ci] && clock.time - (m.fireT2 || -9) >= 0.5) {
-        m.fireT2 = clock.time;
+      const ci = m.cz * MAP_WIDTH + m.cx;
+      if (!currentLevel().liquid[ci] && clock.gameTimeSeconds - (m.fireT2 || -9) >= 0.5) {
+        m.fireT2 = clock.gameTimeSeconds;
         burstFire(ci, 0.6 * areaK, 0.7);
       }
     }
@@ -1474,8 +1550,8 @@ export function applyElem(m: Mob, el: string, sp: Spec, base: number): void {
     if ((st.burn ?? NaN) > 0) react('steam', m, sp, base);
     else if ((st.poison ?? NaN) > 0) react('frostbite', m, sp, base);
     if (!m.dead) chillMob(st, 2.5 * durK);
-    if (clock.time - (m.iceT || -9) >= 0.5) {
-      m.iceT = clock.time;
+    if (clock.gameTimeSeconds - (m.iceT || -9) >= 0.5) {
+      m.iceT = clock.gameTimeSeconds;
       chillArea(m.x, m.z, 0.9 * areaK);
     }
   } else if (el === 'thunder') {
@@ -1487,8 +1563,8 @@ export function applyElem(m: Mob, el: string, sp: Spec, base: number): void {
       // 痺れは、ふつうの溜めと小さな技を崩す。大きな技と主は、痺れだけでは崩れない
       if (!m.act || !(m.act.mv.big || m.ty.boss)) m.wind = 0;
     }
-    if (clock.time - (m.chainT || -9) >= 0.5) {
-      m.chainT = clock.time;
+    if (clock.gameTimeSeconds - (m.chainT || -9) >= 0.5) {
+      m.chainT = clock.gameTimeSeconds;
       chainLightning(m, 1 + (sp.aff.chain || 0), Math.max(1, Math.round(base * 0.5)), areaK);
       conductWater(m, base);
     }
@@ -1498,15 +1574,15 @@ export function applyElem(m: Mob, el: string, sp: Spec, base: number): void {
     else if ((st.shock ?? NaN) > 0) react('contagion', m, sp, base);
     if (!m.dead) st.poison = Math.max(st.poison || 0, 5 * durK);
   }
-  if (el !== 'thunder' && sp.aff.chain && clock.time - (m.chainT2 || -9) >= 0.5) {
-    m.chainT2 = clock.time;
+  if (el !== 'thunder' && sp.aff.chain && clock.gameTimeSeconds - (m.chainT2 || -9) >= 0.5) {
+    m.chainT2 = clock.gameTimeSeconds;
     let from = m;
     const seen = new Set([m]);
     for (let k = 0; k < sp.aff.chain; k++) {
       const nx = nearestFoe(from.x, from.z, 4 * areaK, seen, from.y + 0.6 * from.ty.scale);
       if (!nx) break;
       seen.add(nx);
-      zapLine(from, nx, must(elemCol(el)), el);
+      zapLine(from, nx, must(elementColor(el)), el);
       const s2 = nx.st || (nx.st = {});
       if (el === 'fire') s2.burn = Math.max(s2.burn || 0, 2 * durK);
       else if (el === 'ice') chillMob(s2, 1.8 * durK);
@@ -1525,7 +1601,7 @@ export function react(kind: string, m: Mob, sp: Spec, base: number): void {
     cz = m.z,
     cy = m.y + 0.6 * m.ty.scale;
   const around = (r: number, f: (o: Mob) => void) => {
-    for (const o of here.monsters) {
+    for (const o of currentLocation.monsters) {
       if (!foe(o)) continue;
       if (Math.hypot(o.x - cx, o.z - cz) < r && (o === m || losClear(cx, cy, cz, ...mCenter(o)))) f(o);
     }
@@ -1533,17 +1609,17 @@ export function react(kind: string, m: Mob, sp: Spec, base: number): void {
   const burst = (chars: string[], col: readonly number[], n: number, sp2: number) => {
     look(() => {
       for (let q = 0; q < n; q++) {
-        const a = mr() * 6.28,
-          e = mr();
+        const a = visualRandom() * 6.28,
+          e = visualRandom();
         spawn(
           cx,
           cy,
           cz,
           Math.cos(a) * sp2 * (0.5 + e),
-          0.6 + mr() * 2.2,
+          0.6 + visualRandom() * 2.2,
           Math.sin(a) * sp2 * (0.5 + e),
-          0.8 + mr() * 0.7,
-          G(mpick(chars)),
+          0.8 + visualRandom() * 0.7,
+          glyphIndex(pickVisual(chars)),
           0.22,
           nth(col, 0),
           nth(col, 1),
@@ -1560,7 +1636,7 @@ export function react(kind: string, m: Mob, sp: Spec, base: number): void {
     addBurst([cx, cy, cz], 2.4 * areaK, [0.75, 0.9, 1], 'o~');
     around(2.4 * areaK, (o) => damageMonster(o, roll(4, 7), 'magic'));
     if (sndReady()) {
-      const t = must(SND.ctx).currentTime;
+      const t = must(soundState.ctx).currentTime;
       sEnv(sNoise(t, 1.0, 'highpass', 1800, 0.5, sOut(cx, cz, 0.4)), t, 0.02, 0.9);
     }
   } else if (kind === 'blast') {
@@ -1568,7 +1644,7 @@ export function react(kind: string, m: Mob, sp: Spec, base: number): void {
     st.poison = 0;
     burst(['*', '#', '%', "'"], [3.4, 1.8, 0.5], 50, 3.4);
     addBurst([cx, cy, cz], 2.6 * areaK, [1, 0.55, 0.12], '*#');
-    burstFire(m.cz * MW + m.cx, 1.3 * areaK, 1.0);
+    burstFire(m.cz * MAP_WIDTH + m.cx, 1.3 * areaK, 1.0);
     around(2.6 * areaK, (o) => damageMonster(o, roll(5, 9), 'fire'));
     if (Math.hypot(player.x - cx, player.z - cz) < 2.0 * areaK) hurtPlayer(roll(1, 3), '爆炎', { x: cx, z: cz });
     sBoom(0.4);
@@ -1592,7 +1668,7 @@ export function react(kind: string, m: Mob, sp: Spec, base: number): void {
     addBurst([cx, cy, cz], 1.5, [0.45, 0.8, 1], '/\\');
     damageMonster(m, Math.round(base * 2), 'magic');
     if (sndReady()) {
-      const t = must(SND.ctx).currentTime;
+      const t = must(soundState.ctx).currentTime;
       sEnv(sNoise(t, 0.4, 'highpass', 4200, 1.2, sOut(cx, cz, 0.45)), t, 0.002, 0.35);
     }
   } else if (kind === 'frostbite') {
@@ -1601,7 +1677,7 @@ export function react(kind: string, m: Mob, sp: Spec, base: number): void {
     burst(['*', '.'], [1.2, 2.6, 1.8], 24, 1.6);
     addBurst([cx, cy, cz], 1.4, [0.3, 1, 0.7], '*.', true);
     if (sndReady()) {
-      const t = must(SND.ctx).currentTime,
+      const t = must(soundState.ctx).currentTime,
         o = sOut(cx, cz, 0.35);
       sEnv(sNoise(t, 0.6, 'bandpass', 2400, 3, o), t, 0.12, 0.45);
       sEnv(sTone(t, 'sine', 520, 170, 0.5, o), t, 0.01, 0.5, 0.5);
@@ -1616,7 +1692,7 @@ export function react(kind: string, m: Mob, sp: Spec, base: number): void {
     burst(['%', '.'], [1.2, 3.0, 1.0], 20, 1.8);
     addBurst([cx, cy, cz], 4 * areaK, [0.35, 1, 0.25], '%.');
     if (sndReady()) {
-      const t = must(SND.ctx).currentTime,
+      const t = must(soundState.ctx).currentTime,
         o = sOut(cx, cz, 0.35);
       for (let k = 0; k < 3; k++) sEnv(sTone(t + k * 0.07, 'sine', 190 + k * 60, 420 + k * 90, 0.09, o), t + k * 0.07, 0.004, 0.09, 0.8);
     }
@@ -1625,8 +1701,8 @@ export function react(kind: string, m: Mob, sp: Spec, base: number): void {
 }
 /** 初めて見た反応なら、魔導書に記して、名前と何が起きたかをログに出す */
 export function learnReact(kind: string): void {
-  if (saved.BOOK.has(kind)) return;
-  saved.BOOK.add(kind);
+  if (saved.knownReactions.has(kind)) return;
+  saved.knownReactions.add(kind);
   saveBook();
   const r = lookup(REACT, kind);
   if (r) msg(say`<b style="color:#ffe9a8">反応を見つけた：${say(r.name)}</b>（${say(r.pair)}）。${say(r.desc)}`);
@@ -1660,7 +1736,7 @@ export function chainLightning(m: Mob, jumps: number, dmg: number, areaK: number
         // 選んでから跳ぶまでに、跳ぶ先が届かない所（跳ぶ距離の 1.5 倍より遠く、または壁の向こう）へ動いていれば、跳ばない
         if (Math.hypot(b.x - a.x, b.z - a.z) > 6 * areaK || !losClear(a.x, ay, a.z, ...mCenter(b))) return;
         addBolt([a.x, ay, a.z], [b.x, by, b.z], must(lookup(RUNE_DEF, 'thunder').col), 'thunder');
-        let mult = (RES[b.key] || {})['thunder'];
+        let mult = (ELEMENT_MULTIPLIERS[b.key] || {})['thunder'];
         if (mult === undefined) mult = 1;
         if (inWater(b)) mult *= 1.5;
         const n = Math.round(dmg * mult);
@@ -1673,7 +1749,7 @@ export function chainLightning(m: Mob, jumps: number, dmg: number, areaK: number
         sparkCrown(b, must(lookup(RUNE_DEF, 'thunder').col));
         vfx.zapFlash = { x: b.x, y: by, z: b.z, col: must(lookup(RUNE_DEF, 'thunder').col), t: 0.16, r: CHAIN_FLASH_R };
         if (sndReady()) {
-          const t = must(SND.ctx).currentTime,
+          const t = must(soundState.ctx).currentTime,
             o = sOut(b.x, b.z, 0.3);
           sEnv(sNoise(t, 0.16, 'highpass', 3200, 0.6, o), t, 0.002, 0.14);
           sEnv(sTone(t, 'square', 700 + k * 180, 300, 0.08, o), t, 0.002, 0.07, 0.5);
@@ -1682,7 +1758,7 @@ export function chainLightning(m: Mob, jumps: number, dmg: number, areaK: number
     }),
   );
   if (sndReady()) {
-    const t = must(SND.ctx).currentTime;
+    const t = must(soundState.ctx).currentTime;
     sEnv(sNoise(t, 0.18, 'highpass', 3200, 0.6, sOut(m.x, m.z, 0.25)), t, 0.002, 0.16);
   }
 }
@@ -1694,7 +1770,7 @@ function waterShock(x: number, z: number, r: number, skip: Mob | null, dmgOf: (o
   // 同じ一撃が、当たった生き物から（conductWater）と、落ちた所から（landElem）の2度、水に伝わらないように：このフレームに近くで輪を出していれば、伝えない
   if (fight.boltFx.some((f) => f.style === 'ripple' && f.t === 0 && Math.hypot(f.a[0] - x, f.a[2] - z) < 1.5)) return;
   const col = must(lookup(RUNE_DEF, 'thunder').col);
-  const near = here.monsters
+  const near = currentLocation.monsters
     .filter((o) => o !== skip && foe(o) && inWater(o))
     .map((o) => ({ o, d: Math.hypot(o.x - x, o.z - z) }))
     .filter((e) => e.d <= r)
@@ -1719,7 +1795,7 @@ function waterShock(x: number, z: number, r: number, skip: Mob | null, dmgOf: (o
         }
         shockRise(o, col);
         if (sndReady()) {
-          const t = must(SND.ctx).currentTime,
+          const t = must(soundState.ctx).currentTime,
             out = sOut(o.x, o.z, 0.25);
           sEnv(sNoise(t, 0.2, 'bandpass', 2200 + k * 300, 0.5, out), t, 0.003, 0.18);
         }
@@ -1731,19 +1807,20 @@ function waterShock(x: number, z: number, r: number, skip: Mob | null, dmgOf: (o
 export function conductWater(m: Mob, base: number): void {
   if (!inWater(m)) return;
   waterShock(m.x, m.z, 6, m, (o) => {
-    const r = (RES[o.key] || {})['thunder'];
+    const r = (ELEMENT_MULTIPLIERS[o.key] || {})['thunder'];
     return Math.round(Math.max(1, base * 0.5) * (r === undefined ? 1 : r) * 1.5);
   });
 }
 /** 性質を地面のマス ci に落とす（火は燃える所に火を、氷は冷気を、雷は水の中の敵へ） */
 export function landElem(sp: Spec, x: number, _y: number, z: number, ci: number): void {
-  if (!sp.elem || ci < 0 || ci >= NCELL) return;
+  if (!sp.elem || ci < 0 || ci >= CELL_COUNT) return;
   const areaK = 1 + (sp.aff.area || 0) / 100;
   if (sp.elem === 'fire') {
-    if (doorBlock(ci) || (level().tile[ci] !== TW && level().tile[ci] !== TX && !level().liquid[ci])) burstFire(ci, 0.5 * areaK, 0.9);
+    if (doorBlock(ci) || (currentLevel().tile[ci] !== TILE_WALL && currentLevel().tile[ci] !== TILE_CRYSTAL && !currentLevel().liquid[ci]))
+      burstFire(ci, 0.5 * areaK, 0.9);
   } else if (sp.elem === 'ice') chillArea(x, z, 1.2 * areaK);
   else if (sp.elem === 'thunder') {
-    const lq = level().liquid[ci];
+    const lq = currentLevel().liquid[ci];
     if (lq === LQ_WATER || lq === LQ_DEEP) waterShock(x, z, 5, null, () => 2);
   }
 }
@@ -1757,7 +1834,7 @@ export function onKilledBy(m: Mob): void {
     const [ox, oy, oz] = handPoint(h);
     let t = null,
       bd = 15;
-    for (const o of here.monsters) {
+    for (const o of currentLocation.monsters) {
       if (o === m || !seekable(o)) continue;
       const dd = Math.hypot(o.x - player.x, o.z - player.z);
       if (dd >= bd) continue;
@@ -1792,8 +1869,8 @@ export function damageMonster(m: Mob, n: number, how: string): void {
     // a hit on a sleeper: a bright gold burst and a deep strike sound instead of words
     look(() => {
       for (let q = 0; q < 22; q++) {
-        const a = mr() * 6.28,
-          e = mr() * 1.2;
+        const a = visualRandom() * 6.28,
+          e = visualRandom() * 1.2;
         spawn(
           m.x,
           m.y + 0.6 * m.ty.scale,
@@ -1801,8 +1878,8 @@ export function damageMonster(m: Mob, n: number, how: string): void {
           Math.cos(a) * 2.4,
           0.8 + e * 1.6,
           Math.sin(a) * 2.4,
-          0.6 + mr() * 0.5,
-          G(mpick(['*', '+', "'"])),
+          0.6 + visualRandom() * 0.5,
+          glyphIndex(pickVisual(['*', '+', "'"])),
           0.2,
           3.4,
           2.6,
@@ -1813,7 +1890,7 @@ export function damageMonster(m: Mob, n: number, how: string): void {
     });
     vfx.shake = Math.max(vfx.shake, 0.18);
     if (sndReady()) {
-      const t = must(SND.ctx).currentTime;
+      const t = must(soundState.ctx).currentTime;
       sEnv(sTone(t, 'square', 180, 60, 0.18, sOut(m.x, m.z, 0.35)), t, 0.005, 0.25);
     }
   }
@@ -1824,27 +1901,27 @@ export function damageMonster(m: Mob, n: number, how: string): void {
   }
   m.hp = (m.hp ?? NaN) - n;
   m.hitT = 0.22;
-  if (m.ty.invisible) m.showT = Math.max(m.showT ?? 0, clock.time + 1);
+  if (m.ty.invisible) m.showT = Math.max(m.showT ?? 0, clock.gameTimeSeconds + 1);
   m.sleep = false;
   if (m.hidden) m.revealNow = true;
   rallyOnHit(m, n, how);
-  if (how !== 'env' && clock.time - (m.playerT || -99) < 0.05) hitReact(m, n);
+  if (how !== 'env' && clock.gameTimeSeconds - (m.playerT || -99) < 0.05) hitReact(m, n);
   if (!m.noticed && hostile(m)) {
     m.aware = 1.25;
     onNoticed(m);
   }
   look(() => {
     for (let q = 0; q < 10; q++) {
-      const a = mr() * 6.28;
+      const a = visualRandom() * 6.28;
       spawn(
         m.x,
-        m.y + 0.6 * m.ty.scale + mr() * 0.4,
+        m.y + 0.6 * m.ty.scale + visualRandom() * 0.4,
         m.z,
         Math.cos(a) * 1.4,
-        0.6 + mr() * 1.2,
+        0.6 + visualRandom() * 1.2,
         Math.sin(a) * 1.4,
-        0.5 + mr() * 0.3,
-        G(mpick(['*', '+', '.'])),
+        0.5 + visualRandom() * 0.3,
+        glyphIndex(pickVisual(['*', '+', '.'])),
         0.14,
         2.2,
         1.9,
@@ -1862,17 +1939,17 @@ export function damageMonster(m: Mob, n: number, how: string): void {
   }
   if (m.hp <= 0) {
     m.dead = true;
-    adv.runStats.kills++;
+    adventure.runStats.kills++;
     lordFell(m);
     if (how !== 'env') {
       dropRune(m);
       onKilledBy(m);
     }
-    if (clock.time - (m.playerT || -99) < 6) gainExp(expOf(m));
-    if (BL('momentum') && clock.time - (m.playerT || -99) < 1) player.momUntil = clock.time + 3;
+    if (clock.gameTimeSeconds - (m.playerT || -99) < 6) gainExp(expOf(m));
+    if (blessingLevel('momentum') && clock.gameTimeSeconds - (m.playerT || -99) < 1) player.momUntil = clock.gameTimeSeconds + 3;
     passAilment(m);
-    if (BL('shatter') && m.st && (m.st.chill ?? NaN) > 0 && clock.time - (m.playerT || -99) < 0.1)
-      coldSnap(m.x, m.z, BL('shatter') >= 2 ? 3.5 : 2.5);
+    if (blessingLevel('shatter') && m.st && (m.st.chill ?? NaN) > 0 && clock.gameTimeSeconds - (m.playerT || -99) < 0.1)
+      coldSnap(m.x, m.z, blessingLevel('shatter') >= 2 ? 3.5 : 2.5);
     if (m.pile) {
       // 骨の山を打たれた：塵になって、二度と起き上がらない
       scatter(m.pile);
@@ -1880,7 +1957,9 @@ export function damageMonster(m: Mob, n: number, how: string): void {
     } else crumble(m, how);
     sWindupCut(m);
     sFell(m.x, m.z);
-    msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}を倒した。${how === 'fire' ? '炎に巻かれて崩れ落ちた。' : ''}`);
+    msg(
+      say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${monsterName(m)}を倒した。${how === 'fire' ? '炎に巻かれて崩れ落ちた。' : ''}`,
+    );
     if (m.key === 'final') winRun(m);
   }
 }
@@ -1891,9 +1970,9 @@ const SPLIT_MIN = 8,
   SPLIT_MAX = 6;
 /** 打たれた生き物が、残った体力を分け合って2つに分かれる（ピンクゼリー。分かれるほど小さくなる。そばに空いた床が無ければ分かれない） */
 function splitBody(m: Mob): void {
-  if ((m.hp ?? 0) < SPLIT_MIN || here.monsters.filter((o) => !o.dead && o.key === m.key).length >= SPLIT_MAX) return;
-  const at = [m.cz * MW + m.cx, ...D4.map(([dx, dz]) => (m.cz + dz) * MW + m.cx + dx)].find(
-    (i, q) => q > 0 && canStep(m, i) && !here.monsters.some((o) => !o.dead && o.cz * MW + o.cx === i),
+  if ((m.hp ?? 0) < SPLIT_MIN || currentLocation.monsters.filter((o) => !o.dead && o.key === m.key).length >= SPLIT_MAX) return;
+  const at = [m.cz * MAP_WIDTH + m.cx, ...CARDINAL_DIRECTIONS.map(([dx, dz]) => (m.cz + dz) * MAP_WIDTH + m.cx + dx)].find(
+    (i, q) => q > 0 && canStep(m, i) && !currentLocation.monsters.some((o) => !o.dead && o.cz * MAP_WIDTH + o.cx === i),
   );
   if (at === undefined) return;
   const half = (m.hp ?? 0) / 2,
@@ -1911,9 +1990,9 @@ function splitBody(m: Mob): void {
   o.wait = 0.5;
   o.playerT = m.playerT ?? -99;
   sBubble(m.x, m.z, 0.4, true);
-  if (clock.time - (splitBody.mt ?? -99) > 12) {
-    splitBody.mt = clock.time;
-    msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}が、ぷつりと2つに分かれた！ 大きな一撃か、火なら分かれない。`);
+  if (clock.gameTimeSeconds - (splitBody.mt ?? -99) > 12) {
+    splitBody.mt = clock.gameTimeSeconds;
+    msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${monsterName(m)}が、ぷつりと2つに分かれた！ 大きな一撃か、火なら分かれない。`);
   }
 }
 // 型だけの declare namespace で、関数の欄の型を付ける（組み立てで消える）
@@ -1936,10 +2015,10 @@ function collapse(m: Mob): void {
   if (m.pile) m.pile.held = true;
   sWindupCut(m);
   if (sndReady()) {
-    const t = must(SND.ctx).currentTime;
+    const t = must(soundState.ctx).currentTime;
     sEnv(sTone(t, 'square', 520, 140, 0.25, sOut(m.x, m.z, 0.25)), t, 0.004, 0.22);
   }
-  msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${mname(m)}が崩れ落ちた。骨はまだ、かすかに震えている。`);
+  msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${monsterName(m)}が崩れ落ちた。骨はまだ、かすかに震えている。`);
 }
 /**
  * プレイヤーが傷を受ける（from は傷の来た所。あれば、画面のその向きの縁が赤く光る。加護と護符で増減。受けた分の一部は取り戻せる。体が赤く光って揺れ、音と伝言（同じ原因は 0.8 秒あける）。
@@ -1947,15 +2026,15 @@ function collapse(m: Mob): void {
  */
 export function hurtPlayer(n: number, cause: string, from?: { x: number; z: number } | null): void {
   if (ui.godMode) return;
-  if (BL('reckless')) n *= BL('reckless') >= 2 ? 1.35 : 1.25;
+  if (blessingLevel('reckless')) n *= blessingLevel('reckless') >= 2 ? 1.35 : 1.25;
   // 王の影を倒した後は、傷を受けない（結果の画面が出るまでの間に、残った火などで倒れないように）
-  if (adv.dead || adv.won || !ui.started || ui.gallery || n <= 0) return;
+  if (adventure.dead || adventure.won || !ui.started || ui.gallery || n <= 0) return;
   n = Math.round(wardTake(n) * 10) / 10;
   player.hp -= n;
-  player.lastHurt = clock.time;
+  player.lastHurt = clock.gameTimeSeconds;
   {
-    const mn = bodyN('mend');
-    player.rally = Math.min(Math.max(0, adv.PLAYER_MAX - player.hp), (player.rally || 0) + n * 0.6);
+    const mn = equippedCharmCount('mend');
+    player.rally = Math.min(Math.max(0, adventure.maxHp - player.hp), (player.rally || 0) + n * 0.6);
     player.rallyRate = player.rally / Math.max(1, 4 * (1 + 0.5 * mn) - 0.6);
   }
   vfx.hurtX = vfx.hurtY = 0;
@@ -1966,8 +2045,8 @@ export function hurtPlayer(n: number, cause: string, from?: { x: number; z: numb
   vfx.hurtFlash = Math.min(1.2, vfx.hurtFlash + 0.35 + n * 0.05);
   vfx.shake = Math.max(vfx.shake, Math.min(0.5, 0.12 + n * 0.03));
   sHurt();
-  if (clock.time - (hurtPlayer.mt || -9) > 0.8 || hurtPlayer.mc !== cause) {
-    hurtPlayer.mt = clock.time;
+  if (clock.gameTimeSeconds - (hurtPlayer.mt || -9) > 0.8 || hurtPlayer.mc !== cause) {
+    hurtPlayer.mt = clock.gameTimeSeconds;
     hurtPlayer.mc = cause;
     msg(say`<b style="color:#ff5a4a">-</b>${cause}で ${n} のダメージを受けた。`);
   }
@@ -1986,8 +2065,8 @@ export declare namespace hurtPlayer {
  * かわした相手へ術を放つ（剣は近くだけ）。粒と音。生き物の攻撃1回ごとに呼ばれる（何体も同時なら、効く間を入れ直すだけ）
  */
 export function onDodged(m: Mob): void {
-  if (BL('quickdodge')) player.qcUntil = clock.time + (BL('quickdodge') >= 2 ? 2.5 : 1.5);
-  if (BL('counter')) player.ctrUntil = clock.time + 1.5;
+  if (blessingLevel('quickdodge')) player.qcUntil = clock.gameTimeSeconds + (blessingLevel('quickdodge') >= 2 ? 2.5 : 1.5);
+  if (blessingLevel('counter')) player.ctrUntil = clock.gameTimeSeconds + 1.5;
   if (!gear.hands) return;
   let any = false;
   for (const h of ['L', 'R'] as const) {
@@ -2007,16 +2086,16 @@ export function onDodged(m: Mob): void {
   }
   look(() => {
     for (let q = 0; q < 16; q++) {
-      const a = mr() * 6.28;
+      const a = visualRandom() * 6.28;
       spawn(
         player.x + Math.cos(a) * 0.6,
-        1.0 + mr(),
+        1.0 + visualRandom(),
         player.z + Math.sin(a) * 0.6,
         Math.cos(a) * 1.5,
         0.3,
         Math.sin(a) * 1.5,
         0.4,
-        G(mpick(['~', "'", '.'])),
+        glyphIndex(pickVisual(['~', "'", '.'])),
         0.12,
         1.6,
         2.2,
@@ -2026,13 +2105,13 @@ export function onDodged(m: Mob): void {
     }
   });
   if (any && sndReady()) {
-    const t = must(SND.ctx).currentTime;
+    const t = must(soundState.ctx).currentTime;
     sEnv(sTone(t, 'sine', 1320, 1980, 0.18, sOut(undefined, undefined, 0.12)), t, 0.003, 0.16);
   }
 }
 /** 生き物の近接の攻撃：届く所で溜め（0.55 秒）、溜め終わりに届けば当てる（転がっていればかわす） */
 export function monsterStrike(m: Mob, dt: number, dp: number): void {
-  if (!hostile(m) || !m.noticed || m.sleep || adv.dead) return;
+  if (!hostile(m) || !m.noticed || m.sleep || adventure.dead) return;
   if (m.ty.form === 'eel' && !(m.surf > 0)) return;
   if ((m.ty.habitat === 'deep' || m.ty.habitat === 'bog') && (m.rise || 0) < 0.5) return;
   const st = statOf(m),
@@ -2046,16 +2125,16 @@ export function monsterStrike(m: Mob, dt: number, dp: number): void {
       if (dp < reach + 0.35) {
         if (player.roll) {
           onDodged(m);
-          if (clock.time - (monsterStrike.mt || -9) > 2) {
-            monsterStrike.mt = clock.time;
-            msg(say`<b style="color:#9fe0ff">~</b>転がって${mname(m)}の攻撃をかわした！`);
+          if (clock.gameTimeSeconds - (monsterStrike.mt || -9) > 2) {
+            monsterStrike.mt = clock.gameTimeSeconds;
+            msg(say`<b style="color:#9fe0ff">~</b>転がって${monsterName(m)}の攻撃をかわした！`);
           }
         } else hurtPlayer(roll(nth(st, 1), nth(st, 2)), m.ty.name, m);
       }
     }
   } else if (dp < reach && m.atkCd <= 0 && nth(st, 2) > 0) {
     m.wind = 0.55;
-    if (m.ty.invisible) m.showT = clock.time + 1.6;
+    if (m.ty.invisible) m.showT = clock.gameTimeSeconds + 1.6;
     sWindup(m);
   }
 }

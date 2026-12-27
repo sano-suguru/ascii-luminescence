@@ -1,25 +1,29 @@
-// テストの道具：階に置いてある物を描く処理（src/lib/fixtures.ts）・火と術の跡を描く処理（fx.ts）・先にある物の手がかりと階段の封（omens.ts）・
-// 伝説の物の読み方と描く処理（legend.ts）・特別な階の場所（levels.ts の interAt・interAfter）・天井の高さ（lightmap.ts の ceilAt）を、たくさんの場合で呼び、
-// 返す値と、置いた文字と粒子の配列の中身・見た目の乱数と音の乱数を引いた数・伝言・偽の Web Audio の記録・状態の変わり方を、1つの文字列にまとめる。
-// F は関数をまとめた物。draw.test.mjs が、この文字列の指紋を確かめる。
-// 階は Node で本物の迷宮を生成する（gen-places.ts の全部の場所。本物の備品・扉・灯り・巣・階段が要るため）ので、迷宮の生成を変えると、この指紋も変わる。
-// 1つの場合では、本物の階に、全部の種類の備品・巣・泉・墓・伝説の物・燃えるマス・凍ったマス・稲妻・床の目印・魔法の場・生き物（扉のそば・クモ・階段の番）を
-// シードの乱数で足し、プレイヤーをどれかのそばに置いて、関数を続けて呼ぶ。
-// テストを .mjs で書くのは、偽の画面の部品・偽の Web Audio を、本物の型に合わせられないため。
-// 書き換えた状態と、document・window・Math.random・音の乱数は、終わったら元に戻す。
 import { sndInit } from '../../src/lib/audio.ts';
-import { MTYPES } from '../../src/lib/creatures.ts';
+import { MONSTER_TYPES } from '../../src/lib/creatures.ts';
 import { makeHistory } from '../../src/lib/history.ts';
 import { getLegend } from '../../src/lib/legend.ts';
 import { jagged } from '../../src/lib/math.ts';
 import { LEGEND_ORDER } from '../../src/lib/names.ts';
-import { P, dCol, dPar, dPos } from '../../src/lib/particles.ts';
+import { particles, glyphColors, glyphParams, glyphPositions } from '../../src/lib/particles.ts';
 import { setSoundRand } from '../../src/lib/random.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 import { RUNE_TYPES } from '../../src/lib/runes.ts';
-import { SND, adv, blaze, buf, clock, fight, here, msgs, player, saved, ui, vfx } from '../../src/lib/state.ts';
+import {
+  soundState,
+  adventure,
+  blaze,
+  renderCounts,
+  clock,
+  fight,
+  currentLocation,
+  logMessages,
+  player,
+  saved,
+  ui,
+  vfx,
+} from '../../src/lib/state.ts';
 import { SPECIALS } from '../../src/lib/strata.ts';
-import { BRANCHES, CELL, FINAL_DEPTH, MW, NCELL, REALMS, TF, cpos } from '../../src/lib/world.ts';
+import { BRANCHES, CELL, FINAL_DEPTH, MAP_WIDTH, CELL_COUNT, REALMS, TILE_FLOOR, cellCenter } from '../../src/lib/world.ts';
 import { fakeAudioClass } from './fake-audio.mjs';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
 import { swapGlobals } from './ui-cases.mjs';
@@ -102,23 +106,23 @@ export async function drawCases(F, seeds) {
   const env = await loadEnv(),
     out = [];
   const keep = {
-    here: { ...here },
-    adv: { runSeed: adv.runSeed, HIST: adv.HIST, HIST_SEED: adv.HIST_SEED },
+    currentLocation: { ...currentLocation },
+    adventure: { runSeed: adventure.runSeed, history: adventure.history, historySeed: adventure.historySeed },
     player: { ...player },
     ui: { ...ui },
     vfx: { ...vfx },
     blaze: { ...blaze },
     fight: { ...fight },
-    saved: { LEGEND: saved.LEGEND },
-    SND: { ...SND },
-    buf: { ...buf },
-    time: clock.time,
-    lord: MTYPES['lord'],
-    X: MTYPES['X'],
+    saved: { legend: saved.legend },
+    soundState: { ...soundState },
+    renderCounts: { ...renderCounts },
+    time: clock.gameTimeSeconds,
+    lord: MONSTER_TYPES['lord'],
+    X: MONSTER_TYPES['X'],
     random: Math.random,
     // 音の乱数（入れ替えて、元の物を覚える）
     sound: setSoundRand(Math.random),
-    msgs: [...msgs],
+    msgs: [...logMessages],
   };
   const els = { log: { innerHTML: '' } },
     alog = [];
@@ -129,10 +133,10 @@ export async function drawCases(F, seeds) {
   try {
     // 音の部品は1度だけ作る（場合ごとに、記録を空にし、鳴らせるかを変える）
     Math.random = mulberry32(1);
-    Object.assign(SND, { ctx: null, master: null, inp: null, wet: null, noise: null, on: true });
+    Object.assign(soundState, { ctx: null, master: null, input: null, wet: null, noise: null, on: true });
     sndInit();
-    const spiders = Object.keys(MTYPES).filter((k) => MTYPES[k].spider),
-      kinds = Object.keys(MTYPES).filter((k) => !MTYPES[k].dummy && k !== 'lord' && k !== 'X'),
+    const spiders = Object.keys(MONSTER_TYPES).filter((k) => MONSTER_TYPES[k].spider),
+      kinds = Object.keys(MONSTER_TYPES).filter((k) => !MONSTER_TYPES[k].dummy && k !== 'lord' && k !== 'X'),
       // 手がかりと伝説の物の分かれ道を通るように、半分は、支道・異界・特別な階・最深部とその手前から選ぶ
       odd = PLACES.filter((p) => p.branch || p.realm || p.inter || p.depth >= FINAL_DEPTH - 1),
       final = PLACES.find((p) => p.depth === FINAL_DEPTH && !p.branch && !p.realm && !p.inter);
@@ -140,7 +144,7 @@ export async function drawCases(F, seeds) {
       const r = mulberry32(s * 69069 + 7),
         pick = (a) => a[Math.floor(r() * a.length)],
         chance = (p) => r() < p;
-      // 見た目の乱数（mr）は、場合ごとのシードで決め、引いた数を数える
+      // 見た目の乱数は、場合ごとのシードで決め、引いた数を数える
       let mrN = 0;
       const mrSrc = mulberry32(s * 7919 + 3);
       Math.random = () => (mrN++, mrSrc());
@@ -149,27 +153,32 @@ export async function drawCases(F, seeds) {
       const sndSrc = mulberry32(s * 104729 + 5);
       setSoundRand(() => (sndN++, sndSrc()));
       const place = chance(0.1) ? final : chance(0.5) ? pick(odd) : pick(PLACES);
-      adv.runSeed = (r() * 4294967296) >>> 0;
-      Object.assign(here, { depth: place.depth, branch: place.branch ?? null, realm: place.realm ?? null, inter: place.inter ?? null });
-      const res = gen(env, (r() * 4294967296) >>> 0, place, adv.runSeed);
-      if (res.lordType) MTYPES['lord'] = res.lordType;
-      if (res.beastType) MTYPES['X'] = res.beastType;
+      adventure.runSeed = (r() * 4294967296) >>> 0;
+      Object.assign(currentLocation, {
+        depth: place.depth,
+        branch: place.branch ?? null,
+        realm: place.realm ?? null,
+        inter: place.inter ?? null,
+      });
+      const res = gen(env, (r() * 4294967296) >>> 0, place, adventure.runSeed);
+      if (res.lordType) MONSTER_TYPES['lord'] = res.lordType;
+      if (res.beastType) MONSTER_TYPES['X'] = res.beastType;
       const D = res.level;
-      here.D = D;
-      here.fixtures = D.fixtures;
-      here.finalSt = null;
-      here.webMsg = chance(0.3);
-      here.webBurnMsg = chance(0.3);
+      currentLocation.level = D;
+      currentLocation.fixtures = D.fixtures;
+      currentLocation.finalEncounter = null;
+      currentLocation.webMsg = chance(0.3);
+      currentLocation.webBurnMsg = chance(0.3);
       const floors = [];
-      for (let i = 0; i < NCELL; i++) if (D.tile[i] === TF) floors.push(i);
+      for (let i = 0; i < CELL_COUNT; i++) if (D.tile[i] === TILE_FLOOR) floors.push(i);
       const cellNear = (x, z, rr) => {
         const cx = Math.floor((x + (r() - 0.5) * rr) / CELL),
           cz = Math.floor((z + (r() - 0.5) * rr) / CELL);
-        return Math.max(0, Math.min(NCELL - 1, cz * MW + cx));
+        return Math.max(0, Math.min(CELL_COUNT - 1, cz * MAP_WIDTH + cx));
       };
       // プレイヤーを置く所：どれかの物のそば（初めは、床のどこか）
       const c0 = pick(floors),
-        [px, pz] = cpos(c0);
+        [px, pz] = cellCenter(c0);
       Object.assign(player, { x: px, z: pz });
       // 足す物：全部の種類の備品（半分ほど。灯りは本物の灯りの番号か、無い番号）
       for (const type of FIX_TYPES) {
@@ -201,7 +210,7 @@ export async function drawCases(F, seeds) {
         if (type === 'vent' && chance(0.5))
           Object.assign(f, { next: chance(0.3) ? pick([0.1, 0.5]) : r() * 3 - 0.5, erupt: chance(0.5) ? r() * 2 : 0 });
         if (type === 'lava' && chance(0.5)) Object.assign(f, { burst: r() - 0.3, bx: x, bz: z, bt: r() * 1.2 });
-        here.fixtures.push(f);
+        currentLocation.fixtures.push(f);
       }
       for (const L of D.lights) {
         if (chance(0.2)) L.fade = r();
@@ -211,7 +220,8 @@ export async function drawCases(F, seeds) {
       // 支道の入口と異界の門（本物の階には、決まった深さにしか無いので、足して全部の種類を通す）。支道の奥の階が3つ以上ある時も
       if (chance(0.25)) D.bstairs = { key: pick(Object.keys(BRANCHES)), cell: cellNear(px, pz, 20) };
       if (chance(0.25)) D.portal = { key: pick([...Object.keys(REALMS), 'none']), cell: cellNear(px, pz, 20) };
-      if (here.branch && chance(0.3)) here.branch = { ...here.branch, len: here.branch.len + 1 };
+      if (currentLocation.branch && chance(0.3))
+        currentLocation.branch = { ...currentLocation.branch, len: currentLocation.branch.len + 1 };
       // 巣（本物が無ければ、足す）と、マス → 巣
       if (!D.webs.length || chance(0.3))
         for (let k = 0; k < 4; k++) D.webs.push({ i: cellNear(px, pz, 30), ax: pick([0, 1]), gone: chance(0.1) });
@@ -222,8 +232,8 @@ export async function drawCases(F, seeds) {
         D.webAt.set(w.i, w);
       }
       // 火（燃えている一覧には、同じマスが2回入ることも、火の消えたマスもある）・凍ったマス・火の明かり
-      blaze.fire = new Float32Array(NCELL);
-      blaze.fireLight = new Float32Array(NCELL);
+      blaze.fire = new Float32Array(CELL_COUNT);
+      blaze.fireLight = new Float32Array(CELL_COUNT);
       blaze.burning = [];
       for (let k = 0; k < 12; k++) {
         const i = chance(0.3) && D.webs.length ? pick(D.webs).i : cellNear(px, pz, 50);
@@ -245,18 +255,18 @@ export async function drawCases(F, seeds) {
         D.items.push(it);
       }
       // 年代記と伝説の物（手にした物）
-      adv.HIST = chance(0.9) ? makeHistory(adv.runSeed) : null;
-      saved.LEGEND = null;
+      adventure.history = chance(0.9) ? makeHistory(adventure.runSeed) : null;
+      saved.legend = null;
       const L = getLegend();
       if (L) {
         for (const k of LEGEND_ORDER) if (chance(0.5)) L.have.add(k);
       }
       // 生き物：扉のそば・クモ・階段の番（群れ 1）・ほか
-      here.monsters = [];
+      currentLocation.monsters = [];
       const mon = (key, x, z, extra = {}) => {
         const m = {
           key,
-          ty: MTYPES[key],
+          ty: MONSTER_TYPES[key],
           x,
           z,
           y: chance(0.8) ? r() : undefined,
@@ -266,7 +276,7 @@ export async function drawCases(F, seeds) {
           dead: chance(0.1),
           ...extra,
         };
-        here.monsters.push(m);
+        currentLocation.monsters.push(m);
         return m;
       };
       for (const d of D.doors) if (chance(0.15)) mon(pick(kinds), d.bx + (r() - 0.5) * 3, d.bz + (r() - 0.5) * 3);
@@ -340,23 +350,23 @@ export async function drawCases(F, seeds) {
       });
       vfx.zapFlash = chance(0.3) ? null : { x: px, y: 1, z: pz, col: [1, 1, 1], t: chance(0.3) ? 999 : r(), r: 8 };
       ui.gallery = chance(0.1) ? { mode: 'beast' } : null;
-      clock.time = 50 + r() * 200;
+      clock.gameTimeSeconds = 50 + r() * 200;
       // 音：鳴らせる時と、鳴らせない時
-      SND.on = chance(0.8);
+      soundState.on = chance(0.8);
       alog.length = 0;
-      msgs.length = 0;
-      buf.pN = chance(0.1) ? 9990 : 0;
+      logMessages.length = 0;
+      renderCounts.particleCount = chance(0.1) ? 9990 : 0;
       // プレイヤーを、どれかの物のそばに置き直す
       const spots = [
-        ...here.fixtures.map((f) => [f.x, f.z]),
+        ...currentLocation.fixtures.map((f) => [f.x, f.z]),
         ...D.doors.map((d) => [d.bx, d.bz]),
-        ...D.webs.map((w) => cpos(w.i)),
-        ...D.items.map((it) => cpos(it.i)),
-        ...(D.stairs >= 0 ? [cpos(D.stairs), cpos(D.stairs)] : []),
-        ...(D.bstairs ? [cpos(D.bstairs.cell)] : []),
-        ...(D.portal ? [cpos(D.portal.cell)] : []),
+        ...D.webs.map((w) => cellCenter(w.i)),
+        ...D.items.map((it) => cellCenter(it.i)),
+        ...(D.stairs >= 0 ? [cellCenter(D.stairs), cellCenter(D.stairs)] : []),
+        ...(D.bstairs ? [cellCenter(D.bstairs.cell)] : []),
+        ...(D.portal ? [cellCenter(D.portal.cell)] : []),
       ];
-      const blood = here.fixtures.filter((f) => f.type === 'bloodwort' || f.type === 'portal').map((f) => [f.x, f.z]);
+      const blood = currentLocation.fixtures.filter((f) => f.type === 'bloodwort' || f.type === 'portal').map((f) => [f.x, f.z]);
       const placeNear = () => {
         const fromBlood = blood.length > 0 && chance(0.15),
           [sx, sz] = fromBlood ? pick(blood) : pick(spots),
@@ -372,19 +382,20 @@ export async function drawCases(F, seeds) {
         Object.assign(player, { x: sx + Math.cos(a) * d, z: sz + Math.sin(a) * d });
       };
       placeNear();
-      const tdt = () => [clock.time, pick([0, 1 / 60, 1 / 30, 0.1, 0.5, 2])];
-      const someMon = () => (here.monsters.length ? pick(here.monsters) : { x: px, z: pz, y: 0, ty: MTYPES['k'] });
+      const tdt = () => [clock.gameTimeSeconds, pick([0, 1 / 60, 1 / 30, 0.1, 0.5, 2])];
+      const someMon = () =>
+        currentLocation.monsters.length ? pick(currentLocation.monsters) : { x: px, z: pz, y: 0, ty: MONSTER_TYPES['k'] };
       const ops = [
         ['drawFixtures', tdt],
         ['drawFixtures', tdt],
         ['drawDoors', tdt],
-        ['drawSprings', () => [clock.time]],
-        ['drawGraves', () => [clock.time]],
-        ['drawWebs', () => [clock.time]],
+        ['drawSprings', () => [clock.gameTimeSeconds]],
+        ['drawGraves', () => [clock.gameTimeSeconds]],
+        ['drawWebs', () => [clock.gameTimeSeconds]],
         ['webTouch', () => [chance(0.7) && D.webs.length ? pick(D.webs).i : pick(floors)]],
         ['drawFire', tdt],
-        ['drawFrozen', () => [clock.time]],
-        ['drawZones', () => [clock.time]],
+        ['drawFrozen', () => [clock.gameTimeSeconds]],
+        ['drawZones', () => [clock.gameTimeSeconds]],
         ['addBolt', () => [pt(), pt(), [r(), r(), r()], pick([undefined, 'thunder', 'fire', 'ice', 'spark'])]],
         ['sparkCrown', () => [someMon(), [r(), r(), r()]]],
         ['drawBoltFx', tdt],
@@ -401,24 +412,24 @@ export async function drawCases(F, seeds) {
           ],
         ],
         ['stairsGuarded', () => []],
-        ['drawStairSeal', () => [clock.time]],
+        ['drawStairSeal', () => [clock.gameTimeSeconds]],
         ['interAt', () => [pick([...Object.keys(SPECIALS), 'none'])]],
         ['interAfter', () => [Math.floor(r() * 12)]],
         ['legendOfBranch', () => [pick([...Object.keys(BRANCHES), 'none'])]],
         ['legendAll', () => []],
         ['descentSealed', () => []],
-        ['drawLegendWorld', () => [clock.time]],
+        ['drawLegendWorld', () => [clock.gameTimeSeconds]],
         ['ceilAt', () => [player.x + (r() - 0.5) * 300, player.z + (r() - 0.5) * 300]],
       ];
       const calls = [];
       /** name の関数を、引数 a で times 回呼び、記録を足す */
       const run = (name, a, times = 1) => {
-        buf.dn = 0;
-        const pN0 = buf.pN,
+        renderCounts.dynamicGlyphCount = 0;
+        const pN0 = renderCounts.particleCount,
           mr0 = mrN,
           snd0 = sndN,
           al0 = alog.length,
-          ms0 = msgs.length;
+          ms0 = logMessages.length;
         let ret,
           threw = false;
         try {
@@ -430,41 +441,47 @@ export async function drawCases(F, seeds) {
           name,
           ret: text(ret),
           threw,
-          dn: buf.dn,
-          dyn: buf.dn ? [hashArr(dPos, 0, buf.dn * 3), hashArr(dCol, 0, buf.dn * 3), hashArr(dPar, 0, buf.dn * 4)] : [],
-          pN: buf.pN - pN0,
-          pts: buf.pN > pN0 ? Object.values(P).map((A) => hashArr(A, pN0, buf.pN)) : [],
+          dn: renderCounts.dynamicGlyphCount,
+          dyn: renderCounts.dynamicGlyphCount
+            ? [
+                hashArr(glyphPositions, 0, renderCounts.dynamicGlyphCount * 3),
+                hashArr(glyphColors, 0, renderCounts.dynamicGlyphCount * 3),
+                hashArr(glyphParams, 0, renderCounts.dynamicGlyphCount * 4),
+              ]
+            : [],
+          pN: renderCounts.particleCount - pN0,
+          pts: renderCounts.particleCount > pN0 ? Object.values(particles).map((A) => hashArr(A, pN0, renderCounts.particleCount)) : [],
           mr: mrN - mr0,
           sndRand: sndN - snd0,
           snd: fnv(text(alog.slice(al0))),
-          msg: msgs.slice(ms0).map((m) => m.html),
+          msg: logMessages.slice(ms0).map((m) => m.html),
         });
       };
       for (let n = 0; n < 14; n++) {
         if (chance(0.3)) placeNear();
-        clock.time += r() * 3;
+        clock.gameTimeSeconds += r() * 3;
         const [name, args, times = 1] = pick(ops);
         run(name, args(), times);
       }
       // 場面：10の場合に1つ、弾けていないブラッドワートのそばに立って描く（ランダムな置き方だけでは、場合の並びで出たり出なかったりするので）
       if (s % 10 === 0 && D.lights.length) {
-        here.fixtures.push({ type: 'bloodwort', x: player.x + 1, z: player.z, col: [1, 0.3, 0.35], li: 0, acc: 0, ph: 0 });
-        run('drawFixtures', [clock.time, 1 / 30]);
+        currentLocation.fixtures.push({ type: 'bloodwort', x: player.x + 1, z: player.z, col: [1, 0.3, 0.35], li: 0, acc: 0, ph: 0 });
+        run('drawFixtures', [clock.gameTimeSeconds, 1 / 30]);
       }
       // 最後の状態：備品・灯り・扉・巣・生き物・稲妻・遅れて落ちる稲妻・稲妻の光り・手がかり・階段の封・伝言の旗
       const state = {
-        fix: here.fixtures.map((f) => [f.acc, f.burst, f.next, f.erupt, f.bx, f.bz, f.bt]),
+        fix: currentLocation.fixtures.map((f) => [f.acc, f.burst, f.next, f.erupt, f.bx, f.bz, f.bt]),
         lights: D.lights.map((L) => [L.fade, L.boost]),
         doors: D.doors.map((d) => [d.o, d.creaked, d.gone]),
         webs: D.webs.map((w) => [w.gone, w.shake, w.touchT]),
-        mons: here.monsters.map((m) => [m.aware, m.sleep, m.wait, m.goal, m.goalT, m.hitT, m.glow]),
+        mons: currentLocation.monsters.map((m) => [m.aware, m.sleep, m.wait, m.goal, m.goalT, m.hitT, m.glow]),
         bolts: fight.boltFx,
         zaps: fight.zapQueue.map((z) => [z.t, z.done]),
         zapLog,
         flash: vfx.zapFlash,
         omen: D.omen,
         seal: [D.sealSnd, D.sealOpenMsg],
-        flags: [here.webMsg, here.webBurnMsg],
+        flags: [currentLocation.webMsg, currentLocation.webBurnMsg],
         legend: L && L.have,
       };
       out.push(text({ s, place, calls, state }));
@@ -473,22 +490,22 @@ export async function drawCases(F, seeds) {
     restoreGlobals();
     Math.random = keep.random;
     setSoundRand(keep.sound);
-    restore(here, keep.here);
-    Object.assign(adv, keep.adv);
+    restore(currentLocation, keep.currentLocation);
+    Object.assign(adventure, keep.adventure);
     restore(player, keep.player);
     restore(ui, keep.ui);
     restore(vfx, keep.vfx);
     restore(blaze, keep.blaze);
     restore(fight, keep.fight);
-    saved.LEGEND = keep.saved.LEGEND;
-    restore(SND, keep.SND);
-    restore(buf, keep.buf);
-    clock.time = keep.time;
-    msgs.splice(0, msgs.length, ...keep.msgs);
-    if (keep.lord) MTYPES['lord'] = keep.lord;
-    else delete MTYPES['lord'];
-    if (keep.X) MTYPES['X'] = keep.X;
-    else delete MTYPES['X'];
+    saved.legend = keep.saved.legend;
+    restore(soundState, keep.soundState);
+    restore(renderCounts, keep.renderCounts);
+    clock.gameTimeSeconds = keep.time;
+    logMessages.splice(0, logMessages.length, ...keep.msgs);
+    if (keep.lord) MONSTER_TYPES['lord'] = keep.lord;
+    else delete MONSTER_TYPES['lord'];
+    if (keep.X) MONSTER_TYPES['X'] = keep.X;
+    else delete MONSTER_TYPES['X'];
   }
   return out.join('\n');
 }

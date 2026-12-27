@@ -1,16 +1,11 @@
-// 階ごとに祭壇とルーンを置く処理（src/lib/altars.ts の placeRunesForLevel・mainPathAltars・strongestKey・nearStele）と、
-// 階のシード（src/lib/levels.ts）・生き物の強さ（src/lib/creatures.ts の MSTAT と src/lib/monsters.ts の statOf）・墓のルーン（src/lib/gear.ts の graveRune）・
-// 試練（src/lib/unlocks.ts の trialOn）の単体テスト。
-// 指紋は、place-cases.ts の場合の結果。
-// 階は Node で本物の迷宮を生成するので、迷宮の生成を変えると、置く処理の指紋も変わる（その時は generate.test.ts の指紋と一緒に作り直す）。
 import { describe, expect, it } from 'vitest';
 import * as AL from '../../src/lib/altars.ts';
 import { lookup } from '../../src/lib/array.ts';
-import { MSTAT, MTYPES } from '../../src/lib/creatures.ts';
+import { MSTAT, MONSTER_TYPES } from '../../src/lib/creatures.ts';
 import { graveRune } from '../../src/lib/gear.ts';
 import { levelSeed } from '../../src/lib/levels.ts';
 import { statOf } from '../../src/lib/monsters.ts';
-import { adv, here } from '../../src/lib/state.ts';
+import { adventure, currentLocation } from '../../src/lib/state.ts';
 import { trialOn } from '../../src/lib/unlocks.ts';
 import { placeCases, smallCases } from './place-cases.ts';
 import { caseOut } from './case-out.mjs';
@@ -24,13 +19,13 @@ const F = { ...AL, levelSeed, statOf, graveRune, trialOn };
 
 describe('階のシード・生き物の強さ・墓のルーン', () => {
   it('階のシードは 0 にならない（計算が 0 になる時は 1）', () => {
-    const keep = [adv.runSeed, here.depth, here.branch, here.realm, here.inter] as const;
+    const keep = [adventure.runSeed, currentLocation.depth, currentLocation.branch, currentLocation.realm, currentLocation.inter] as const;
     try {
-      Object.assign(here, { depth: 0, branch: null, realm: null, inter: null });
-      adv.runSeed = 0;
+      Object.assign(currentLocation, { depth: 0, branch: null, realm: null, inter: null });
+      adventure.runSeed = 0;
       expect(levelSeed()).toBe(1);
     } finally {
-      [adv.runSeed, here.depth, here.branch, here.realm, here.inter] = keep;
+      [adventure.runSeed, currentLocation.depth, currentLocation.branch, currentLocation.realm, currentLocation.inter] = keep;
     }
   });
   it('強さの表には、王の影の2つの姿と、試しの間の的もある。表に無い種類は並の強さ', () => {
@@ -39,7 +34,7 @@ describe('階のシード・生き物の強さ・墓のルーン', () => {
       [320, 8, 14, 1.25],
       [60, 0, 0, 99],
     ]);
-    expect(statOf({ ty: lookup(MTYPES, 'r'), key: 'nope' })).toEqual([12, 2, 5, 1.2]);
+    expect(statOf({ ty: lookup(MONSTER_TYPES, 'r'), key: 'nope' })).toEqual([12, 2, 5, 1.2]);
   });
   it('墓のルーンは強い版でなくなり、特性はそれぞれ1段下がる（0段の特性は消える）', () => {
     const ru = graveRune({

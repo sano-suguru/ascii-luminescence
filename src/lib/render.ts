@@ -1,22 +1,40 @@
-// 描画の土台の処理。
-// 文字の絵の表を作る buildAtlas、置いた文字の数を描画に渡す flushDyn、水面を作る makeWater、見える区切りだけを描く cullChunks。
-// 描画の部品そのもの（描く画面・描画する部品・場面・カメラ・後処理・置いた文字と粒子の形と属性）を作って gfx に入れる initRenderer。
 import { must, nth } from './array.ts';
 import { G_DISC, RAMP_CH, RUNE_CHARS } from './glyphs.ts';
 import { say } from './lang.ts';
-import { dPos, packDyn, sCol, sPar, sPtCol, sPtGly, sPtPos } from './particles.ts';
+import {
+  glyphPositions,
+  packDynamicGlyphs,
+  packedGlyphColors,
+  packedGlyphParams,
+  packedPointColors,
+  packedPointGlyphs,
+  packedPointPositions,
+} from './particles.ts';
 import { sight, updateSight } from './sight.ts';
 import { RUNE_FONT } from './runes.ts';
 import { FADE_BACK, FADE_FINE, WATER_FS, WATER_VS } from './shaders.ts';
-import { buf, cellData, DLC, DLP, FOOT, gfx, hudInfo, SHA, shadeN, SL, SLP, ui } from './state.ts';
-import { fogCol, T } from './three.ts';
+import {
+  renderCounts,
+  cellData,
+  dynamicLightColors,
+  dynamicLightPositions,
+  footShadowData,
+  graphics,
+  hudInfo,
+  bodyShadowData,
+  shadowCounts,
+  staticLightColors,
+  staticLightPositions,
+  ui,
+} from './state.ts';
+import { fogCol, THREE } from './three.ts';
 import type { Box3, BufferGeometry, Camera, ShaderMaterial, Vector3, WebGLRenderTarget, WebGLRenderer } from 'three';
 import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { CELL, CELL_ROWS, MH, MW, NCELL } from './world.ts';
+import { CELL, CELL_ROWS, MAP_HEIGHT, MAP_WIDTH, CELL_COUNT } from './world.ts';
 
 // ---------------------------------------------------------------- glyph atlas
 /** 文字の絵の表（16×7 の枡。1 から 6 段目は ASCII、7 段目はルーンの文字と、終わりの枡に塗りつぶした丸） */
-export function buildAtlas(): InstanceType<typeof T.CanvasTexture> {
+export function buildAtlas(): InstanceType<typeof THREE.CanvasTexture> {
   const AC = 128,
     c = document.createElement('canvas');
   c.width = 16 * AC;
@@ -47,11 +65,11 @@ export function buildAtlas(): InstanceType<typeof T.CanvasTexture> {
   x.beginPath();
   x.arc(((G_DISC % 16) + 0.5) * AC, (Math.floor(G_DISC / 16) + 0.5) * AC, AC * 0.47, 0, Math.PI * 2);
   x.fill();
-  const tex = new T.CanvasTexture(c);
+  const tex = new THREE.CanvasTexture(c);
   tex.generateMipmaps = true;
-  tex.minFilter = T.LinearMipmapLinearFilter;
-  tex.magFilter = T.LinearFilter;
-  tex.anisotropy = Math.min(8, must(gfx.renderer, '描画する部品').capabilities.getMaxAnisotropy());
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = Math.min(8, must(graphics.renderer, '描画する部品').capabilities.getMaxAnisotropy());
   tex.needsUpdate = true;
   return tex;
 }
@@ -61,87 +79,93 @@ export function buildAtlas(): InstanceType<typeof T.CanvasTexture> {
  * 描く順番は renderOrder で決めていて（同じ番号の中は、場面に足した順）、見えるかどうかも自分で調べる（cullChunks）ので、計算は要らない
  */
 export function noBounds(geo: BufferGeometry): void {
-  geo.boundingSphere = new T.Sphere(new T.Vector3(), 0);
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 0);
 }
 
 // ---------------------------------------------------------------- dynamic glyph billboards
-/** 置いた文字の数（buf.dn）と、縮めた値を、描く形と属性に渡す */
+/** 置いた文字の数（renderCounts.dynamicGlyphCount）と、縮めた値を、描く形と属性に渡す */
 export function flushDyn(): void {
-  packDyn(buf.dn);
-  must(gfx.dynGeo, '置いた文字の形').instanceCount = buf.dn;
+  packDynamicGlyphs(renderCounts.dynamicGlyphCount);
+  must(graphics.dynamicGlyphGeometry, '置いた文字の形').instanceCount = renderCounts.dynamicGlyphCount;
   for (const [a, s] of [
-    [must(gfx.aPos, '置いた文字の位置'), 3],
-    [must(gfx.aCol, '置いた文字の色と大きさ'), 4],
-    [must(gfx.aPar, '置いた文字の文字と向き'), 2],
+    [must(graphics.glyphPositionAttribute, '置いた文字の位置'), 3],
+    [must(graphics.glyphColorAttribute, '置いた文字の色と大きさ'), 4],
+    [must(graphics.glyphParamsAttribute, '置いた文字の文字と向き'), 2],
   ] as const) {
     a.clearUpdateRanges();
-    a.addUpdateRange(0, Math.max(1, buf.dn * s)); // 0 を渡すと、配列の全部を送ってしまう
+    a.addUpdateRange(0, Math.max(1, renderCounts.dynamicGlyphCount * s)); // 0 を渡すと、配列の全部を送ってしまう
     a.needsUpdate = true;
   }
 }
 
 // ---------------------------------------------------------------- water
-/** 水面を作って場面に足す（水面の絵 gfx.waterTex・gfx.waterLTex も作る） */
 export function makeWater(): void {
-  gfx.waterTex = new T.DataTexture(new Float32Array(NCELL * 4), MW, MH, T.RGBAFormat, T.FloatType);
-  gfx.waterTex.magFilter = gfx.waterTex.minFilter = T.NearestFilter;
-  gfx.waterLTex = new T.DataTexture(new Float32Array(NCELL * 4), MW, MH, T.RGBAFormat, T.FloatType);
-  gfx.waterLTex.magFilter = gfx.waterLTex.minFilter = T.NearestFilter;
-  const mat = new T.ShaderMaterial({
+  graphics.waterTexture = new THREE.DataTexture(new Float32Array(CELL_COUNT * 4), MAP_WIDTH, MAP_HEIGHT, THREE.RGBAFormat, THREE.FloatType);
+  graphics.waterTexture.magFilter = graphics.waterTexture.minFilter = THREE.NearestFilter;
+  graphics.waterLightTexture = new THREE.DataTexture(
+    new Float32Array(CELL_COUNT * 4),
+    MAP_WIDTH,
+    MAP_HEIGHT,
+    THREE.RGBAFormat,
+    THREE.FloatType,
+  );
+  graphics.waterLightTexture.magFilter = graphics.waterLightTexture.minFilter = THREE.NearestFilter;
+  const uniforms = must(graphics.uniforms, '分け合う値');
+  const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uAtlas: must(gfx.U, '分け合う値').uAtlas,
-      uTime: must(gfx.U, '分け合う値').uTime,
-      uSL: must(gfx.U, '分け合う値').uSL,
-      uDLP: must(gfx.U, '分け合う値').uDLP,
-      uDLC: must(gfx.U, '分け合う値').uDLC,
-      uFogDen: must(gfx.U, '分け合う値').uFogDen,
-      uFogColor: must(gfx.U, '分け合う値').uFogColor,
-      uPick: must(gfx.U, '分け合う値').uPick,
-      uPickMask: must(gfx.U, '分け合う値').uPickMask,
-      uDawn: must(gfx.U, '分け合う値').uDawn,
-      uSLP: { value: SLP },
-      uWater: { value: gfx.waterTex },
-      uWaterL: { value: gfx.waterLTex },
+      uAtlas: uniforms.uAtlas,
+      uTime: uniforms.uTime,
+      uSL: uniforms.uSL,
+      uDLP: uniforms.uDLP,
+      uDLC: uniforms.uDLC,
+      uFogDen: uniforms.uFogDen,
+      uFogColor: uniforms.uFogColor,
+      uPick: uniforms.uPick,
+      uPickMask: uniforms.uPickMask,
+      uDawn: uniforms.uDawn,
+      uSLP: { value: staticLightPositions },
+      uWater: { value: graphics.waterTexture },
+      uWaterL: { value: graphics.waterLightTexture },
     },
     vertexShader: WATER_VS,
     fragmentShader: WATER_FS,
-    side: T.DoubleSide,
+    side: THREE.DoubleSide,
     // 文字の間を半透明に塗るので、混ぜて描く（ほかの文字より後に描く）。水面と同じ高さの物（床の目印など）に負けるように、奥行きをわずかに奥へずらす
     transparent: true,
     polygonOffset: true,
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1,
   });
-  const geo = new T.PlaneGeometry(MW * CELL, MH * CELL);
+  const geo = new THREE.PlaneGeometry(MAP_WIDTH * CELL, MAP_HEIGHT * CELL);
   geo.rotateX(-Math.PI / 2);
   noBounds(geo);
-  gfx.waterMesh = new T.Mesh(geo, mat);
-  gfx.waterMesh.position.set((MW * CELL) / 2, 0.06, (MH * CELL) / 2);
-  gfx.waterMesh.frustumCulled = false;
-  must(gfx.scene, '場面').add(gfx.waterMesh);
+  graphics.waterMesh = new THREE.Mesh(geo, mat);
+  graphics.waterMesh.position.set((MAP_WIDTH * CELL) / 2, 0.06, (MAP_HEIGHT * CELL) / 2);
+  graphics.waterMesh.frustumCulled = false;
+  must(graphics.scene, '場面').add(graphics.waterMesh);
 }
 
 // ---------------------------------------------------------------- culling
 // 視野の錐体と、それを作る行列（作る時に乱数を引かない物なので、ここで作る）
-const _frus = new T.Frustum(),
-  _pm = new T.Matrix4();
+const _frus = new THREE.Frustum(),
+  _pm = new THREE.Matrix4();
 /** 点 p から箱 b の一番近い所までの距離 */
 const toBox = (b: Box3, p: Vector3): number => b.distanceToPoint(p);
 /**
- * 区切りごとの文字を、霧で見えなくなる距離より近く、視野の中にあり、壁の向こうでない（src/lib/sight.ts）物だけ描く。遠い区切りでは、奥の層と細かい文字を省く
+ * 区切りごとの文字を、霧で見えなくなる距離より近く、視野の中にあり、壁の向こうでない物だけ描く。遠い区切りでは、奥の層と細かい文字を省く
  * （描いた文字の数を hudInfo.chunksDrawn に数える）
  */
 export function cullChunks(): void {
-  gfx.camera.updateMatrixWorld();
-  _pm.multiplyMatrices(gfx.camera.projectionMatrix, gfx.camera.matrixWorldInverse);
+  graphics.camera.updateMatrixWorld();
+  _pm.multiplyMatrices(graphics.camera.projectionMatrix, graphics.camera.matrixWorldInverse);
   _frus.setFromProjectionMatrix(_pm);
-  const maxD = 2.4 / must(gfx.U, '分け合う値').uFogDen.value,
+  const maxD = 2.4 / must(graphics.uniforms, '分け合う値').uFogDen.value,
     n0 = sight.n;
   updateSight();
-  if (sight.n !== n0) for (const c of gfx.chunks) c.seen = sight.all || c.refs.some((r) => sight.cells[r]);
+  if (sight.n !== n0) for (const c of graphics.chunks) c.seen = sight.all || c.refs.some((r) => sight.cells[r]);
   hudInfo.chunksDrawn = 0;
-  for (const c of gfx.chunks) {
-    const d = c.seen ? toBox(c.box, gfx.camera.position) : Infinity;
+  for (const c of graphics.chunks) {
+    const d = c.seen ? toBox(c.box, graphics.camera.position) : Infinity;
     c.mesh.visible = d < maxD && _frus.intersectsBox(c.box);
     if (!c.mesh.visible) continue;
     const cnt = c.ends[d < FADE_FINE ? 2 : d < FADE_BACK ? 1 : 0];
@@ -159,9 +183,9 @@ function glowPass(b: UnrealBloomPass): UnrealBloomPass['render'] {
   // 画面いっぱいの板は、部品が持っている物を使う（three.js の物を新しく作ると乱数を引き、テスト用モードの後の並びがずれる）
   const quad: unknown = Reflect.get(b, '_fsQuad'),
     first = must(b.renderTargetsHorizontal[0], 'にじみの絵'),
-    across = new T.Vector2(1, 0),
-    down = new T.Vector2(0, 1);
-  if (!(quad instanceof T.FullScreenQuad)) throw new TypeError('UnrealBloomPass の _fsQuad が無い（three.js の版が変わった？）');
+    across = new THREE.Vector2(1, 0),
+    down = new THREE.Vector2(0, 1);
+  if (!(quad instanceof THREE.FullScreenQuad)) throw new TypeError('UnrealBloomPass の _fsQuad が無い（three.js の版が変わった？）');
   const draw = (r: WebGLRenderer, m: ShaderMaterial, to: WebGLRenderTarget): void => {
     quad.material = m;
     r.setRenderTarget(to);
@@ -200,11 +224,11 @@ function glowPass(b: UnrealBloomPass): UnrealBloomPass['render'] {
  */
 export function initRenderer(): boolean {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- 描く画面 #gl は index.html の canvas
-  gfx.canvas = document.getElementById('gl') as HTMLCanvasElement | null;
+  graphics.canvas = document.getElementById('gl') as HTMLCanvasElement | null;
   try {
-    gfx.renderer = new T.WebGLRenderer({
+    graphics.renderer = new THREE.WebGLRenderer({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- 上で入れた #gl
-      canvas: gfx.canvas as HTMLCanvasElement,
+      canvas: graphics.canvas as HTMLCanvasElement,
       antialias: false,
       powerPreference: 'high-performance',
       stencil: false,
@@ -215,52 +239,52 @@ export function initRenderer(): boolean {
     ).replace('WebG L', 'WebGL');
     return false;
   }
-  gfx.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+  graphics.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
   // 色は自分のシェーダーで仕上げる（最後の後処理が、明るさの曲線まで掛ける）ので、three.js には変換させない
-  gfx.renderer.outputColorSpace = T.LinearSRGBColorSpace;
-  gfx.renderer.setPixelRatio(gfx.pixelRatio);
-  gfx.renderer.setSize(window.innerWidth, window.innerHeight, false);
-  gfx.scene = new T.Scene();
-  gfx.camera = new T.PerspectiveCamera(74, window.innerWidth / window.innerHeight, 0.05, 110);
-  gfx.camera.rotation.order = 'YXZ';
-  gfx.renderer.setClearColor(new T.Color(fogCol.x, fogCol.y, fogCol.z), 1);
+  graphics.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  graphics.renderer.setPixelRatio(graphics.pixelRatio);
+  graphics.renderer.setSize(window.innerWidth, window.innerHeight, false);
+  graphics.scene = new THREE.Scene();
+  graphics.camera = new THREE.PerspectiveCamera(74, window.innerWidth / window.innerHeight, 0.05, 110);
+  graphics.camera.rotation.order = 'YXZ';
+  graphics.renderer.setClearColor(new THREE.Color(fogCol.x, fogCol.y, fogCol.z), 1);
 
-  const rt = new T.WebGLRenderTarget(window.innerWidth * gfx.pixelRatio, window.innerHeight * gfx.pixelRatio, {
-    type: T.HalfFloatType,
+  const rt = new THREE.WebGLRenderTarget(window.innerWidth * graphics.pixelRatio, window.innerHeight * graphics.pixelRatio, {
+    type: THREE.HalfFloatType,
     samples: 4,
   });
-  gfx.composer = new T.EffectComposer(gfx.renderer, rt);
-  gfx.composer.setPixelRatio(gfx.pixelRatio);
-  gfx.composer.setSize(window.innerWidth, window.innerHeight);
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- gfx.camera の TS の側の型は、TS が使う欄だけ（上で three.js のカメラを入れた）
-  gfx.composer.addPass(new T.RenderPass(gfx.scene, gfx.camera as unknown as Camera));
-  gfx.bloom = new T.UnrealBloomPass(new T.Vector2(window.innerWidth, window.innerHeight), 0.8, 0.55, 0.76);
-  [gfx.bloom.renderTargetBright, ...gfx.bloom.renderTargetsHorizontal, ...gfx.bloom.renderTargetsVertical].forEach((t) => {
-    if (t) t.texture.type = T.HalfFloatType;
+  graphics.composer = new THREE.EffectComposer(graphics.renderer, rt);
+  graphics.composer.setPixelRatio(graphics.pixelRatio);
+  graphics.composer.setSize(window.innerWidth, window.innerHeight);
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- graphics.camera の TS の側の型は、TS が使う欄だけ（上で three.js のカメラを入れた）
+  graphics.composer.addPass(new THREE.RenderPass(graphics.scene, graphics.camera as unknown as Camera));
+  graphics.bloom = new THREE.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.8, 0.55, 0.76);
+  [graphics.bloom.renderTargetBright, ...graphics.bloom.renderTargetsHorizontal, ...graphics.bloom.renderTargetsVertical].forEach((t) => {
+    if (t) t.texture.type = THREE.HalfFloatType;
   });
   // 重なって強くなったにじみを、色を保ったまま縮める（弱いにじみはそのまま）。縮めないと、近くで火花や術が重なった時に、画面の全体が灰色に浮き、
   // まわりの生き物と合図が読めなくなる
-  gfx.bloom.compositeMaterial.fragmentShader = gfx.bloom.compositeMaterial.fragmentShader.replace(
+  graphics.bloom.compositeMaterial.fragmentShader = graphics.bloom.compositeMaterial.fragmentShader.replace(
     /}\s*$/,
     'vec3 b=gl_FragColor.rgb; float m=max(b.r,max(b.g,b.b)),o=max(0.0,m-0.1); gl_FragColor.rgb=b*((m-o+o/(1.0+4.0*o))/max(m,1e-4)); }',
   );
-  gfx.bloom.render = glowPass(gfx.bloom);
-  gfx.composer.addPass(gfx.bloom);
+  graphics.bloom.render = glowPass(graphics.bloom);
+  graphics.composer.addPass(graphics.bloom);
   const FinalShader = {
     uniforms: {
       tDiffuse: { value: null },
       tGlow: { value: null },
       uGlow: { value: 1 },
       uTime: { value: 0 },
-      uRes: { value: new T.Vector2(1, 1) },
+      uRes: { value: new THREE.Vector2(1, 1) },
       uExposure: { value: 1.1 },
       uFade: { value: 1 },
       uHeat: { value: 0 },
       uSwim: { value: 0 },
       uHurt: { value: 0 },
-      uHurtDir: { value: new T.Vector2(0, 0) },
+      uHurtDir: { value: new THREE.Vector2(0, 0) },
       uSlow: { value: 0 },
-      uTint: { value: new T.Vector3(1, 1, 1) },
+      uTint: { value: new THREE.Vector3(1, 1, 1) },
     },
     vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
     fragmentShader: `
@@ -292,34 +316,34 @@ export function initRenderer(): boolean {
       gl_FragColor=vec4(col*uFade,1.0);
     }`,
   };
-  gfx.finalPass = new T.ShaderPass(FinalShader);
+  graphics.finalPass = new THREE.ShaderPass(FinalShader);
   // ShaderPass は値を写し取る時に、描いた絵（RenderTarget の texture）を空にするので、作った後に渡す
-  must(gfx.finalPass.uniforms['tGlow']).value = must(gfx.bloom.renderTargetsHorizontal[0], 'にじみの絵').texture;
-  gfx.composer.addPass(gfx.finalPass);
+  must(graphics.finalPass.uniforms['tGlow']).value = must(graphics.bloom.renderTargetsHorizontal[0], 'にじみの絵').texture;
+  graphics.composer.addPass(graphics.finalPass);
 
   // ---------------------------------------------------------------- shared uniforms
-  gfx.cellTex = new T.DataTexture(cellData, MW, CELL_ROWS, T.RGBAFormat, T.UnsignedByteType);
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- gfx.cellTex の TS の側の型は、TS が使う欄だけ（上で three.js の絵を入れた）
-  (gfx.cellTex as InstanceType<typeof T.DataTexture>).magFilter = T.LinearFilter;
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- gfx.cellTex の TS の側の型は、TS が使う欄だけ（上で three.js の絵を入れた）
-  (gfx.cellTex as InstanceType<typeof T.DataTexture>).minFilter = T.LinearFilter;
-  gfx.cellTex.needsUpdate = true;
-  gfx.U = {
-    uCell: { value: gfx.cellTex },
+  graphics.cellTexture = new THREE.DataTexture(cellData, MAP_WIDTH, CELL_ROWS, THREE.RGBAFormat, THREE.UnsignedByteType);
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- graphics.cellTexture の TS の側の型は、TS が使う欄だけ（上で three.js の絵を入れた）
+  (graphics.cellTexture as InstanceType<typeof THREE.DataTexture>).magFilter = THREE.LinearFilter;
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- graphics.cellTexture の TS の側の型は、TS が使う欄だけ（上で three.js の絵を入れた）
+  (graphics.cellTexture as InstanceType<typeof THREE.DataTexture>).minFilter = THREE.LinearFilter;
+  graphics.cellTexture.needsUpdate = true;
+  graphics.uniforms = {
+    uCell: { value: graphics.cellTexture },
     uCollT: { value: -100 },
-    uDawn: { value: new T.Vector2(-1, 1) },
-    uDay: { value: new T.Vector4(0, 0, 0, 0) },
+    uDawn: { value: new THREE.Vector2(-1, 1) },
+    uDay: { value: new THREE.Vector4(0, 0, 0, 0) },
     uAtlas: { value: null },
     uTime: { value: 0 },
-    uSL: { value: SL },
-    uDLP: { value: DLP },
-    uDLC: { value: DLC },
-    uSh: { value: SHA },
-    uShN: shadeN.sh,
-    uFoot: { value: FOOT },
-    uFootN: shadeN.foot,
-    uCamP: { value: new T.Vector3() },
-    uCutP: { value: new T.Vector3() },
+    uSL: { value: staticLightColors },
+    uDLP: { value: dynamicLightPositions },
+    uDLC: { value: dynamicLightColors },
+    uSh: { value: bodyShadowData },
+    uShN: shadowCounts.sh,
+    uFoot: { value: footShadowData },
+    uFootN: shadowCounts.foot,
+    uCamP: { value: new THREE.Vector3() },
+    uCutP: { value: new THREE.Vector3() },
     uCut: { value: 0 },
     uFogDen: { value: 0.05 },
     uFogColor: { value: fogCol },
@@ -332,31 +356,31 @@ export function initRenderer(): boolean {
   };
 
   // ---------------------------------------------------------------- dynamic glyph billboards
-  gfx.dynGeo = new T.InstancedBufferGeometry();
+  graphics.dynamicGlyphGeometry = new THREE.InstancedBufferGeometry();
   {
-    const pg = new T.PlaneGeometry(1, 1);
-    gfx.dynGeo.index = pg.index;
-    gfx.dynGeo.setAttribute('position', must(pg.attributes['position'], '板の形'));
-    gfx.dynGeo.setAttribute('uv', must(pg.attributes['uv'], '板の形'));
+    const pg = new THREE.PlaneGeometry(1, 1);
+    graphics.dynamicGlyphGeometry.index = pg.index;
+    graphics.dynamicGlyphGeometry.setAttribute('position', must(pg.attributes['position'], '板の形'));
+    graphics.dynamicGlyphGeometry.setAttribute('uv', must(pg.attributes['uv'], '板の形'));
   }
-  gfx.aPos = new T.InstancedBufferAttribute(dPos, 3).setUsage(T.DynamicDrawUsage);
-  gfx.aCol = new T.InstancedBufferAttribute(sCol, 4, true).setUsage(T.DynamicDrawUsage);
-  gfx.aPar = new T.InstancedBufferAttribute(sPar, 2).setUsage(T.DynamicDrawUsage);
-  gfx.dynGeo.setAttribute('iPos', gfx.aPos);
-  gfx.dynGeo.setAttribute('iCol', gfx.aCol);
-  gfx.dynGeo.setAttribute('iPar', gfx.aPar);
-  gfx.dynGeo.instanceCount = 0;
-  noBounds(gfx.dynGeo);
+  graphics.glyphPositionAttribute = new THREE.InstancedBufferAttribute(glyphPositions, 3).setUsage(THREE.DynamicDrawUsage);
+  graphics.glyphColorAttribute = new THREE.InstancedBufferAttribute(packedGlyphColors, 4, true).setUsage(THREE.DynamicDrawUsage);
+  graphics.glyphParamsAttribute = new THREE.InstancedBufferAttribute(packedGlyphParams, 2).setUsage(THREE.DynamicDrawUsage);
+  graphics.dynamicGlyphGeometry.setAttribute('iPos', graphics.glyphPositionAttribute);
+  graphics.dynamicGlyphGeometry.setAttribute('iCol', graphics.glyphColorAttribute);
+  graphics.dynamicGlyphGeometry.setAttribute('iPar', graphics.glyphParamsAttribute);
+  graphics.dynamicGlyphGeometry.instanceCount = 0;
+  noBounds(graphics.dynamicGlyphGeometry);
 
   // ---------------------------------------------------------------- particles
-  gfx.ptGeo = new T.BufferGeometry();
-  gfx.bpPos = new T.BufferAttribute(sPtPos, 3).setUsage(T.DynamicDrawUsage);
-  gfx.bpCol = new T.BufferAttribute(sPtCol, 4, true).setUsage(T.DynamicDrawUsage);
-  gfx.bpGly = new T.BufferAttribute(sPtGly, 1).setUsage(T.DynamicDrawUsage);
-  gfx.ptGeo.setAttribute('position', gfx.bpPos);
-  gfx.ptGeo.setAttribute('aCol', gfx.bpCol);
-  gfx.ptGeo.setAttribute('aGlyph', gfx.bpGly);
-  noBounds(gfx.ptGeo);
+  graphics.pointGeometry = new THREE.BufferGeometry();
+  graphics.pointPositionAttribute = new THREE.BufferAttribute(packedPointPositions, 3).setUsage(THREE.DynamicDrawUsage);
+  graphics.pointColorAttribute = new THREE.BufferAttribute(packedPointColors, 4, true).setUsage(THREE.DynamicDrawUsage);
+  graphics.pointGlyphAttribute = new THREE.BufferAttribute(packedPointGlyphs, 1).setUsage(THREE.DynamicDrawUsage);
+  graphics.pointGeometry.setAttribute('position', graphics.pointPositionAttribute);
+  graphics.pointGeometry.setAttribute('aCol', graphics.pointColorAttribute);
+  graphics.pointGeometry.setAttribute('aGlyph', graphics.pointGlyphAttribute);
+  noBounds(graphics.pointGeometry);
 
   return true;
 }

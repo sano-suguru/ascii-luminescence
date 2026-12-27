@@ -1,52 +1,4 @@
 #!/usr/bin/env node
-// 世界とのやり取りのテスト：扉・火・氷と冷気・小さな生き物（修復機・清掃機・猟犬）が、マスや扉を変える処理（テスト用モード）。
-//   1. 閉じた扉は視界を遮る（部屋の中から、扉の向こうの通路は見えない）
-//   2. 扉のマスが燃え尽きると、扉は無くなる
-//   3. 修復機（Re）が焼け落ちた扉を作り直すと、灰の印も消える
-//   4. 焼け落ちた扉のマスに立っていて、そこで扉が作り直されても、足元で視界が止まらない
-//   5. 階に残る物（魔法の場・遅れて当たる攻撃・雨・床の目印・撃っている途中の光線・稲妻・遅れて落ちる稲妻・稲妻の光・倒れた生き物が崩れて積もった文字）は、階を移ると消える。
-//      発動のルーンの待ち時間は、新しい探索を始めると0に戻る。遅れて起きることの中の例外は、テスト用モードではページのエラーになる
-//   6. 猟犬は、匂いの無いマスを追わない（ページを開いてすぐの、ゲームの時刻が40秒より前も）
-//   7. 硫黄の床は、燃え尽きても硫黄のまま残り、しばらくすると灰の印が消えて、また燃えるようになる
-//   8. 火で氷が溶けて水に戻ると、そのマスの火は消える（水の上で燃えず、灰の印も付かない）。凍っている間はそのマスの水面を描かず、解けるとまた描く
-//   9. 冷気は、マップの端で反対側の端に届かない
-//  10. 消してすぐまた火がついたマスは、燃えているマスの一覧に1回だけ入る
-//  11. 薄い氷を踏み割ると、そのマスに水面を描く。薄い氷に乗っていた秒は、階を移ると0に戻る（前の階の同じ番号のマスの秒が残らない）
-//  12. 火山の異界の火口は、噴き上がると溶岩が流れ出し（状態 1）、しばらく待って（2）引き（3）、また待って（0）噴き上がる
-//  13. 加護の身軽な詠唱と返しの一撃は、敵の攻撃を転がってかわすと効き始める（ただ転がっただけでは効かない）
-//  14. 火口の溶岩は、生き物のいるマスにも、生き物が歩いて向かっているマスにも流れない（溶岩の上に立つ生き物がいない）。
-//      生き物が塞いだマスは、後でまた試す（流し終えた後も、引き始めるまで）ので、引き始める前に、生き物のいないマスの穴が残らない
-//  15. 吹き飛ばされた生き物は、溶岩の手前で止まる（溶岩は、歩けない生き物には壁と同じ。体の大きな生き物は、体が溶岩にかかる手前）。止まると、行き先は今いるマスになる
-//  16. 宝物庫の落石は、ゲームの時刻で進む（溜めている間は半分の速さ、止まっている間は進まない）。階段を下りて暗くなり始めたら進まず、階を移ると消える
-//  17. 倒れた生き物は崩れて、体の文字が床に積もる（残す文字の数の上限・光とみなしてすぐ消す文字は半分より少ない・床より下に沈まない・高い塔にならない・倒れた所の近く）。しばらくすると全部消え、
-//      同時にたくさん倒れても、崩れる体の数は上限（12）を越えて残らない
-//  18. 敵に攻撃を当てても、画面が白く飛ばない（トロルに照準を合わせ、すぐ近くで小剣を当てる。光っている間の画面全体の眩しい画素が 25% 以下）。
-//      当たった光は残っている（体の範囲の明るさが、当てる前より 1.1 倍を越えて上がる）。数え方は tools/glare.mjs（pnpm glare）と同じ
-//  19. 場面を作る道具：__test.elem で手に性質を付け替えられる（下の HUD の手の名前に出る）。__test.hold で止めた生き物は、すぐ隣でも歩かず攻撃せず、言った向きへ回り、
-//      放すとまた動く。__test.cam で目と同じ所に置いたカメラは目と同じに写し、前へ出すと、見ている点を真ん中にしたまま大きく写す。null で目に戻る。
-//      岩の中（地図の外・天井より上）には置かない。ほかの階へ移ると目に戻る。置いている間も、ゲームの一歩の間のカメラは目のまま（術はプレイヤーから出て、当たる）。
-//      小さな生き物は止められない（わけの文を返す）。無い手・性質でない鍵・3つの数でない pos は受け付けない
-//  20. 反応と火が重なっても、画面が白く飛ばない（大洞窟で、5 ほど先のトロルを氷の樫の小杖で凍えさせ、炎の樫の小杖を当てる。蒸気の反応が起き（魔導書の記録 al_book で確かめる）、枯れ草が燃える。
-//      当たって 2〜8 フレームの間、画面全体の眩しい画素が 25% 以下・体の範囲の白飛びが 12% 以下）。体は当てる前より 1.1 倍を越えて明るくなり、画面の眩しい画素は増える
-//  21. 気づいた敵に照準を合わせて当てても、体が白く飛ばない（20 と同じ場所のトロルに、氷の樫の小杖を両手で当てる。火は起きない。当たって光っている間の体の範囲の白飛びが 5% 以下、
-//      光り終わった後（照準の先のまま）が 2% 以下）。当たった光は残っている（当たって光っている間の体の明るさが、光り終わった後より 1.05 倍を越えて明るい）
-//  22. 雷は水を伝わる（蛇の穴の水場に、コボルトを水の中に4体と水の外に1体置き、雷の短弓で水の中の1体を一撃で倒す）。倒した一撃でも、水の中のほかの3体に伝わる。
-//      当たったフレームには、まだほかの体力は減らず、当てた1体から近い順に、遅れて減る（水面の輪が届いた時。距離 / 15 秒、2フレームまでの遅れは許す）。水の外の1体には伝わらない
-//  23. 測る描画（__test.measure）：大洞窟の湖を岸から見ると、見る点のまわりの水は写り、ほとんど隠されていない。カメラと水の間（カメラから 2）にトロルを置くと、隠された割合が大きく増える
-//      （隠す物の一覧を持たずに、描画の奥行きで数える）。迷宮の動かない文字・水面・置いた文字のどれを見たい物にしても白が出て、測る描画に応えない部品は無い。
-//      __test.find は水のまとまりを大きい順に返し、知らない種類と部品は受け付けない
-//  24. 水の中を歩くと、水面に輪（歩く輪）が広がる（蛇の穴の水場に、コボルトを水の中と外に1体ずつ置き、__test.hold で足踏みさせる）。水の中で足踏みすると輪が出て、
-//      水の外で足踏みしても、水の中で止まっていても出ない。水の中のコボルトのマスが視界の外なら、足踏みしても出ない。
-//      大洞窟の湖のクラーケンは、まだ浮かび上がっていない間は足踏みしても出さず（隠れている所が分からない）、近づいて浮かび上がると出す
-//  25. 骸骨兵は、倒しても骨の山になって、しばらくすると組み上がって立ち上がる（体力は半分。組み上がると崩れた体は消える）。立ち上がった後に倒すと、もう起き上がらない。
-//      骨の山を打つと、起き上がらずに倒れ、骨は塵になって消える。火で倒すと、初めから起き上がらない（燃えている時に倒しても同じ）。
-//      骨の山の間は攻撃せず、プレイヤーを押さない（上に立てる）
-//  27. 人狼は、体力が半分を切るまでは人の姿のまま。半分を切ると、狼の姿（Uw。体が大きく、足が速い）に変わり、体力はそのまま
-//  28. 天使は、離れた所から光を溜めて（頭の上に !）光の矢を撃つ。矢が当たると体力が減る。転がっている間に矢が来ると、すり抜けて体力は減らない
-//      小剣に返し刃の特性があると、近づいた矢を振って斬り返せる（矢は水色になり、天使に当たって体力が減る。プレイヤーの体力は減らない）。
-//      特性の無い小剣で同じように振っても、矢は斬り返せずに当たる
-//  26. 動く鎧は、正面から受けた小剣の傷を減らし（弾いた伝言が出る）、背中からは減らさない。上から落ちる樫の小杖の弾は、正面からでも減らさない
-// 生き物は __test.clearAll() で全部消してから、要る物だけを __test.summon で置く（近くの生き物が扉を開けたり、火を消したりしないように）。
 import { PNG } from 'pngjs';
 import { decode } from '../src/lib/save.ts';
 import { withBrowser, newPage, openTest, advance, frames, aimAt, lookAt, strike, waterScene, pickView, setView, partOf } from './lib.mjs';
@@ -621,7 +573,7 @@ async function rockfallChecks(pg, base) {
   if (r6) errs.push(`16：階段を下りた後も、前の階の落石が続いている（${JSON.stringify(r6)}）`);
 }
 
-// 17：倒れた生き物が崩れて積もり、消える（src/lib/debris.ts）
+// 17：倒れた生き物が崩れて積もり、消える
 async function debrisChecks(pg, base) {
   await openTest(pg, base, 'seed=202&god=1&depth=5');
   await advance(pg, 2);
@@ -680,7 +632,7 @@ async function debrisChecks(pg, base) {
   else if (many[1] > 12) errs.push(`17：同時に14体倒すと、3秒たっても崩れる体が ${many[1]} 個残る（上限は12）`);
 }
 
-// 18：敵に攻撃を当てた時の眩しさ（src/lib/bodies/draw.ts の glowBoost・src/lib/fx.ts の drawWave）
+// 18：敵に攻撃を当てた時の眩しさ（glowBoost・drawWave）
 async function glareChecks(pg, base) {
   await openTest(pg, base, 'seed=202&depth=1&god=1');
   await advance(pg, 2);
@@ -802,7 +754,7 @@ async function trollAhead(pg, base, elL, elR) {
   await frames(pg, 1);
   return null;
 }
-// 写して数える：画面全体の眩しい画素（明るさ 200 以上）の割合と、トロルの体の範囲の白飛び（3つの色がどれも 245 以上）の割合と明るさの平均（数え方は tools/glare.mjs と同じ）。
+// 画面全体の眩しさと、トロルの体だけの白飛びを分けて測る。
 // 体の範囲は写すたびに読み直す（当たって吹き飛んだり向きを変えたりしても、体の所で数える）。体が描かれていなければ null
 async function trollShot(pg) {
   const box = await pg.evaluate(() => __test.monsterView('T')?.screen ?? null);
@@ -824,7 +776,7 @@ async function trollShot(pg) {
   return { scr: scr / (png.width * png.height), white: n ? white / n : 0, mean: n ? sum / n : 0 };
 }
 
-// 20：反応と火が重なった時の眩しさ（src/lib/lightmap.ts の LIT_MAX・src/lib/shaders.ts の火の明かり）
+// 20：反応と火が重なった時の眩しさ
 async function reactFireGlareChecks(pg, base) {
   // 蒸気の反応が本当に起きたかは、魔導書の記録（localStorage の al_book。化かしてあるので decode で戻す。初めて起きた反応を記す）で見る。前の確かめで記されていないよう、開く前に消す
   // （ページを読み直すと、魔導書はここから読み直される）
@@ -887,7 +839,7 @@ async function reactFireGlareChecks(pg, base) {
   );
 }
 
-// 21：気づいた敵に照準を合わせて当てた時の眩しさ（src/lib/bodies/draw.ts の hitGlow・glowBoost・drawMonster1）
+// 21：気づいた敵に照準を合わせて当てた時の眩しさ
 async function hitGlowChecks(pg, base) {
   // 氷の樫の小杖を両手に持つ（火を起こさない）
   const set = await trollAhead(pg, base, 'ice', 'ice');
@@ -956,7 +908,7 @@ async function hitGlowChecks(pg, base) {
   );
 }
 
-// 22：雷が水を伝わる（src/lib/combat.ts の waterShock・conductWater と、倒した一撃の applyHit）
+// 22：雷が水を伝わる（waterShock・conductWater と、倒した一撃の applyHit）
 async function waterZapChecks(pg, base) {
   await openTest(pg, base, 'seed=202&branch=snake&god=1');
   await advance(pg, 2);
@@ -1179,7 +1131,7 @@ async function sceneToolChecks(pg, base) {
   );
 }
 
-// 24：歩く輪（src/lib/fx.ts の wakeOf）
+// 24：歩く輪
 async function wakeChecks(pg, base) {
   await openTest(pg, base, 'seed=202&branch=snake&god=1');
   await advance(pg, 2);
@@ -1354,7 +1306,7 @@ async function measureChecks(pg, base) {
   );
 }
 
-// 25：骸骨兵が骨の山から起き上がる（src/lib/combat.ts の damageMonster・collapse、src/lib/monsters.ts の downStep、src/lib/debris.ts の reassemble・scatter）
+// 25：骸骨兵が骨の山から起き上がる（damageMonster・collapse、downStep、reassemble・scatter）
 async function skeletonChecks(pg, base) {
   await openTest(pg, base, 'seed=202&depth=3');
   await advance(pg, 2);
@@ -1442,7 +1394,7 @@ async function skeletonChecks(pg, base) {
   else if (p.d > 0.1) errs.push(`25：骨の山の上に立つと、押し返される（${p.d.toFixed(2)} ずれた）`);
 }
 
-// 26：動く鎧の正面の守り（src/lib/combat.ts の guarded・clang）
+// 26：動く鎧の正面の守り
 async function armorChecks(pg, base) {
   await openTest(pg, base, 'seed=7&depth=3&god=1');
   await advance(pg, 2);
@@ -1512,7 +1464,7 @@ async function armorChecks(pg, base) {
   }
 }
 
-// 27：人狼が狼の姿に変わる（src/lib/monsters.ts の shapeShift）
+// 27：人狼が狼の姿に変わる
 async function wereChecks(pg, base) {
   await openTest(pg, base, 'seed=202&depth=5&god=1');
   await advance(pg, 2);
@@ -1540,7 +1492,7 @@ async function wereChecks(pg, base) {
   }
 }
 
-// 28：天使の光の矢（src/lib/foeshots.ts）
+// 28：天使の光の矢
 async function angelChecks(pg, base) {
   await openTest(pg, base, 'seed=7&depth=2');
   await advance(pg, 2);
@@ -1643,7 +1595,7 @@ async function angelChecks(pg, base) {
     errs.push(`28：特性の無い小剣で振ると、矢を斬り返した（斬り返した ${without.back}、体力 ${without.hp0} → ${without.hp}）`);
 }
 
-// どの確かめも、自分でページを開き直す（openTest）ので、組に分けて走らせてもよい（--part i/n。分け方は tests/lib.mjs の partOf）
+// 場合ごとにページを開き直すので分割実行できる。
 const CHECKS = [
   doorChecks,
   traceChecks,

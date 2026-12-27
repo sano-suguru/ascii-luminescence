@@ -1,16 +1,26 @@
-// 生き物の影。体をいくつかの楕円体に見立て（bodyBlobs）、「どの灯りを、どの楕円体がさえぎるか」の組を、床と壁の文字のシェーダーへ渡す（updateShades）。
-// シェーダー（src/lib/shaders.ts の STATIC_VS）は、文字から灯りまでの線が楕円体を通る時、その灯りの分だけを引く。足もとは、灯りによらず暗くし、真ん中の芯だけ文字を消す。
-// 影は見た目だけ：遊びの明るさ（src/lib/lightmap.ts の cellLight）には入れない。乱数は引かない。
-// 影で居場所が分からないように、見えない物・化けている物・水や沼に潜っている物は、影を落とさない。
-// 状態の入れ物 here・player・SL・DLP・DLC・SHA に頼る。呼ぶのは src/lib/loop.ts の tick（段 'lights'。updateLights の後）。
+// 隠れた敵の位置を影で知らせない。影の計算は見た目に限り、敵が気づく明るさには反映しない。
 import { must, nth } from './array.ts';
 import type { Body, Glyph } from './bodies/kit.ts';
 import { lastPose } from './bodies/lastking.ts';
 import { bodyUnseen } from './monsters.ts';
 import { clamp } from './rng.ts';
 import { castWalls } from './shadecast.ts';
-import { cellData, clock, DLC, DLP, FOOT, gfx, here, type Mob, player, SHA, SL, shadeN } from './state.ts';
-import { CELL, MH, MW, NDL, NFOOT, NSH, NSL } from './world.ts';
+import {
+  currentLevel,
+  cellData,
+  clock,
+  dynamicLightColors,
+  dynamicLightPositions,
+  footShadowData,
+  graphics,
+  currentLocation,
+  type Mob,
+  player,
+  bodyShadowData,
+  staticLightColors,
+  shadowCounts,
+} from './state.ts';
+import { CELL, MAP_HEIGHT, MAP_WIDTH, MAX_DYNAMIC_LIGHTS, MAX_FOOT_SHADOWS, MAX_BODY_SHADOWS, MAX_STATIC_LIGHTS } from './world.ts';
 
 /** 体を見立てた楕円体（体の座標。大きさ scale を掛ける前）：真ん中と、3つの向きの半径 */
 export interface Blob {
@@ -101,7 +111,7 @@ export function shadeOf(m: Mob): number {
   return k;
 }
 
-/** さえぎられる灯り：シェーダーでの番号（階の灯りは 1 から、動く灯りは NSL+1 から）・位置・そこでの強さ */
+/** さえぎられる灯り：シェーダーでの番号（階の灯りは 1 から、動く灯りは MAX_STATIC_LIGHTS+1 から）・位置・そこでの強さ */
 interface Cast {
   id: number;
   x: number;
@@ -110,9 +120,9 @@ interface Cast {
   w: number;
 }
 function lightsAt(m: Mob): Cast[] {
-  const D = must(here.D, '今の階 here.D'),
+  const level = currentLevel(),
     y = (m.y ?? 0) + 0.6,
-    cell = Math.floor(m.z / CELL) * MW + Math.floor(m.x / CELL),
+    cell = Math.floor(m.z / CELL) * MAP_WIDTH + Math.floor(m.x / CELL),
     out: Cast[] = [];
   const add = (id: number, x: number, ly: number, z: number, rad: number, col: Float32Array, o: number): void => {
     const f = 1 - Math.hypot(x - m.x, ly - y, z - m.z) / rad;
@@ -120,33 +130,34 @@ function lightsAt(m: Mob): Cast[] {
     const w = f * f * Math.max(col[o] ?? 0, col[o + 1] ?? 0, col[o + 2] ?? 0);
     if (w > FAINT) out.push({ id, x, y: ly, z, w });
   };
-  D.lights.forEach((L, i) => {
-    if (i < NSL && L.vis?.[cell]) add(i + 1, L.x, L.y, L.z, L.rad, SL, i * 3);
+  level.lights.forEach((L, i) => {
+    if (i < MAX_STATIC_LIGHTS && L.vis?.[cell]) add(i + 1, L.x, L.y, L.z, L.rad, staticLightColors, i * 3);
   });
   // 動く灯り：0 番（手元の灯り）の影は、目のすぐ後ろから見るので、ほとんど見えない。自分の体の光は、自分ではさえぎらない
-  for (let i = 1; i < NDL; i++) {
-    const x = nth(DLP, i * 4),
-      z = nth(DLP, i * 4 + 2),
-      rad = nth(DLP, i * 4 + 3);
-    if (rad > 0 && Math.hypot(x - m.x, z - m.z) > 0.05) add(NSL + 1 + i, x, nth(DLP, i * 4 + 1), z, rad, DLC, i * 3);
+  for (let i = 1; i < MAX_DYNAMIC_LIGHTS; i++) {
+    const x = nth(dynamicLightPositions, i * 4),
+      z = nth(dynamicLightPositions, i * 4 + 2),
+      rad = nth(dynamicLightPositions, i * 4 + 3);
+    if (rad > 0 && Math.hypot(x - m.x, z - m.z) > 0.05)
+      add(MAX_STATIC_LIGHTS + 1 + i, x, nth(dynamicLightPositions, i * 4 + 1), z, rad, dynamicLightColors, i * 3);
   }
   return out.sort((a, b) => b.w - a.w).slice(0, LIGHTS);
 }
 
-const rowOf = new Float32Array(MW);
+const rowOf = new Float32Array(MAP_WIDTH);
 /** 動く灯り（光る敵・稲妻）が壁を抜けないように、向きごとの壁までの距離を、マスの絵の下の行に書く */
 function castMoving(): void {
-  const { tile } = must(here.D, '今の階 here.D');
+  const { tile } = currentLevel();
   let any = false;
-  for (let i = 1; i < NDL; i++) {
-    const rad = nth(DLP, i * 4 + 3);
+  for (let i = 1; i < MAX_DYNAMIC_LIGHTS; i++) {
+    const rad = nth(dynamicLightPositions, i * 4 + 3);
     if (!(rad > 0)) continue;
     any = true;
-    castWalls(nth(DLP, i * 4), nth(DLP, i * 4 + 2), rad, tile, MW, rowOf, 0);
-    const o = (MH + 1 + i) * MW * 4;
-    for (let k = 0; k < MW; k++) cellData[o + k * 4] = (nth(rowOf, k) / rad) * 255;
+    castWalls(nth(dynamicLightPositions, i * 4), nth(dynamicLightPositions, i * 4 + 2), rad, tile, MAP_WIDTH, rowOf, 0);
+    const o = (MAP_HEIGHT + 1 + i) * MAP_WIDTH * 4;
+    for (let k = 0; k < MAP_WIDTH; k++) cellData[o + k * 4] = (nth(rowOf, k) / rad) * 255;
   }
-  if (any) gfx.cellTex.needsUpdate = true;
+  if (any) graphics.cellTexture.needsUpdate = true;
 }
 
 /** 体を照らす一番強い灯り：向き（生き物から灯りへ。長さ 1）と、明暗の強さ k（ほかの灯りより強いほど大きい。0 から 1） */
@@ -157,14 +168,14 @@ export interface Key {
   k: number;
 }
 const keys = new Map<Mob, Key>();
-/** 今のフレームに、生き物 m の体を照らす一番強い灯り（無ければ undefined。体の、灯りの反対側を暗く描く。src/lib/bodies/draw.ts） */
+/** 今のフレームに、生き物 m の体を照らす一番強い灯り（無ければ undefined。体の、灯りの反対側を暗く描く） */
 export const keyLight = (m: Mob): Key | undefined => keys.get(m);
 
-/** 今のフレームの影の組を、描画に渡す配列（SHA・FOOT・shadeN）に書き直す */
+/** 今のフレームの影の組を、描画に渡す配列（bodyShadowData・footShadowData・shadowCounts）に書き直す */
 export function updateShades(): void {
   let n = 0,
     feet = 0;
-  const near = here.monsters
+  const near = currentLocation.monsters
     .map((m) => ({ m, k: shadeOf(m), d: Math.hypot(m.x - player.x, m.z - player.z) }))
     .filter((q) => q.k > 0)
     .sort((a, b) => a.d - b.d);
@@ -181,10 +192,13 @@ export function updateShades(): void {
       list = blobs(m),
       low = Math.min(...list.map((b) => b.y - b.ry));
     for (const b of list) {
-      if (feet >= NFOOT || b.y - b.ry > low + 0.25) continue;
+      if (feet >= MAX_FOOT_SHADOWS || b.y - b.ry > low + 0.25) continue;
       const h = Math.max(0, (m.y ?? 0) + (b.y - b.ry) * sc),
         r = Math.sqrt(b.rx * b.rz) * sc * 0.9 + 0.12 + h * 0.25;
-      FOOT.set([m.x + (b.x * cy + b.z * sy) * sc, m.z + (-b.x * sy + b.z * cy) * sc, r, k * clamp(1 - h / 1.6, 0, 1)], feet++ * 4);
+      footShadowData.set(
+        [m.x + (b.x * cy + b.z * sy) * sc, m.z + (-b.x * sy + b.z * cy) * sc, r, k * clamp(1 - h / 1.6, 0, 1)],
+        feet++ * 4,
+      );
     }
   }
   keys.clear();
@@ -205,9 +219,9 @@ export function updateShades(): void {
       const L = lights[j];
       if (!L) continue;
       const list = blobs(m);
-      if (n + list.length > NSH) continue;
+      if (n + list.length > MAX_BODY_SHADOWS) continue;
       const sc = m.ty.scale,
-        yaw = (m.yaw ?? 0) + (m.key === 'final' ? (lastPose(m, clock.time)?.spin ?? 0) : 0),
+        yaw = (m.yaw ?? 0) + (m.key === 'final' ? (lastPose(m, clock.gameTimeSeconds)?.spin ?? 0) : 0),
         cy = Math.cos(yaw),
         sy = Math.sin(yaw);
       for (const b of list) {
@@ -224,10 +238,10 @@ export function updateShades(): void {
           lz = (dx * sy + dz * cy) * iz,
           // 灯りが体の中かすぐそばにある時は、まわりがまるごと影になってしまうので薄くする
           far = clamp((Math.hypot(lx, ly, lz) - 1.05) / 0.7, 0, 1);
-        SHA.set([x, y, z, L.id, cy * ix, sy * ix, iy, k * far, lx, ly, lz, iz], n++ * 12);
+        bodyShadowData.set([x, y, z, L.id, cy * ix, sy * ix, iy, k * far, lx, ly, lz, iz], n++ * 12);
       }
     }
   castMoving();
-  shadeN.sh.value = n;
-  shadeN.foot.value = feet;
+  shadowCounts.sh.value = n;
+  shadowCounts.foot.value = feet;
 }

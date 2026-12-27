@@ -1,10 +1,8 @@
-// 主の形：不死の王・蜘蛛の女王・ナーガの女王・古竜・深みの主。
-// どれも、面の向きと材質で文字と明るさを決める点（put）と、文字をそのまま置く点（lit）で作る。形を作る時に mr()（見た目の乱数）を引く順番を変えないこと。
 import { nth } from '../array.ts';
 import type { Color } from '../color.ts';
-import { G, RUNE_CHARS } from '../glyphs.ts';
+import { glyphIndex, RUNE_CHARS } from '../glyphs.ts';
 import { clamp } from '../rng.ts';
-import { mpick, mr } from '../random.ts';
+import { pickVisual, visualRandom } from '../random.ts';
 import { type Body, type Extra, type Ramp, type Vec3, strokeCh } from './kit.ts';
 import { KRAKEN_T, KRAKEN_W } from './lords.ts';
 
@@ -22,7 +20,9 @@ type Lit = (x: number, y: number, z: number, ch: string, s: number, b: number, c
 const litter =
   (pts: Body, dflt: string): Lit =>
   (x, y, z, ch, s, b, col, part, extra) => {
-    pts.push(Object.assign({ x, y, z, g: G(ch), s, b, part: part || dflt, ph: mr() * 6.28, piv: 0, pz: 0, col }, extra || {}));
+    pts.push(
+      Object.assign({ x, y, z, g: glyphIndex(ch), s, b, part: part || dflt, ph: visualRandom() * 6.28, piv: 0, pz: 0, col }, extra || {}),
+    );
   };
 /** a から b への線（向きに合う文字を並べる） */
 type Stroke = (a: Vec3, b: Vec3, col: Color, bri: number, s: number, part: string, step?: number, extra?: Extra) => void;
@@ -78,11 +78,11 @@ export function lichKingForm(): Body {
       x,
       y,
       z,
-      g: G(rampCh(RAMP[mat], i)),
+      g: glyphIndex(rampCh(RAMP[mat], i)),
       s: s || S,
       b: 0.45 + (mat === 'gold' ? 1.2 : 0.95) * i,
       part: part || 'body',
-      ph: mr() * 6.28,
+      ph: visualRandom() * 6.28,
       piv: 0,
       pz: 0,
       col: COL[mat],
@@ -132,7 +132,7 @@ export function lichKingForm(): Body {
         nx = Math.cos(a),
         nz = Math.sin(a),
         front = Math.abs(Math.atan2(nx, nz)) < 0.4;
-      if (f < 0.2 && mr() < 0.3) continue;
+      if (f < 0.2 && visualRandom() < 0.3) continue;
       put(nx * r, y, nz * r * 0.92, nx, 0.25, nz, front ? 'red' : 'cloth', 'robe');
     }
   }
@@ -265,11 +265,11 @@ export function spiderQueenForm(): Body {
           x,
           y,
           z,
-          g: G(rampCh(RAMP[mat], i)),
+          g: glyphIndex(rampCh(RAMP[mat], i)),
           s: s || S,
           b: 0.45 + 0.95 * i,
           part: part || 'body',
-          ph: mr() * 6.28,
+          ph: visualRandom() * 6.28,
           piv: 0,
           pz: 0,
           col: COL[mat],
@@ -303,7 +303,7 @@ export function spiderQueenForm(): Body {
           x = cx + nx * rx,
           y = cy + ny * ry,
           z = cz + nz * rz;
-        if (glow && glow(nx, ny, nz)) lit(x, y, z, mpick(['*', '+', "'"]), S * 0.9, 2.6 + mr(), COL.amber, part);
+        if (glow && glow(nx, ny, nz)) lit(x, y, z, pickVisual(['*', '+', "'"]), S * 0.9, 2.6 + visualRandom(), COL.amber, part);
         else put(x, y, z, nx / rx, ny / ry, nz / rz, mat, part);
       }
     }
@@ -346,7 +346,7 @@ export function spiderQueenForm(): Body {
             a[0] + (b[0] - a[0]) * f + sx * 0.07,
             a[1] + (b[1] - a[1]) * f + 0.04,
             a[2] + (b[2] - a[2]) * f,
-            mpick([',', '"']),
+            pickVisual([',', '"']),
             S * 0.7,
             0.7,
             [0.55, 0.48, 0.62],
@@ -377,9 +377,18 @@ export function spiderQueenForm(): Body {
       'head',
     );
   }
-  for (let k = 0; k < 7; k++) lit((mr() - 0.5) * 0.3, 1.27, 0.1 + mr() * 0.25, '.', S * 0.8, 2.4, COL.eye, 'body');
+  for (let k = 0; k < 7; k++) lit((visualRandom() - 0.5) * 0.3, 1.27, 0.1 + visualRandom() * 0.25, '.', S * 0.8, 2.4, COL.eye, 'body');
   for (let k = 0; k < 14; k++)
-    lit((mr() - 0.5) * 0.36, 1.2 + mr() * 0.05, (mr() - 0.2) * 0.4, mpick([',', '"']), S * 0.7, 0.7, [0.55, 0.48, 0.62], 'body');
+    lit(
+      (visualRandom() - 0.5) * 0.36,
+      1.2 + visualRandom() * 0.05,
+      (visualRandom() - 0.2) * 0.4,
+      pickVisual([',', '"']),
+      S * 0.7,
+      0.7,
+      [0.55, 0.48, 0.62],
+      'body',
+    );
   // fangs: thick curved chelicerae, and the palps beside them
   for (const sx of [1, -1]) {
     const p0: Vec3 = [sx * 0.05, 1.14, 0.55],
@@ -392,9 +401,9 @@ export function spiderQueenForm(): Body {
     lit(p2[0], p2[1] - 0.03, p2[2], "'", S * 0.9, 2.4, [0.55, 1.0, 0.5], 'head');
     const q0: Vec3 = [sx * 0.11, 1.12, 0.5],
       q1: Vec3 = [sx * 0.2, 1.0, 0.66],
-      q2: Vec3 = [sx * 0.16, 0.9, 0.76];
+      createBodyBuilder: Vec3 = [sx * 0.16, 0.9, 0.76];
     stroke(q0, q1, COL.chitin, 1.1, S * 0.85, 'head', 0.07);
-    stroke(q1, q2, COL.chitin, 1.1, S * 0.85, 'head', 0.07);
+    stroke(q1, createBodyBuilder, COL.chitin, 1.1, S * 0.85, 'head', 0.07);
     lit(q1[0], q1[1], q1[2], 'o', S, 1.4, COL.chitin, 'head');
   }
   // a crown spun of thread
@@ -424,7 +433,16 @@ export function spiderQueenForm(): Body {
     (nx, ny, nz) => Math.sin(nx * 9 + nz * 7) > 0.72 || (Math.abs(ny) < 0.12 && Math.sin(nz * 20) > 0),
   );
   for (let k = 0; k < 6; k++)
-    lit((mr() - 0.5) * 0.26, 1.26 + (mr() - 0.5) * 0.26, -0.6 + (mr() - 0.5) * 0.32, '*', S * 1.6, 3.4, COL.amber, 'body');
+    lit(
+      (visualRandom() - 0.5) * 0.26,
+      1.26 + (visualRandom() - 0.5) * 0.26,
+      -0.6 + (visualRandom() - 0.5) * 0.32,
+      '*',
+      S * 1.6,
+      3.4,
+      COL.amber,
+      'body',
+    );
   // threads up into the dark, prey cocoons hanging from them; the spinnerets' line to the floor
   const threads: readonly (readonly [number, number])[] = [
     [0.18, -0.6],
@@ -441,7 +459,17 @@ export function spiderQueenForm(): Body {
   for (const [x, y, z] of cocoons) {
     stroke([x, 2.9, z], [x, y + 0.2, z], COL.silver, 0.9, S * 0.7, 'body', 0.12);
     for (let k = 0; k < 6; k++)
-      put(x + (mr() - 0.5) * 0.08, y - k * 0.06 + 0.12, z + (mr() - 0.5) * 0.08, mr() - 0.5, 0.3, 0.8, 'cocoon', 'body', S * 0.95);
+      put(
+        x + (visualRandom() - 0.5) * 0.08,
+        y - k * 0.06 + 0.12,
+        z + (visualRandom() - 0.5) * 0.08,
+        visualRandom() - 0.5,
+        0.3,
+        0.8,
+        'cocoon',
+        'body',
+        S * 0.95,
+      );
     lit(x, y - 0.04, z + 0.03, '*', S * 0.8, 1.8, COL.amber, 'body');
   }
   stroke([0, 0.92, -1.1], [0, 0.02, -1.45], COL.silver, 1.0, S * 0.75, 'body', 0.12);
@@ -477,11 +505,11 @@ export function nagaQueenForm(): Body {
       x,
       y,
       z,
-      g: G(rampCh(RAMP[mat], i)),
+      g: glyphIndex(rampCh(RAMP[mat], i)),
       s: s || S,
       b: 0.45 + (mat === 'gold' ? 1.2 : 0.95) * i,
       part: part || 'body',
-      ph: mr() * 6.28,
+      ph: visualRandom() * 6.28,
       piv: 0,
       pz: 0,
       col: COL[mat],
@@ -651,11 +679,11 @@ export function oldDragonForm(): Body {
       x,
       y,
       z,
-      g: G(rampCh(RAMP[mat], i)),
+      g: glyphIndex(rampCh(RAMP[mat], i)),
       s: s || S,
       b: 0.45 + 0.95 * i,
       part: part || 'body',
-      ph: mr() * 6.28,
+      ph: visualRandom() * 6.28,
       piv: 0,
       pz: 0,
       col: COL[mat],
@@ -730,9 +758,9 @@ export function oldDragonForm(): Body {
       h = 0.1 + 0.08 * Math.abs(Math.sin(t * 9));
     stroke([0, y, z], [0, y + h, z - 0.04], COL.plate, 1.4, S, 'body', 0.05);
     lit(0, y + h + 0.03, z - 0.05, '^', S * 1.1, 1.6, COL.plate, 'body');
-    if (Math.sin(t * 13) > 0.3) lit((mr() - 0.5) * 0.12, y + 0.03, z + 0.04, mpick([',', '"']), S, 1.3, COL.moss, 'body');
+    if (Math.sin(t * 13) > 0.3) lit((visualRandom() - 0.5) * 0.12, y + 0.03, z + 0.04, pickVisual([',', '"']), S, 1.3, COL.moss, 'body');
     if (Math.sin(t * 7 + 1) > 0.75)
-      lit(0.06 * (mr() < 0.5 ? 1 : -1), y + 0.05, z, mpick(['*', '<', '>']), S * 1.2, 2.6, COL.crystal, 'body');
+      lit(0.06 * (visualRandom() < 0.5 ? 1 : -1), y + 0.05, z, pickVisual(['*', '<', '>']), S * 1.2, 2.6, COL.crystal, 'body');
   }
   // 3. the neck arching forward, the head lying on the floor
   tube(curve([0, 0.62, 0.68], [0.05, 1.05, 1.05], [0.25, 0.2, 1.5], 12), 0.17, 0.12, 'scale', 'body');
@@ -747,12 +775,12 @@ export function oldDragonForm(): Body {
   // embers between the teeth
   for (let k = 0; k < 7; k++)
     lit(
-      0.33 + (mr() - 0.5) * 0.06,
-      0.12 + mr() * 0.04,
+      0.33 + (visualRandom() - 0.5) * 0.06,
+      0.12 + visualRandom() * 0.04,
       1.88 + k * 0.02,
-      mpick(['*', "'", '.']),
-      S * (1 + mr() * 0.5),
-      3.2 + mr(),
+      pickVisual(['*', "'", '.']),
+      S * (1 + visualRandom() * 0.5),
+      3.2 + visualRandom(),
       COL.ember,
       'head',
     );
@@ -768,9 +796,9 @@ export function oldDragonForm(): Body {
       const e: Vec3 = [sd * (0.64 - f * 0.04), 0.3 + f * 0.04, 0.1 - f * 0.35];
       stroke(wr, e, COL.horn, 1.0, S * 0.9, 'body', 0.07);
       for (let q = 0; q < 18; q++) {
-        const u = mr(),
-          v = mr();
-        if (mr() < 0.22) continue;
+        const u = visualRandom(),
+          v = visualRandom();
+        if (visualRandom() < 0.22) continue;
         const nxt: Vec3 = f < 2 ? [sd * (0.64 - (f + 1) * 0.04), 0.3 + (f + 1) * 0.04, 0.1 - (f + 1) * 0.35] : tip;
         const x = wr[0] + (e[0] - wr[0]) * u + (nxt[0] - e[0]) * u * v,
           y = wr[1] + (e[1] - wr[1]) * u + (nxt[1] - e[1]) * u * v,
@@ -803,7 +831,7 @@ export function oldDragonForm(): Body {
 // ---- 深みの主（作り直した物）：水から立ち上がる高い丸い頭、顔の真ん中の稜線、
 // 対になった小さな赤い目と額の菱形の目、口から水へ垂れる短い触手の房、
 // 体のそばの4本と水面から出る10本の触手（巻いた内側に吸盤）、背中に折れた神殿の柱が2本
-/** 深みの主の形（触手の通り道と太さは src/lib/bodies/lords.ts の KRAKEN_T・KRAKEN_W） */
+/** 深みの主の形（触手の通り道と太さは KRAKEN_T・KRAKEN_W） */
 export function deepKrakenForm(): Body {
   const pts: Body = [],
     S = 0.08,
@@ -829,11 +857,11 @@ export function deepKrakenForm(): Body {
           x,
           y,
           z,
-          g: G(nth(R, Math.min(R.length - 1, Math.floor(i * R.length)))),
+          g: glyphIndex(nth(R, Math.min(R.length - 1, Math.floor(i * R.length)))),
           s: S,
           b: 0.45 + 0.95 * i,
           part: part || 'body',
-          ph: mr() * 6.28,
+          ph: visualRandom() * 6.28,
           piv: 0,
           pz: 0,
           col: COL.skin,
@@ -843,7 +871,9 @@ export function deepKrakenForm(): Body {
     );
   };
   const lit = (x: number, y: number, z: number, ch: string, s: number, b: number, col: Color, part?: string, extra?: Extra): void => {
-    pts.push(Object.assign({ x, y, z, g: G(ch), s, b, part: part || 'body', ph: mr() * 6.28, piv: 0, pz: 0, col }, extra || {}));
+    pts.push(
+      Object.assign({ x, y, z, g: glyphIndex(ch), s, b, part: part || 'body', ph: visualRandom() * 6.28, piv: 0, pz: 0, col }, extra || {}),
+    );
   };
   const spline = (ctrl: readonly Vec3[], step: number): Vec3[] => {
     const out: Vec3[] = [];
@@ -926,8 +956,8 @@ export function deepKrakenForm(): Body {
     [0.24, -0.5, 0.7, 0.2],
   ] as const) {
     for (let y = 0; y < h; y += 0.1) lit(x + lean * y * 0.4, 1.4 + y, z - y * 0.25, '|', S * 1.15, 1.1, COL.stone, 'head');
-    lit(x + lean * h * 0.4, 1.4 + h, z - h * 0.25, mpick(['%', '#']), S * 1.2, 1.1, COL.stone, 'head');
-    lit(x, 1.5, z + 0.02, mpick([',', '"']), S, 1.2, COL.moss, 'head');
+    lit(x + lean * h * 0.4, 1.4 + h, z - h * 0.25, pickVisual(['%', '#']), S * 1.2, 1.1, COL.stone, 'head');
+    lit(x, 1.5, z + 0.02, pickVisual([',', '"']), S, 1.2, COL.moss, 'head');
   }
   // 3. 触手（体のそばの4本と、水面から出る10本）。巻いた内側に吸盤
   KRAKEN_T.forEach((ctrl, ti) => {

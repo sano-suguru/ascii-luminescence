@@ -1,12 +1,9 @@
-// 見回し方の設定：マウスの見回す速さと、上下の反転（指とパッドで見回す時も効く）。設定の画面（src/lib/settings.ts）で変え、localStorage に段の番号で残す。
-// 指の見回す速さは src/lib/touchpad.ts の LOOK、パッドは src/lib/padset.ts（重みがマウスと違うので、段も別に持つ）。
+// 指・パッド・マウスでは移動量の単位が違う。感度は別々に、上下反転は共通で扱う。
 import { nth } from './array.ts';
 import { clamp } from './rng.ts';
 import { player } from './state.ts';
 
-/** マウスの見回す速さの段（ふつうを 1 とした倍率）と名前 */
 export const MOUSE = { speeds: [0.5, 0.75, 1, 1.4, 2], names: ['とても遅い', '遅い', 'ふつう', '速い', 'とても速い'] };
-/** 今の設定（mouse は MOUSE の番号、flip は上下を逆にするか） */
 export const LOOKSET = { mouse: 2, flip: false };
 
 const keep = (key: string, v: number): void => {
@@ -16,17 +13,14 @@ const keep = (key: string, v: number): void => {
     // 残せない時（プライベートモードなど）は、残さないだけ
   }
 };
-/** マウスの見回す速さを dir だけ隣の段にして（端を越えたら反対の端へ）、残す */
 export function stepMouse(dir: number): void {
   LOOKSET.mouse = (LOOKSET.mouse + dir + MOUSE.speeds.length) % MOUSE.speeds.length;
   keep('al_mouse', LOOKSET.mouse);
 }
-/** 上下の反転を切り替えて、残す */
 export function toggleFlip(): void {
   LOOKSET.flip = !LOOKSET.flip;
   keep('al_flip', LOOKSET.flip ? 1 : 0);
 }
-/** 残した設定を読む（ページを開いた時に1回。無い・読めない・表に無い番号なら、初めのまま） */
 export function loadLookset(): void {
   try {
     const s = localStorage.getItem('al_mouse');

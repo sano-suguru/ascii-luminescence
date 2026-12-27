@@ -1,12 +1,8 @@
-// 状態の表示と、まわりへの気配（src/lib/status.ts）・伝説の物（src/lib/legend.ts）・マスの明るさ（src/lib/lightmap.ts）の単体テスト。
-// 指紋は、status-cases.mjs の場合の結果。動きを意図して変えた時や、場合の入力を変えた時は、変わり方を確かめてから作り直す（何が変わったかは、コミットと PR に書く）。
-// 階は Node で本物の迷宮を生成するので、迷宮の生成を変えると、この指紋も変わる（その時は generate.test.ts の指紋と一緒に作り直す）。
-// テストを .mjs で書くのは、偽の画面の部品を、本物の型に合わせられないため。
 import { describe, expect, it } from 'vitest';
 import * as LG from '../../src/lib/legend.ts';
 import * as LM from '../../src/lib/lightmap.ts';
 import * as ST from '../../src/lib/status.ts';
-import { here, ui } from '../../src/lib/state.ts';
+import { currentLocation, ui } from '../../src/lib/state.ts';
 import { statusCases } from './status-cases.mjs';
 import { caseOut } from './case-out.mjs';
 
@@ -29,14 +25,19 @@ describe('止まっているか・場所の名前', () => {
     }
   });
   it('ふつうの階は深さ、支道は名前と何階目か', () => {
-    const keep = { depth: here.depth, branch: here.branch, realm: here.realm, inter: here.inter };
+    const keep = {
+      depth: currentLocation.depth,
+      branch: currentLocation.branch,
+      realm: currentLocation.realm,
+      inter: currentLocation.inter,
+    };
     try {
-      Object.assign(here, { depth: 7, branch: null, realm: null, inter: null });
+      Object.assign(currentLocation, { depth: 7, branch: null, realm: null, inter: null });
       expect(ST.placeLabel()).toBe('7');
-      here.branch = { key: 'crypt', lvl: 1, len: 2, ret: 4 };
+      currentLocation.branch = { key: 'crypt', lvl: 1, len: 2, ret: 4 };
       expect(ST.placeLabel()).toBe('墓所 1/2');
     } finally {
-      Object.assign(here, keep);
+      Object.assign(currentLocation, keep);
     }
   });
 });

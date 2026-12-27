@@ -1,16 +1,15 @@
-// 当たりの手応えの表（src/lib/feel.ts）の単体テスト：全部の武器の攻撃が表にあるか、軽い攻撃と重い攻撃の間（ヒットストップ）の差、当たった時に起きる事、傷を受けた向き。
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FEEL, feltFrom, impact, lurchOf, stopMs } from '../../src/lib/feel.ts';
 import { RUNE_DEF } from '../../src/lib/runes.ts';
-import { buf, clock, fight, player, vfx } from '../../src/lib/state.ts';
+import { renderCounts, clock, fight, player, vfx } from '../../src/lib/state.ts';
 
 const mob = (o = {}) => ({ x: 0, y: 0, z: -2, ty: { scale: 1 }, ...o });
 beforeEach(() => {
   Object.assign(player, { x: 0, z: 0, yaw: 0, eye: 1.6 });
   fight.hitStopUntil = 0;
   vfx.shake = 0;
-  buf.pN = 0;
-  clock.time = 10;
+  renderCounts.particleCount = 0;
+  clock.gameTimeSeconds = 10;
 });
 describe('当たりの手応え', () => {
   it('全部の武器の、全部の撃ち方と素手が表にある', () => {
@@ -31,15 +30,15 @@ describe('当たりの手応え', () => {
     const light = mob(),
       heavy = mob();
     impact(light, 'bolt', [1, 1, 1]);
-    const n = buf.pN;
+    const n = renderCounts.particleCount;
     impact(heavy, 'bpower', [1, 1, 1]);
     expect(n).toBeGreaterThan(0);
-    expect(buf.pN - n).toBeGreaterThan(n * 2);
+    expect(renderCounts.particleCount - n).toBeGreaterThan(n * 2);
     const [, a] = lurchOf(light),
       [, b] = lurchOf(heavy);
     expect(a).toBeLessThan(0);
     expect(b).toBeLessThan(a * 2);
-    clock.time += 0.3;
+    clock.gameTimeSeconds += 0.3;
     expect(lurchOf(heavy)).toEqual([0, 0]);
   });
   it('続けて当たっても、止まり続けない', () => {

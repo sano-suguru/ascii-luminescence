@@ -1,13 +1,23 @@
-// 手元の武器（src/lib/hands.ts の形と色の表、src/lib/held.ts の drawViewWeapons）の単体テスト。
-// 手元の武器は見た目なので、指紋は取らない。hands-cases.mjs の場合を通して、止まらず中身を通るか（描かずに戻る・描く・火花が出る）と、
-// 下の決まり（火花の近さ・文字の傾き）だけを見る。見た目の良し悪しは、画面写真（tests/visual.mjs の blade・bow・staff）と目視で見る。
-// テストを .mjs で書くのは、偽のカメラと偽の階を本物の型に合わせられないため。
 import { describe, expect, it } from 'vitest';
 import { must } from '../../src/lib/array.ts';
-import { P, dPos } from '../../src/lib/particles.ts';
+import { particles, glyphPositions } from '../../src/lib/particles.ts';
 import { withVisualRand } from '../../src/lib/random.ts';
-import { adv, buf, clock, fight, gear, gfx, here, player, ui, vmKick, vmKickLift, vmSwing, vmWandK } from '../../src/lib/state.ts';
-import { NCELL, TF } from '../../src/lib/world.ts';
+import {
+  adventure,
+  renderCounts,
+  clock,
+  fight,
+  gear,
+  graphics,
+  currentLocation,
+  player,
+  ui,
+  weaponKickTime,
+  bowReleaseDraw,
+  swingStartTime,
+  wandPose,
+} from '../../src/lib/state.ts';
+import { CELL_COUNT, TILE_FLOOR } from '../../src/lib/world.ts';
 import { drawViewWeapons } from '../../src/lib/held.ts';
 import * as H from '../../src/lib/hands.ts';
 import * as W from '../../src/lib/held.ts';
@@ -33,72 +43,76 @@ describe('たくさんの場合', () => {
 // opt.wandK：描く前の、右手の小杖・籠手の描いた溜まり具合（放たずに溜めが切れて戻る途中。書いた時刻は 0.1 秒前）。opt.at：描いた後、描いた文字の位置の一覧を渡して呼ぶ（そのほかの状態も描いた時のまま）
 const sparkGap = (L, R, opt = {}) => {
   const keep = {
-    D: here.D,
+    D: currentLocation.level,
     hands: gear.hands,
     castSt: gear.castSt,
     player: { ...player },
     ui: { started: ui.started, gallery: ui.gallery },
-    dead: adv.dead,
-    cam: gfx.camera,
-    time: clock.time,
-    kick: { ...vmKick },
-    lift: { ...vmKickLift },
-    wandK: { L: { ...vmWandK.L }, R: { ...vmWandK.R } },
-    vmSwing: { ...vmSwing },
-    buf: { ...buf },
+    dead: adventure.dead,
+    cam: graphics.camera,
+    time: clock.gameTimeSeconds,
+    kick: { ...weaponKickTime },
+    lift: { ...bowReleaseDraw },
+    wandK: { L: { ...wandPose.L }, R: { ...wandPose.R } },
+    vmSwing: { ...swingStartTime },
+    renderCounts: { ...renderCounts },
     beamRun: fight.beamRun,
   };
   try {
-    here.D = { tile: new Uint8Array(NCELL).fill(TF), doorAt: new Int16Array(NCELL).fill(-1), doors: [] };
+    currentLocation.level = { tile: new Uint8Array(CELL_COUNT).fill(TILE_FLOOR), doorAt: new Int16Array(CELL_COUNT).fill(-1), doors: [] };
     Object.assign(player, { x: 50, z: 50, yaw: 0, pitch: 0, eye: 1.6, vx: 0, vz: 0 });
-    gfx.camera = { position: { x: 50, y: 1.6, z: 50, set: () => undefined }, rotation: { set: () => undefined }, aspect: 16 / 9 };
+    graphics.camera = { position: { x: 50, y: 1.6, z: 50, set: () => undefined }, rotation: { set: () => undefined }, aspect: 16 / 9 };
     Object.assign(ui, { started: true, gallery: null });
-    adv.dead = false;
-    clock.time = 10;
-    vmKick.L = vmKick.R = -9;
+    adventure.dead = false;
+    clock.gameTimeSeconds = 10;
+    weaponKickTime.L = weaponKickTime.R = -9;
     if (opt.kickAgo !== undefined) {
-      vmKick.R = clock.time - opt.kickAgo;
+      weaponKickTime.R = clock.gameTimeSeconds - opt.kickAgo;
       // 両手持ちの武器を左手で撃った時は、castNow が L と R の両方に入れる
-      if (opt.kickL) vmKick.L = vmKick.R;
-      vmKickLift.R = opt.lift ?? 1;
+      if (opt.kickL) weaponKickTime.L = weaponKickTime.R;
+      bowReleaseDraw.R = opt.lift ?? 1;
     }
-    vmWandK.L = { k: 0, t: -9 };
-    vmWandK.R = opt.wandK === undefined ? { k: 0, t: -9 } : { k: opt.wandK, t: clock.time - 0.1 };
+    wandPose.L = { k: 0, t: -9 };
+    wandPose.R = opt.wandK === undefined ? { k: 0, t: -9 } : { k: opt.wandK, t: clock.gameTimeSeconds - 0.1 };
     fight.beamRun =
       opt.beamAgo === undefined
         ? null
-        : { h: opt.beamH ?? 'R', at: clock.time - opt.beamAgo, t: 1.5 - opt.beamAgo, tick: 0.1, auto: false, dir: null };
-    vmSwing.L = vmSwing.R = -9;
-    if (opt.swingAgo !== undefined) vmSwing.R = clock.time - opt.swingAgo;
+        : { h: opt.beamH ?? 'R', at: clock.gameTimeSeconds - opt.beamAgo, t: 1.5 - opt.beamAgo, tick: 0.1, auto: false, dir: null };
+    swingStartTime.L = swingStartTime.R = -9;
+    if (opt.swingAgo !== undefined) swingStartTime.R = clock.gameTimeSeconds - opt.swingAgo;
     const hand = (w) => ({ atk: w, slots: [null, null], slotN: 2, turn: 0, elem: { uid: 0, type: 'fire' }, trig: null });
     gear.hands = { L: hand(L), R: hand(R), B: { b0: null, b1: null } };
     gear.castSt = opt.cast ? { h: opt.cast, t: 1, need: 1, full: true, hold: 0 } : null;
-    buf.dn = 0;
-    buf.pN = 0;
+    renderCounts.dynamicGlyphCount = 0;
+    renderCounts.particleCount = 0;
     // 見た目の乱数が 0 なら、火花は必ず出る（手ごとに1つ）
     withVisualRand(
       () => 0,
       () => drawViewWeapons(),
     );
-    const glyphs = Array.from({ length: buf.dn }, (_, i) => [dPos[i * 3], dPos[i * 3 + 1], dPos[i * 3 + 2]]);
+    const glyphs = Array.from({ length: renderCounts.dynamicGlyphCount }, (_, i) => [
+      glyphPositions[i * 3],
+      glyphPositions[i * 3 + 1],
+      glyphPositions[i * 3 + 2],
+    ]);
     if (opt.at) opt.at(glyphs);
-    return Array.from({ length: buf.pN }, (_, k) =>
-      Math.min(...glyphs.map((g) => Math.hypot(g[0] - P.x[k], g[1] - P.y[k], g[2] - P.z[k]))),
+    return Array.from({ length: renderCounts.particleCount }, (_, k) =>
+      Math.min(...glyphs.map((g) => Math.hypot(g[0] - particles.x[k], g[1] - particles.y[k], g[2] - particles.z[k]))),
     );
   } finally {
-    Object.assign(here, { D: keep.D });
+    Object.assign(currentLocation, { level: keep.D });
     Object.assign(gear, { hands: keep.hands, castSt: keep.castSt });
     for (const k of Object.keys(player)) if (!(k in keep.player)) delete player[k];
     Object.assign(player, keep.player);
     Object.assign(ui, keep.ui);
-    adv.dead = keep.dead;
-    gfx.camera = keep.cam;
-    clock.time = keep.time;
-    Object.assign(vmKick, keep.kick);
-    Object.assign(vmKickLift, keep.lift);
-    Object.assign(vmWandK, keep.wandK);
-    Object.assign(vmSwing, keep.vmSwing);
-    Object.assign(buf, keep.buf);
+    adventure.dead = keep.dead;
+    graphics.camera = keep.cam;
+    clock.gameTimeSeconds = keep.time;
+    Object.assign(weaponKickTime, keep.kick);
+    Object.assign(bowReleaseDraw, keep.lift);
+    Object.assign(wandPose, keep.wandK);
+    Object.assign(swingStartTime, keep.vmSwing);
+    Object.assign(renderCounts, keep.renderCounts);
     fight.beamRun = keep.beamRun;
   }
 };
@@ -132,7 +146,7 @@ describe('性質の火花', () => {
 });
 
 describe('小杖の玉と、玉が飛び出す所', () => {
-  // 玉は、描いた小杖の先の玉（溜めきった時は掲げた所、溜めない時は構えの所）から飛ぶ（src/lib/aim.ts の wandPoint）。
+  // 玉は、描いた小杖の先の玉（溜めきった時は掲げた所、溜めない時は構えの所）から飛ぶ。
   // 撃つ所と、描いた文字の一番近い物（玉の文字）との距離を、右手・左手（左右を入れ替えた絵）で測る
   it.each([
     ['R', null],
@@ -178,16 +192,16 @@ describe('小杖の玉と、玉が飛び出す所', () => {
   it('放たずに溜めが切れた時は、掲げた姿から一度に構えへ跳ばず、0.2 秒で戻る', () => {
     // 溜めきって掲げていた所から、溜めが切れて 0.1 秒：描いた溜まり具合は半分ほど
     let k = -1;
-    sparkGap({ uid: 2, type: 'blade' }, { uid: 1, type: 'orb' }, { wandK: 1, at: () => (k = vmWandK.R.k) });
+    sparkGap({ uid: 2, type: 'blade' }, { uid: 1, type: 'orb' }, { wandK: 1, at: () => (k = wandPose.R.k) });
     expect(k).toBeGreaterThan(0.4);
     expect(k).toBeLessThan(0.6);
-    sparkGap({ uid: 2, type: 'blade' }, { uid: 1, type: 'orb' }, { wandK: 0.15, at: () => (k = vmWandK.R.k) });
+    sparkGap({ uid: 2, type: 'blade' }, { uid: 1, type: 'orb' }, { wandK: 0.15, at: () => (k = wandPose.R.k) });
     expect(k).toBe(0);
   });
 });
 
 describe('連弩の矢じりと、矢が出る所', () => {
-  // 矢は、描いた連弩の台座に乗せた矢じり（溜めきった姿。続けて撃つ間は跳ねる弩の矢じり）から飛ぶ（src/lib/aim.ts の xbowPoint）。
+  // 矢は、描いた連弩の台座に乗せた矢じり（溜めきった姿。続けて撃つ間は跳ねる弩の矢じり）から飛ぶ。
   // 撃つ所と、描いた文字の一番近い物（矢じりの文字）との距離を、右手・左手（左右を入れ替えた絵）で、溜めきり・1本目を撃って弦を戻した後で測る
   it.each([
     ['R', null],
@@ -210,7 +224,7 @@ describe('連弩の矢じりと、矢が出る所', () => {
 });
 
 describe('籠手の水晶と、光線が出る所', () => {
-  // 光線は、描いた籠手の手のひら（src/lib/aim.ts の gauntPoint）から出る。手のひらは手の裏で文字が無いので、同じ姿で動かした甲の水晶の点が、
+  // 光線は、描いた籠手の手のひらから出る。手のひらは手の裏で文字が無いので、同じ姿で動かした甲の水晶の点が、
   // 描いた水晶の文字にそろうかを、右手・左手（左右を入れ替えた絵）で、構え・溜めきり・撃っている途中で測る。手のひらは、水晶のすぐ裏にある
   const near = (h, opt, k) => {
     let gap = Infinity,
@@ -245,7 +259,7 @@ describe('籠手の水晶と、光線が出る所', () => {
   });
   it('撃ち終わった時と、放たずに溜めが切れた時は、開いた手から一度に構えへ跳ばず、0.3 秒で戻る', () => {
     let k = -1;
-    sparkGap({ uid: 2, type: 'blade' }, { uid: 1, type: 'beam' }, { wandK: 1, at: () => (k = vmWandK.R.k) });
+    sparkGap({ uid: 2, type: 'blade' }, { uid: 1, type: 'beam' }, { wandK: 1, at: () => (k = wandPose.R.k) });
     expect(k).toBeGreaterThan(0.55);
     expect(k).toBeLessThan(0.75);
   });
@@ -285,7 +299,7 @@ describe('線の向きの文字 vmGlyph', () => {
 });
 
 describe('隕鉄の小杖の欠片と、詠唱の円', () => {
-  // 詠唱の円は、描いた欠片の真ん中（いつも光る、初めの割れ目の文字）のまわりに出る（src/lib/aim.ts の castPoint）。構え・溜めきり・放った後で、右手・左手を測る
+  // 詠唱の円は、描いた欠片の真ん中（いつも光る、初めの割れ目の文字）のまわりに出る。構え・溜めきり・放った後で、右手・左手を測る
   it.each([
     ['R', null, undefined],
     ['R', 'R', undefined],
@@ -309,7 +323,7 @@ describe('隕鉄の小杖の欠片と、詠唱の円', () => {
 });
 
 describe('満ち月の長杖の月と、光の月・光の弾が出る所', () => {
-  // 光の月（右手）と光の弾（左手）は、描いた受けの月（src/lib/aim.ts の wandPoint）から飛ぶ。長杖は両手持ちで、右手の側に1本だけ描く。
+  // 光の月（右手）と光の弾（左手）は、描いた受けの月から飛ぶ。長杖は両手持ちで、右手の側に1本だけ描く。
   // 撃つ所と、描いた文字の一番近い物（月の文字）との距離を、構え・溜めきり（右手・左手。左手は少しだけ掲げる）・放った後で測る
   const staff = { uid: 1, type: 'mstaff' };
   it.each([
@@ -354,31 +368,31 @@ describe('満ち月の長杖の月と、光の月・光の弾が出る所', () =
   });
   // 詠唱の円（castPoint）は、両手の長杖では右手の側に描いた溜まり具合を読む（前に左手で持っていた小杖の溜まり具合が残っていても読まない）
   it('左手で溜め始めた時の詠唱の円は、描いた月の所', () => {
-    const keep = { L: { ...vmWandK.L }, R: { ...vmWandK.R } };
+    const keep = { L: { ...wandPose.L }, R: { ...wandPose.R } };
     try {
-      vmWandK.L = { k: 1, t: clock.time };
-      vmWandK.R = { k: 0, t: clock.time };
+      wandPose.L = { k: 1, t: clock.gameTimeSeconds };
+      wandPose.R = { k: 0, t: clock.gameTimeSeconds };
       const a = castPoint('L', 0, 'mstaff'),
         b = wandPoint('L', 'mstaff', 0);
       expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])).toBeLessThan(1e-9);
       // 右手で溜めた後に戻る途中（描いた溜まり具合 0.15）なら、左手の円もその姿の月の所
-      vmWandK.R = { k: 0.15, t: clock.time };
+      wandPose.R = { k: 0.15, t: clock.gameTimeSeconds };
       const c = castPoint('L', 0, 'mstaff'),
         d = wandPoint('R', 'mstaff', 0.15);
       expect(Math.hypot(c[0] - d[0], c[1] - d[1], c[2] - d[2])).toBeLessThan(1e-9);
     } finally {
-      Object.assign(vmWandK, keep);
+      Object.assign(wandPose, keep);
     }
   });
-  // 溜めきった姿で描いた月の文字と、放った時（src/lib/combat.ts の castNow）に飛び出す光の月・光の弾の初めの所が、同じ所か
+  // 溜めきった姿で描いた月の文字と、放った時に飛び出す光の月・光の弾の初めの所が、同じ所か
   it.each(['R', 'L'])('%s 手で溜めきって放つ', (h) => {
     const keep = {
       projs: fight.projs.slice(),
       laters: fight.laters.slice(),
-      mons: here.monsters,
-      kick: { ...vmKick },
-      lift: { ...vmKickLift },
-      wandK: { L: { ...vmWandK.L }, R: { ...vmWandK.R } },
+      mons: currentLocation.monsters,
+      kick: { ...weaponKickTime },
+      lift: { ...bowReleaseDraw },
+      wandK: { L: { ...wandPose.L }, R: { ...wandPose.R } },
     };
     try {
       let moon = null;
@@ -386,8 +400,8 @@ describe('満ち月の長杖の月と、光の月・光の弾が出る所', () =
         cast: h,
         at: (glyphs) => {
           // 撃つ向きを決めるのに、照準の先（天井と生き物）を見る
-          here.D.ceil = new Float32Array(NCELL).fill(9);
-          here.monsters = [];
+          currentLocation.level.ceil = new Float32Array(CELL_COUNT).fill(9);
+          currentLocation.monsters = [];
           gear.castSt = null;
           fight.projs.length = 0;
           withVisualRand(
@@ -396,62 +410,62 @@ describe('満ち月の長杖の月と、光の月・光の弾が出る所', () =
           );
           const b = fight.projs[0];
           moon = Math.min(...glyphs.map((g) => Math.hypot(g[0] - b.x, g[1] - b.y, g[2] - b.z)));
-          expect(vmKickLift[h]).toBe(h === 'L' ? 0.3 : 1);
+          expect(bowReleaseDraw[h]).toBe(h === 'L' ? 0.3 : 1);
           expect(!!b.moon).toBe(h === 'R');
         },
       });
       expect(moon).toBeLessThan(0.005);
     } finally {
-      here.monsters = keep.mons;
+      currentLocation.monsters = keep.mons;
       fight.projs.length = 0;
       fight.projs.push(...keep.projs);
       fight.laters.length = 0;
       fight.laters.push(...keep.laters);
-      Object.assign(vmKick, keep.kick);
-      Object.assign(vmKickLift, keep.lift);
-      Object.assign(vmWandK, keep.wandK);
+      Object.assign(weaponKickTime, keep.kick);
+      Object.assign(bowReleaseDraw, keep.lift);
+      Object.assign(wandPose, keep.wandK);
     }
   });
 });
 
 describe('隕鉄の小杖の道の見え方と、柱が降る所', () => {
-  // 溜めている間の輪の真ん中の印（src/lib/chantfx.ts の drawCastFx が最後に置く x）が、放った時に柱が降る所（src/lib/combat.ts の castNow が castStar に渡す所）と同じか。
+  // 溜めている間の輪の真ん中の印（drawCastFx が最後に置く x）が、放った時に柱が降る所（castNow が castStar に渡す所）と同じか。
   // 上を向いた時（照準の線は遠くの床に着く）と、下を向いた時
   it.each([0.25, -0.2, -0.6])('見下ろす角 %s', (pitch) => {
     const keep = {
-      D: here.D,
+      D: currentLocation.level,
       hands: gear.hands,
       castSt: gear.castSt,
       player: { ...player },
-      cam: gfx.camera,
+      cam: graphics.camera,
       marks: fight.marks.slice(),
-      mons: here.monsters,
+      mons: currentLocation.monsters,
       laters: fight.laters.slice(),
-      kick: { ...vmKick },
-      lift: { ...vmKickLift },
-      wandK: { L: { ...vmWandK.L }, R: { ...vmWandK.R } },
+      kick: { ...weaponKickTime },
+      lift: { ...bowReleaseDraw },
+      wandK: { L: { ...wandPose.L }, R: { ...wandPose.R } },
     };
     try {
-      here.D = {
-        tile: new Uint8Array(NCELL).fill(TF),
-        ceil: new Float32Array(NCELL).fill(9),
-        doorAt: new Int16Array(NCELL).fill(-1),
+      currentLocation.level = {
+        tile: new Uint8Array(CELL_COUNT).fill(TILE_FLOOR),
+        ceil: new Float32Array(CELL_COUNT).fill(9),
+        doorAt: new Int16Array(CELL_COUNT).fill(-1),
         doors: [],
       };
-      here.monsters = [];
+      currentLocation.monsters = [];
       Object.assign(player, { x: 50, z: 50, yaw: 0.4, pitch, eye: 1.6, vx: 0, vz: 0, recover: 0 });
-      gfx.camera = { position: { x: 50, y: 1.6, z: 50, set: () => undefined }, rotation: { set: () => undefined }, aspect: 16 / 9 };
+      graphics.camera = { position: { x: 50, y: 1.6, z: 50, set: () => undefined }, rotation: { set: () => undefined }, aspect: 16 / 9 };
       const hand = (w) => ({ atk: w, slots: [null, null], slotN: 2, turn: 0, elem: null, trig: null });
       gear.hands = { L: hand({ uid: 2, type: 'blade' }), R: hand({ uid: 1, type: 'star' }), B: { b0: null, b1: null } };
       gear.castSt = { h: 'R', t: 1, need: 1, full: true, hold: 0 };
-      buf.dn = 0;
-      buf.pN = 0;
+      renderCounts.dynamicGlyphCount = 0;
+      renderCounts.particleCount = 0;
       withVisualRand(
         () => 0,
-        () => CF.drawCastFx(clock.time),
+        () => CF.drawCastFx(clock.gameTimeSeconds),
       );
-      const i = buf.dn - 1,
-        ring = [dPos[i * 3], dPos[i * 3 + 2]];
+      const i = renderCounts.dynamicGlyphCount - 1,
+        ring = [glyphPositions[i * 3], glyphPositions[i * 3 + 2]];
       fight.marks.length = 0;
       gear.castSt = null;
       withVisualRand(
@@ -461,23 +475,23 @@ describe('隕鉄の小杖の道の見え方と、柱が降る所', () => {
       const m = fight.marks[0];
       expect(Math.hypot(m.x - ring[0], m.z - ring[1])).toBeLessThan(1e-3);
     } finally {
-      Object.assign(here, { D: keep.D, monsters: keep.mons });
+      Object.assign(currentLocation, { level: keep.D, monsters: keep.mons });
       Object.assign(gear, { hands: keep.hands, castSt: keep.castSt });
       Object.assign(player, keep.player);
-      gfx.camera = keep.cam;
+      graphics.camera = keep.cam;
       fight.marks.length = 0;
       fight.marks.push(...keep.marks);
       fight.laters.length = 0;
       fight.laters.push(...keep.laters);
-      Object.assign(vmKick, keep.kick);
-      Object.assign(vmKickLift, keep.lift);
-      Object.assign(vmWandK, keep.wandK);
+      Object.assign(weaponKickTime, keep.kick);
+      Object.assign(bowReleaseDraw, keep.lift);
+      Object.assign(wandPose, keep.wandK);
     }
   });
 });
 
 describe('素手の拳と、衝撃波の向き', () => {
-  // 素手は照準の方の近くを打つ（src/lib/combat.ts の meleeCast）ので、突いた拳の先から飛ぶ衝撃波の輪は、照準へ向かって消える。
+  // 素手は照準の方の近くを打つので、突いた拳の先から飛ぶ衝撃波の輪は、照準へ向かって消える。
   // 拳は少し前へ出るだけ（腕が伸びて見えないように）。当たりは押した時に出るので、伸びきるのは押してから3フレーム（0.1 秒）以内。
   // 左手は左右を入れ替えた絵なので、右手だけ測る
   const M = H.VM_MODELS.bare,

@@ -1,6 +1,5 @@
-// 小さな計算の道具。
 import { clamp } from './rng.ts';
-import { mr } from './random.ts';
+import { visualRandom } from './random.ts';
 
 /** なめらかな 0 から 1（a で 0、b で 1） */
 export const sstep = (a: number, b: number, x: number): number => {
@@ -23,7 +22,7 @@ export function turnDir(d: readonly [number, number, number], a: number): [numbe
 
 /** 流れの向き f（ラジアン）を、水面のシェーダーに渡す 0 から 1 の値にする */
 export const flowW = (f: number): number => (((((f - 10) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2)) * 0.998 + 0.001;
-/** a から b への、ぎざぎざの線（稲妻）の点の列。真ん中ほど大きく揺らす（見た目の乱数 mr を引く） */
+/** a から b への、ぎざぎざの線（稲妻）の点の列。真ん中ほど大きく揺らす（見た目の乱数 visualRandom を引く） */
 export function jagged(
   a: readonly [number, number, number],
   b: readonly [number, number, number],
@@ -35,9 +34,9 @@ export function jagged(
     const f = k / n,
       w = Math.sin(Math.PI * f) * amp;
     pts.push([
-      a[0] + (b[0] - a[0]) * f + (mr() - 0.5) * w * 2,
-      a[1] + (b[1] - a[1]) * f + (mr() - 0.5) * w * 2,
-      a[2] + (b[2] - a[2]) * f + (mr() - 0.5) * w * 2,
+      a[0] + (b[0] - a[0]) * f + (visualRandom() - 0.5) * w * 2,
+      a[1] + (b[1] - a[1]) * f + (visualRandom() - 0.5) * w * 2,
+      a[2] + (b[2] - a[2]) * f + (visualRandom() - 0.5) * w * 2,
     ]);
   }
   pts.push(b);

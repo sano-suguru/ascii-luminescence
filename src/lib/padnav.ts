@@ -1,5 +1,3 @@
-// パッドで画面（タイトル・メニュー・装備・祭壇・レベルアップ・結果・図鑑）の中を選ぶ：出ている画面の押せる物の中から1つに印（.padsel）を付け、
-// 十字キーと左スティックで上下左右の隣へ移し、決定で click、戻るで閉じる。
 // 画面の側は、パッドのことを知らなくてよい：どの画面も、マウスと同じ click と mouseover（説明を出す）を受けるだけ。
 // 画面を足す時は screenNow に1つ足す（押せる物は button・a・input から拾う）。
 import { nth } from './array.ts';
@@ -12,7 +10,7 @@ import { licenceBack, licenceOpen } from './licence.ts';
 import { menuGo, menuSet, returnToTitle, setMenu } from './menu.ts';
 import { closeAltar } from './panels.ts';
 import { stepSetting } from './settings.ts';
-import { adv, gear, ui } from './state.ts';
+import { adventure, gear, ui } from './state.ts';
 
 /** 出ている画面 */
 interface Screen {
@@ -58,7 +56,7 @@ export function screenNow(): Screen | null {
       }
     );
   }
-  if (adv.dead) {
+  if (adventure.dead) {
     const el = shown('death', 'show');
     return el && { id: 'death', el, first: ['#newRunB'], wait: 900 };
   }
@@ -74,8 +72,8 @@ export function screenNow(): Screen | null {
   const pack = shown('pack', 'show');
   if (pack) return { id: 'pack', el: pack, first: ['[data-b]', 'button'], back: packBack, wait: 0 };
   const alt = shown('altarp', 'open');
-  if (alt && ui.lvlOpen) return { id: 'level' + ui.lvlOpenT, el: alt, first: ['button'], wait: 500 };
-  if (alt) return { id: 'altar' + ui.altarOpenT, el: alt, first: ['button'], back: () => closeAltar(true), wait: 350 };
+  if (alt && ui.lvlOpen) return { id: 'level' + ui.levelUpOpenedAtMs, el: alt, first: ['button'], wait: 500 };
+  if (alt) return { id: 'altar' + ui.altarOpenedAtMs, el: alt, first: ['button'], back: () => closeAltar(true), wait: 350 };
   return null;
 }
 /** 装備の画面の戻る：選んでいる物があれば取り消し、無ければ閉じる */

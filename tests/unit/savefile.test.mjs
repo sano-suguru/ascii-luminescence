@@ -1,9 +1,8 @@
-// アプリの保存のファイル（app/savefile.mjs）：途中で落ちた・壊れた・読めない時に、前の保存を失わない
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { okData, readSave, writeSave } from '../../app/savefile.mjs';
+import { isSaveData, readSave, writeSave } from '../../app/savefile.mjs';
 
 let dir, file;
 beforeEach(() => {
@@ -68,6 +67,12 @@ it('書けない時は例外を出し、前の保存は残る', () => {
   expect(readSave(file)).toEqual(A);
 });
 it('ゲームの物でない名前や、文字でない値は書かない', () => {
-  expect([okData(A), okData({ x: '1' }), okData({ al_a: 1 }), okData([]), okData(null)]).toEqual([true, false, false, false, false]);
+  expect([isSaveData(A), isSaveData({ x: '1' }), isSaveData({ al_a: 1 }), isSaveData([]), isSaveData(null)]).toEqual([
+    true,
+    false,
+    false,
+    false,
+    false,
+  ]);
   expect(() => writeSave(file, { x: '1' })).toThrow();
 });

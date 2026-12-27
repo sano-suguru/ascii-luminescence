@@ -1,4 +1,3 @@
-// パッドの計算（src/lib/padset.ts）：引き金をいつ押した・離したとみなすか、スティックの倒しの直し方、機器ごとのボタンの呼び名、残した設定。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PADSET, type Trig, loadPadset, padKey, padKind, padVal, shapeStick, trigStep, turnDial } from '../../src/lib/padset.ts';
 import { ui } from '../../src/lib/state.ts';

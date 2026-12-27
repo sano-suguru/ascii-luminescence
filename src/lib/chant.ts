@@ -1,17 +1,15 @@
-// 詠唱と転がり：ゲームの時間の速さ、溜め始める・放つ・溜めの途中、溜めが散る、転がり。
-// 状態の入れ物 gear（両手・溜め・持ち替え・詠唱の声）・fight・player・adv・here・ui・clock に頼る。
 import { lookup, must, nth } from './array.ts';
 import { aimOrigin, castPoint, handPoint, viewDir } from './aim.ts';
 import { chantStart, sSwap, sWhoosh } from './audio.ts';
 import { castNow, fireBeam } from './combat.ts';
-import { type Side, atkType, bodyN, heldWeapon, restoreHands, turnElem, wTL } from './gear.ts';
-import { G } from './glyphs.ts';
+import { type Side, atkType, equippedCharmCount, heldWeapon, restoreHands, turnElem, weaponTraitLevel } from './gear.ts';
+import { glyphIndex } from './glyphs.ts';
 import { renderHotbar } from './hotbar.ts';
-import { BL } from './monsters.ts';
+import { blessingLevel } from './monsters.ts';
 import { spawn } from './particles.ts';
-import { mpick, mr } from './random.ts';
-import { RUNE_DEF, TRAIT_V, elemCol } from './runes.ts';
-import { adv, clock, fight, gear, here, player, ui } from './state.ts';
+import { pickVisual, visualRandom } from './random.ts';
+import { RUNE_DEF, TRAIT_VALUES, elementColor } from './runes.ts';
+import { adventure, clock, fight, gear, currentLocation, player, ui } from './state.ts';
 import { isPaused } from './status.ts';
 import { steer } from './steer.ts';
 
@@ -20,8 +18,8 @@ export const timeScale = (): number => (performance.now() < fight.hitStopUntil ?
 /** 手 h で溜め始める（溜めの要らない武器と素手は、すぐ放つ）。詠唱の声を鳴らし始める。始められない時（立ち直り・転がり・反対の手の詠唱の間など）は false */
 export function beginCast(h: Side): boolean {
   if (
-    adv.dead ||
-    here.trans ||
+    adventure.dead ||
+    currentLocation.transition ||
     !ui.started ||
     isPaused() ||
     gear.swapSt ||
@@ -44,15 +42,19 @@ export function beginCast(h: Side): boolean {
     return true;
   }
   let needK = 1;
-  if (clock.time < (player.qcUntil || 0)) {
+  if (clock.gameTimeSeconds < (player.qcUntil || 0)) {
     needK *= 0.5;
     player.qcUntil = 0;
   }
-  if (BL('desperate') && player.hp < adv.PLAYER_MAX * 0.5) needK *= BL('desperate') >= 2 ? 0.55 : 0.7;
+  if (blessingLevel('desperate') && player.hp < adventure.maxHp * 0.5) needK *= blessingLevel('desperate') >= 2 ? 0.55 : 0.7;
   gear.castSt = {
     h,
     t: 0,
-    need: (def.chant ?? NaN) * Math.max(0.4, 1 - 0.3 * bodyN('quick')) * nth(TRAIT_V.charge, wTL(h, 'charge')) * needK,
+    need:
+      (def.chant ?? NaN) *
+      Math.max(0.4, 1 - 0.3 * equippedCharmCount('quick')) *
+      nth(TRAIT_VALUES.charge, weaponTraitLevel(h, 'charge')) *
+      needK,
     full: false,
     hold: 0,
     beam: at === 'beam',
@@ -84,16 +86,16 @@ export function fizzle(): void {
   const [ox, oy, oz] = aimOrigin(),
     [dx, dy, dz] = viewDir();
   for (let q = 0; q < 8; q++) {
-    const a = mr() * 6.28;
+    const a = visualRandom() * 6.28;
     spawn(
       ox + dx * 0.7,
       oy - 0.3 + dy * 0.7,
       oz + dz * 0.7,
       Math.cos(a) * 0.6,
-      0.2 + mr() * 0.4,
+      0.2 + visualRandom() * 0.4,
       Math.sin(a) * 0.6,
       0.5,
-      G(mpick(['.', "'"])),
+      glyphIndex(pickVisual(['.', "'"])),
       0.1,
       0.6,
       0.55,
@@ -140,7 +142,7 @@ export function updateCast(dt: number): void {
     gear.swapSt.t += dt;
     if (gear.swapSt.t >= gear.swapSt.dur) {
       gear.swapSt = null;
-      if (BL('swapedge')) player.swapEdgeUntil = clock.time + 3;
+      if (blessingLevel('swapedge')) player.swapEdgeUntil = clock.gameTimeSeconds + 3;
       sSwap();
       renderHotbar();
     } else if (((gear.swapSt.t * 10) | 0) !== gear.swapSt.last) {
@@ -148,13 +150,13 @@ export function updateCast(dt: number): void {
       renderHotbar();
     }
   }
-  if (!ui.started || adv.dead) gear.want = [];
+  if (!ui.started || adventure.dead) gear.want = [];
   const next = gear.want[0];
   if (next && beginCast(next)) gear.want.shift();
   if (!gear.castSt) return;
-  if (!ui.started || adv.dead || here.trans) {
+  if (!ui.started || adventure.dead || currentLocation.transition) {
     // 階を移る間は溜めを解き、押したままなら、着いた後に溜め直す
-    if (here.trans) gear.want.push(gear.castSt.h);
+    if (currentLocation.transition) gear.want.push(gear.castSt.h);
     gear.castSt = null;
     fight.beamSegs = [];
     return;
@@ -163,18 +165,18 @@ export function updateCast(dt: number): void {
   if (!gear.castSt.full && gear.castSt.t >= gear.castSt.need) {
     gear.castSt.full = true;
     const P = castPoint(gear.castSt.h, 1, heldWeapon(gear.castSt.h)),
-      c = elemCol(must(gear.hands)[gear.castSt.h].elem ? must(must(gear.hands)[gear.castSt.h].elem).type : null);
+      c = elementColor(must(gear.hands)[gear.castSt.h].elem ? must(must(gear.hands)[gear.castSt.h].elem).type : null);
     for (let q = 0; q < 14; q++) {
-      const a = mr() * 6.28;
+      const a = visualRandom() * 6.28;
       spawn(
         P[0],
         P[1],
         P[2],
         Math.cos(a) * 1.2,
-        (mr() - 0.4) * 1.2,
+        (visualRandom() - 0.4) * 1.2,
         Math.sin(a) * 1.2,
         0.35,
-        G('*'),
+        glyphIndex('*'),
         0.05,
         nth(must(c), 0) * 3,
         nth(must(c), 1) * 3,
@@ -192,8 +194,8 @@ export function updateCast(dt: number): void {
       castNow(hh, { chanted: true, hold: 2 });
     }
   }
-  if (((clock.time * 10) | 0) !== updateCast.last) {
-    updateCast.last = (clock.time * 10) | 0;
+  if (((clock.gameTimeSeconds * 10) | 0) !== updateCast.last) {
+    updateCast.last = (clock.gameTimeSeconds * 10) | 0;
     renderHotbar();
   }
 }
@@ -206,7 +208,7 @@ export declare namespace updateCast {
 }
 /** かわす転がり：動いている向き（止まっていれば前）へ素早く転がる。持ち替え・溜め・撃ち続ける光線は止める */
 export function startRoll(): void {
-  if (adv.dead || here.trans || (player.rollCd || 0) > 0 || (player.netT ?? NaN) > 0 || player.roll) return;
+  if (adventure.dead || currentLocation.transition || (player.rollCd || 0) > 0 || (player.netT ?? NaN) > 0 || player.roll) return;
   const [st, fw] = steer(),
     sy = Math.sin(player.yaw),
     cy = Math.cos(player.yaw);
@@ -239,16 +241,16 @@ export function startRoll(): void {
     fight.beamSegs = [];
   }
   for (let q = 0; q < 10; q++) {
-    const a = mr() * 6.28;
+    const a = visualRandom() * 6.28;
     spawn(
       player.x,
       0.1,
       player.z,
       Math.cos(a) * 0.8,
-      0.2 + mr() * 0.4,
+      0.2 + visualRandom() * 0.4,
       Math.sin(a) * 0.8,
       0.6,
-      G(mpick(['.', ',', "'"])),
+      glyphIndex(pickVisual(['.', ',', "'"])),
       0.14,
       0.5,
       0.48,

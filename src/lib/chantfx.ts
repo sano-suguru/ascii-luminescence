@@ -1,29 +1,21 @@
-// 詠唱の見た目（simPath・drawCastFx・updateCross）：溜めている手の前の円（性質のルーンと点が回り、詠唱の声の音節で光る）、
-// 手へ集まる光、術が飛ぶ道（まっすぐか弧。跳ね返りも）と落ちる所、道の先の生き物を挟む括弧、照準の文字（溜めると性質のルーンが寄り、生き物を捉えると ‹·› になる）と、
-// 詠唱している間に画面をゆっくりにする見た目。
-// 状態の入れ物 gear（溜めている手）・here（今の階と生き物）・player・ui・vfx・gfx（後処理の uniform）・clock に頼る。
-// 呼ぶのは src/lib/loop.ts の tick（段 'castfx' で drawCastFx、段 'cross' で updateCross）。照準の文字は #cross（src/lib/boot.ts の boot が ui.crossEl に入れる）に書く。
-// 見た目の乱数 mr() を引く順番を変えると、同じシードでも違う見た目になるので、順番を変えないこと。
 import { lookup, must, nth } from './array.ts';
 import { aimOrigin, aimTarget, beamFrame, castPoint, handUp, reflectDir, shotFrame, starPoint } from './aim.ts';
 import { cssOf } from './color.ts';
 import { type Spec, heldWeapon, specOf } from './gear.ts';
-import { G } from './glyphs.ts';
+import { glyphIndex } from './glyphs.ts';
 import { seekable } from './monsters.ts';
-import { dyn, spawn } from './particles.ts';
-import { mpick, mr } from './random.ts';
-import { RUNE_DEF, elemCol, tv } from './runes.ts';
-import { type Mob, adv, clock, gear, gfx, here, player, ui, vfx, vmWandK } from './state.ts';
+import { addDynamicGlyph, spawn } from './particles.ts';
+import { pickVisual, visualRandom } from './random.ts';
+import { RUNE_DEF, elementColor, traitValue } from './runes.ts';
+import { currentLevel, type Mob, adventure, clock, gear, graphics, currentLocation, player, ui, vfx, wandPose } from './state.ts';
 import { isPaused } from './status.ts';
-import { CELL, MW, NCELL, TC, TW, TX } from './world.ts';
+import { CELL, MAP_WIDTH, CELL_COUNT, TILE_CHASM, TILE_WALL, TILE_CRYSTAL } from './world.ts';
 
 type V3 = [number, number, number];
-/** 今の階 */
-const level = () => must(here.D, '今の階 here.D');
 /** 両手 */
 const hands = () => must(gear.hands, '両手 gear.hands');
 /** 後処理（画面の明るさなどの uniform） */
-const finalPass = () => must(gfx.finalPass, '後処理 gfx.finalPass');
+const finalPass = () => must(graphics.finalPass, '後処理');
 
 /** 術が飛ぶ道：通る点 pts（玉は弧の3歩ごと、ほかは0.3ごと）、行き着く所 end、道の先の生き物 hitM、玉か orb */
 export interface CastPath {
@@ -36,11 +28,11 @@ export interface CastPath {
 // where the spell will go: straight (arrows, beams) or an arc (orbs), with bounces; the first creature in the way
 /** 術が飛ぶ道を、放つ前に先に辿る（玉は重さのある弧、ほかはまっすぐ。壁・床・天井で跳ね返りの数だけ跳ね返る。見えている敵に当たると止まる） */
 export function simPath(sp: Spec): CastPath {
-  // 光線は、描いた籠手の手のひらから（溜めが切れて戻る途中に溜め直した時も、描いた姿の溜まり具合 vmWandK に合わせる。見え方だけなので、描く処理の状態を読んでよい）
+  // 光線は、描いた籠手の手のひらから（溜めが切れて戻る途中に溜め直した時も、描いた姿の溜まり具合 wandPose に合わせる。見え方だけなので、描く処理の状態を読んでよい）
   const ck = gear.castSt && gear.castSt.h === sp.h ? Math.min(1, gear.castSt.t / Math.max(0.01, gear.castSt.need)) : 0,
     fr =
       sp.atk === 'beam'
-        ? beamFrame(sp.h, heldWeapon(sp.h), Math.max(ck, sp.h === 'L' ? vmWandK.L.k : vmWandK.R.k))
+        ? beamFrame(sp.h, heldWeapon(sp.h), Math.max(ck, sp.h === 'L' ? wandPose.L.k : wandPose.R.k))
         : shotFrame(sp.h, true, sp.atk, heldWeapon(sp.h)),
     [ox, oy, oz] = fr.o,
     d0 = fr.d,
@@ -60,10 +52,10 @@ export function simPath(sp: Spec): CastPath {
       const nx = x + vx * dt,
         ny = y + vy * dt,
         nz = z + vz * dt,
-        ci = Math.floor(nz / CELL) * MW + Math.floor(nx / CELL);
-      if (ci < 0 || ci >= NCELL) break;
+        ci = Math.floor(nz / CELL) * MAP_WIDTH + Math.floor(nx / CELL);
+      if (ci < 0 || ci >= CELL_COUNT) break;
       if (s % 3 === 0) pts.push([x, y, z]);
-      for (const m of here.monsters) {
+      for (const m of currentLocation.monsters) {
         if (!seekable(m) || !m.visible) continue;
         if (Math.hypot(m.x - nx, m.y + 0.6 * m.ty.scale - ny, m.z - nz) < 0.42 + 0.35 * m.ty.scale) {
           hitM = m;
@@ -76,9 +68,9 @@ export function simPath(sp: Spec): CastPath {
         z = nz;
         break;
       }
-      const wall = level().tile[ci] === TW || level().tile[ci] === TX,
-        fl = ny < 0.03 && level().tile[ci] !== TC,
-        ce = ny > (level().ceil[ci] ?? NaN);
+      const wall = currentLevel().tile[ci] === TILE_WALL || currentLevel().tile[ci] === TILE_CRYSTAL,
+        fl = ny < 0.03 && currentLevel().tile[ci] !== TILE_CHASM,
+        ce = ny > (currentLevel().ceil[ci] ?? NaN);
       if (wall || fl || ce) {
         if (b > 0) {
           b--;
@@ -108,10 +100,10 @@ export function simPath(sp: Spec): CastPath {
     const nx = x + nth(d, 0) * 0.3,
       ny = y + nth(d, 1) * 0.3,
       nz = z + nth(d, 2) * 0.3,
-      ci = Math.floor(nz / CELL) * MW + Math.floor(nx / CELL);
+      ci = Math.floor(nz / CELL) * MAP_WIDTH + Math.floor(nx / CELL);
     left -= 0.3;
-    if (ci < 0 || ci >= NCELL) break;
-    for (const m of here.monsters) {
+    if (ci < 0 || ci >= CELL_COUNT) break;
+    for (const m of currentLocation.monsters) {
       if (!seekable(m) || !m.visible) continue;
       if (Math.hypot(m.x - nx, m.y + 0.6 * m.ty.scale - ny, m.z - nz) < 0.42 + 0.35 * m.ty.scale) {
         hitM = m;
@@ -124,7 +116,11 @@ export function simPath(sp: Spec): CastPath {
       z = nz;
       break;
     }
-    const wall = level().tile[ci] === TW || level().tile[ci] === TX || ny < 0.02 || ny > (level().ceil[ci] ?? NaN);
+    const wall =
+      currentLevel().tile[ci] === TILE_WALL ||
+      currentLevel().tile[ci] === TILE_CRYSTAL ||
+      ny < 0.02 ||
+      ny > (currentLevel().ceil[ci] ?? NaN);
     if (wall) {
       if (b > 0) {
         b--;
@@ -150,7 +146,7 @@ export function drawCastFx(t: number): void {
     return;
   }
   const sp = specOf(gear.castSt.h),
-    c = must(elemCol(sp.elem), '性質の色'),
+    c = must(elementColor(sp.elem), '性質の色'),
     k = Math.min(1, gear.castSt.t / Math.max(0.01, gear.castSt.need)),
     full = gear.castSt.full;
   // the circle at the hand
@@ -167,14 +163,14 @@ export function drawCastFx(t: number): void {
       lit =
         j % 3 === 0 &&
         gear.castSt.sylT !== undefined &&
-        clock.time - gear.castSt.sylT < 0.16 &&
+        clock.gameTimeSeconds - gear.castSt.sylT < 0.16 &&
         ((j / 3) | 0) === (gear.castSt.syl ?? NaN) % 4,
       br = (0.8 + 2.4 * k) * (full ? 1.25 + 0.25 * Math.sin(t * 12) : 1) * (lit ? 2.2 : 1);
-    dyn(
+    addDynamicGlyph(
       P[0] + (r[0] * Math.cos(a) + u[0] * Math.sin(a)) * rr,
       P[1] + u[1] * Math.sin(a) * rr,
       P[2] + (r[2] * Math.cos(a) + u[2] * Math.sin(a)) * rr,
-      G(ch),
+      glyphIndex(ch),
       ch === '.' ? 0.02 : 0.032 + 0.014 * k,
       nth(c, 0) * br,
       nth(c, 1) * br,
@@ -182,10 +178,10 @@ export function drawCastFx(t: number): void {
     );
   }
   // light gathers toward the hand
-  if (mr() < 0.5 + 0.4 * k) {
-    const a = mr() * 6.28,
-      e = (mr() - 0.3) * 1.2,
-      d = 1.4 + mr() * 0.8,
+  if (visualRandom() < 0.5 + 0.4 * k) {
+    const a = visualRandom() * 6.28,
+      e = (visualRandom() - 0.3) * 1.2,
+      d = 1.4 + visualRandom() * 0.8,
       sx = player.x + Math.cos(a) * d,
       sz = player.z + Math.sin(a) * d,
       sy = P[1] + e;
@@ -197,7 +193,7 @@ export function drawCastFx(t: number): void {
       (P[1] - sy) / 0.45,
       (P[2] - sz) / 0.45,
       0.42,
-      G(mpick(['.', "'", '*'])),
+      glyphIndex(pickVisual(['.', "'", '*'])),
       0.06,
       nth(c, 0) * 2,
       nth(c, 1) * 2,
@@ -211,21 +207,21 @@ export function drawCastFx(t: number): void {
   if (sp.atk === 'star') {
     // 隕鉄の小杖は、道を描かず、柱が降る所（照準の線が地面に着く所 starPoint）に、柱の大きさの輪と真ん中の印
     const [gx, gz] = starPoint(),
-      R = tv(sp, 'size') ?? 1;
+      R = traitValue(sp, 'size') ?? 1;
     for (let j = 0; j < 18; j++) {
       const a = (j / 18) * Math.PI * 2 - t * 0.6;
-      dyn(
+      addDynamicGlyph(
         gx + Math.cos(a) * R,
         0.12,
         gz + Math.sin(a) * R,
-        G(j % 3 ? '.' : '*'),
+        glyphIndex(j % 3 ? '.' : '*'),
         0.24,
         nth(c, 0) * 2.6 * dim,
         nth(c, 1) * 2.6 * dim,
         nth(c, 2) * 2.6 * dim,
       );
     }
-    dyn(gx, 0.12, gz, G('x'), 0.26, nth(c, 0) * 3 * dim, nth(c, 1) * 3 * dim, nth(c, 2) * 3 * dim);
+    addDynamicGlyph(gx, 0.12, gz, glyphIndex('x'), 0.26, nth(c, 0) * 3 * dim, nth(c, 1) * 3 * dim, nth(c, 2) * 3 * dim);
     return;
   }
   const path = simPath(sp);
@@ -233,11 +229,11 @@ export function drawCastFx(t: number): void {
   path.pts.forEach((p, j) => {
     if (j % 2 || Math.hypot(p[0] - aox, p[1] - aoy, p[2] - aoz) < 1.6) return;
     const fade = dim * (1 - (j / Math.max(1, path.pts.length)) * 0.5);
-    dyn(
+    addDynamicGlyph(
       p[0],
       p[1],
       p[2],
-      G(path.orb ? 'o' : '-'),
+      glyphIndex(path.orb ? 'o' : '-'),
       path.orb ? 0.11 : 0.12,
       nth(c, 0) * 2.4 * fade,
       nth(c, 1) * 2.4 * fade,
@@ -249,11 +245,11 @@ export function drawCastFx(t: number): void {
     const R = 1.7 * (1 + (sp.aff.area || 0) / 100);
     for (let j = 0; j < 18; j++) {
       const a = (j / 18) * Math.PI * 2 + t * 0.6;
-      dyn(
+      addDynamicGlyph(
         e[0] + Math.cos(a) * R,
         0.12,
         e[2] + Math.sin(a) * R,
-        G(j % 3 ? '.' : '+'),
+        glyphIndex(j % 3 ? '.' : '+'),
         0.24,
         nth(c, 0) * 2.6 * dim,
         nth(c, 1) * 2.6 * dim,
@@ -261,13 +257,31 @@ export function drawCastFx(t: number): void {
       );
     }
   }
-  dyn(e[0], e[1], e[2], G('x'), 0.26, nth(c, 0) * 3 * dim, nth(c, 1) * 3 * dim, nth(c, 2) * 3 * dim);
+  addDynamicGlyph(e[0], e[1], e[2], glyphIndex('x'), 0.26, nth(c, 0) * 3 * dim, nth(c, 1) * 3 * dim, nth(c, 2) * 3 * dim);
   const m = path.hitM;
   if (m) {
     const cy = m.y + 0.6 * m.ty.scale,
       w = 0.35 * m.ty.scale + 0.25;
-    dyn(m.x - r[0] * w, cy, m.z - r[2] * w, G('['), 0.42 * Math.max(0.8, m.ty.scale), nth(c, 0) * 3, nth(c, 1) * 3, nth(c, 2) * 3);
-    dyn(m.x + r[0] * w, cy, m.z + r[2] * w, G(']'), 0.42 * Math.max(0.8, m.ty.scale), nth(c, 0) * 3, nth(c, 1) * 3, nth(c, 2) * 3);
+    addDynamicGlyph(
+      m.x - r[0] * w,
+      cy,
+      m.z - r[2] * w,
+      glyphIndex('['),
+      0.42 * Math.max(0.8, m.ty.scale),
+      nth(c, 0) * 3,
+      nth(c, 1) * 3,
+      nth(c, 2) * 3,
+    );
+    addDynamicGlyph(
+      m.x + r[0] * w,
+      cy,
+      m.z + r[2] * w,
+      glyphIndex(']'),
+      0.42 * Math.max(0.8, m.ty.scale),
+      nth(c, 0) * 3,
+      nth(c, 1) * 3,
+      nth(c, 2) * 3,
+    );
   }
 }
 
@@ -281,10 +295,13 @@ export function updateCross(dt: number): void {
   vfx.slowFx += ((gear.castSt ? 1 : 0) - vfx.slowFx) * Math.min(1, (dt || 0.016) * 8);
   must(finalPass().uniforms['uSlow']).value = vfx.slowFx;
   if (gear.castSt) {
-    const c = must(elemCol(hands()[gear.castSt.h].elem ? must(hands()[gear.castSt.h].elem, '手の性質のルーン').type : null), '性質の色');
+    const c = must(
+      elementColor(hands()[gear.castSt.h].elem ? must(hands()[gear.castSt.h].elem, '手の性質のルーン').type : null),
+      '性質の色',
+    );
     must(finalPass().uniforms['uTint']).value.set(nth(c, 0), nth(c, 1), nth(c, 2));
   }
-  const tg = ui.started && !adv.dead && !isPaused() ? aimTarget() : null;
+  const tg = ui.started && !adventure.dead && !isPaused() ? aimTarget() : null;
   // the sight: a small dot; it is flanked when it holds a creature; while chanting, the runes of that hand close in on it and, when the chant is full, rest beside it and pulse
   let txt = '·',
     col = 'rgba(225,215,255,.55)',
@@ -292,7 +309,7 @@ export function updateCross(dt: number): void {
   if (gear.castSt) {
     const H = hands()[gear.castSt.h],
       k = Math.min(1, gear.castSt.t / Math.max(0.01, gear.castSt.need)),
-      c0 = must(elemCol(H.elem ? H.elem.type : null), '性質の色'),
+      c0 = must(elementColor(H.elem ? H.elem.type : null), '性質の色'),
       c = c0.map((v) => v * 0.72 + 0.25),
       gap = gear.castSt.full ? 0 : Math.max(0, 3 - Math.round(k * 3));
     const E = H.elem ? must(lookup(RUNE_DEF, H.elem.type).ch, 'ルーンの文字') : '·';

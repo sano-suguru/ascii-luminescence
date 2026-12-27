@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-// 全部の階を作るテスト：いくつかのシードで、本道・特別な階・支道・異界を生成だけして（描かない）確かめる。
-//   - 生成で例外が出ない
-//   - スタートから、階段・支道の入口・異界の門・戻りの階段・置かれた物まで歩いて行ける（決まりは tests/reach.mjs）
 // 使い方：node tests/levels.mjs [--seeds 20] [--seed 202]
 import { withBrowser, newPage, openTest, arg } from './lib.mjs';
 import { reachPart, reachProblems, unpackReach } from './reach.mjs';
@@ -14,7 +11,7 @@ const errs = [];
 const results = await withBrowser(async ({ browser, base }) => {
   const pg = await newPage(browser, errs, { width: 320, height: 180 });
   await openTest(pg, base);
-  // 生成はブラウザで（ゲームの生成の呼び出し口 generate・特別な階の深さ・階のシードも本物のまま）、歩いて行けるかは Node で調べる（tests/reach.mjs）
+  // 特別な階の深さやシードの選び方まで再現するため、生成はゲーム本体に任せる。
   await pg.addScriptTag({ content: `window.__reachPart = ${reachPart.toString()};` });
   const out = { levels: 0, fails: [] };
   for (const seed of seeds) {

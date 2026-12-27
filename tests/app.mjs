@@ -1,13 +1,5 @@
 #!/usr/bin/env node
-// アプリ版（Electron。app/）のテスト。画面の無い所では xvfb-run を付けて走らせる。遅いので pnpm test には入れず、CI では別のジョブで走らせる。
-//   xvfb-run -a node tests/app.mjs                 app/main.mjs を、そのまま起動して確かめる（Web の部分は組み立て直す。--keep で飛ばす）
-//   xvfb-run -a node tests/app.mjs --packed        tools/app.mjs --pack linux（Windows では win）で出した物を起動して確かめる（中の main には触れないので、1・2・4・ライセンスだけ）
-// 1. 起動すると、タイトルが出る。迷宮に入ると、保存のファイルができる。
-// 2. 力ずくで落としても、もう一度起動すると［続きから］が出て、同じ探索が続く。
-// 3. 保存のファイルが途中で切れていても、控えから続けられる。両方壊れていたら、消さずに名前を替えて残し、空から始まる。
-// 4. タイトルの［終了］で閉じる。閉じる直前に変えた設定も残る。
-// 5. 前面から外れると、メニューが開いて止まる。窓と全画面を設定で切り替えられ、次に起動した時も同じ。
-// 6. 外のページへは移れず、新しい窓も開かない。ライセンスは、ゲームの中で読める。オンラインの場所（app/store.json の api）のほかへは、一度もつながない。
+// 配布版では main に手を加えられないので、保存の破損や窓の状態を操作する試験は開発版で行う。
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -31,10 +23,9 @@ async function until(what, fn, ms = 60000) {
 }
 /** 保存のファイルの中身（無ければ null） */
 const saved = () => (existsSync(SAVE) ? JSON.parse(readFileSync(SAVE, 'utf8')).data : null);
-const runSeed = () => {
-  const r = saved()?.al_run,
-    v = r ? decode(r) : null;
-  return v && typeof v === 'object' ? v.runSeed : null;
+const savedRunSeed = () => {
+  const run = decode(saved()?.al_run);
+  return typeof run?.seed === 'number' ? run.seed : null;
 };
 const ARGS = ['--no-sandbox', '--lang=ja', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   env = { ...process.env, AL_DATA: dir };
@@ -105,8 +96,8 @@ try {
   await shot(a.page, 'title');
   ok((await text(a.page, '#intropanel')).includes('終了'), '1：タイトルに［終了］が無い');
   await click(a.page, '#enter');
-  await until('1：迷宮に入ると、保存のファイルができる', () => runSeed() !== null);
-  const seed = runSeed();
+  await until('1：迷宮に入ると、保存のファイルができる', () => savedRunSeed() !== null);
+  const seed = savedRunSeed();
   await a.kill();
 
   // 2. 力ずくで落とした後
@@ -115,7 +106,8 @@ try {
   await click(b.page, '#cont');
   await until('2：続きが始まる', () => b.page.evaluate(() => document.body.classList.contains('started')));
   await nap(1500);
-  ok(runSeed() === seed, `2：続きの探索が違う（${seed} → ${runSeed()}）`);
+  const resumedSeed = savedRunSeed();
+  ok(seed !== null && resumedSeed === seed, `2：続きの探索が違う（${seed} → ${resumedSeed}）`);
   await shot(b.page, 'play');
 
   if (b.app) {

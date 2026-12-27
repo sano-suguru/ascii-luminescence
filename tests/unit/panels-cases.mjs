@@ -1,16 +1,6 @@
-// テストの道具：レベルアップ・祭壇・メニューのパネル（src/lib/panels.ts・src/lib/menu.ts）と、命の一歩 updateLife（src/lib/combat.ts）を、
-// たくさんの場合で呼び、結果を1つの文字列にまとめる。makeF は、場合ごとに関数をまとめた物を返す（場合ごとに、関数が覚える状態を初めに戻すため）。
-// panels.test.mjs が、この文字列の指紋を確かめる。
-// 1つの場合では、Node で本物の迷宮を生成し、祭壇の組（ルーン・主・鍛え・空の枠。番人のいる物も）と生き物を置いて、分かれ道ごとの「場面」を通す
-// （レベルアップ：開く・説明・400ms 以内のクリック・恩恵とルーンを選ぶ・続けてもう一度・指の2回押し。祭壇：近い・遠い・番人・取った後・見出しの種類・説明・
-// やめる・右クリック・離れるまで開かない・止まっている間・選ぶ・指の2回押し。メニュー：マウスと指の一覧・全部の項目・確かめ待ちが4秒で戻る・タイトルに戻る。命の一歩：火）。
-// ここで確かめない重い処理（新しい階 newLevel・新しい探索 newRun・装備の画面の開け閉め setInv）は、panels.test.mjs が vi.mock で、呼んだ時の記録だけ取る物に入れ替える。
-// 記録するのは、返す値と、呼ぶたびの状態（パネルの HTML と class・ui の欄・探索の記録・手と袋・祭壇の物・プレイヤー・生き物・伝言）と、画面の部品にした事の並び。
-// 入れ物の状態のうち ui.lvlOpts・ui.altarDismissed などは、そのものは記録しない（動きは画面と、ほかの状態に出る）。
-// テストを .mjs で書くのは、偽の画面の部品を、本物の型に合わせられないため。
-// 書き換えた状態と、document・localStorage・performance・setTimeout・Math.random は、終わったら元に戻す。
+// 関数が覚えている状態を次の場面に持ち越さないよう、場面ごとに makeF を呼ぶ。
 import { addLooks } from '../../src/lib/bodies/build.ts';
-import { MTYPES } from '../../src/lib/creatures.ts';
+import { MONSTER_TYPES } from '../../src/lib/creatures.ts';
 import { makeRune } from '../../src/lib/gear.ts';
 import { makeHistory } from '../../src/lib/history.ts';
 import { makeMonster } from '../../src/lib/monsters.ts';
@@ -19,14 +9,29 @@ import { setSoundRand } from '../../src/lib/random.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 import { RUNE_TYPES, TRAITS } from '../../src/lib/runes.ts';
 import { TUNE } from '../../src/lib/touchpad.ts';
-import { SND, adv, blaze, clock, fight, gear, gfx, here, hudInfo, msgs, placeMem, player, saved, ui, vfx } from '../../src/lib/state.ts';
-import { CELL, MW, NCELL, TF, cpos } from '../../src/lib/world.ts';
+import {
+  soundState,
+  adventure,
+  blaze,
+  clock,
+  fight,
+  gear,
+  graphics,
+  currentLocation,
+  hudInfo,
+  logMessages,
+  explorationByPlace,
+  player,
+  saved,
+  ui,
+  vfx,
+} from '../../src/lib/state.ts';
+import { CELL, MAP_WIDTH, CELL_COUNT, TILE_FLOOR, cellCenter } from '../../src/lib/world.ts';
 import { fakeCamera, fakeUniforms, fnv, text } from './fight-cases.mjs';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
 import { plain, swapGlobals } from './ui-cases.mjs';
 import { stateFp } from './case-out.mjs';
 
-/** 確かめる関数の名前（場合が全部を呼ぶか、panels.test.mjs が確かめる。ほかの関数は、これらの中から呼ばれる） */
 export const NAMES = [
   'levelChoices',
   'openLevelUp',
@@ -165,28 +170,28 @@ export async function panelCases(makeF, seeds, page, mocked) {
     out = [];
   const keepLook = TUNE.look;
   const keep = {
-    here: { ...here },
-    adv: { ...adv },
+    currentLocation: { ...currentLocation },
+    adventure: { ...adventure },
     player: { ...player },
     ui: { ...ui },
     vfx: { ...vfx },
     fight: { ...fight },
-    SND: { ...SND },
+    soundState: { ...soundState },
     gear: { ...gear },
-    gfx: { ...gfx },
+    graphics: { ...graphics },
     saved: { ...saved },
     hudInfo: { ...hudInfo },
     fire: blaze.fire,
-    time: clock.time,
-    lord: MTYPES['lord'],
-    X: MTYPES['X'],
+    time: clock.gameTimeSeconds,
+    lord: MONSTER_TYPES['lord'],
+    X: MONSTER_TYPES['X'],
     random: Math.random,
     sound: setSoundRand(Math.random),
-    msgs: [...msgs],
-    place: new Map(placeMem),
+    msgs: [...logMessages],
+    place: new Map(explorationByPlace),
   };
   const LOOK_FIELDS = ['look', 'form', 'trail', 'col', 'lcol'],
-    keptTypes = Object.entries(MTYPES).map(([k, t]) => [k, LOOK_FIELDS.map((f) => [f, Object.getOwnPropertyDescriptor(t, f)])]);
+    keptTypes = Object.entries(MONSTER_TYPES).map(([k, t]) => [k, LOOK_FIELDS.map((f) => [f, Object.getOwnPropertyDescriptor(t, f)])]);
   addLooks();
   let nowMs = 0,
     msgN = 0;
@@ -215,7 +220,7 @@ export async function panelCases(makeF, seeds, page, mocked) {
       clear: () => q.clear(),
     };
   })();
-  msgs.push = (...a) => (msgN++, Array.prototype.push.apply(msgs, a));
+  logMessages.push = (...a) => (msgN++, Array.prototype.push.apply(logMessages, a));
   const stored = [];
   const restoreGlobals = swapGlobals({
     document: page.document,
@@ -238,42 +243,42 @@ export async function panelCases(makeF, seeds, page, mocked) {
       setSoundRand(mulberry32(s * 104729 + 3));
       page.reset();
       timers.clear();
-      msgs.length = 0;
+      logMessages.length = 0;
       errs.length = 0;
       stored.length = 0;
       mocked.length = 0;
       nowMs = 5000 + Math.floor(r() * 5000);
-      Object.assign(SND, { ctx: null, master: null, on: true, lv: Math.floor(r() * 3) });
+      Object.assign(soundState, { ctx: null, master: null, on: true, volumeLevel: Math.floor(r() * 3) });
       const place = pick(PLACES);
-      adv.runSeed = (r() * 4294967296) >>> 0;
-      Object.assign(here, {
+      adventure.runSeed = (r() * 4294967296) >>> 0;
+      Object.assign(currentLocation, {
         depth: place.depth,
         branch: place.branch ? { ...place.branch } : null,
         realm: place.realm ? { ...place.realm } : null,
         inter: place.inter ? { ...place.inter } : null,
       });
-      const res = gen(env, (r() * 4294967296) >>> 0, place, adv.runSeed);
-      if (res.lordType) MTYPES['lord'] = res.lordType;
-      if (res.beastType) MTYPES['X'] = res.beastType;
+      const res = gen(env, (r() * 4294967296) >>> 0, place, adventure.runSeed);
+      if (res.lordType) MONSTER_TYPES['lord'] = res.lordType;
+      if (res.beastType) MONSTER_TYPES['X'] = res.beastType;
       const D = res.level;
-      here.D = D;
-      here.fixtures = D.fixtures;
-      blaze.fire = new Float32Array(NCELL);
-      adv.HIST = makeHistory(adv.runSeed);
-      adv.HIST_SEED = adv.runSeed;
-      saved.LEGEND = null;
-      saved.META = { ...META_DEF, grave: null, unl: [] };
-      saved.DEVALL = chance(0.5);
-      saved.BOOK = new Set();
-      adv.dead = false;
-      adv.won = false;
-      adv.PLAYER_MAX = 30 + Math.floor(r() * 20);
+      currentLocation.level = D;
+      currentLocation.fixtures = D.fixtures;
+      blaze.fire = new Float32Array(CELL_COUNT);
+      adventure.history = makeHistory(adventure.runSeed);
+      adventure.historySeed = adventure.runSeed;
+      saved.legend = null;
+      saved.progress = { ...META_DEF, grave: null, unl: [] };
+      saved.unlockAll = chance(0.5);
+      saved.knownReactions = new Set();
+      adventure.dead = false;
+      adventure.won = false;
+      adventure.maxHp = 30 + Math.floor(r() * 20);
       const bless = {};
       for (const k of Object.keys(BLESS)) if (chance(0.15)) bless[k] = 1;
-      adv.lvl = { n: 2 + Math.floor(r() * 5), exp: 0, pending: 0, bless, strata: new Set(), firstDone: chance(0.5) };
-      adv.hpShown = -1;
-      adv.runStats = { kills: 0, t0: 0, maxDepth: here.depth, book0: 0, beastsNew: 0 };
-      adv.runState = {
+      adventure.progress = { n: 2 + Math.floor(r() * 5), exp: 0, pending: 0, bless, strata: new Set(), firstDone: chance(0.5) };
+      adventure.hpShown = -1;
+      adventure.runStats = { kills: 0, startedAtSeconds: 0, maxDepth: currentLocation.depth, initialReactionCount: 0, beastsNew: 0 };
+      adventure.runState = {
         startChosen: false,
         altar1: false,
         taken: new Set(),
@@ -311,18 +316,18 @@ export async function panelCases(makeF, seeds, page, mocked) {
         newRunArm: 0,
         noticeMsgT: {},
       });
-      Object.assign(here, { finalSt: null, trans: null, arrive: null, lockCell: -1, mobSeq: 0 });
-      clock.time = 20 + r() * 100;
+      Object.assign(currentLocation, { finalEncounter: null, transition: null, arrive: null, lockCell: -1, nextMonsterSequence: 0 });
+      clock.gameTimeSeconds = 20 + r() * 100;
       Object.assign(vfx, { shake: 0, flash: 0, hurtFlash: 0.8, hpFlash: 0, zapFlash: null });
       fight.rallyMotes = [];
       fight.beamSegs = [1];
-      gfx.camera = fakeCamera();
-      gfx.U = fakeUniforms();
+      graphics.camera = fakeCamera();
+      graphics.uniforms = fakeUniforms();
       const F = await makeF();
       const floors = [];
-      for (let i = 0; i < NCELL; i++) if (D.tile[i] === TF) floors.push(i);
+      for (let i = 0; i < CELL_COUNT; i++) if (D.tile[i] === TILE_FLOOR) floors.push(i);
       const c0 = pick(floors),
-        [px, pz] = cpos(c0);
+        [px, pz] = cellCenter(c0);
       Object.assign(player, {
         x: px,
         z: pz,
@@ -330,7 +335,7 @@ export async function panelCases(makeF, seeds, page, mocked) {
         vz: 0,
         yaw: r() * 6.28,
         eye: 1.62,
-        hp: adv.PLAYER_MAX - 5,
+        hp: adventure.maxHp - 5,
         rally: 0,
         lastHurt: -99,
         fall: false,
@@ -348,23 +353,25 @@ export async function panelCases(makeF, seeds, page, mocked) {
       gear.castSt = chance(0.3) ? { h: 'L', t: 0 } : null;
       gear.swapSt = null;
       // 生き物：プレイヤーのまわりに少し（番人と、火の中の物も）
-      here.monsters = [];
+      currentLocation.monsters = [];
       const nearFloor = (rr) => {
         for (let k = 0; k < 30; k++) {
           const cx = Math.floor((player.x + (r() - 0.5) * rr) / CELL),
             cz = Math.floor((player.z + (r() - 0.5) * rr) / CELL),
-            i = Math.max(0, Math.min(NCELL - 1, cz * MW + cx));
-          if (D.tile[i] === TF) return i;
+            i = Math.max(0, Math.min(CELL_COUNT - 1, cz * MAP_WIDTH + cx));
+          if (D.tile[i] === TILE_FLOOR) return i;
         }
         return c0;
       };
-      const kinds = Object.keys(MTYPES).filter((k) => MTYPES[k].col && !MTYPES[k].dummy && k !== 'final' && k !== 'final2');
+      const kinds = Object.keys(MONSTER_TYPES).filter(
+        (k) => MONSTER_TYPES[k].col && !MONSTER_TYPES[k].dummy && k !== 'final' && k !== 'final2',
+      );
       for (const key of kinds) {
         if (!chance(0.12)) continue;
         const i = nearFloor(8);
-        here.monsters.push(makeMonster({ key, cx: i % MW, cz: (i / MW) | 0, g: -1 }));
+        currentLocation.monsters.push(makeMonster({ key, cx: i % MAP_WIDTH, cz: (i / MAP_WIDTH) | 0, g: -1 }));
       }
-      for (const m of here.monsters) m.hp = m.maxHp = 5 + Math.floor(r() * 30);
+      for (const m of currentLocation.monsters) m.hp = m.maxHp = 5 + Math.floor(r() * 30);
 
       const calls = [];
       const state = () =>
@@ -387,12 +394,20 @@ export async function panelCases(makeF, seeds, page, mocked) {
             perfOn: ui.perfOn,
             lockTries: ui.lockTries,
           },
-          lvl: adv.lvl,
-          max: adv.PLAYER_MAX,
-          dead: adv.dead,
-          won: adv.won,
-          runSeed: adv.runSeed,
-          place: [here.depth, here.branch, here.realm, here.inter, here.arrive, here.trans, placeMem.size],
+          lvl: adventure.progress,
+          max: adventure.maxHp,
+          dead: adventure.dead,
+          won: adventure.won,
+          runSeed: adventure.runSeed,
+          place: [
+            currentLocation.depth,
+            currentLocation.branch,
+            currentLocation.realm,
+            currentLocation.inter,
+            currentLocation.arrive,
+            currentLocation.transition,
+            explorationByPlace.size,
+          ],
           player: [player.hp, player.swing, player.fireT, player.fall, player.rally],
           vfx: [vfx.hurtFlash, vfx.zapFlash],
           castSt: gear.castSt,
@@ -400,9 +415,9 @@ export async function panelCases(makeF, seeds, page, mocked) {
           beam: fight.beamSegs,
           hands: gear.hands,
           bag: gear.bag,
-          snd: SND.lv,
+          snd: soundState.volumeLevel,
           items: D.items.filter((o) => o.altar || o.grp).map((o) => [o.grp, o.slot, o.taken, o.opt, o.rune && o.rune.type]),
-          mons: here.monsters.map((m) => [m.key, m.hp, m.dead]),
+          mons: currentLocation.monsters.map((m) => [m.key, m.hp, m.dead]),
           dom: fnv(JSON.stringify(page.log)),
           mocked,
           stored,
@@ -428,7 +443,7 @@ export async function panelCases(makeF, seeds, page, mocked) {
           timers: timers.st.n - t0,
           dom: page.log.slice(l0),
           state: stateFp(state(), fnv),
-          msgs: msgs.map((m) => m.html).join('|'),
+          msgs: logMessages.map((m) => m.html).join('|'),
         });
         return ret;
       };
@@ -457,7 +472,7 @@ export async function panelCases(makeF, seeds, page, mocked) {
       const btns = (id) => (page.els[id] ? page.els[id].buttons() : []);
       const tick = (ms) => {
         nowMs += ms;
-        clock.time += ms / 1000;
+        clock.gameTimeSeconds += ms / 1000;
         timers.flush();
       };
       const add = (o) => (D.items.push({ taken: false, ...o }), D.items[D.items.length - 1]);
@@ -469,8 +484,8 @@ export async function panelCases(makeF, seeds, page, mocked) {
       // ---- 場面：レベルアップの画面（マウス・指。pending は 1〜3）
       for (const touch of [false, true]) {
         ui.touch = touch;
-        adv.lvl.pending = 1 + Math.floor(r() * 3);
-        adv.lvl.n += adv.lvl.pending;
+        adventure.progress.pending = 1 + Math.floor(r() * 3);
+        adventure.progress.n += adventure.progress.pending;
         call('updateAltarPanel');
         call('openLevelUp'); // 開いている時は何もしない
         for (let k = 0; k < 8 && ui.lvlOpen; k++) {
@@ -489,8 +504,8 @@ export async function panelCases(makeF, seeds, page, mocked) {
       }
       ui.touch = false;
       // 丈夫の恩恵（最大体力が増える）は、直に選ぶ
-      adv.lvl.pending = 1;
-      adv.lvl.bless.tough = chance(0.5) ? 1 : 0;
+      adventure.progress.pending = 1;
+      adventure.progress.bless.tough = chance(0.5) ? 1 : 0;
       call('updateAltarPanel');
       if (ui.lvlOpen) {
         call('chooseLevel', 0);
@@ -520,10 +535,10 @@ export async function panelCases(makeF, seeds, page, mocked) {
           return add(o);
         });
         if (extra.guardG) {
-          const m = here.monsters[0];
+          const m = currentLocation.monsters[0];
           if (m) m.g = chance(0.5) ? 55 : -1;
         }
-        const [ax, az] = cpos(i);
+        const [ax, az] = cellCenter(i);
         // 遠い・近い・祭壇の上
         for (const d of [3, 1.55, 1.45, 1.2, 0.2]) {
           player.x = ax + d;
@@ -580,12 +595,12 @@ export async function panelCases(makeF, seeds, page, mocked) {
         const i = nearFloor(4),
           grp = 'pz' + D.items.length;
         for (let k = 0; k < 3; k++) add({ i, kind: 'rune', altar: true, slot: k, grp, rune: rune() });
-        [player.x, player.z] = cpos(i);
+        [player.x, player.z] = cellCenter(i);
         call('updateAltarPanel');
-        if (chance(0.5)) adv.dead = true;
+        if (chance(0.5)) adventure.dead = true;
         else ui.started = false;
         call('updateAltarPanel');
-        adv.dead = false;
+        adventure.dead = false;
         ui.started = true;
         call('chooseAltar', 0); // 近くの祭壇が無い
       }
@@ -593,15 +608,15 @@ export async function panelCases(makeF, seeds, page, mocked) {
       player.x = px;
       player.z = pz;
       for (let k = 0; k < 4; k++) {
-        const pc = Math.floor(player.z / CELL) * MW + Math.floor(player.x / CELL);
+        const pc = Math.floor(player.z / CELL) * MAP_WIDTH + Math.floor(player.x / CELL);
         blaze.fire[pc] = chance(0.6) ? 0.5 : 0;
-        for (const m of here.monsters) if (chance(0.5)) blaze.fire[m.cz * MW + m.cx] = 0.5;
+        for (const m of currentLocation.monsters) if (chance(0.5)) blaze.fire[m.cz * MAP_WIDTH + m.cx] = 0.5;
         player.hp -= r() * 3;
         call('updateLife', 0.3);
       }
-      adv.dead = true;
+      adventure.dead = true;
       call('updateLife', 0.3);
-      adv.dead = false;
+      adventure.dead = false;
       // ---- 場面：メニュー（マウスと指、全部の項目。確かめ待ちは4秒で戻る）
       const ITEMS = ['resume', 'pack', 'help', 'chron', 'book', 'set', 'new', 'title', 'back'];
       for (const touch of [false, true, false]) {
@@ -639,33 +654,32 @@ export async function panelCases(makeF, seeds, page, mocked) {
     console.error = keepErr;
     TUNE.look = keepLook;
     restoreGlobals();
-    delete msgs.push;
+    delete logMessages.push;
     Math.random = keep.random;
     setSoundRand(keep.sound);
-    const boxes = { here, adv, player, ui, vfx, fight, SND, gear, gfx, saved, hudInfo };
+    const boxes = { currentLocation, adventure, player, ui, vfx, fight, soundState, gear, graphics, saved, hudInfo };
     for (const [k, obj] of Object.entries(boxes)) {
       for (const f of Object.keys(obj)) if (!(f in keep[k])) delete obj[f];
       Object.assign(obj, keep[k]);
     }
     blaze.fire = keep.fire;
-    clock.time = keep.time;
+    clock.gameTimeSeconds = keep.time;
     for (const k of ['lord', 'X']) {
-      if (keep[k]) MTYPES[k] = keep[k];
-      else delete MTYPES[k];
+      if (keep[k]) MONSTER_TYPES[k] = keep[k];
+      else delete MONSTER_TYPES[k];
     }
-    placeMem.clear();
-    for (const [k, v] of keep.place) placeMem.set(k, v);
-    msgs.length = 0;
-    msgs.push(...keep.msgs);
+    explorationByPlace.clear();
+    for (const [k, v] of keep.place) explorationByPlace.set(k, v);
+    logMessages.length = 0;
+    logMessages.push(...keep.msgs);
     for (const [k, fs] of keptTypes)
       for (const [f, d] of fs) {
-        if (d) Object.defineProperty(MTYPES[k], f, d);
-        else delete MTYPES[k][f];
+        if (d) Object.defineProperty(MONSTER_TYPES[k], f, d);
+        else delete MONSTER_TYPES[k][f];
       }
   }
   return out;
 }
 
-/** 記録を1つの文字列にする（panels.test.mjs が指紋を取る） */
 export const panelText = (all) =>
   all.map((c) => JSON.stringify({ seed: c.seed, place: c.place, calls: c.calls, timers: c.timers })).join('\n');

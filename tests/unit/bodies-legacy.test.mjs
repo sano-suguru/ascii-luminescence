@@ -1,13 +1,9 @@
-// 生き物の形（src/lib/bodies/build.ts）・まわりの飾りと王の影の変身（auras.ts）・図鑑の見本の獣（lords.ts の beastSamples）・
-// 忘れられた獣の記録（save.ts）の単体テスト。
-// 形と飾りは、たくさんの場合で呼んで、止まらず中身を通るかを見る（見た目の良し悪しは、図鑑と画面写真で目で見る）。
-// 指紋は、忘れられた獣の記録（保存の中身）が、思わず変わっていないかだけを見る。
-// テストを .mjs で書くのは、偽の画面の部品・偽の Web Audio・偽の localStorage を、本物の型に合わせられないため。
+// 姿の調整で回帰判定が変わらないように、指紋は忘れられた獣の保存だけに使う。
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as AURAS from '../../src/lib/bodies/auras.ts';
 import * as BUILD from '../../src/lib/bodies/build.ts';
 import { beastSamples } from '../../src/lib/bodies/lords.ts';
-import { MTYPES } from '../../src/lib/creatures.ts';
+import { MONSTER_TYPES } from '../../src/lib/creatures.ts';
 import { markHeight } from '../../src/lib/hud.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 import * as SAVE from '../../src/lib/save.ts';
@@ -25,13 +21,13 @@ const fp = (s) => [fnv(s), s.length];
 const FIELDS = ['look', 'form', 'trail', 'col', 'lcol'];
 let kept = [];
 beforeAll(() => {
-  kept = Object.entries(MTYPES).map(([k, t]) => [k, FIELDS.map((f) => [f, Object.getOwnPropertyDescriptor(t, f)])]);
+  kept = Object.entries(MONSTER_TYPES).map(([k, t]) => [k, FIELDS.map((f) => [f, Object.getOwnPropertyDescriptor(t, f)])]);
   BUILD.addLooks();
 });
 afterAll(() => {
   for (const [k, fields] of kept)
     for (const [f, d] of fields) {
-      const t = MTYPES[k];
+      const t = MONSTER_TYPES[k];
       if (!t) continue;
       if (d) Object.defineProperty(t, f, d);
       else Reflect.deleteProperty(t, f);
@@ -40,7 +36,7 @@ afterAll(() => {
 
 describe('たくさんの場合', () => {
   it('表に書き足した機械の形', () => {
-    const robots = ['Rc', 'Re', 'Rw'].map((k) => MTYPES[k]?.form);
+    const robots = ['Rc', 'Re', 'Rw'].map((k) => MONSTER_TYPES[k]?.form);
     expect(robots).toEqual(['cleaner', 'repairer', 'watcher']);
   });
   it('見た目の特徴を直接足す（人型の7つの見た目の枝は、buildForm からは通らない）', () => {
@@ -118,7 +114,7 @@ describe('頭の上の印', () => {
       bad = [];
     let n = 0;
     try {
-      for (const [k, ty] of Object.entries(MTYPES)) {
+      for (const [k, ty] of Object.entries(MONSTER_TYPES)) {
         if (!ty.col || ty.dummy || ty.boss || ty.beast || ty.peaceful || ty.invisible || WATER.has(ty.form)) continue;
         Math.random = mulberry32(1);
         const top = Math.max(...BUILD.buildForm(ty).map((p) => p.y)) * ty.scale,
@@ -130,14 +126,13 @@ describe('頭の上の印', () => {
       Math.random = random;
     }
     expect(n).toBeGreaterThan(25);
-    // MARK_H は見た目（look）と形（form）の行を1つの表に持つので、同じ名前の見た目と形があると、見た目の行が形の行を隠す
-    const forms = new Set(Object.values(MTYPES).map((t) => t.form));
+    // 印の高さは見た目と形で同じ表を引くため、名前が衝突すると形の設定が隠れる。
+    const forms = new Set(Object.values(MONSTER_TYPES).map((t) => t.form));
     expect(
-      Object.values(MTYPES)
+      Object.values(MONSTER_TYPES)
         .filter((t) => t.look && t.look !== t.form && forms.has(t.look))
         .map((t) => t.look),
     ).toEqual([]);
-    // 外れた種類は、src/lib/hud.ts の MARK_H に、その形（form）か見た目（look）の行を足すか直す
     expect(bad).toEqual([]);
   });
 });

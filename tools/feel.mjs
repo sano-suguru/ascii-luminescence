@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// 手触りの試し打ち：人の指の動きを真似た自動の操作に、指の操作（src/lib/touchpad.ts）で課題をやらせ、設定ごとの成績を比べる。
+// 手触りの試し打ち：人の指の動きを真似た自動の操作に、指の操作で課題をやらせ、設定ごとの成績を比べる。
 // テスト版を組み立てて、テスト用モードで、claude.ai のアプリの中で測った本物の大きさ（750×312）のスマホの真似で走らせる。CI には入れない。
 // 出る数は「この設定はあの設定より合わせやすい」という比べ合いにだけ使う（指のくせは下の HAND に置いた仮の値で、本当の人の指とは違う）。
 //   node tools/feel.mjs                 狙う（見回す速さを3通り）と歩く（8方向とアナログ）
 //   node tools/feel.mjs aim             狙うだけ（walk で歩くだけ）
 //   --look 0.003,0.005,0.008           比べる見回す速さ（指が1px動くと何ラジアン回るか）
-//   --win 2.5,8.9                      狙う課題の、合わせる幅（± 度。既定 2.5）。照準の助け（src/lib/aim.ts の aimTarget）が効く角度を比べる時に
+//   --win 2.5,8.9                      狙う課題の、合わせる幅（± 度。既定 2.5）。照準の助けが効く角度を比べる時に
 //   --trials <数>                      狙う課題の回数（既定 20）。歩く課題の道の数は --routes（既定 4）
 // 結果は表で出し、tests/out/feel/summary.json にも書く。
 //
@@ -230,7 +230,7 @@ await withBrowser(async ({ browser, base }) => {
               l = Math.hypot(ix, iz) || 1,
               sy0 = Math.sin(s.yaw),
               cy0 = Math.cos(s.yaw);
-            // 世界の向き → スティックの前後と左右（src/lib/player.ts の ix = -sin·fw + cos·st、iz = -cos·fw - sin·st を解く）
+            // 世界の向き → スティックの前後と左右（ix = -sin·fw + cos·st、iz = -cos·fw - sin·st を解く）
             const fw = -(sy0 * ix + cy0 * iz) / l,
               stv = (cy0 * ix - sy0 * iz) / l,
               a = Math.atan2(stv, fw) + (gauss(r, [0, HAND.stickAng]) * Math.PI) / 180,

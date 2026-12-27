@@ -1,8 +1,7 @@
-// オンラインの API（worker/index.ts）と、送る物・届く物の確かめ（src/lib/wire.ts）。データベースは tests/d1.mjs（Node の SQLite）。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import app from '../../worker/index.ts';
 import { interAt } from '../../src/lib/levels.ts';
-import { adv } from '../../src/lib/state.ts';
+import { adventure } from '../../src/lib/state.ts';
 import { SPECIALS, branchAtDepth } from '../../src/lib/strata.ts';
 import { BRANCHES, FINAL_DEPTH, REALMS } from '../../src/lib/world.ts';
 import {
@@ -104,10 +103,10 @@ describe('送られた物の確かめ', () => {
   it('場所の名前は、ゲームで行ける所と同じ（特別な階と支道の深さは、探索のシードで変わる）', () => {
     const go = new Set();
     for (let s = 0; s < 400; s++) {
-      adv.runSeed = weekSeed(W + s);
+      adventure.runSeed = weekSeed(W + s);
       for (const k in SPECIALS) go.add(`d${interAt(k)}.${k}`);
       for (let d = 1; d <= FINAL_DEPTH; d++) {
-        const b = branchAtDepth(d, adv.runSeed);
+        const b = branchAtDepth(d, adventure.runSeed);
         if (b) for (let l = 1; l <= BRANCHES[b].len; l++) go.add(`d${d}.${b}${l}`);
       }
       // 伝説の物を取り残した支道は、最深部の手前に、口がもう一度開く

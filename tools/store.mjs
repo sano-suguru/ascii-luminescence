@@ -1,7 +1,4 @@
-// ストアに載せる絵を作る：node tools/store.mjs（store/ に置き、git に入れる。何をどこに載せるかは docs/STORE.md）
-//   store/screenshots/{ja,en}/ … 遊ぶ画面の写真（1920×1080）
-//   store/art/ … 題名の絵一式（題名のほかの文は載せない。Steam の決まり）
-// 台本は tools/pv/shots.mjs。--art を付けると、撮り直さずに、前に撮った物（tests/out/pv/stills/ と stills-en/）から store/ の全部を作り直す。
+// 掲載先は docs/STORE.md。--art なら撮り直さずに以前の静止画を使える。
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

@@ -1,14 +1,9 @@
-// 診断の記録：claude.ai の Artifact の中で、持ち主が開いた時だけ、端末・速さ・できごと・場面が切り替わる時の処理にかかった時間（src/lib/took.ts）・遅いフレーム・エラーを
-// Artifact のデータベース（db の機能）に書く。
-// Claude が ArtifactData の道具で読んで、本物の端末での様子を確かめるため（スマホ対応の間）。
-// window.claude.use が無い所（ふつうの公開用の版・テスト）や、持ち主でない人が開いた時は、何もしない。乱数は使わない（ゲームの動きを変えない）。
-// 記録は、開くたびに1件（diag/<開いた時刻>）。書き込みは、変わった時だけ、10秒に1回まで（ページを離れる時と、自動で試し終えた時も1回）。
-// 公開する時は、capabilities に db（diag は持ち主だけが読み書き）と user を渡す（docs/OPERATIONS.md の「Artifact に公開する」）。
+// Artifact の診断記録は持ち主だけが読み書きできるようにする。
 import { nth } from './array.ts';
 import { soundStats, sndState } from './audio.ts';
 import { autoSt } from './auto.ts';
 import { placeKey } from './levels.ts';
-import { adv, fight, gear, ui } from './state.ts';
+import { adventure, fight, gear, ui } from './state.ts';
 import { setTookSink } from './took.ts';
 
 interface ClaudeLike {
@@ -35,7 +30,6 @@ const SLOW_MS = 100;
 /** 速さをまとめる間（ミリ秒）と、書き込みの間 */
 const SPAN = 10_000;
 
-/** 自動で試した記録（src/lib/auto.ts。欄 auto に書く） */
 const autoRec = (): Record<string, unknown> => ({
   laps: autoSt.laps,
   quick: autoSt.quick,
@@ -61,7 +55,7 @@ function errText(e: unknown): string {
 
 /** 今の場所（タイトル・探索中・止まっている・死んだ） */
 const phase = (): string =>
-  !ui.started ? 'title' : adv.dead ? 'dead' : ui.menuOpen || ui.invOpen || ui.altarOpen || ui.lvlOpen ? 'paused' : 'play';
+  !ui.started ? 'title' : adventure.dead ? 'dead' : ui.menuOpen || ui.invOpen || ui.altarOpen || ui.lvlOpen ? 'paused' : 'play';
 
 /** 端末のこと（開いた時と、画面の大きさが変わった時） */
 function device(): Record<string, unknown> {
@@ -94,7 +88,7 @@ export async function initDiag(onOwner: () => void): Promise<void> {
   if (!isUser(user) || !(await user.isOwner())) return;
   const db = await c.use('db');
   if (!isDb(db)) return;
-  // 記録が書けるので、タイトルに［開発用モード］と［自動で試す］を出す（タイトルを描き直すのは、呼んだ src/lib/input.ts の initInput が渡す redrawIntroLater）
+  // 記録が書けるので、タイトルに［開発用モード］と［自動で試す］を出す（タイトルを描き直すのは、呼んだ initInput が渡す redrawIntroLater）
   ui.owner = true;
   try {
     onOwner();
@@ -106,10 +100,10 @@ export async function initDiag(onOwner: () => void): Promise<void> {
     since = (): number => Math.round((Date.now() - t0) / 100) / 10;
   const doc = db.collection('diag').doc(new Date(t0).toISOString().replace(/[:.]/g, '-'));
   type Row = Record<string, unknown>;
-  // took：場面が切り替わる時の処理にかかった時間（src/lib/took.ts）。slow：SLOW_MS より長くかかった1フレーム。
+  // took：場面が切り替わる時の処理にかかった時間。slow：SLOW_MS より長くかかった1フレーム。
   // どちらも、できごとの一覧とは別に持つ（できごとは押すたびに増え、すぐ押し出されるため）
   // menu：メニューの項目を押した（項目 k・その前に押した項目 prev と、それからの秒 dt。メニューを開いて初めての1回は prev も dt も null）。
-  // 押し間違いの目安を見るため（tools/diag-report.mjs が、すぐ押し直した回数を数える）。人の指の事件（isTrusted）だけ
+  // 間を置かずに押し直した回数を誤操作の目安にする。合成イベントは除く。
   const rec: { t0: string; device: Row; fps: Row[]; events: Row[]; errors: Row[]; took: Row[]; slow: Row[]; menu: Row[] } = {
     t0: new Date(t0).toISOString(),
     device: device(),
@@ -175,7 +169,7 @@ export async function initDiag(onOwner: () => void): Promise<void> {
   const flags = (): Record<string, unknown> => ({
     touch: ui.touch,
     started: ui.started,
-    dead: adv.dead,
+    dead: adventure.dead,
     menu: ui.menuOpen,
     pack: ui.invOpen,
     altar: ui.altarOpen,
@@ -184,7 +178,7 @@ export async function initDiag(onOwner: () => void): Promise<void> {
     cast: gear.castSt?.h ?? '',
     projs: fight.projs.length > 0,
     audio: sndState(),
-    // 自動で試している段（src/lib/auto.ts。遅いフレームの「近く」に段の名前が出る）
+    // 遅いフレームを自動操作のどの段階で記録したか識別する。
     ...(autoSt.on ? { auto: autoSt.step } : {}),
   });
   let last = flags();
@@ -269,7 +263,7 @@ export async function initDiag(onOwner: () => void): Promise<void> {
         place: ui.started && !ui.gallery ? placeKey() : null,
         avg: Math.round((frames * 10_000) / (now - from)) / 10,
         min: worst > 0 ? Math.round(10_000 / worst) / 10 : null,
-        // 音切れを測る数（src/lib/audio.ts の soundStats。数は記録を始めてからの合計。音の部品が無ければ null）
+        // 音切れを測る数（soundStats。数は記録を始めてからの合計。音の部品が無ければ null）
         snd: soundStats(),
       });
       frames = 0;

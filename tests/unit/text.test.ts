@@ -1,4 +1,3 @@
-// src/lib/text.ts の単体テスト（パネルの文字の幅と枠）。本物のフォントで測った幅は tests/panels.mjs が確かめる
 import { describe, expect, it } from 'vitest';
 import { boxText, padTo, visW, wrapPlain } from '../../src/lib/text.ts';
 

@@ -1,30 +1,39 @@
-// 状態の表示と、まわりへの気配（placeLabel・showHint・isPaused・updateSearch も）。状態の入れ物 here・player・adv・ui・stealth・lantern・hudInfo・vfx・clock・keys・saved（魔導書）に頼り、画面の #status・#help・#hint に書く。
-// 状態の表示（体力・経験・場所・明るさ・伝説の物・見つかっているか・速さ）、明るさと気配の範囲、年代記・操作の案内・魔導書、表示の量、
-// 生き物に見つかった時と物音、立ち止まって辺りを調べる、生き物の頭の上の印（世界の中に文字を置く）
-import { lookup, must, nth } from './array.ts';
+import { lookup, nth } from './array.ts';
 import { sAlarm, sAlert, sChime, sHowl, sRoar, soundStats } from './audio.ts';
 import { cssOf } from './color.ts';
-import { G } from './glyphs.ts';
-import { bodyN } from './gear.ts';
+import { glyphIndex } from './glyphs.ts';
+import { equippedCharmCount } from './gear.ts';
 import { LIGHT_COLS, LIGHT_NAMES, markHeight } from './hud.ts';
 import { say, sayTitle } from './lang.ts';
 import { legendLine } from './legend.ts';
 import { cellLight } from './lightmap.ts';
 import { msg } from './log.ts';
-import { mname } from './names.ts';
-import { dyn } from './particles.ts';
+import { monsterName } from './names.ts';
+import { addDynamicGlyph } from './particles.ts';
 import { padKey } from './padset.ts';
 import { expNeed } from './progress.ts';
 import { clamp } from './rng.ts';
 import { REACT } from './runes.ts';
-import { type Mob, type Monster, adv, clock, here, hudInfo, keys, lantern, player, saved, stealth, ui, vfx } from './state.ts';
+import {
+  currentLevel,
+  type Mob,
+  type Monster,
+  adventure,
+  clock,
+  currentLocation,
+  hudInfo,
+  keys,
+  lantern,
+  player,
+  saved,
+  stealth,
+  ui,
+  vfx,
+} from './state.ts';
 import { SPECIALS } from './strata.ts';
 import { boxText, visW } from './text.ts';
 import { trialOn } from './unlocks.ts';
-import { BRANCHES, CELL, MH, MW, REALMS, TW, TX, cpos } from './world.ts';
-
-/** 今の階 */
-const level = () => must(here.D, '今の階 here.D');
+import { BRANCHES, CELL, MAP_HEIGHT, MAP_WIDTH, REALMS, TILE_WALL, TILE_CRYSTAL, cellCenter } from './world.ts';
 
 /** 止まっているか（装備の画面・メニュー・F2 の画面・祭壇の画面・レベルアップの画面のどれかが開いている） */
 export const isPaused = (): boolean =>
@@ -34,13 +43,14 @@ export const isPaused = (): boolean =>
   ui.altarOpen ||
   ui.lvlOpen ||
   // 縦向きで止めるのは、生きて探索している間だけ（結果の画面では横にする案内が隠れるので、止めると［新しい探索へ］の後に黙って固まる）
-  (ui.portrait && ui.started && !adv.dead);
+  (ui.portrait && ui.started && !adventure.dead);
 /** 今いる場所の名前（特別な階・異界・支道とその階、ふつうの階は深さ） */
 export function placeLabel(): string {
-  if (here.inter) return sayTitle(lookup(SPECIALS, here.inter.key).name);
-  if (here.realm) return sayTitle(lookup(REALMS, here.realm.key).name);
-  if (here.branch) return `${sayTitle(lookup(BRANCHES, here.branch.key).name)} ${here.branch.lvl}/${here.branch.len}`;
-  return String(here.depth);
+  if (currentLocation.inter) return sayTitle(lookup(SPECIALS, currentLocation.inter.key).name);
+  if (currentLocation.realm) return sayTitle(lookup(REALMS, currentLocation.realm.key).name);
+  if (currentLocation.branch)
+    return `${sayTitle(lookup(BRANCHES, currentLocation.branch.key).name)} ${currentLocation.branch.lvl}/${currentLocation.branch.len}`;
+  return String(currentLocation.depth);
 }
 /** 画面の下の一言（同じなら書き直さない）。出した番号を返す（呼ぶたびに増える。clearHint に渡す） */
 export function showHint(h: string): number {
@@ -68,7 +78,7 @@ export function flashHint(h: string, ms: number): void {
 export function updateStealth(dt: number): void {
   const l = cellLight(player.x, player.z);
   let L = 0.3 * nth(l, 0) + 0.55 * nth(l, 1) + 0.15 * nth(l, 2);
-  for (const m of here.monsters) {
+  for (const m of currentLocation.monsters) {
     if (m.ty.light > 0 && !m.ty.invisible && m.down === undefined && (m.ty.form !== 'eel' || (m.surf ?? NaN) > 0)) {
       const d = Math.hypot(m.x - player.x, m.z - player.z);
       if (d < m.ty.light) L += (1 - d / m.ty.light) ** 2 * 0.6;
@@ -83,11 +93,11 @@ export function updateStealth(dt: number): void {
     nth([4.5, 8, 14], stealth.level) *
     (stealth.sneak ? 0.6 : 1) *
     (running ? 1.6 : moving ? 1 : 0.75) *
-    Math.max(0.4, 1 - 0.25 * bodyN('hush')) *
+    Math.max(0.4, 1 - 0.25 * equippedCharmCount('hush')) *
     (trialOn('dusk') ? 0.7 : 1);
   lantern.r += ((stealth.sneak ? 3.4 : 8.2) * (trialOn('dusk') ? 0.6 : 1) - lantern.r) * Math.min(1, dt * 3);
   lantern.k += ((stealth.sneak ? 0.35 : 1) - lantern.k) * Math.min(1, dt * 3);
-  const seen = here.monsters.some((m) => m.noticed && !m.dead && Math.hypot(m.x - player.x, m.z - player.z) < 26);
+  const seen = currentLocation.monsters.some((m) => m.noticed && !m.dead && Math.hypot(m.x - player.x, m.z - player.z) < 26);
   const key = stealth.level + '|' + stealth.sneak + '|' + seen;
   stealth.seen = seen;
   if (key !== stealth.hudKey) {
@@ -98,7 +108,7 @@ export function updateStealth(dt: number): void {
 /** 状態の表示：体力（取り戻せる体力も）・経験とレベル・場所・明るさの段・伝説の物・見つかっているか・速さ（速さの表示がオンの時） */
 export function renderStatus(): void {
   const el = document.getElementById('status');
-  if (!el || !here.D) return;
+  if (!el || !currentLocation.level) return;
   const lv = stealth.level,
     lc = LIGHT_COLS[lv];
   const meter = ['.', ':', '*']
@@ -107,13 +117,13 @@ export function renderStatus(): void {
   let l4 = '';
   if (stealth.seen) l4 += say('<span class="glow" style="color:#ff6a4a">!</span> <span class="lab">見つかっている</span>');
   const hp = player.hp || 0,
-    hpR = clamp(hp / adv.PLAYER_MAX, 0, 1),
+    hpR = clamp(hp / adventure.maxHp, 0, 1),
     hpN = Math.round(hpR * 20),
-    rlN = Math.max(0, Math.min(20 - hpN, Math.round(clamp((hp + (player.rally || 0)) / adv.PLAYER_MAX, 0, 1) * 20) - hpN)),
+    rlN = Math.max(0, Math.min(20 - hpN, Math.round(clamp((hp + (player.rally || 0)) / adventure.maxHp, 0, 1) * 20) - hpN)),
     hpC = vfx.hpFlash > 0 ? '#fff0d8' : hpR > 0.5 ? '#ff8a7a' : hpR > 0.25 ? '#ffb05a' : '#ff4a3a';
-  const hpLine = say`<span class="glow" style="color:${hpC}">${'#'.repeat(hpN)}</span><span style="color:#d9874a">${'='.repeat(rlN)}</span><span class="dim">${'.'.repeat(20 - hpN - rlN)}</span>  <span class="lab">体力 ${Math.ceil(hp)}/${adv.PLAYER_MAX}</span>`;
-  const xf = Math.round(clamp(adv.lvl.exp / expNeed(adv.lvl.n), 0, 1) * 20),
-    xpLine = `<span style="color:#c8b6ff">${'-'.repeat(xf)}</span><span class="dim">${'.'.repeat(20 - xf)}</span>  <span class="lab">Lv${adv.lvl.n}</span>`;
+  const hpLine = say`<span class="glow" style="color:${hpC}">${'#'.repeat(hpN)}</span><span style="color:#d9874a">${'='.repeat(rlN)}</span><span class="dim">${'.'.repeat(20 - hpN - rlN)}</span>  <span class="lab">体力 ${Math.ceil(hp)}/${adventure.maxHp}</span>`;
+  const xf = Math.round(clamp(adventure.progress.exp / expNeed(adventure.progress.n), 0, 1) * 20),
+    xpLine = `<span style="color:#c8b6ff">${'-'.repeat(xf)}</span><span class="dim">${'.'.repeat(20 - xf)}</span>  <span class="lab">Lv${adventure.progress.n}</span>`;
   el.innerHTML =
     hpLine +
     '\n' +
@@ -122,7 +132,7 @@ export function renderStatus(): void {
     (ui.started ? '\n' + legendLine() : '') +
     (l4 ? '\n' + l4 : '') +
     (ui.perfOn
-      ? say`\n<span class="lab">${hudInfo.pfFps} fps   文字 ${(hudInfo.glyphCount / 10000).toFixed(1)}万   描画 ${(hudInfo.chunksDrawn / 10000).toFixed(1)}万   生き物 ${here.monsters.length}</span>` +
+      ? say`\n<span class="lab">${hudInfo.fps} fps   文字 ${(hudInfo.glyphCount / 10000).toFixed(1)}万   描画 ${(hudInfo.chunksDrawn / 10000).toFixed(1)}万   生き物 ${currentLocation.monsters.length}</span>` +
         sndLine()
       : '');
 }
@@ -136,7 +146,7 @@ function sndLine(): string {
 const f = (t: string): string => `<span class="f">${t}</span>`;
 /** 年代記の枠の行（この探索の文明と、王たちの出来事。年代記が無ければ空）。案内の欄 #help と、メニューの中に出す */
 export function chronRows(): string[] {
-  const H = adv.HIST;
+  const H = adventure.history;
   if (!H) return [];
   const lines = [f(say`+-- 年代記 ── ${H.civ.name}（${H.civ.ep}）`)];
   H.events.forEach((e) => {
@@ -150,12 +160,12 @@ export function chronRows(): string[] {
 /** 年代記を、案内の欄 #help に書く */
 export function renderChron(): void {
   const el = document.getElementById('help');
-  if (!el || !adv.HIST) return;
+  if (!el || !adventure.history) return;
   el.innerHTML = boxText(chronRows());
 }
 /**
  * 操作の案内の枠の行（操作と、今の深さ・場所・見たマスの割合・シード）。案内の欄 #help と、メニューの中に出す。
- * 指とパッドで遊んでいる時は、それぞれの操作（src/lib/touchpad.ts・gamepad.ts）の説明にする
+ * 操作案内は最後に使った入力機器に合わせる。
  */
 export function helpRows(): string[] {
   const K = (t: string): string => `<b>${t}</b>${' '.repeat(Math.max(1, 15 - visW(t)))}`;
@@ -199,15 +209,15 @@ export function helpRows(): string[] {
     ...keysRows,
     say`${f('|')} 立ち止まると、辺りを自動で調べる`,
     f('|'),
-    say`${f('|')} 深度 ${here.depth}${here.branch || here.realm ? say`（${placeLabel()}）` : ''}    地図 ${hudInfo.explored}%`,
-    say`${f('|')} シード ${adv.runSeed}`,
+    say`${f('|')} 深度 ${currentLocation.depth}${currentLocation.branch || currentLocation.realm ? say`（${placeLabel()}）` : ''}    地図 ${hudInfo.explored}%`,
+    say`${f('|')} シード ${adventure.runSeed}`,
     f('+------------------------------'),
   ];
 }
 /** 操作の案内を、案内の欄 #help に書く */
 export function renderHelp(): void {
   const el = document.getElementById('help');
-  if (!el || !here.D) return;
+  if (!el || !currentLocation.level) return;
   el.innerHTML = boxText(helpRows());
 }
 /** 操作の案内を出す・消す（年代記は閉じる） */
@@ -224,7 +234,7 @@ export function bookRows(): string[] {
   return [
     f(say('+-- 魔導書 ── 見つけた反応')),
     ...Object.entries(REACT).map(([k, r]) =>
-      saved.BOOK.has(k)
+      saved.knownReactions.has(k)
         ? `${f('|')} <b>${say(r.name)}</b>  <span class="lab">${say(r.pair)}</span>\n${f('|')}   ${say(r.desc)}`
         : say`${f('|')} <span class="dim">？？？　まだ見ていない</span>`,
     ),
@@ -252,8 +262,8 @@ export function onNoticed(m: Mob): void {
     m.alarmed = true;
     sAlarm(m.x, m.z);
     vfx.shake = Math.max(vfx.shake, 0.15);
-    msg(say`<b style="color:${cssOf(m.ty.col)}">R</b>${mname(m)}が赤い光を明滅させ、警報を鳴らした！`);
-    for (const o of here.monsters) {
+    msg(say`<b style="color:${cssOf(m.ty.col)}">R</b>${monsterName(m)}が赤い光を明滅させ、警報を鳴らした！`);
+    for (const o of currentLocation.monsters) {
       if (o === m || o.ty.critter || o.dead) continue;
       if (Math.hypot(o.x - m.x, o.z - m.z) < 22) {
         o.sleep = false;
@@ -262,10 +272,10 @@ export function onNoticed(m: Mob): void {
     }
   }
   if (m.ty.snap && !m.howled) {
-    for (const o of here.monsters) if (o.ty.snap) o.howled = true;
+    for (const o of currentLocation.monsters) if (o.ty.snap) o.howled = true;
     sHowl(m.x, m.z);
-    msg(say`<b style="color:${cssOf(m.ty.col)}">s</b>${mname(m)}が遠吠えを上げた。野営地じゅうが、こちらを向く。`);
-    for (const o of here.monsters) {
+    msg(say`<b style="color:${cssOf(m.ty.col)}">s</b>${monsterName(m)}が遠吠えを上げた。野営地じゅうが、こちらを向く。`);
+    for (const o of currentLocation.monsters) {
       if (!o.ty.snap || o === m) continue;
       if (Math.hypot(o.x - m.x, o.z - m.z) < 30) {
         o.sleep = false;
@@ -274,7 +284,7 @@ export function onNoticed(m: Mob): void {
     }
   }
   if (m.ty.hound && !m.howled) {
-    for (const o of here.monsters) if (o.g === m.g) o.howled = true;
+    for (const o of currentLocation.monsters) if (o.g === m.g) o.howled = true;
     sHowl(m.x, m.z);
   }
   if (m.ty.beast && !m.woke) {
@@ -284,28 +294,28 @@ export function onNoticed(m: Mob): void {
     m.aware = 1.25;
     vfx.shake = Math.max(vfx.shake, 0.6);
     sRoar();
-    msg(say`<b style="color:${cssOf(m.ty.col)}">X</b>${mname(m)}が目を覚まし、こちらを見た。`);
+    msg(say`<b style="color:${cssOf(m.ty.col)}">X</b>${monsterName(m)}が目を覚まし、こちらを見た。`);
     msg(say`<b style="color:${cssOf(m.ty.col)}">X</b>──年代記に記された、あの獣だ。${String(m.ty.lore)}`);
     return;
   }
   const g = m.g ?? NaN,
-    grp = g >= 0 ? here.monsters.filter((o) => o.g === m.g) : [m];
+    grp = g >= 0 ? currentLocation.monsters.filter((o) => o.g === m.g) : [m];
   for (const o of grp) {
     o.noticed = true;
     o.sleep = false;
     o.aware = Math.max(o.aware ?? NaN, 1);
     o.mark = 0;
   }
-  const k = g >= 0 ? 'g' + g : 'm' + here.monsters.indexOf(m);
-  if (clock.time - (ui.noticeMsgT[k] || -99) > 12) {
-    ui.noticeMsgT[k] = clock.time;
-    msg(say`<b style="color:#ff6a4a">!</b>${mname(m)}${grp.length > 1 ? 'の群れ' : ''}があなたに気づいた！`);
+  const k = g >= 0 ? 'g' + g : 'm' + currentLocation.monsters.indexOf(m);
+  if (clock.gameTimeSeconds - (ui.noticeMsgT[k] || -99) > 12) {
+    ui.noticeMsgT[k] = clock.gameTimeSeconds;
+    msg(say`<b style="color:#ff6a4a">!</b>${monsterName(m)}${grp.length > 1 ? 'の群れ' : ''}があなたに気づいた！`);
     sAlert(m.x, m.z);
   }
 }
 /** 物音（x・z から r まで。近いほど、生き物の気づく度合いを amt まで上げる。0.35 を超えた眠っている生き物は起きる） */
 export function makeNoise(x: number, z: number, r: number, amt: number): void {
-  for (const m of here.monsters) {
+  for (const m of currentLocation.monsters) {
     const d = Math.hypot(m.x - x, m.z - z);
     if (d > r) continue;
     m.aware = Math.min(1.25, (m.aware ?? NaN) + amt * (1 - d / r));
@@ -319,9 +329,9 @@ export function makeNoise(x: number, z: number, r: number, amt: number): void {
 export const flyOpen = (x: number, z: number): boolean => {
   const cx = Math.floor(x / CELL),
     cz = Math.floor(z / CELL);
-  if (cx < 0 || cz < 0 || cx >= MW || cz >= MH) return false;
-  const tt = level().tile[cz * MW + cx];
-  return tt !== TW && tt !== TX;
+  if (cx < 0 || cz < 0 || cx >= MAP_WIDTH || cz >= MAP_HEIGHT) return false;
+  const tt = currentLevel().tile[cz * MAP_WIDTH + cx];
+  return tt !== TILE_WALL && tt !== TILE_CRYSTAL;
 };
 /**
  * 立ち止まって辺りを調べる：1.5秒立ち止まると、そのマスで一度だけ、近くの隠された罠（4.5マス）と、化けた生き物（9）を見つける。
@@ -329,7 +339,7 @@ export const flyOpen = (x: number, z: number): boolean => {
  */
 export function updateSearch(dt: number): void {
   const still = Math.hypot(player.vx, player.vz) < 0.3,
-    pc = Math.floor(player.z / CELL) * MW + Math.floor(player.x / CELL);
+    pc = Math.floor(player.z / CELL) * MAP_WIDTH + Math.floor(player.x / CELL);
   if (!still) {
     player.stillT = 0;
     return;
@@ -338,16 +348,16 @@ export function updateSearch(dt: number): void {
   if (player.stillT < 1.5 || player.searchedAt === pc) return;
   player.searchedAt = pc;
   let found = 0;
-  for (const tr of level().traps || []) {
+  for (const tr of currentLevel().traps || []) {
     if (!tr.hidden) continue;
-    const [x, z] = cpos(tr.i);
+    const [x, z] = cellCenter(tr.i);
     if (Math.hypot(x - player.x, z - player.z) < CELL * 4.5) {
       tr.hidden = false;
       found++;
     }
   }
   let mim = 0;
-  for (const m of here.monsters) {
+  for (const m of currentLocation.monsters) {
     if (m.hidden && Math.hypot(m.x - player.x, m.z - player.z) < 9) {
       m.revealNow = true;
       mim++;
@@ -375,11 +385,11 @@ export function drawMark(m: Monster, t: number, dp: number): void {
   if (m.sleep) {
     for (let k = 0; k < 2; k++) {
       const q = (t * 0.45 + k * 0.5) % 1;
-      dyn(
+      addDynamicGlyph(
         m.x + q * 0.25,
         y + q * 0.45,
         m.z,
-        G('z'),
+        glyphIndex('z'),
         (0.16 + 0.1 * (1 - q)) * (k ? 0.8 : 1) * big,
         0.55 * (1 - q) * near,
         0.6 * (1 - q) * near,
@@ -388,8 +398,8 @@ export function drawMark(m: Monster, t: number, dp: number): void {
     }
   } else if (m.noticed) {
     const pop = 1 + Math.max(0, 1 - m.mark * 3) * 0.6;
-    dyn(m.x, y + Math.sin(t * 6) * 0.03, m.z, G('!'), 0.36 * pop * big, 2.4 * near, 0.55 * near, 0.3 * near);
+    addDynamicGlyph(m.x, y + Math.sin(t * 6) * 0.03, m.z, glyphIndex('!'), 0.36 * pop * big, 2.4 * near, 0.55 * near, 0.3 * near);
   } else if ((m.aware ?? NaN) > 0.35) {
-    dyn(m.x, y + Math.sin(t * 3) * 0.04, m.z, G('?'), 0.32 * big, 2.0 * near, 1.7 * near, 0.5 * near);
+    addDynamicGlyph(m.x, y + Math.sin(t * 3) * 0.04, m.z, glyphIndex('?'), 0.32 * big, 2.0 * near, 1.7 * near, 0.5 * near);
   }
 }

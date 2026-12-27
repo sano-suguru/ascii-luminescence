@@ -1,12 +1,12 @@
 // 自動で遊ぶ役の頭（tools/play.mjs が、ページの中に入れて動かす。page.evaluate に渡すので、この関数の外の物は使えない）。
 // 知るのは __test.eyes・eyesMap が返す事（人が画面と音から分かる事）だけ。するのは、キー（歩く・走る・転がる・装備の画面）、見回す、左右の手のボタン、画面の選択肢のクリックだけ。
-// 腕前（SKILL）は人の遊び方のつもりの値で、難しさの調整のために変えない（docs/DESIGN.md 11章の「難しさの目標」）。
+// 難易度を比較できるよう、自動操作の腕前は固定する。
 // 遊ぶ役の乱数は自分の並び（シードと腕前から）なので、同じシード・腕前・武器なら、同じ周になる。
 /** @param {{ seed: number, skill: 'expert' | 'novice', weapon: string | null, maxMin: number }} opt */
 export function installBrain(opt) {
-  const T = window.__test,
-    { w: MW, cell: CELL } = T.eyesGrid,
-    DT = T.step;
+  const game = window.__test,
+    { w: mapWidth, cell: CELL } = game.eyesGrid,
+    stepSeconds = game.step;
   // 腕前：react 気づいてから動くまでの秒（実時間）・see 攻撃の溜めに気づく割合・turn 1秒に回れる角度・aim 狙いのずれ（ラジアン）・
   // keep 飛び道具で保つ間・think 選ぶ画面を読む秒・look 1つの階を見て回る長さの上限（秒）・hurry 体力がこれより減ると、回復を先にする
   const SKILL = {
@@ -24,9 +24,9 @@ export function installBrain(opt) {
   const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-9)) * Math.cos(6.283 * rnd());
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)),
     clamp = (v, a, b) => Math.max(a, Math.min(b, v)),
-    cx = (i) => ((i % MW) + 0.5) * CELL,
-    cz = (i) => (((i / MW) | 0) + 0.5) * CELL,
-    cellOf = (x, z) => Math.floor(z / CELL) * MW + Math.floor(x / CELL);
+    cx = (i) => ((i % mapWidth) + 0.5) * CELL,
+    cz = (i) => (((i / mapWidth) | 0) + 0.5) * CELL,
+    cellOf = (x, z) => Math.floor(z / CELL) * mapWidth + Math.floor(x / CELL);
 
   // ---- キーとボタン
   const down = new Set();
@@ -64,11 +64,11 @@ export function installBrain(opt) {
   };
 
   // ---- 覚えている事
-  let e = T.eyes(),
-    map = T.eyesMap(),
+  let e = game.eyes(),
+    map = game.eyesMap(),
     mapT = 0,
     tick = 0;
-  const now = () => tick * DT; // 遊ぶ人の実時間（秒）
+  const now = () => tick * stepSeconds; // 遊ぶ人の実時間（秒）
   const rec = {
     seed: opt.seed,
     skill: opt.skill,
@@ -160,15 +160,15 @@ export function installBrain(opt) {
       const [c, i] = pop();
       if (c > cost[i]) continue;
       if (i === to || (stop && i !== from && stop(i, c))) return { end: i, cost, prev };
-      const x = i % MW;
+      const x = i % mapWidth;
       for (const [dx, dz] of DIRS) {
-        if (x + dx < 0 || x + dx >= MW) continue;
-        const j = i + dx + dz * MW;
+        if (x + dx < 0 || x + dx >= mapWidth) continue;
+        const j = i + dx + dz * mapWidth;
         if (j < 0 || j >= map.length || !walkable(j)) continue;
-        const tight = dx && dz && (!open1(i + dx) || !open1(i + dz * MW));
+        const tight = dx && dz && (!open1(i + dx) || !open1(i + dz * mapWidth));
         // 角のすき間：置物どうしの間と、置物と壁の角の間は通れる（置物はマスの真ん中にあって細いので）。壁の角だけなら回り込む
         const a = i + dx,
-          b = i + dz * MW;
+          b = i + dz * mapWidth;
         if (tight && !(gap(a) && gap(b)) && map[a] !== 8 && map[b] !== 8) continue;
         if (map[j] === 6 && j !== to) continue;
         const add =
@@ -231,10 +231,10 @@ export function installBrain(opt) {
 
   // ---- 目を向ける
   const aimAt = (yaw, pitch, fast) => {
-    const mx = S.turn * DT * (fast ? 1 : 0.6),
+    const mx = S.turn * stepSeconds * (fast ? 1 : 0.6),
       dy = wrap(yaw - e.yaw),
       dp = pitch - e.pitch;
-    T.turn(clamp(dy * 0.5, -mx, mx), clamp(dp * 0.5, -mx, mx));
+    game.turn(clamp(dy * 0.5, -mx, mx), clamp(dp * 0.5, -mx, mx));
     return Math.hypot(dy, dp);
   };
   const yawTo = (x, z) => Math.atan2(-(x - e.x), -(z - e.z));
@@ -402,7 +402,7 @@ export function installBrain(opt) {
       }
       rec.picks.push(`装備:${r.type}`);
     }
-    tick += Math.round((S.think * 1.5) / DT); // 装備の画面を見ている時間
+    tick += Math.round((S.think * 1.5) / stepSeconds); // 装備の画面を見ている時間
     tap('Tab');
     return true;
   };
@@ -450,7 +450,7 @@ export function installBrain(opt) {
       place.hurt = Math.round(((place.hurt ?? 0) + lastHp - e.hp) * 10) / 10;
       if (lord) lord.hurt += lastHp - e.hp;
       if (opt.skill === 'expert' && (c === '爆発' || c === '炎'))
-        for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) hot.add(cells() + dx + dz * MW);
+        for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) hot.add(cells() + dx + dz * mapWidth);
     }
     lastHp = e.hp;
     // 主との戦い
@@ -476,7 +476,7 @@ export function installBrain(opt) {
       move = { x: e.x, z: e.z, t: now(), want: 0 };
       return;
     }
-    if (down.has('KeyW') || down.has('KeyA') || down.has('KeyS') || down.has('KeyD')) move.want += DT;
+    if (down.has('KeyW') || down.has('KeyA') || down.has('KeyS') || down.has('KeyD')) move.want += stepSeconds;
     if (move.want > 4) {
       rec.stuck.push({
         place: label(),
@@ -652,11 +652,11 @@ export function installBrain(opt) {
     return out;
   };
   const letGo = () => {
-    if (e.cast) T.release(e.cast.h);
+    if (e.cast) game.release(e.cast.h);
   };
   /** マス i から r マスの内に、code のマス（4 火・7 ガス）があるか */
   const near = (i, r, code) => {
-    for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) if (map[i + dx + dz * MW] === code) return true;
+    for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) if (map[i + dx + dz * mapWidth] === code) return true;
     return false;
   };
   /** 火の中にいたら、出る。慣れた人は、火のすぐ隣と、火の近くのガスからも離れる。動いたら true */
@@ -794,11 +794,11 @@ export function installBrain(opt) {
       tol = 0.05 + Math.atan2(0.45 * m.s, Math.max(1, d)) * (use.kind === 'melee' ? 1.4 : 0.8);
     if (e.cast) {
       if (e.cast.full && err < tol && e.cast.hold >= (use.hold ?? 0) && clearShot(m)) {
-        T.release(e.cast.h);
-      } else if (e.cast.full && e.cast.hold > 1.7) T.release(e.cast.h);
+        game.release(e.cast.h);
+      } else if (e.cast.full && e.cast.hold > 1.7) game.release(e.cast.h);
     } else if (ready && hand && err < tol * (use.kind === 'melee' ? 1 : 3) && clearShot(m) && now() > swingT) {
       lastHand = hand;
-      if (T.press(hand)) {
+      if (game.press(hand)) {
         const n = (hand === 'L' ? hs.L.use : hs.R.use) ?? 'bare';
         rec.casts[n] = (rec.casts[n] ?? 0) + 1;
       }
@@ -813,8 +813,8 @@ export function installBrain(opt) {
   // ---- 探索
   const frontier = (i) => {
     if (!open1(i) || (ban.get(i) ?? 0) > now()) return false;
-    const x = i % MW;
-    for (const [dx, dz] of DIRS.slice(0, 4)) if (x + dx >= 0 && x + dx < MW && map[i + dx + dz * MW] === 0) return true;
+    const x = i % mapWidth;
+    for (const [dx, dz] of DIRS.slice(0, 4)) if (x + dx >= 0 && x + dx < mapWidth && map[i + dx + dz * mapWidth] === 0) return true;
     return false;
   };
   const ok = (i) => i >= 0 && (ban.get(i) ?? 0) <= now();
@@ -828,7 +828,7 @@ export function installBrain(opt) {
           bc = cost(i);
         if (bc < 1e8) return [b, bc];
         for (const [dx, dz] of DIRS) {
-          const j = i + dx + dz * MW;
+          const j = i + dx + dz * mapWidth;
           if (cost(j) < bc) {
             bc = cost(j);
             b = j;
@@ -939,7 +939,7 @@ export function installBrain(opt) {
       path = null;
       if (!goal) {
         walk(0, 0);
-        idle += DT;
+        idle += stepSeconds;
         if (idle > 90) finish('止まった', '行く所が無い');
         return;
       }
@@ -1018,9 +1018,9 @@ export function installBrain(opt) {
   };
   /** 1歩：見て、決めて、手を動かし、ゲームを1歩進める */
   const step = () => {
-    e = T.eyes();
+    e = game.eyes();
     if (now() >= mapT) {
-      map = T.eyesMap();
+      map = game.eyesMap();
       mapT = now() + 0.4;
     }
     enter();
@@ -1057,7 +1057,7 @@ export function installBrain(opt) {
       for (const m of e.mobs)
         if (m.sleep || m.pop || (skipMob.get(m.id) ?? 0) > now()) {
           const r = m.pop && opt.skill === 'expert' ? 2 : 1;
-          for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) avoid.add(cellOf(m.x, m.z) + dx + dz * MW);
+          for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) avoid.add(cellOf(m.x, m.z) + dx + dz * mapWidth);
         }
       if (foes.length && e.hands) {
         goal = path = null;
@@ -1070,7 +1070,7 @@ export function installBrain(opt) {
       }
       watch();
     }
-    T.advance(DT);
+    game.advance(stepSeconds);
     tick++;
   };
   window.__play = {

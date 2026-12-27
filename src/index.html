@@ -18,7 +18,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--void);color:var(
   font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;}
 *{box-sizing:border-box;}
 #gl{position:fixed;top:0;left:0;width:100%;height:100%;display:block;outline:none;cursor:crosshair;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;}
-/* 指で遊ぶ時（body.touch。src/lib/touch.ts）：文字を選ばない・長押しの吹き出しを出さない・2回押しで拡大しない */
+/* 指で遊ぶ時（body.touch）：文字を選ばない・長押しの吹き出しを出さない・2回押しで拡大しない */
 body.touch{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
 body.touch button{touch-action:manipulation;}
 /* 画面の端の表示（状態・案内・ミニマップ・伝言・下の HUD）は、iPhone の横向きの切り欠きとホームの棒の分（safe-area-inset）を避ける（viewport-fit=cover なので、ページは画面の端まで広がる） */
@@ -29,7 +29,7 @@ body.started #touchbar{right:auto;left:50%;transform:translateX(-50%);}
 #touchbar button{font:inherit;font-family:"M PLUS 1 Code","BIZ UDGothic",ui-monospace,monospace;font-size:13px;color:var(--mist);background:rgba(4,3,12,.62);border:0;border-radius:4px;padding:10px 5px;cursor:pointer;text-shadow:0 0 6px #000;}
 #touchbar button:active{color:var(--ink);}
 #touchbar .play{display:none;}
-/* 指で遊んでいて縦向きの間の、横にする案内（src/lib/touch.ts の updatePortrait。探索中だけ。その間は止まっている） */
+/* 指で遊んでいて縦向きの間の、横にする案内（updatePortrait。探索中だけ。その間は止まっている） */
 #turn{display:none;position:fixed;inset:0;z-index:40;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(3,2,9,.9);color:var(--ink);font-family:"M PLUS 1 Code","BIZ UDGothic",ui-monospace,monospace;font-size:16px;}
 #turn span{font-size:12px;color:var(--mist);}
 body.portrait.started:not(.over) #turn{display:flex;}
@@ -37,9 +37,9 @@ body.portrait.started:not(.over) #turn{display:flex;}
 body.portrait:has(#gal.show) #turn{display:flex;}
 body.started:not(.over) #touchbar .play{display:block;}
 body.started #fsB{display:none;}
-/* レベルアップと祭壇の画面の間は、[装備] [メニュー] を隠す（画面の見出しに重なる。どちらも画面の中のボタンで閉じる。body.choosing は src/lib/panels.ts） */
+/* 見出しにボタンが重なるため、選択中はパネル内の操作に絞る。 */
 body.choosing #touchbar{display:none;}
-/* 指の操作（src/lib/touchpad.ts）：探索中で、止まっていない時だけ。右下に [右手] [左手]、左上の状態の表示の下に [回避]。スティックは左半分に触れた所に出る */
+/* 指の操作：探索中で、止まっていない時だけ。右下に [右手] [左手]、左上の状態の表示の下に [回避]。スティックは左半分に触れた所に出る */
 #tctl{display:none;}
 body.touch.started:not(.over):not(.paused) #tctl{display:block;}
 #tctl button{position:fixed;z-index:12;font:inherit;font-family:"M PLUS 1 Code","BIZ UDGothic",ui-monospace,monospace;font-size:14px;color:var(--ink);background:rgba(4,3,12,.5);border:1px solid rgba(140,134,189,.45);border-radius:10px;padding:14px 10px;text-shadow:0 0 6px #000;}
@@ -55,15 +55,15 @@ body.touch.started:not(.over):not(.paused) #tctl{display:block;}
 /* 指で遊ぶ時は、左下の伝言を新しい物から2つだけ出し、横向きなら下の HUD の左端の手前までにする（狭い画面で重なるため。縦向きは幅が足りないので、幅は変えない） */
 @media (orientation:landscape){ body.touch #log{max-width:calc(50vw - 170px - env(safe-area-inset-left,0px))!important;} }
 body.touch #log .m:nth-last-child(n+3){display:none;}
-/* パネル（装備・メニュー・祭壇とレベルアップ・結果）：画面に入るまで縮め、入らない分は中を送る（src/lib/layout.ts の fitPanels） */
+/* パネル（装備・メニュー・祭壇とレベルアップ・結果）：画面に入るまで縮め、入らない分は中を送る */
 #pack,#menu,#altarp.open,#death{overflow-y:auto;overscroll-behavior:contain;}
-/* パッドで遊ぶ時（body.pad。src/lib/gamepad.ts）：マウスの矢印を隠し、選んでいる物（.padsel。src/lib/padnav.ts）に印を付ける。隠れた矢印の下の物が、選んだように光らないようにする */
+/* パッドで遊ぶ時（body.pad）：マウスの矢印を隠し、選んでいる物（.padsel）に印を付ける。隠れた矢印の下の物が、選んだように光らないようにする */
 body.pad,body.pad *{cursor:none!important;}
 body.pad :is(#pack,#menu,#altarp,#death,#gal,#intropanel,#lost) :is(button,a,input){pointer-events:none;}
 .padsel{color:#fff!important;background:rgba(150,120,255,.38)!important;box-shadow:0 0 0 .22em rgba(150,120,255,.38);border-radius:1px;text-shadow:0 0 8px rgba(190,170,255,.9)!important;}
 #intropanel input.typing{color:#9ff4ff!important;}
 /* 指の時の装備の画面：画面が狭いので、開いている間は、まわりの表示（状態・伝言・ミニマップ・下の HUD・照準・世界の中の名前）を隠す。
-   説明の5行（.pdetbox。src/lib/inventory.ts の renderInv）は、中を送っても、パネルの下の端に見えたままにする */
+   装備をスクロールしても説明を読めるようにする。 */
 body.touch.inv :is(#status,#help,#log,#mapwrap,#hotbar,#look,#hint,#cross,#arrows){visibility:hidden;}
 #pack .pdetbox{display:block;}
 body.touch #pack .pdetbox{position:sticky;bottom:-16px;padding-bottom:16px;margin-bottom:-16px;background:rgb(7,5,18);box-shadow:0 -6px 10px rgb(7,5,18);}
@@ -129,7 +129,7 @@ body:not(.touch) #hint{position:absolute;top:calc(24vh + 44px - 100px*var(--ts,1
 #stratum{position:absolute;left:50%;top:22%;transform:translateX(-50%);text-align:center;white-space:pre;font-size:calc(13px*var(--ts,1));line-height:1.6;color:var(--mist);letter-spacing:.2em;opacity:0;}
 #stratum b{display:inline-block;margin-top:8px;font-size:clamp(22px,3.4vw,40px);color:#f3efff;letter-spacing:.3em;font-weight:800;text-shadow:0 0 8px rgba(190,170,255,.9),0 0 30px rgba(120,90,255,.5);}
 #stratum .r{color:var(--shade);}
-/* 王の影を倒した後の見せ場（src/lib/ending.ts）では、ほかの表示を消す */
+/* 王の影を倒した後の見せ場では、ほかの表示を消す */
 body.win :is(#status,#help,#mapwrap,#log,#hotbar,#arrows,#cross,#look,#hint){opacity:0!important;transition:opacity .8s;}
 body.win #stratum{color:#ffe9c4;text-shadow:0 0 6px #000,0 0 14px #000;}
 body.win #stratum b{color:#fff3d8;text-shadow:0 2px 6px #000,0 0 14px rgba(20,8,0,.9),0 0 44px rgba(255,160,60,.7);}
@@ -172,7 +172,7 @@ body.inv :is(#log,#hotbar){opacity:0!important;}
 #gal{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:25;margin:0;white-space:pre;font-family:"M PLUS 1 Code","BIZ UDGothic","JetBrains Mono",ui-monospace,monospace;font-size:calc(13px*var(--ts,1));line-height:1.7;color:var(--ink);background:rgba(4,3,12,.9);padding:2px 6px;display:none;pointer-events:auto;}
 #gal.show{display:block;}
 #gal .f{color:var(--shade);}
-/* 背の低い画面（スマホの横向きなど。指でもマウスでも）では、枠を左に縦に置き、生き物を枠の右の空いた所の真ん中に写す（src/lib/gallery.ts の galSide と同じ境）。
+/* 背の低い画面（スマホの横向きなど。指でもマウスでも）では、枠を左に縦に置き、生き物を枠の右の空いた所の真ん中に写す（galSide と同じ境）。
    枠は約 270px あるので、それより低い画面では、画面の高さに収めて中を送る */
 @media (max-height:520px){ #gal{left:calc(8px + env(safe-area-inset-left,0px));top:50%;bottom:auto;transform:translateY(-50%);max-height:calc(100% - 8px);overflow-y:auto;overscroll-behavior:contain;font-size:12px;line-height:1.4;} }
 #arrows{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:9;}
@@ -278,7 +278,7 @@ body:not(.started) #hud{opacity:0;}
 #enter:hover,#cont:hover{color:#fff;text-shadow:0 0 12px rgba(255,190,100,1),0 0 40px rgba(255,140,60,.6);}
 #enter:focus-visible,#cont:focus-visible{outline:1px solid var(--cyan);outline-offset:4px;}
 #err{color:#ff8a9a;font-size:13px;}
-/* 描く画面が落ちた時の一言（src/lib/lost.ts）。メニューより上に出す */
+/* 描く画面が落ちた時の一言。メニューより上に出す */
 #lost{position:absolute;left:50%;top:18%;transform:translateX(-50%);z-index:45;display:none;max-width:min(36em,86vw);padding:10px 16px;
   text-align:center;font-size:calc(14px*var(--ts,1));line-height:1.7;color:#ffe9c8;background:rgba(3,2,9,.92);}
 #lost.show{display:block;}

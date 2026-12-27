@@ -1,6 +1,3 @@
-// 装備の画面。状態の入れ物 gear（両手・袋・ビルド）・ui（選んでいるルーンなど）・adv（体の枠）に頼り、画面の #pack に書く。
-// 大きさの決まった画面を、中身が変わるたびに作り直す。マウスを乗せる・選ぶ時は、下の説明の5行と枠の印だけを変える。
-// 画面を開け閉めする setInv と、閉じた時に両手が変わっていればする付け替えの詠唱 startSwap も、ここにある。
 import { lookup, must, nth } from './array.ts';
 import { nearStele } from './altars.ts';
 import { sChime, sSwap, sTick } from './audio.ts';
@@ -19,7 +16,7 @@ import {
   snapHands,
   syncHands,
 } from './gear.ts';
-import { G } from './glyphs.ts';
+import { glyphIndex } from './glyphs.ts';
 import { renderHotbar } from './hotbar.ts';
 import { BAG_LINES, PACK_SLOT, PACK_W } from './hud.ts';
 import { say } from './lang.ts';
@@ -37,7 +34,7 @@ import {
   handName,
   handRunes,
   modWorks,
-  runeCol,
+  runeColor,
   runeName,
   runeShort,
   syncHand,
@@ -46,9 +43,9 @@ import {
 } from './runes.ts';
 import { padKey } from './padset.ts';
 import { spawn } from './particles.ts';
-import { mr } from './random.ts';
+import { visualRandom } from './random.ts';
 import { tryLock, updateResume } from './screens.ts';
-import { type Build, type Hands, adv, fight, gear, player, ui } from './state.ts';
+import { type Build, type Hands, adventure, fight, gear, player, ui } from './state.ts';
 import { isPaused } from './status.ts';
 import { boxText, clipHtml, padTo, visW } from './text.ts';
 import { byInput } from './touch.ts';
@@ -77,7 +74,7 @@ export function runeChip(ru: Rune, attrs: string): string {
     br = CAT_BR[d.cat] || ['', ''];
   if (d.cat === 'atk')
     return `<button class="row rs" data-u="${ru.uid}" ${attrs}><span class="mk"> </span><span${weaponCol(ru) ? ` style="color:${weaponCol(ru)}"` : ''}>${say(d.name)}</span></button>`;
-  return `<button class="row rs" data-u="${ru.uid}" ${attrs}><span class="mk"> </span>${br[0]}<b class="rn" style="color:${cssOf(runeCol(ru))}">${String(d.ch)}</b> <span${ru.strong ? ` style="color:${cssOf(TIER_COL[3])}"` : ''}>${runeShort(ru)}</span>${br[1]}</button>`;
+  return `<button class="row rs" data-u="${ru.uid}" ${attrs}><span class="mk"> </span>${br[0]}<b class="rn" style="color:${cssOf(runeColor(ru))}">${String(d.ch)}</b> <span${ru.strong ? ` style="color:${cssOf(TIER_COL[3])}"` : ''}>${runeShort(ru)}</span>${br[1]}</button>`;
 }
 /** 手 h が何をするか（性質と重ねた強さ・発動・その武器に効かない効き方のルーン） */
 export function handSummary(h: Side): string {
@@ -167,7 +164,7 @@ export function renderInv(): void {
     );
   };
   const B = hs.B,
-    bodyOpen = adv.runState.bodyOpen || 0;
+    bodyOpen = adventure.runState.bodyOpen || 0;
   const bslot = (i: number): string => {
     const s = 'b' + i,
       ru = bodyOf(B, s);
@@ -306,7 +303,7 @@ export function renderInv(): void {
   }
 }
 /**
- * 指で遊ぶ時、袋のルーン ru を選んだら、はめられる枠（光る枠）が見えるまで、装備の画面の中を送る（狭い画面では、袋と手の枠が一度に入らない。src/lib/layout.ts）。
+ * 指で遊ぶ時、袋のルーン ru を選んだら、はめられる枠（光る枠）が見えるまで、装備の画面の中を送る（狭い画面では、袋と手の枠が一度に入らない）。
  * 続けて2回押す（自動ではめる）間は待つ（すぐ送ると、2回目が別の物に当たる）
  */
 function revealSlots(ru: Rune): void {
@@ -398,7 +395,7 @@ export function slotGet(h: HandKey, s: string): Rune | null | undefined {
 /** 手 h の枠 s に、ルーン ru をはめられるか（体の枠は開いている枠だけ） */
 export function slotAccepts(h: HandKey, s: string, ru: Rune): boolean {
   const c = lookup(RUNE_DEF, ru.type).cat;
-  if (h === 'B') return c === 'body' && +s.slice(1) < (adv.runState.bodyOpen || 0);
+  if (h === 'B') return c === 'body' && +s.slice(1) < (adventure.runState.bodyOpen || 0);
   if (s === 'atk') return c === 'atk';
   return canPutAt(h, +s.slice(1), ru);
 }
@@ -408,7 +405,7 @@ export function autoEquip(ru: Rune): boolean {
     hs = hands();
   let pick: [HandKey, string] | null = null;
   if (cat === 'body') {
-    const n = adv.runState.bodyOpen || 0;
+    const n = adventure.runState.bodyOpen || 0;
     if (!n) return false;
     let i = [0, 1].slice(0, n).find((x) => !bodyOf(hs.B, 'b' + x));
     if (i === undefined) i = 0;
@@ -530,8 +527,22 @@ export function startSwap(prev: HandsSnap): void {
   if (nearStele()) {
     sChime(player.x, player.z, 0.3);
     for (let q = 0; q < 16; q++) {
-      const a = mr() * 6.28;
-      spawn(player.x + Math.cos(a) * 0.7, 0.4 + mr() * 1.2, player.z + Math.sin(a) * 0.7, 0, 0.6, 0, 0.7, G('.'), 0.1, 0.8, 1.1, 1.6, 0);
+      const a = visualRandom() * 6.28;
+      spawn(
+        player.x + Math.cos(a) * 0.7,
+        0.4 + visualRandom() * 1.2,
+        player.z + Math.sin(a) * 0.7,
+        0,
+        0.6,
+        0,
+        0.7,
+        glyphIndex('.'),
+        0.1,
+        0.8,
+        1.1,
+        1.6,
+        0,
+      );
     }
     return;
   }
@@ -570,7 +581,7 @@ export function setInv(on: boolean): void {
   } else {
     if (ui.packSnap && ui.packSnap.key !== handsKey()) startSwap(ui.packSnap.snap);
     ui.packSnap = null;
-    if (!ui.plFailed && ui.started && !adv.dead) tryLock();
+    if (!ui.plFailed && ui.started && !adventure.dead) tryLock();
   }
   updateResume();
   renderHotbar();

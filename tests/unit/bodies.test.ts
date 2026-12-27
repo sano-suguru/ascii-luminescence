@@ -1,14 +1,13 @@
-// src/lib/bodies/ の単体テスト（生き物の形）
 import { lookup, must, nth } from '../../src/lib/array.ts';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as beasts from '../../src/lib/bodies/beasts.ts';
 import * as bosses from '../../src/lib/bodies/bosses.ts';
 import { type Body, type BodyType } from '../../src/lib/bodies/kit.ts';
 import { hsl2rgb } from '../../src/lib/color.ts';
-import { MTYPES } from '../../src/lib/creatures.ts';
-import { G } from '../../src/lib/glyphs.ts';
+import { MONSTER_TYPES } from '../../src/lib/creatures.ts';
+import { glyphIndex } from '../../src/lib/glyphs.ts';
 import { makeBacking } from '../../src/lib/bodies/backing.ts';
-import { DYN_MAX } from '../../src/lib/shaders.ts';
+import { MAX_DYNAMIC_GLYPHS } from '../../src/lib/shaders.ts';
 import * as lastking from '../../src/lib/bodies/lastking.ts';
 import * as lords from '../../src/lib/bodies/lords.ts';
 import * as small from '../../src/lib/bodies/small.ts';
@@ -407,7 +406,7 @@ describe('生き物の形', () => {
         expect(p.z).toBeGreaterThan(0);
       }
       // 斑点：笠の楕円の式で、表面から外へ 1.02 から 1.06 倍
-      const spots = b.filter((p) => p.part === 'cap' && p.g === G('@'));
+      const spots = b.filter((p) => p.part === 'cap' && p.g === glyphIndex('@'));
       expect(spots.length).toBeGreaterThan(6);
       for (const p of spots) {
         const k = Math.hypot(Math.hypot(p.x, p.z) / CP.R, (p.y - CP.Y0) / CP.H);
@@ -570,10 +569,10 @@ describe('生き物の形', () => {
           r = T.ring(u),
           line = Math.abs((p.y - r.cy) / Math.max(r.ry, 0.01)) > 0.85 || beasts.LIGHT_RINGS.some((v) => Math.abs(u - v) < 0.035);
         if (line) expect(p.col).toBe(C.pale);
-        else expect(p.g).toBe(G(':'));
+        else expect(p.g).toBe(glyphIndex(':'));
       }
       // 透けた所がある（胴の点の1割5分より多くが、細い文字。間の点は半分に減らしてあるので、数は輪郭より少ない）
-      expect(torso.filter((p) => p.g === G(':') && p.col !== C.pale).length).toBeGreaterThan(torso.length * 0.15);
+      expect(torso.filter((p) => p.g === glyphIndex(':') && p.col !== C.pale).length).toBeGreaterThan(torso.length * 0.15);
     }
   });
   it('光のハウンド：光の筋は胴の表面のすぐ外から始まり、後ろへ流れる。後ろの点ほど暗い', () => {
@@ -646,10 +645,10 @@ describe('生き物の形', () => {
       expect(sockets.length).toBe(12);
       for (const p of sockets) expect(onHead(p)).toBeCloseTo(1.04, 9);
       // 帯（縄）・襟巻きの輪と背中の端：胴の表面のすぐ外（埋もれず、浮かない）。裾は胴の下の端より下にある
-      const rope = b.filter((p) => p.col === C.rope && p.g === G('~')),
+      const rope = b.filter((p) => p.col === C.rope && p.g === glyphIndex('~')),
         hem = b.filter((p) => p.col === C.hide && p.y < T.y0 - 0.001),
-        tails = b.filter((p) => p.col === C.rag && p.g !== G('#')),
-        collar = b.filter((p) => p.col === C.rag && p.g === G('#'));
+        tails = b.filter((p) => p.col === C.rag && p.g !== glyphIndex('#')),
+        collar = b.filter((p) => p.col === C.rag && p.g === glyphIndex('#'));
       expect([rope.length > 6, hem.length > 10, tails.length, collar.length]).toEqual([true, true, 6, 16]);
       for (const p of [...rope, ...tails, ...collar]) {
         expect(out(p)).toBeGreaterThan(0.005);
@@ -683,7 +682,7 @@ describe('生き物の形', () => {
       for (const p of eyes)
         expect(Math.hypot((p.x - H.c[0]) / H.r[0], (p.y - H.c[1]) / H.r[1], (p.z - H.c[2]) / H.r[2])).toBeCloseTo(1.08, 9);
       // 腰布の帯（胴の高さにある布の #）と、胴の高さの背の棘：胴の表面のすぐ外（埋もれず、浮かない）
-      const band = b.filter((p) => p.col === C.cloth && p.g === G('#')),
+      const band = b.filter((p) => p.col === C.cloth && p.g === glyphIndex('#')),
         // 尾の付け根の棘（腰より後ろ）は除く
         spines = b.filter((p) => p.part === 'body' && p.col === C.dark && p.y >= T.y0 && p.y <= T.y1 && p.z > -0.2);
       expect([band.length > 6, spines.length]).toEqual([true, 5]);
@@ -727,7 +726,7 @@ describe('生き物の形', () => {
       expect(sockets.length).toBe(10);
       for (const p of sockets) expect(Math.min(...eyes.map((e) => e.z))).toBeGreaterThan(p.z + 0.008);
       // 頭の毛（垂れる毛のほか）：頭の表面のすぐ外。顔の前（目のある所）は空ける
-      const crown = b.filter((p) => p.part === 'head' && p.col === C.mane && (p.g === G('%') || p.g === G('#')));
+      const crown = b.filter((p) => p.part === 'head' && p.col === C.mane && (p.g === glyphIndex('%') || p.g === glyphIndex('#')));
       expect(crown.length).toBeGreaterThan(20);
       for (const p of crown) expect(onHead(p)).toBeCloseTo(1.08, 9);
       // 背の長い毛：胴の表面のすぐ外（埋もれず、浮かない）
@@ -801,7 +800,7 @@ describe('生き物の形', () => {
         }
         // たてがみの根もと（胴の高さにある、背中の側の暗い #。胴の真ん中より後ろの物だけ）
         const mane = b.filter(
-          (p) => p.part === 'body' && p.col === C.dark && p.g === G('#') && p.y < T.y1 && p.z < T.z((p.y - T.y0) / (T.y1 - T.y0)),
+          (p) => p.part === 'body' && p.col === C.dark && p.g === glyphIndex('#') && p.y < T.y1 && p.z < T.z((p.y - T.y0) / (T.y1 - T.y0)),
         );
         expect(mane.length).toBeGreaterThanOrEqual(4);
         for (const p of mane) {
@@ -873,7 +872,7 @@ describe('生き物の形', () => {
       expect(Math.max(...rs)).toBeGreaterThan(0.7);
     }
     // 本物の大きさで、翼の先（形の座標 × 大きさ）は、攻撃が当たる球（aim.ts の aimPoint・projs.ts：0.42 + 0.35 × 大きさ）の中
-    const sc = lookup(MTYPES, 'v').scale,
+    const sc = lookup(MONSTER_TYPES, 'v').scale,
       tip = Math.max(
         ...seeded(() => beasts.batForm({ scale: sc, col: [0.9, 0.25, 0.38] })).map((p) => (p.part === 'wing' ? (p.r ?? NaN) : 0)),
       );
@@ -934,7 +933,7 @@ describe('生き物の形', () => {
       for (const p of b) {
         expect(p.part).toBe('bloat');
         expect(p.b).toBeLessThanOrEqual(1.8);
-        // 大きさの揺れ（1.06 倍）と触手の揺れ（先で 0.05。src/lib/bodies/draw.ts の 'bloat'）を足しても、真ん中から壁まで（1）の 0.65 に収まる
+        // 大きさの揺れ（1.06 倍）と触手の揺れ（先で 0.05）を足しても、真ん中から壁まで（1）の 0.65 に収まる
         expect(Math.hypot(p.x, p.z) * 1.06 + 0.05 * (p.fh ?? 0)).toBeLessThan(0.65);
         expect(p.ti === undefined).toBe(p.fh === undefined);
         if (p.fh !== undefined) {
@@ -950,7 +949,7 @@ describe('生き物の形', () => {
         expect(near).toBeLessThan(S * 1.6);
       }
       // 目（橙の @）は2つで、前（z が正）の左右に1つずつ
-      const eyes = b.filter((p) => p.g === G('@') && JSON.stringify(p.col) === JSON.stringify([1, 0.6, 0.3]));
+      const eyes = b.filter((p) => p.g === glyphIndex('@') && JSON.stringify(p.col) === JSON.stringify([1, 0.6, 0.3]));
       expect(eyes).toHaveLength(2);
       for (const e of eyes) expect(e.z).toBeGreaterThan(0.3);
       expect(Math.sign(nth(eyes, 0).x)).toBe(-Math.sign(nth(eyes, 1).x));
@@ -998,7 +997,7 @@ describe('生き物の形', () => {
     for (let k = 0; k < 16; k++) {
       const [ex, ey, ez] = [Math.sin(k * 0.393) * 3.5, 0.8, Math.cos(k * 0.393) * 3.5] as const,
         shown = all.filter((p) => !p.n || lastking.toward(p.n, ex - p.x, ey - p.y, ez - p.z) >= lastking.HIDDEN);
-      expect(shown.length).toBeLessThan(DYN_MAX * 0.7);
+      expect(shown.length).toBeLessThan(MAX_DYNAMIC_GLYPHS * 0.7);
     }
   });
   it('王の影の大きさ：ふだんは SHADOW_KING_SC。天井が低い所だけ、二つの姿とも天井の下に収まるように縮める', () => {

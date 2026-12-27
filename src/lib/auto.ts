@@ -1,28 +1,11 @@
-// 自動で試す（?auto=<周の数>）：本物の iPhone で、人が触らずに速さを確かめるため。決まった台本（AUTO_STEPS）を、ページの中で指の事件を作って、本物の時計で流す。
-// 段ごとのフレームの数・平均・一番遅い1回・遅いフレームの数を autoSt に貯め、診断の記録（src/lib/diag.ts）が欄 auto に書く（Claude が ArtifactData の道具で読む）。
-// tools/auto-run.mjs も、同じ台本をこの環境で、遅さを足して流す。
-// 始め方は2つ：
-//   - タイトルの［自動で試す］：claude.ai の Artifact の中で、持ち主が開いた時だけ、［開発用モード］の下に出す（診断の記録が書かれる時。src/lib/diag.ts の initDiag が ui.owner を入れる）。AUTO_LAPS 周。
-//     claude.ai は、Artifact のリンクに付けた ?auto をゲームのページに渡さないので、iPhone ではこちらで始める
-//   - URL の ?auto=<n>：n 周（1 から 9。3周でおよそ5分）。?auto=quick：短い1周（各段を短くし、撃つのと階段は1回）。tests/auto.mjs と tools/auto-run.mjs が使う
-// 決まり：
-//   - 自動で試している間は、ゲームの保存（al_ で始まる名前）を localStorage に書かない（autoGuard。伝承・解放・見た生き物・墓・音量などを、
-//     ふだん遊ぶ時の記録に残さないため。ほかの名前は書く。同じページのほかの仕組みを止めないように）。
-//     開発用モードはオンにしない（?dev=1 は al_dev を書き残す）。生き物を置く・階段の前へ移る・体力を減らすのは、dbg の中身を直に呼ぶ（AutoHooks）
-//   - 探索のシードは、1周目だけ AUTO_SEED（毎回同じ迷宮で、前の結果と比べるため）。死んで［新しい探索へ］を押した後は、ゲームが選ぶ
-//   - 生き物に倒されないように、死ぬ段の前までは開発用の不死（ui.godMode）にする
-//   - ゲームの中で着くのを待つ所と撃つ段は、ゲームの時刻とゲームの状態（溜めきった・戻りが終わった など）で待つ（遅い端末では、1フレームで進むゲームの時間に上限があるため）
-//   - 縦向きの間（探索が止まる）と、ページが隠れている間は待ち、その段の数を数えない。戻った時に、止まって開いたメニューを閉じる
-//   - レベルアップの画面は1つ目を選び、祭壇の画面は閉じる（開いている間はゲームが止まり、ゲームの時刻で待つ所が終わらないため。閉じた回数を段の shut に書く）
-//   - 止めた時・段の中で例外が起きた時も、台本が置いた指は全部離す（離さないと、スティックが倒れたままで歩き続け、本物の指のスティックも出ない）
-//   - 画面が消えないように、Wake Lock を頼む（断られたら、その理由を記録に書く）
-//   - 指の事件は合成した物（isTrusted が false）。順番や間は本物の指と違いうるので、手触りは確かめない。音は鳴らない（自動再生の決まり）ので確かめない
-//   - テスト用モード（?test=1）では動かない（時計が止まっているため）
+// 実機の計測で普段の記録を変えないように、開発用モードの保存も避ける。
+// 遅い端末では実時間とゲーム内の経過がずれる。操作の待ち時間はゲーム側で測り、進行を止める画面は閉じる。
+// 中断時にも合成した指を離す。残るとスティックが倒れたままになり、本物の指が効かなくなる。
 import { aimOrigin } from './aim.ts';
 import { must } from './array.ts';
 import { chooseLevel, closeAltar } from './panels.ts';
-import { type Mob, TEST, adv, clock, fight, gear, here, player, saved, ui } from './state.ts';
-import { CELL, MW, TF } from './world.ts';
+import { type Mob, TEST, adventure, clock, fight, gear, currentLocation, player, saved, ui } from './state.ts';
+import { CELL, MAP_WIDTH, TILE_FLOOR } from './world.ts';
 
 /** タイトルの［自動で試す］で流す周の数（およそ5分） */
 export const AUTO_LAPS = 3;
@@ -31,7 +14,7 @@ export const AUTO_SEED = 202;
 /** これより長くかかった1フレームを、段の遅いフレームに数える（ミリ秒。診断の記録の slow と同じ） */
 const SLOW_MS = 100;
 
-/** 開発用の命令（src/lib/debug.ts の dbg）から、src/lib/boot.ts の start が渡す処理 */
+/** 開発用の命令から、start が渡す処理 */
 export interface AutoHooks {
   /** 階段の2マス手前に、階段を向いて立つ。できなければ false */
   toStairs: () => boolean;
@@ -41,7 +24,7 @@ export interface AutoHooks {
   hurt: (n: number) => void;
   /** 生き物を置く */
   summon: (key: string, cell: number) => void;
-  /** タイトルを描き直す（［自動で試す］を出す・隠す。src/lib/intro.ts の redrawIntroLater。シードの欄に打っている間は、離れてから） */
+  /** タイトルを描き直す（［自動で試す］を出す・隠す。redrawIntroLater。シードの欄に打っている間は、離れてから） */
   title: () => void;
 }
 
@@ -108,7 +91,7 @@ export function autoMode(search: string): { laps: number; quick: boolean } {
 }
 
 /**
- * 自動で試すなら、ゲームの保存（al_ で始まる名前）を localStorage に書かないようにする。保存の処理より先に（src/lib/boot.ts の boot が、初めに）呼ぶ。
+ * 自動で試すなら、ゲームの保存（al_ で始まる名前）を localStorage に書かないようにする。保存の処理より先に（boot が、初めに）呼ぶ。
  * 読むのはそのまま（ふだんの視点・見回す速さで遊ぶ）
  */
 export function autoGuard(): void {
@@ -177,11 +160,11 @@ let waitedWhy = '';
 
 /**
  * 縦向き・隠れている間は時計を数えずに待つ。sec 秒（その間を除く）たつか、cond が真になったら終わる。cond が真で終われば true。
- * game なら、ゲームの時刻（clock.time）で数える（遅い端末では1フレームで進むゲームの時間に上限があり、ゲームが本当の時間より遅く進むので、
+ * game なら、ゲームの時刻（clock.gameTimeSeconds）で数える（遅い端末では1フレームで進むゲームの時間に上限があり、ゲームが本当の時間より遅く進むので、
  * ゲームの中で歩いて着くのを待つ時は、ゲームの時刻で待つ）
  */
 function until(cond: () => boolean, sec: number, game = false): Promise<boolean> {
-  const read = (): number => (game ? clock.time * 1000 : performance.now());
+  const read = (): number => (game ? clock.gameTimeSeconds * 1000 : performance.now());
   return new Promise((ok, ng) => {
     let left = sec * 1000,
       last = read();
@@ -272,7 +255,7 @@ async function drag(f: ReturnType<typeof finger>, x0: number, y0: number, dx: nu
 }
 
 // ---------------------------------------------------------------- 台本
-const canPlay = (): boolean => ui.started && !adv.dead && !here.trans;
+const canPlay = (): boolean => ui.started && !adventure.dead && !currentLocation.transition;
 /** 左のスティックを前へ倒して sec 秒（side で斜め：-1 左・1 右）。cond があれば、真になったら早く終わり、ゲームの時刻で sec 秒待つ（短い台本でも縮めない） */
 async function walk(sec: number, side = 0, cond?: () => boolean): Promise<boolean> {
   const x = innerWidth * 0.2,
@@ -288,9 +271,9 @@ async function walk(sec: number, side = 0, cond?: () => boolean): Promise<boolea
  * 壁の向こうの床に置くと、撃っても壁に当たるだけになるため）
  */
 function cellsAhead(n: number): number[] {
-  const D = here.D,
+  const level = currentLocation.level,
     out: number[] = [];
-  if (!D) return out;
+  if (!level) return out;
   const open = [true, true, true];
   for (let d = 0.5; d < 9 && out.length < n; d += 0.35) {
     for (const [k, s] of [-1, 0, 1].entries()) {
@@ -298,8 +281,8 @@ function cellsAhead(n: number): number[] {
       const a = player.yaw + s * 0.5,
         x = player.x - Math.sin(a) * d * CELL * 0.5,
         z = player.z - Math.cos(a) * d * CELL * 0.5,
-        i = Math.floor(z / CELL) * MW + Math.floor(x / CELL);
-      if (D.tile[i] !== TF) {
+        i = Math.floor(z / CELL) * MAP_WIDTH + Math.floor(x / CELL);
+      if (level.tile[i] !== TILE_FLOOR) {
         open[k] = false;
         continue;
       }
@@ -310,10 +293,10 @@ function cellsAhead(n: number): number[] {
 }
 /**
  * 一番近い生き物（list の中から。撃つ段は、置いた生き物だけ。階に元からいる生き物が近いと、壁の向こうのそれを向いて、置いた物に当たらないため）のほうを向く
- * （照準は合成した指では合わせにくいので、向きだけは直に変える）。見下ろす角度も、目から体の真ん中へ向ける。狙いの手助け（src/lib/aim.ts の aimTarget）は、
+ * （照準は合成した指では合わせにくいので、向きだけは直に変える）。見下ろす角度も、目から体の真ん中へ向ける。狙いの手助けは、
  * 照準からの角度が体の大きさの分の内にある時だけ効くので、角度を決めたままにすると、近くの小さな生き物（3m ほどのネズミ）では外れて、矢がその上を飛び越える
  */
-function faceNearest(list: readonly Mob[] = here.monsters): void {
+function faceNearest(list: readonly Mob[] = currentLocation.monsters): void {
   let best = Infinity;
   for (const m of list) {
     const d = Math.hypot(m.x - player.x, m.z - player.z);
@@ -337,7 +320,7 @@ export const AUTO_STEPS: Step[] = [
       const seed = document.querySelector<HTMLInputElement>('#seedIn');
       if (seed && autoSt.lap === 1) seed.value = String(AUTO_SEED);
       // 保存してある探索があっても、確かめずに入る（自動で試す間は保存を書かないので、遊ぶ人の保存は消えない）
-      ui.enterArm = performance.now() + 4000;
+      ui.restartConfirmUntilMs = performance.now() + 4000;
       tap('#enter');
       if (!(await until(() => ui.started, 30))) return '迷宮に入れない';
       ui.godMode = true;
@@ -372,9 +355,9 @@ export const AUTO_STEPS: Step[] = [
   [
     'fight',
     async (h) => {
-      const n0 = here.monsters.length;
+      const n0 = currentLocation.monsters.length;
       for (const [k, i] of cellsAhead(3).entries()) h.summon(['r', 'j', 'S'][k % 3] ?? 'r', i);
-      const foes = here.monsters.slice(n0),
+      const foes = currentLocation.monsters.slice(n0),
         hp0 = foes.map((m) => m.hp ?? 0);
       let shotR = 0,
         shotL = 0;
@@ -426,16 +409,16 @@ export const AUTO_STEPS: Step[] = [
     async (h) => {
       const times = autoSt.quick ? 1 : 3;
       for (let k = 0; k < times; k++) {
-        const d0 = here.depth;
+        const d0 = currentLocation.depth;
         let down = false;
         // 歩いても下りられない時（行く手の物に引っかかるなど）は、階段の前に置き直す（3回まで）
         for (let tries = 0; tries < 3 && !down; tries++) {
           if (!h.toStairs()) return `${k + 1}回目：階段が無い`;
           h.clear();
-          down = await walk(8, 0, () => here.depth !== d0 || !!here.trans);
+          down = await walk(8, 0, () => currentLocation.depth !== d0 || !!currentLocation.transition);
         }
         if (!down) return `${k + 1}回目：階段で下りられない`;
-        await until(() => !here.trans, 10, true);
+        await until(() => !currentLocation.transition, 10, true);
         await wait(2);
       }
       return '';
@@ -446,7 +429,7 @@ export const AUTO_STEPS: Step[] = [
     async () => {
       tap('#menuB');
       await wait(0.8);
-      // 音量は押すたびに al_snd に書こうとする（autoGuard が止めるのを tests/auto.mjs が確かめる）。4段なので4回で元に戻る
+      // 自動操作で音量設定を変えないよう、4回で元の値に戻す。
       tap('#menu button[data-k="set"]');
       await wait(0.8);
       for (const k of ['ui', 'ui', 'ui', 'snd', 'snd', 'snd', 'snd']) {
@@ -477,7 +460,7 @@ export const AUTO_STEPS: Step[] = [
       if (!(await until(() => !!document.querySelector('#death.show #newRunB'), 20))) return '結果の画面が出ない';
       await wait(2);
       tap('#newRunB');
-      if (!(await until(() => canPlay() && here.depth === 1, 10, true))) return '新しい探索が始まらない';
+      if (!(await until(() => canPlay() && currentLocation.depth === 1, 10, true))) return '新しい探索が始まらない';
       ui.godMode = true;
       await wait(2);
       return '';
@@ -559,10 +542,10 @@ function resumeIfPaused(): void {
   if (ui.menuOpen && document.querySelector('#menu button[data-k="resume"]')) tap('#menu button[data-k="resume"]');
 }
 
-/** src/lib/boot.ts の start から受け取った処理（initAuto が入れる。入るまではタイトルに［自動で試す］を出さない） */
+/** start から受け取った処理（initAuto が入れる。入るまではタイトルに［自動で試す］を出さない） */
 let hooks: AutoHooks | null = null;
 
-/** ゲームの用意ができた時に1回（src/lib/boot.ts の start が呼ぶ）。?auto があれば、そのまま流す */
+/** ゲームの用意ができた時に1回。?auto があれば、そのまま流す */
 export async function initAuto(h: AutoHooks): Promise<void> {
   hooks = h;
   // 持ち主と分かった方が先なら、ここで［自動で試す］を出す
@@ -579,7 +562,7 @@ export async function initAuto(h: AutoHooks): Promise<void> {
 export function canOfferAuto(): boolean {
   return ui.owner && !TEST && !autoSt.on && hooks !== null;
 }
-/** タイトルの［自動で試す］を押した時（src/lib/intro.ts）。ゲームの保存を止めて AUTO_LAPS 周流す */
+/** タイトルの［自動で試す］を押した時。ゲームの保存を止めて AUTO_LAPS 周流す */
 export function startAuto(): void {
   if (!hooks || !canOfferAuto() || ui.started) return;
   guardSaves();
@@ -592,7 +575,7 @@ export function startAuto(): void {
 async function runAuto(h: AutoHooks, m: { laps: number; quick: boolean }): Promise<void> {
   autoSt.laps = m.laps;
   autoSt.quick = m.quick;
-  autoSt.dev = saved.DEVALL;
+  autoSt.dev = saved.unlockAll;
   autoSt.depth = ui.startDepth;
   requestAnimationFrame(tickFrame);
   document.addEventListener('visibilitychange', () => {

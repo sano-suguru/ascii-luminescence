@@ -1,13 +1,8 @@
-// 生き物の形を作る。
-// buildForm が、種類（MTYPES の1つ）の form・look から形を選んで作り、見た目の特徴（extraLook）を足す。
-// 人型と四つ足の形と、種類ごとの見た目の特徴（lookHumanoid・shapeHumanoid）もここにある。
-// addLooks は、表 MTYPES に見た目（look など）を書き足す（src/lib/boot.ts の boot が呼ぶ）。
-// 形を作る時に mr()（見た目の乱数）を引く順番を変えると、同じシードでも違う見た目になるので、順番を変えないこと。
 import { lookup } from '../array.ts';
 import type { Color } from '../color.ts';
-import { MTYPES } from '../creatures.ts';
-import { G } from '../glyphs.ts';
-import { mpick, mr } from '../random.ts';
+import { MONSTER_TYPES } from '../creatures.ts';
+import { glyphIndex } from '../glyphs.ts';
+import { pickVisual, visualRandom } from '../random.ts';
 import {
   batForm,
   bogForm2,
@@ -72,7 +67,7 @@ import {
   wispForm,
 } from './small.ts';
 
-/** 形を作るのに使う、種類の値（MTYPES の1つ。壁の像は ch と form だけで作る） */
+/** 形を作るのに使う、種類の値（MONSTER_TYPES の1つ。壁の像は ch と form だけで作る） */
 export interface FormType extends BodyType {
   ch: string;
   form: string;
@@ -108,7 +103,7 @@ export function lookHumanoid(look: string | null | undefined, pts: Body, add: Ad
     mv(['head', 'core'], (p) => {
       p.z += 0.06;
     });
-    for (let k = 0; k < 4; k++) add(0, 1.46, 0.2 + k * 0.07, mpick(['=', '>']), 0.12, 1.2, 'head');
+    for (let k = 0; k < 4; k++) add(0, 1.46, 0.2 + k * 0.07, pickVisual(['=', '>']), 0.12, 1.2, 'head');
     for (let k = 0; k < 5; k++) add(0, 1.72 - k * 0.1, -0.14 - k * 0.02, '^', 0.12, 1.1, 'head');
   } else if (look === 'monkey') {
     mv(['head', 'core', 'body'], (p) => {
@@ -120,7 +115,7 @@ export function lookHumanoid(look: string | null | undefined, pts: Body, add: Ad
     });
     for (let k = 0; k < 8; k++) {
       const a = (k / 7) * Math.PI;
-      add(0, 0.72 + Math.sin(a) * 0.42, -0.2 - k * 0.07, mpick(['~', 's', '(']), 0.11, 1.0, 'tail', k * 0.6);
+      add(0, 0.72 + Math.sin(a) * 0.42, -0.2 - k * 0.07, pickVisual(['~', 's', '(']), 0.11, 1.0, 'tail', k * 0.6);
     }
   } else if (look === 'conjurer') {
     for (let i = pts.length - 1; i >= 0; i--) {
@@ -132,7 +127,7 @@ export function lookHumanoid(look: string | null | undefined, pts: Body, add: Ad
         n = 9;
       for (let j = 0; j < n; j++) {
         const a = (j / n) * Math.PI * 2;
-        add(Math.cos(a) * r, y, Math.sin(a) * r * 0.8, mpick(['/', '\\', '|', L]), 0.14, 0.95, 'robe');
+        add(Math.cos(a) * r, y, Math.sin(a) * r * 0.8, pickVisual(['/', '\\', '|', L]), 0.14, 0.95, 'robe');
       }
     }
     for (let k = 0; k < 11; k++) add(0.4, 0.1 + k * 0.18, 0.1, '|', 0.12, 0.9, 'armR', 1.36);
@@ -152,7 +147,16 @@ export function lookHumanoid(look: string | null | undefined, pts: Body, add: Ad
       p.x *= 1.3;
     });
     for (let k = 0; k < 7; k++)
-      add(0.47 + (mr() - 0.5) * 0.12, 0.6 + k * 0.05, 0.12 + (mr() - 0.5) * 0.12, mpick(['#', '%', '@']), 0.17, 1.1, 'armR', 1.36);
+      add(
+        0.47 + (visualRandom() - 0.5) * 0.12,
+        0.6 + k * 0.05,
+        0.12 + (visualRandom() - 0.5) * 0.12,
+        pickVisual(['#', '%', '@']),
+        0.17,
+        1.1,
+        'armR',
+        1.36,
+      );
   } else if (look === 'gnome') {
     for (let k = 0; k < 5; k++) {
       const r = 0.16 - k * 0.03,
@@ -184,7 +188,7 @@ export function shapeHumanoid(pts: Body, look: string | null | undefined): void 
     }
   }
 }
-/** 表 MTYPES に、見た目（look）・機械の形・猟犬の尾と色を書き足す。src/lib/boot.ts の boot が1回呼ぶ */
+/** 表 MONSTER_TYPES に、見た目（look）・機械の形・猟犬の尾と色を書き足す。boot が1回呼ぶ */
 export function addLooks(): void {
   for (const [k, v] of Object.entries({
     k: 'kobold',
@@ -210,17 +214,17 @@ export function addLooks(): void {
     Uw: 'wolf',
     A: 'angel',
   })) {
-    const ty = MTYPES[k];
+    const ty = MONSTER_TYPES[k];
     if (ty) ty.look = v;
   }
-  lookup(MTYPES, 'Rc').form = 'cleaner';
-  lookup(MTYPES, 'Re').form = 'repairer';
-  lookup(MTYPES, 'Rw').form = 'watcher';
-  // 猟犬：形（beasts.ts の fireHoundForm・iceHoundForm・lightHoundForm）は点ごとに色を持つので、種類の色は体には使わない（照準の先の足もとの輪などに使う）。
+  lookup(MONSTER_TYPES, 'Rc').form = 'cleaner';
+  lookup(MONSTER_TYPES, 'Re').form = 'repairer';
+  lookup(MONSTER_TYPES, 'Rw').form = 'watcher';
+  // 猟犬：形は点ごとに色を持つので、種類の色は体には使わない（照準の先の足もとの輪などに使う）。
   // 火と氷の猟犬は種類の色を暗くし、灯りは元の色のまま
-  const Zf = lookup(MTYPES, 'Zf'),
-    Zi = lookup(MTYPES, 'Zi'),
-    Zl = lookup(MTYPES, 'Zl');
+  const Zf = lookup(MONSTER_TYPES, 'Zf'),
+    Zi = lookup(MONSTER_TYPES, 'Zi'),
+    Zl = lookup(MONSTER_TYPES, 'Zl');
   Zf.trail = 0;
   Zi.trail = 0;
   Zl.trail = 0;
@@ -247,7 +251,9 @@ export function extraLook(ty: { look?: string | null | undefined }, pts: Body): 
     col?: Color | null,
     extra?: Extra,
   ): void => {
-    pts.push(Object.assign({ x, y, z, g: G(ch), s, b, part: part || 'body', ph: mr() * 6.28, piv: 0, pz: 0, col }, extra || {}));
+    pts.push(
+      Object.assign({ x, y, z, g: glyphIndex(ch), s, b, part: part || 'body', ph: visualRandom() * 6.28, piv: 0, pz: 0, col }, extra || {}),
+    );
   };
   const crown = (y: number, r: number, n: number, ch: string, col: Color, b?: number): void => {
     for (let k = 0; k < n; k++) {
@@ -269,7 +275,7 @@ export function extraLook(ty: { look?: string | null | undefined }, pts: Body): 
       add(0.48, 2.1, 0.1, '*', 0.24, 3.2, 'robe', PALE);
       for (let k = 0; k < 14; k++) {
         const a = (k / 14) * Math.PI * 2;
-        add(Math.cos(a) * 0.62, 0.12 + mr() * 0.3, Math.sin(a) * 0.62, mpick(['\\', '/', '~', '%']), 0.13, 0.9, 'robe');
+        add(Math.cos(a) * 0.62, 0.12 + visualRandom() * 0.3, Math.sin(a) * 0.62, pickVisual(['\\', '/', '~', '%']), 0.13, 0.9, 'robe');
       }
     } else {
       add(0, 1.45, 0, '#', 0.2, 2.2, 'orbit', [0.75, 0.55, 1.0], { r: 0.62, sp: 0.9 });
@@ -278,8 +284,8 @@ export function extraLook(ty: { look?: string | null | undefined }, pts: Body): 
   } else if (look === 'wraith') {
     for (let k = 0; k < 16; k++) {
       const a = (k / 16) * Math.PI * 2,
-        r = 0.5 + mr() * 0.15;
-      add(Math.cos(a) * r, 0.05 + mr() * 0.35, Math.sin(a) * r, mpick(['|', '\\', '/', '!']), 0.13, 0.85, 'robe');
+        r = 0.5 + visualRandom() * 0.15;
+      add(Math.cos(a) * r, 0.05 + visualRandom() * 0.35, Math.sin(a) * r, pickVisual(['|', '\\', '/', '!']), 0.13, 0.85, 'robe');
     }
     for (const sd of [-1, 1])
       for (let k = 0; k < 3; k++)
@@ -294,18 +300,18 @@ export function extraLook(ty: { look?: string | null | undefined }, pts: Body): 
     add(-0.08, 1.92, 0.14, '*', 0.09, 3.4, 'head', [1, 1, 1]);
     for (let k = 0; k < 18; k++) {
       const f = k / 18;
-      add((mr() - 0.5) * 0.6, 1.6 - f * 1.1, -0.3 - f * 0.8, mpick(['~', '%', "'"]), 0.15, 0.9, 'robe', [0.4, 0.3, 0.7]);
+      add((visualRandom() - 0.5) * 0.6, 1.6 - f * 1.1, -0.3 - f * 0.8, pickVisual(['~', '%', "'"]), 0.15, 0.9, 'robe', [0.4, 0.3, 0.7]);
     }
   } else if (look === 'spiderqueen') {
     for (let i = 0; i < 22; i++) {
       const y = 1 - (2 * (i + 0.5)) / 22,
         rr = Math.sqrt(1 - y * y),
         a = i * 2.39996;
-      add(Math.cos(a) * rr * 0.3, 0.5 + y * 0.24, -0.42 + Math.sin(a) * rr * 0.34, mpick(['%', '&', '@']), 0.15, 1.0, 'body');
+      add(Math.cos(a) * rr * 0.3, 0.5 + y * 0.24, -0.42 + Math.sin(a) * rr * 0.34, pickVisual(['%', '&', '@']), 0.15, 1.0, 'body');
     }
     for (let k = 0; k < 7; k++) {
       const a = (k / 7) * Math.PI * 2;
-      add(Math.cos(a) * 0.1, 0.66, 0.2 + Math.sin(a) * 0.06, mpick(['*', "'"]), 0.08, 2.6, 'head', [0.88, 0.92, 1.0]);
+      add(Math.cos(a) * 0.1, 0.66, 0.2 + Math.sin(a) * 0.06, pickVisual(['*', "'"]), 0.08, 2.6, 'head', [0.88, 0.92, 1.0]);
     }
     for (let k = 0; k < 4; k++) add(0, 0.05, 0, 's', 0.1, 1.3, 'orbit', null, { r: 0.9 + k * 0.12, sp: 0.6 + k * 0.15, ph: k * 1.57 });
   } else if (look === 'nagaqueen') {
@@ -317,11 +323,11 @@ export function extraLook(ty: { look?: string | null | undefined }, pts: Body): 
     for (const sd of [-1, 1])
       for (let k = 0; k < 4; k++)
         add(sd * (0.08 + k * 0.03), 1.2 + k * 0.08, 0.74 - k * 0.06, sd < 0 ? '\\' : '/', 0.11, 1.4, 'head', BONE);
-    for (let k = 0; k < 5; k++) add((k - 2) * 0.03, 0.94 - k * 0.04, 0.92, mpick(['"', ',']), 0.1, 1.1, 'head', [0.8, 0.78, 0.7]);
-    for (let i = pts.length - 1; i >= 0; i--) if (pts[i]?.part === 'wing' && mr() < 0.3) pts.splice(i, 1);
-    for (const p of pts) if (p.part === 'wing' && mr() < 0.3) p.g = G('%');
+    for (let k = 0; k < 5; k++) add((k - 2) * 0.03, 0.94 - k * 0.04, 0.92, pickVisual(['"', ',']), 0.1, 1.1, 'head', [0.8, 0.78, 0.7]);
+    for (let i = pts.length - 1; i >= 0; i--) if (pts[i]?.part === 'wing' && visualRandom() < 0.3) pts.splice(i, 1);
+    for (const p of pts) if (p.part === 'wing' && visualRandom() < 0.3) p.g = glyphIndex('%');
     for (let k = 0; k < 4; k++)
-      add((mr() < 0.5 ? -1 : 1) * 0.21, 0.55 + mr() * 0.1, -0.3 + k * 0.18, '=', 0.12, 1.6, 'body', [0.9, 0.32, 0.22]);
+      add((visualRandom() < 0.5 ? -1 : 1) * 0.21, 0.55 + visualRandom() * 0.1, -0.3 + k * 0.18, '=', 0.12, 1.6, 'body', [0.9, 0.32, 0.22]);
   }
 }
 
@@ -437,7 +443,7 @@ export function buildForm0(ty: FormType): Body {
       const y = 1 - (2 * (i + 0.5)) / n,
         rr = Math.sqrt(1 - y * y),
         a = i * 2.39996;
-      add(cx + Math.cos(a) * rr * r, cy + y * r, cz + Math.sin(a) * rr * r, mpick(set), s, b, part);
+      add(cx + Math.cos(a) * rr * r, cy + y * r, cz + Math.sin(a) * rr * r, pickVisual(set), s, b, part);
     }
   };
   switch (ty.form) {
@@ -446,16 +452,25 @@ export function buildForm0(ty: FormType): Body {
       for (let yy = 0.92; yy <= 1.37; yy += 0.11)
         for (let k = 0; k < 7; k++) {
           const a = (k / 7) * Math.PI * 2;
-          add(Math.cos(a) * 0.2, yy, Math.sin(a) * 0.13, mpick([L, L, '#', '=']), 0.15, 1.0, 'body');
+          add(Math.cos(a) * 0.2, yy, Math.sin(a) * 0.13, pickVisual([L, L, '#', '=']), 0.15, 1.0, 'body');
         }
       for (const sd of [-1, 1]) {
         for (let k = 0; k < 5; k++) {
           const f = k / 4;
-          add(sd * (0.27 + f * 0.06), 1.36 - f * 0.5, 0, mpick([L, '|', sd < 0 ? '/' : '\\']), 0.14, 1.0, sd < 0 ? 'armL' : 'armR', 1.36);
+          add(
+            sd * (0.27 + f * 0.06),
+            1.36 - f * 0.5,
+            0,
+            pickVisual([L, '|', sd < 0 ? '/' : '\\']),
+            0.14,
+            1.0,
+            sd < 0 ? 'armL' : 'armR',
+            1.36,
+          );
         }
         for (let k = 0; k < 6; k++) {
           const f = k / 5;
-          add(sd * (0.1 + f * 0.03), 0.86 - f * 0.8, 0, mpick([L, '|', '!']), 0.15, 0.95, sd < 0 ? 'legL' : 'legR', 0.86);
+          add(sd * (0.1 + f * 0.03), 0.86 - f * 0.8, 0, pickVisual([L, '|', '!']), 0.15, 0.95, sd < 0 ? 'legL' : 'legR', 0.86);
         }
       }
       add(0, 1.52, 0.03, L, 0.44, 3.2, 'core');
@@ -467,7 +482,7 @@ export function buildForm0(ty: FormType): Body {
         const z = -0.32 + k * 0.13;
         for (let j = 0; j < 5; j++) {
           const a = (j / 5) * Math.PI * 2;
-          add(Math.cos(a) * 0.15, 0.42 + Math.sin(a) * 0.11, z, mpick([L, L, '~', '=']), 0.13, 1.0, 'body');
+          add(Math.cos(a) * 0.15, 0.42 + Math.sin(a) * 0.11, z, pickVisual([L, L, '~', '=']), 0.13, 1.0, 'body');
         }
       }
       fib(6, 0.11, 0, 0.55, 0.44, [L, '*'], 0.12, 1.4, 'head');
@@ -478,8 +493,8 @@ export function buildForm0(ty: FormType): Body {
         [1, -0.26, 'legR'],
         [-1, -0.26, 'legL'],
       ] as const)
-        for (let k = 0; k < 3; k++) add(sx * 0.12, 0.33 - k * 0.13, sz, mpick(['|', '!', L]), 0.12, 0.9, part, 0.36, sz);
-      for (let k = 0; k < 3; k++) add(0, 0.48 + k * 0.05, -0.42 - k * 0.12, mpick(['~', '-', L]), 0.11, 0.9, 'tail', k);
+        for (let k = 0; k < 3; k++) add(sx * 0.12, 0.33 - k * 0.13, sz, pickVisual(['|', '!', L]), 0.12, 0.9, part, 0.36, sz);
+      for (let k = 0; k < 3; k++) add(0, 0.48 + k * 0.05, -0.42 - k * 0.12, pickVisual(['~', '-', L]), 0.11, 0.9, 'tail', k);
       break;
     case 'bat':
       fib(5, 0.1, 0, 0, 0, ['v', '*'], 0.13, 1.3, 'body');
@@ -490,11 +505,11 @@ export function buildForm0(ty: FormType): Body {
             x: 0,
             y: 0,
             z: -0.02 * k,
-            g: G(mpick(['^', 'v', '/', '\\', '~'])),
+            g: glyphIndex(pickVisual(['^', 'v', '/', '\\', '~'])),
             s: 0.13,
             b: 1.1,
             part: 'wing',
-            ph: mr() * 6.28,
+            ph: visualRandom() * 6.28,
             piv: 0,
             pz: 0,
             sd,
@@ -506,7 +521,8 @@ export function buildForm0(ty: FormType): Body {
     case 'bloat':
       fib(30, 0.4, 0, 0, 0, ['o', '0', '.', 'b'], 0.14, 1.0, 'puff');
       add(0, 0, 0, 'b', 0.5, 2.6, 'core');
-      for (let k = 0; k < 4; k++) add((mr() - 0.5) * 0.3, -0.45 - k * 0.1, (mr() - 0.5) * 0.3, mpick([':', "'", '.']), 0.1, 0.8, 'tail', k);
+      for (let k = 0; k < 4; k++)
+        add((visualRandom() - 0.5) * 0.3, -0.45 - k * 0.1, (visualRandom() - 0.5) * 0.3, pickVisual([':', "'", '.']), 0.1, 0.8, 'tail', k);
       break;
     case 'orb':
       fib(28, 0.34, 0, 0, 0, [L, '.', '*', '+'], 0.13, 1.3, 'shell');
@@ -519,12 +535,12 @@ export function buildForm0(ty: FormType): Body {
           n = 5 + k * 2;
         for (let j = 0; j < n; j++) {
           const a = (j / n) * Math.PI * 2 + k * 0.4;
-          add(Math.cos(a) * r, y, Math.sin(a) * r, mpick([L, L.toLowerCase(), '~', "'", '"', '|']), 0.15, 1.25 - k * 0.1, 'robe');
+          add(Math.cos(a) * r, y, Math.sin(a) * r, pickVisual([L, L.toLowerCase(), '~', "'", '"', '|']), 0.15, 1.25 - k * 0.1, 'robe');
         }
       }
       for (const sd of [-1, 1])
         for (let k = 0; k < 5; k++)
-          add(sd * (0.2 + k * 0.1), 1.55 - k * 0.06, 0.1 + k * 0.05, mpick(['~', '-', L.toLowerCase()]), 0.12, 0.9, 'robe');
+          add(sd * (0.2 + k * 0.1), 1.55 - k * 0.06, 0.1 + k * 0.05, pickVisual(['~', '-', L.toLowerCase()]), 0.12, 0.9, 'robe');
       add(0, 1.9, 0, L, 0.46, 3.2, 'core');
       break;
     case 'eel':
@@ -534,7 +550,7 @@ export function buildForm0(ty: FormType): Body {
           rr = 0.14 * (1 - i / 16);
         for (let k = 0; k < 4; k++) {
           const a = (k / 4) * Math.PI * 2 + i * 0.4;
-          add(Math.cos(a) * rr, yc + Math.sin(a) * rr, zc, mpick([L, '~', '=', L]), 0.15, 1.0, 'seg', i);
+          add(Math.cos(a) * rr, yc + Math.sin(a) * rr, zc, pickVisual([L, '~', '=', L]), 0.15, 1.0, 'seg', i);
         }
       }
       add(0, 0.62, 1.18, L, 0.4, 3.0, 'shead', 0);
@@ -545,9 +561,10 @@ export function buildForm0(ty: FormType): Body {
         if (y < 0) continue;
         const rr = Math.sqrt(1 - y * y),
           a = i * 2.39996;
-        add(Math.cos(a) * rr * 0.5, y * 0.45 + 0.03, Math.sin(a) * rr * 0.5, mpick([L, 'o', '~', '.', L]), 0.14, 1.1, 'jelly');
+        add(Math.cos(a) * rr * 0.5, y * 0.45 + 0.03, Math.sin(a) * rr * 0.5, pickVisual([L, 'o', '~', '.', L]), 0.14, 1.1, 'jelly');
       }
-      for (let k = 0; k < 5; k++) add((mr() - 0.5) * 0.4, 0.1 + mr() * 0.25, (mr() - 0.5) * 0.4, '.', 0.12, 1.6, 'jelly');
+      for (let k = 0; k < 5; k++)
+        add((visualRandom() - 0.5) * 0.4, 0.1 + visualRandom() * 0.25, (visualRandom() - 0.5) * 0.4, '.', 0.12, 1.6, 'jelly');
       add(0, 0.28, 0, L, 0.42, 3.0, 'core');
       break;
   }

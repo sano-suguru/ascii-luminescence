@@ -1,23 +1,24 @@
-// 体の地（src/lib/bodies/backing.ts）：地を敷く種類の体で、丸が体の外へはみ出さないか、文字の間を埋めるか、乱数を引かないか、手足と同じ部位で動くか、フレームに分けて作っても同じ物になるか。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { lookup, must } from '../../src/lib/array.ts';
 import { makeBacking, withBacking } from '../../src/lib/bodies/backing.ts';
 import { beastSamples } from '../../src/lib/bodies/lords.ts';
 import { addLooks, buildForm } from '../../src/lib/bodies/build.ts';
-import { MTYPES } from '../../src/lib/creatures.ts';
+import { MONSTER_TYPES } from '../../src/lib/creatures.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 
 addLooks();
-const solid = Object.entries(MTYPES).filter(([, ty]) => ty.solid);
+const solid = Object.entries(MONSTER_TYPES).filter(([, ty]) => ty.solid);
 // 表の外で作られる大きな体（src/lib/levels.ts・generate.ts・gallery.ts）
 const boss = ['olddragon', 'deepkraken', 'lichking', 'spiderqueen', 'nagaqueen', 'shadowking', 'shadowbeast'].map(
-  (form) => [form, { ...lookup(MTYPES, 'T'), look: null, form, scale: 2, boss: true }] as const,
+  (form) => [form, { ...lookup(MONSTER_TYPES, 'T'), look: null, form, scale: 2, boss: true }] as const,
 );
-const beasts = beastSamples().map((b) => [b.name, { ...lookup(MTYPES, 'T'), ...b, look: null, form: 'beast', beast: true }] as const);
+const beasts = beastSamples().map(
+  (b) => [b.name, { ...lookup(MONSTER_TYPES, 'T'), ...b, look: null, form: 'beast', beast: true }] as const,
+);
 type P = { x: number; y: number; z: number };
 const dist = (a: P, b: P): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 /** 時計を進めながら、出来上がるまで描いた時の形と、かかったフレーム数 */
-function grown(form: ReturnType<typeof buildForm>, col: (typeof MTYPES)[string]['col']) {
+function grown(form: ReturnType<typeof buildForm>, col: (typeof MONSTER_TYPES)[string]['col']) {
   for (let t = 1; t < 100; t++) {
     const b = withBacking(form, col, t);
     if (b !== form) return { body: b, frames: t };
@@ -36,8 +37,8 @@ describe('体の地', () => {
   });
   it('敷かないのは、透けるのが持ち味の物（幽霊・リッチ・鬼火・ゼリー・ブロート・光のハウンド）だけ', () =>
     expect(
-      Object.keys(MTYPES)
-        .filter((k) => !lookup(MTYPES, k).solid)
+      Object.keys(MONSTER_TYPES)
+        .filter((k) => !lookup(MONSTER_TYPES, k).solid)
         .sort(),
     ).toEqual(['J', 'L', 'P', 'W', 'Zl', 'b', 'w']));
   it.each([...solid, ...boss])('%s：丸は、同じ部位の一番近い文字から、文字1つ分より外へ出ず、文字より少ない', (_k, ty) => {
@@ -66,11 +67,11 @@ describe('体の地', () => {
     );
   });
   it('翼には敷かない（薄い面なので、地が手前の文字を隠して裂けて見える）', () => {
-    for (const ty of [lookup(MTYPES, 'D'), lookup(MTYPES, 'v'), lookup(MTYPES, 'A')])
+    for (const ty of [lookup(MONSTER_TYPES, 'D'), lookup(MONSTER_TYPES, 'v'), lookup(MONSTER_TYPES, 'A')])
       expect(makeBacking(buildForm(ty), ty.col).some((b) => b.part === 'wing')).toBe(false);
   });
   it.each(['T', 'O', 'Y', 'Uw'])('%s：太い体では、文字の3つに1つほどまで丸がある（部位ごと抜けていない）', (k) => {
-    const ty = lookup(MTYPES, k),
+    const ty = lookup(MONSTER_TYPES, k),
       form = buildForm(ty),
       back = makeBacking(form, ty.col);
     expect(back.length).toBeGreaterThan(form.length * 0.2);
@@ -95,9 +96,9 @@ describe('体の地', () => {
     }
   });
   it('ふつうの大きさの体は、初めて描くフレームで出来上がる。王の影の二つ目の姿は、変身の間（1秒ほど）に出来上がる', () => {
-    const of = (ty: (typeof MTYPES)[string], t: number) => withBacking(buildForm(ty), ty.col, t).some((p) => p.back);
-    expect(of(lookup(MTYPES, 'T'), -1)).toBe(true);
-    expect(of(lookup(MTYPES, 'g'), -2)).toBe(true);
+    const of = (ty: (typeof MONSTER_TYPES)[string], t: number) => withBacking(buildForm(ty), ty.col, t).some((p) => p.back);
+    expect(of(lookup(MONSTER_TYPES, 'T'), -1)).toBe(true);
+    expect(of(lookup(MONSTER_TYPES, 'g'), -2)).toBe(true);
     const [, beast] = must(boss.at(-1));
     const { frames } = grown(buildForm(beast), beast.col);
     expect(frames).toBeGreaterThan(3);

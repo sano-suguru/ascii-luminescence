@@ -1,9 +1,7 @@
-// 生き物の影（src/lib/shades.ts）：体を楕円体に分ける bodyBlobs が、体の広がりを覆い、分け過ぎないか。
-// 影を落としてはいけない物（隠れている・見えない・潜っている）の濃さ shadeOf が 0 か。絵としての見え方は、画面写真（tests/visual.mjs）で見る。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { bodyBlobs, shadeOf } from '../../src/lib/shades.ts';
-import { here, player } from '../../src/lib/state.ts';
-import { NCELL } from '../../src/lib/world.ts';
+import { currentLocation, player } from '../../src/lib/state.ts';
+import { CELL_COUNT } from '../../src/lib/world.ts';
 
 /** 箱（半分の幅 a・b・c、真ん中 at）の面に散らした点 */
 const box = (a, b, c, at = [0, 0, 0], part = 'body') => {
@@ -36,13 +34,13 @@ describe('体を楕円体に分ける', () => {
 });
 
 describe('影の濃さ', () => {
-  const keep = here.D;
+  const keep = currentLocation.level;
   afterEach(() => {
-    here.D = keep;
+    currentLocation.level = keep;
   });
   beforeEach(() => {
     // 茂みも水も無い階
-    here.D = { surface: new Uint8Array(NCELL), liquid: new Uint8Array(NCELL) };
+    currentLocation.level = { surface: new Uint8Array(CELL_COUNT), liquid: new Uint8Array(CELL_COUNT) };
     player.x = 21;
     player.z = 21;
   });
