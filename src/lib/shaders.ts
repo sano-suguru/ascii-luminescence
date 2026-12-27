@@ -65,6 +65,7 @@ void main(){
   vec3 ctr=position;
   // 奥の層と細かい文字は、遠いほど縮めて、区切りごと省く所では消えている
   float cd=distance(ctr,cameraPosition), size=iLight.w*${PACK.size}.0;
+  if(kind>13.5) size*=mix(0.27,1.0,smoothstep(0.3,3.4,cd));
   if(iKind.y>2.5) size*=mix(${FINE_SIZE},1.0,smoothstep(${FADE_FINE}.0*0.7,${FADE_FINE}.0,cd));
   else if(iKind.y>0.5){ float cut=iKind.y>1.5?${FADE_FINE}.0:${FADE_BACK}.0; size*=1.0-smoothstep(cut*0.7,cut,cd); if(iKind.y>1.5) size*=smoothstep(1.9,3.4,cd); }
   int corner=gl_VertexID&3;
@@ -95,6 +96,20 @@ void main(){
   vec4 cc=projectionMatrix*viewMatrix*vec4(ctr,1.0); float rim=size+0.3;
   bool off=cc.w<-rim||abs(cc.x)>cc.w+rim*(projectionMatrix[0][0]+1.0)||abs(cc.y)>cc.w+rim*(projectionMatrix[1][1]+1.0);
   if(wp.y<-500.0||size<=0.0||(off&&evf<150.0)){ vUv=vec2(0.0); vCol=vec3(0.0); vFog=1.0; vPick=0.0; gl_Position=vec4(2.0,2.0,2.0,1.0); return; }
+  // 大きな建築の縁と灯り。離れても文字の明滅で線がちぎれないよう、面でゆっくり明暗を付ける。
+  if(kind>13.5){
+    vec2 dw=dawnOf(cd,ph);
+    float power=iEmit.x*${PACK.emis}.0*(0.92+0.08*sin(ctr.y*1.5+ctr.x*0.3+uTime*0.7));
+    float day=uDay.w>0.0?smoothstep(0.0,8.0,uDay.z-length(ctr.xz-uDay.xy)-ctr.y*0.6):0.0;
+    vCol=iColor*(min(power,mix(0.43,2.5,smoothstep(1.1,5.6,cd)))*dw.x+dw.y+day*0.6);
+    if(cutG>0.5)vCol*=0.22;
+    vUv=glyphUV(iGlyph,cuv);
+    vPick=uPick>0.5?pickOf(ctr,${PICK_STATIC}.0):0.0;
+    float d=uFogDen*cd;
+    vFog=1.0-exp(-d*d*0.48)*(1.0-smoothstep(1.85,2.35,d));
+    gl_Position=projectionMatrix*viewMatrix*wp;
+    return;
+  }
   // 影（src/lib/shades.ts）：文字から灯りまでの線が体の楕円体を通る時、その灯りの残る割合 open3（階の灯り3つ）・openD（動く灯り）を減らす。体から離れるほど、縁がぼける
   vec3 open3=vec3(1.0); float openD[NDL]; for(int i=0;i<NDL;i++) openD[i]=1.0;
   for(int i=0;i<uShN;i++){
@@ -181,7 +196,7 @@ void main(){
     if(edge>0.35) g=3.0+floor(hash(vec2(floor(uTime*18.0*uDay.w),ph*13.7))*90.0);
   }
   if(kind>10.5){ vec3 pr=0.55+0.45*cos(6.2831*(vec3(0.0,0.33,0.67)+ctr.y*0.12+uTime*0.04+ph*0.5)); vCol=iColor*mix(vec3(1.0),pr,0.55)*(lit*0.7+vec3(emis)); }
-  else if(kind>9.5){ vCol=mix(vec3(0.6,0.06,0.02),vec3(1.0,0.68,0.24),heat)*(0.6+3.0*heat*heat)+lit*iColor*0.15; }
+  else if(kind>9.5){ vCol=mix(vec3(0.6,0.06,0.02),vec3(1.0,0.47,0.115),heat)*(0.52+1.78*heat*heat)+lit*iColor*0.105; }
   else if(kind>7.5){
     // ASCII-art shading: the glyph itself encodes how much light the rock receives
     float L=dot(vCol,vec3(0.3,0.55,0.15));
@@ -193,7 +208,7 @@ void main(){
     if(cs.b>0.5){ vCol*=vec3(0.32,0.3,0.3); g=hash(vec2(ph,3.0))>0.5?12.0:14.0; }
     if(evf>25.0&&evf<35.0&&kind>4.5&&kind<5.5){ vCol*=vec3(0.22,0.3,0.25); }
     if(evf>40.0&&evf<60.0){ float wv=sin(ctr.x*2.1+ctr.z*1.3-uTime*1.8); g=wv>0.5?13.0:94.0; vCol=vec3(0.25,0.6,1.0)*(lit*0.55+vec3(0.14+0.06*wv)); }
-    else if(evf>60.0&&evf<80.0){ float f1=sin(ctr.x*0.9+ctr.z*0.4-uTime*0.55+sin(ctr.z*0.7+uTime*0.3)*1.6); float ht=clamp(0.5+0.4*f1,0.0,1.0); g=ht>0.75?10.0:(ht>0.45?94.0:29.0); vCol=mix(vec3(0.6,0.06,0.02),vec3(1.0,0.68,0.24),ht)*(0.6+3.0*ht*ht); }
+    else if(evf>60.0&&evf<80.0){ float f1=sin(ctr.x*0.9+ctr.z*0.4-uTime*0.55+sin(ctr.z*0.7+uTime*0.3)*1.6); float ht=clamp(0.5+0.4*f1,0.0,1.0); g=ht>0.75?10.0:(ht>0.45?94.0:29.0); vCol=mix(vec3(0.6,0.06,0.02),vec3(1.0,0.47,0.115),ht)*(0.52+1.78*ht*ht); }
     if(cs.g>0.02){ float fk=cs.g*(1.6+0.6*sin(uTime*13.0+ph*30.0)); vCol=mix(vCol,vec3(1.0,0.5,0.12)*fk*2.2,min(1.0,cs.g*1.2)); if(hash(vec2(ph,floor(uTime*6.0)))>0.6) g=62.0; }
   }
   if(kind>12.5&&kind<13.5&&evf>15.0&&evf<25.0) vCol*=0.55;

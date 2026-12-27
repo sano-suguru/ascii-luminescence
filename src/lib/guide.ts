@@ -94,6 +94,7 @@ export const LESSONS: Lesson[] = [
     when: () =>
       !currentLocation.branch &&
       !currentLocation.realm &&
+      !currentLevel().finalVault &&
       currentLevel().stairs >= 0 &&
       far(currentLevel().stairs) < 7 * CELL &&
       seen(currentLevel().stairs),

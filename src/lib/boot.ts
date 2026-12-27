@@ -23,6 +23,7 @@ import { buildAtlas, initRenderer, makeWater } from './render.ts';
 import { loadSet } from './save.ts';
 import { loadSndLevel } from './screens.ts';
 import { loadCalm } from './calm.ts';
+import { SHAFT_FS, SHAFT_VS } from './shafts.ts';
 import { DYN_VS, GLYPH_FS, PT_FS, PT_VS, STATIC_VS } from './shaders.ts';
 import { adventure, clock, graphics, onlineState, saved, TEST, ui } from './state.ts';
 import { initTestApi } from './testapi.ts';
@@ -96,13 +97,42 @@ async function init(): Promise<void> {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
+  const shaftMaterial = new THREE.ShaderMaterial({
+    uniforms: { uFogDen: uniforms.uFogDen, uDawn: uniforms.uDawn, uPick: uniforms.uPick },
+    vertexShader: SHAFT_VS,
+    fragmentShader: SHAFT_FS,
+    side: THREE.DoubleSide,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    forceSinglePass: true,
+  });
+  // three.js は識別子を作る時に乱数を引く。階のたびには作らず、板の中身だけを取り替える。
+  const shafts = new THREE.Mesh(new THREE.BufferGeometry(), shaftMaterial);
+  shafts.frustumCulled = false;
+  shafts.renderOrder = 4;
+  shafts.visible = false;
+  graphics.shafts = shafts;
+  must(graphics.scene).add(shafts);
   graphics.occlusionMaterial = new THREE.ShaderMaterial({
-    uniforms: { uCamP: uniforms.uCamP, uCutP: uniforms.uCutP, uCut: uniforms.uCut },
-    colorWrite: false,
+    uniforms: {
+      uCamP: uniforms.uCamP,
+      uCutP: uniforms.uCutP,
+      uCut: uniforms.uCut,
+      uFogColor: uniforms.uFogColor,
+      uFogDen: uniforms.uFogDen,
+      uPick: uniforms.uPick,
+    },
     side: THREE.DoubleSide,
     vertexShader: `varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: `uniform vec3 uCamP; uniform vec3 uCutP; uniform float uCut; varying vec3 vW;
-      void main(){ if(uCut>0.5){ vec3 seg=uCutP-uCamP; float L2=max(dot(seg,seg),1e-4); float tc=clamp(dot(vW-uCamP,seg)/L2,0.0,1.0); if(tc<0.97&&length(vW-(uCamP+seg*tc))<mix(2.6,0.9,tc)+0.15) discard; } gl_FragColor=vec4(0.0); }`,
+      uniform vec3 uFogColor; uniform float uFogDen; uniform float uPick;
+      void main(){
+        if(uCut>0.5){ vec3 seg=uCutP-uCamP; float L2=max(dot(seg,seg),1e-4); float tc=clamp(dot(vW-uCamP,seg)/L2,0.0,1.0); if(tc<0.97&&length(vW-(uCamP+seg*tc))<mix(2.6,0.9,tc)+0.15) discard; }
+        float d=distance(cameraPosition,vW)*uFogDen;
+        float haze=smoothstep(0.05,1.1,d)*(0.7+1.2/(1.0+0.3*abs(vW.y-1.0)));
+        gl_FragColor=vec4(uPick>0.5?vec3(0.0):uFogColor*(0.09+haze),1.0);
+      }`,
   });
   makeWater();
   const dynMesh = new THREE.Mesh(must(graphics.dynamicGlyphGeometry, '置いた文字の形'), graphics.dynamicGlyphMaterial);

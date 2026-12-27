@@ -71,6 +71,7 @@ import {
 } from './results.ts';
 import { tipFor } from './tips.ts';
 import { boxText, wrapPlain } from './text.ts';
+import { entryYaw, throneCell } from './landmarks.ts';
 import { buildWorld, setFog, updateWater } from './build.ts';
 import { hurtPlayer } from './combat.ts';
 import { initDust, spawn } from './particles.ts';
@@ -305,30 +306,7 @@ export function openLostBranch(): void {
  * 最深部の支度：天井の一番高い、まわりが開けた床（王の影が立つ所 c0）を探し、小さな生き物のほかを消して、最深部の状態を作る
  */
 export function setupFinal(): void {
-  // the bottom: the place with the highest vault on this level, with open floor around it, so the shadow can stand under the vault
-  let c0 = currentLevel().stairs,
-    bc = currentLevel().ceil[c0] || 0;
-  const open = (i: number): boolean =>
-    i >= 0 && i < CELL_COUNT && currentLevel().tile[i] === TILE_FLOOR && !currentLevel().liquid[i] && !currentLevel().solid.has(i);
-  for (const rad of [3, 2, 1]) {
-    for (let i = 0; i < CELL_COUNT; i++) {
-      if (!open(i) || nth(currentLevel().ceil, i) <= bc) continue;
-      const x = i % MAP_WIDTH,
-        z = (i / MAP_WIDTH) | 0;
-      let ok = x > rad && z > rad && x < MAP_WIDTH - rad - 1 && z < MAP_HEIGHT - rad - 1;
-      for (let dz = -rad; dz <= rad && ok; dz++)
-        for (let dx = -rad; dx <= rad; dx++)
-          if (!open(i + dz * MAP_WIDTH + dx)) {
-            ok = false;
-            break;
-          }
-      if (ok) {
-        bc = nth(currentLevel().ceil, i);
-        c0 = i;
-      }
-    }
-    if (bc >= 10) break;
-  }
+  const c0 = throneCell(currentLevel());
   currentLocation.monsters = currentLocation.monsters.filter((m) => m.ty.critter);
   currentLocation.finalEncounter = { c0, boss: null, bossT: -1, summonT: 12, said: false };
 }
@@ -614,7 +592,7 @@ export function checkEvents(first?: boolean): void {
       }
     }
   }
-  if (!currentLocation.stairsSeen && currentLocation.visibleCellStamps[currentLevel().stairs] === currentLocation.fovStamp) {
+  if (!isFinal() && !currentLocation.stairsSeen && currentLocation.visibleCellStamps[currentLevel().stairs] === currentLocation.fovStamp) {
     currentLocation.stairsSeen = true;
     msg(say('<b style="color:#ffcf7a">&gt;</b>金色に輝く下り階段を見つけた。踏み込めば、さらに深い階層へ。'));
   }
@@ -706,34 +684,6 @@ export function checkEvents(first?: boolean): void {
     if (ui.helpOn) renderHelp();
   }
 }
-/** マス at から見て、来た階段 up を背にし、床が一番遠くまで続く向き（支道と異界に着いた時、光る上り階段でなく、行く先を見せる） */
-function openYaw(at: number, up: number): number {
-  const ux = (up % MAP_WIDTH) - (at % MAP_WIDTH),
-    uz = ((up / MAP_WIDTH) | 0) - ((at / MAP_WIDTH) | 0);
-  let best = Math.atan2(ux, uz),
-    far = 0;
-  for (const [dx, dz] of [
-    [1, 0],
-    [1, 1],
-    [0, 1],
-    [-1, 1],
-    [-1, 0],
-    [-1, -1],
-    [0, -1],
-    [1, -1],
-  ] as const) {
-    // 階段のある側（真横まで）は選ばない
-    if (dx * ux + dz * uz >= 0) continue;
-    let n = 0;
-    while (n < 14 && currentLevel().tile[at + (n + 1) * (dz * MAP_WIDTH + dx)] === TILE_FLOOR) n++;
-    const d = n * Math.hypot(dx, dz);
-    if (d > far) {
-      far = d;
-      best = Math.atan2(-dx, -dz);
-    }
-  }
-  return best;
-}
 /**
  * 新しい階に入る（seedOverride があればそのシードで作る）：階を作り、祭壇とルーンを置き、世界を組み立て、生き物を作り（眠る物は階のシードから）、
  * 見えた所の覚えを戻し、体を少し休め、着いた所（階段・門）のそばに立ち、火と出来事と霧と塵を用意して、見えるマスと出来事を調べる。
@@ -752,7 +702,13 @@ export function newLevel(seedOverride?: number): void {
   currentLocation.level = generate(seedOverride !== undefined ? seedOverride : levelSeed(), currentLocation.depth);
   const tGen = performance.now(),
     shape = adventure.week === undefined ? 0 : shapeOf(currentLocation.level);
-  if (currentLocation.depth === FINAL_DEPTH && !currentLocation.branch && !currentLocation.realm) currentLocation.level.finalVault = true;
+  if (isFinal()) {
+    const l = currentLocation.level;
+    l.finalVault = true;
+    // この先には降りられない。組み立てと保存に使う座標と灯りは残し、出口を示す物だけ外す。
+    l.fixtures = l.fixtures.filter((f) => f.type !== 'stairs');
+    if (l.fixCell.get(l.stairs)?.ch === '>') l.fixCell.delete(l.stairs);
+  }
   openLostBranch();
   blaze.frozen = new Map();
   placeRunesForLevel();
@@ -847,7 +803,7 @@ export function newLevel(seedOverride?: number): void {
   player.x = ((currentLevel().start % MAP_WIDTH) + 0.5) * CELL;
   player.z = (((currentLevel().start / MAP_WIDTH) | 0) + 0.5) * CELL;
   player.vx = player.vz = 0;
-  player.yaw = currentLevel().startYaw;
+  player.yaw = entryYaw(currentLevel());
   player.pitch = -0.04;
   currentLocation.lockCell = -1;
   {
@@ -875,7 +831,7 @@ export function newLevel(seedOverride?: number): void {
       player.z = (((nb / MAP_WIDTH) | 0) + 0.5) * CELL;
       player.yaw = Math.atan2(-((tc % MAP_WIDTH) - (nb % MAP_WIDTH)), -(((tc / MAP_WIDTH) | 0) - ((nb / MAP_WIDTH) | 0))) + Math.PI;
       currentLocation.lockCell = tc;
-    } else if (currentLevel().upstairs >= 0) player.yaw = openYaw(currentLevel().start, currentLevel().upstairs);
+    }
     currentLocation.arrive = null;
   }
   stealth.sneak = false;

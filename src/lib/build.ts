@@ -1,4 +1,7 @@
 import { lookup, must, nth } from './array.ts';
+import { buildScenery } from './scenery.ts';
+import { setShafts } from './shafts.ts';
+import { dressStone, frameDoors, type Inscribe } from './architecture.ts';
 import { type FormType, buildForm } from './bodies/build.ts';
 import type { Color } from './color.ts';
 import type { Engraving, Theme } from './generate.ts';
@@ -160,10 +163,10 @@ const KEEP = 0,
   RANKS = 3,
   /** KEEP と同じ段で、細かい文字に囲まれている文字（近くでは縮み、細かい文字が消える所から先では元の大きさに戻る） */
   SWELL = 3;
-/** 床に足す文字の、マスの中の位置：6x6 の目のうち、初めの 3x3 の文字がある所のほか（端の列は、隣のマスの物と重ならない側だけ） */
-const FINER: readonly (readonly [number, number])[] = Array.from({ length: 36 }, (_, k) => [k % 6, Math.floor(k / 6)] as const)
+/** 床の3×3文字の上下左右だけを補う。斜めに余白を開け、敵の足もとや進路の縁が途切れないようにする。 */
+const FINER = Array.from({ length: 36 }, (_, k) => [k % 6, Math.floor(k / 6)] as const)
   .filter(([a, b]) => !(a % 2 && b % 2))
-  .map(([a, b]) => [Math.max(0.02, a / 6), Math.max(0.02, b / 6)] as const);
+  .map(([a, b]) => ({ u: Math.max(0.02, a / 6), v: Math.max(0.02, b / 6), diagonal: a % 2 === b % 2 }));
 /** 文字を置く間の、文字ごとの値（位置・向きの cos と sin・大きさ・文字・色・光り・灯り・面の向き（無ければ NaN）・区切り・照らすマス・遠くで省く段）。cap は入る文字の数 */
 interface GlyphWork {
   cap: number;
@@ -426,15 +429,23 @@ export function buildWorld(): void {
       cz = (i / MAP_WIDTH) | 0;
     rank = FINE;
     withRandAt(Math.imul(i + 1, 0x9e3779b1) ^ levelSeed(), () => {
-      for (const [u, v] of FINER) {
+      for (const { u, v, diagonal } of FINER) {
         const k = nth(base, Math.floor(rand() * 9)),
-          s = 0.8 + rand() * 0.35;
+          s = 0.8 + rand() * 0.35,
+          x = (cx + u) * CELL + randomRange(-0.07, 0.07),
+          z = (cz + v) * CELL + randomRange(-0.07, 0.07),
+          yaw = randomRange(0, 6.28);
+        // 境をまたぐ文字は以前の座標のまま残す。区切りが丸ごと無くなると three.js の識別子の数が変わる。
+        if (diagonal && !currentLocation.showroomGen && x >= cx * CELL && z >= cz * CELL) {
+          rand(); // push で引く明滅の位相
+          continue;
+        }
         push(
-          (cx + u) * CELL + randomRange(-0.07, 0.07),
+          x,
           nth(PO, k * 3 + 1),
-          (cz + v) * CELL + randomRange(-0.07, 0.07),
+          z,
           -Math.PI / 2,
-          randomRange(0, 6.28),
+          yaw,
           nth(SZ, k) * FINE_SIZE,
           nth(GL, k),
           nth(CO, k * 3) * s,
@@ -537,13 +548,20 @@ export function buildWorld(): void {
               emis = 0.35 + rand() * 0.25;
               kind = 7;
             }
-            if (faceWindow && L === 0 && Math.abs(u) < 0.65 && yc > 1.2 && yc < 2.3) {
+            if (kind === 0 && (!faceStyle || currentLevel().stratum.k === 'town') && yc > 0 && !currentLocation.showroomGen) {
+              const course = dressStone(ruinW, fortW, ref, row, col, L, a > 0, ch);
+              ch = course.ch;
+              r *= course.shade;
+              g *= course.shade;
+              bb *= course.shade;
+            }
+            if (faceWindow && L === 0 && Math.abs(u) < 0.58 && yc > 1.35 && yc < 2.2) {
               r = 1;
               g = 0.72;
               bb = 0.34;
-              emis = 1.7;
+              emis = 0.8;
               kind = 0;
-              ch = Math.abs(u) < 0.2 ? '|' : '#';
+              ch = Math.abs(u) < 0.2 ? '|' : u < 0 ? '[' : ']';
             }
             push(pcx + tX * u + nX * dp, yc, pcz + tZ * u + nZ * dp, 0, yaw, sz, glyphIndex(ch), r, g, bb, emis, kind, ref, nX, 0, nZ);
           }
@@ -2906,6 +2924,21 @@ export function buildWorld(): void {
       }
   }
   lightGlyphs(glyphWork, n);
+  const fixedCount = n;
+  const region = currentLocation.branch?.key ?? currentLocation.realm?.key ?? currentLocation.inter?.key ?? currentLevel().stratum.k;
+  const put: Inscribe = (x, y, z, yaw, size, ch, c, emis, ref) => {
+    push(x, y, z, 0, yaw, size, glyphIndex(ch), c[0], c[1], c[2], emis, 14, ref, null, 0, 0);
+  };
+  // 図鑑は生き物を回して見るので、背景の旗やアーチを重ねない。
+  if (currentLocation.showroomGen) setShafts([]);
+  else
+    withRandAt(levelSeed(), () => {
+      frameDoors(currentLevel(), put);
+      setShafts(buildScenery(currentLevel(), region, levelSeed(), put));
+    });
+  // 輪郭を作る自発光の文字には、ほかの灯りを重ねない。前の階の値を残さない。
+  LI.fill(-1, fixedCount * 3, n * 3);
+  LW.fill(0, fixedCount * 3, n * 3);
   // ---- split into spatial chunks so whole regions can be culled each frame. Inside a chunk the glyphs are ordered by rank, so far chunks draw a shorter range
   const NK = CHUNK_COLUMNS * CHUNK_ROWS * RANKS,
     keyOf = (k: number): number => nth(CK, k) * RANKS + (nth(RK, k) % RANKS),
