@@ -1,4 +1,5 @@
 import { must, nth } from './array.ts';
+import type { Chunk } from './state.ts';
 import { G_DISC, RAMP_CH, RUNE_CHARS } from './glyphs.ts';
 import { say } from './lang.ts';
 import {
@@ -148,7 +149,20 @@ export function makeWater(): void {
 // ---------------------------------------------------------------- culling
 // 視野の錐体と、それを作る行列（作る時に乱数を引かない物なので、ここで作る）
 const _frus = new THREE.Frustum(),
-  _pm = new THREE.Matrix4();
+  _pm = new THREE.Matrix4(),
+  section = new THREE.Box3();
+export const GLYPHS_PER_SECTION = 24;
+
+// 描画順を崩さず、1 回で送る範囲の両端から、画面外か既に縮んで消えた文字をまとめて除く。
+function outside(c: Chunk, part: number, eye: Vector3): boolean {
+  const i = part * 6;
+  section.min.fromArray(c.bounds, i);
+  section.max.fromArray(c.bounds, i + 3);
+  if (!_frus.intersectsBox(section)) return true;
+  const first = part * GLYPHS_PER_SECTION;
+  if (first < c.ends[0]) return false;
+  return section.distanceToPoint(eye) >= (first >= c.ends[1] ? FADE_FINE : FADE_BACK);
+}
 /** 点 p から箱 b の一番近い所までの距離 */
 const toBox = (b: Box3, p: Vector3): number => b.distanceToPoint(p);
 /**
@@ -159,7 +173,9 @@ export function cullChunks(): void {
   graphics.camera.updateMatrixWorld();
   _pm.multiplyMatrices(graphics.camera.projectionMatrix, graphics.camera.matrixWorldInverse);
   _frus.setFromProjectionMatrix(_pm);
-  const maxD = 2.4 / must(graphics.uniforms, '分け合う値').uFogDen.value,
+  const uniforms = must(graphics.uniforms, '分け合う値'),
+    maxD = 2.4 / uniforms.uFogDen.value,
+    falling = uniforms.uTime.value - uniforms.uCollT.value <= 2.5,
     n0 = sight.n;
   updateSight();
   if (sight.n !== n0) for (const c of graphics.chunks) c.seen = sight.all || c.refs.some((r) => sight.cells[r]);
@@ -168,10 +184,20 @@ export function cullChunks(): void {
     const d = c.seen ? toBox(c.box, graphics.camera.position) : Infinity;
     c.mesh.visible = d < maxD && _frus.intersectsBox(c.box);
     if (!c.mesh.visible) continue;
-    const cnt = c.ends[d < FADE_FINE ? 2 : d < FADE_BACK ? 1 : 0];
-    c.mesh.geometry.setDrawRange(0, cnt * 6);
-    c.mesh.visible = cnt > 0;
-    hudInfo.chunksDrawn += cnt;
+    let end = c.ends[d < FADE_FINE ? 2 : d < FADE_BACK ? 1 : 0],
+      start = 0;
+    // 落ちる床は組み立てた時の箱の外へ動く。
+    if (!falling && end > GLYPHS_PER_SECTION) {
+      let first = 0,
+        last = Math.ceil(end / GLYPHS_PER_SECTION) - 1;
+      while (first <= last && outside(c, first, graphics.camera.position)) first++;
+      while (last >= first && outside(c, last, graphics.camera.position)) last--;
+      start = Math.min(end, first * GLYPHS_PER_SECTION);
+      end = Math.min(end, (last + 1) * GLYPHS_PER_SECTION);
+    }
+    c.mesh.geometry.setDrawRange(start * 6, (end - start) * 6);
+    c.mesh.visible = end > start;
+    hudInfo.chunksDrawn += end - start;
   }
 }
 

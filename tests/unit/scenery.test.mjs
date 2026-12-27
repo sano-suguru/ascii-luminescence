@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { frameDoors } from '../../src/lib/architecture.ts';
-import { spans } from '../../src/lib/bridges.ts';
+import { spans, suspensionSpans } from '../../src/lib/bridges.ts';
 import { RUNE_CHARS } from '../../src/lib/glyphs.ts';
 import { landmarks, throneCell } from '../../src/lib/landmarks.ts';
 import { randAt, withVisualRand } from '../../src/lib/random.ts';
@@ -104,4 +104,23 @@ it('王の影と冠の中心を選ぶときは高くても柱・水・壁に囲�
   expect(throneCell(room)).toBe(middle);
   liquid[middle] = 1;
   expect(throneCell(room)).not.toBe(middle);
+});
+it('入口の正面と遠くの長い橋を残し、並んだ鎖と王座を横切る鎖を避ける', () => {
+  const at = (x, z) => x + z * MAP_WIDTH;
+  const across = (x, z, length) => ({ first: at(x, z), along: 1, length });
+  const l = { start: at(13, 7), startYaw: Math.PI, upstairs: -1 };
+  const near = across(13, 13, 6),
+    beside = across(13, 16, 7),
+    distant = across(28, 28, 14);
+  const over = across(32, 6, 20);
+  const spans = [beside, over, distant, near];
+  const plain = suspensionSpans(l, spans, null);
+  expect(plain).toContain(near);
+  expect(plain).toContain(over);
+  expect(plain).not.toContain(beside);
+  const royal = suspensionSpans(l, spans, at(42, 6));
+  expect(royal).toContain(distant);
+  expect(royal).not.toContain(over);
+  expect(royal).toContain(near);
+  expect(spans).toEqual([beside, over, distant, near]);
 });

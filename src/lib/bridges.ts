@@ -5,6 +5,7 @@ import type { Inscribe } from './architecture.ts';
 import type { Shaft } from './shafts.ts';
 import { CELL, CELL_COUNT, MAP_WIDTH as W, TILE_CHASM, TILE_FLOOR, blocksWalk } from './world.ts';
 import { keyedRand } from './random.ts';
+import { entryYaw } from './landmarks.ts';
 
 interface Span {
   first: number;
@@ -25,6 +26,37 @@ export function spans(l: Level): Span[] {
     if (length >= 2) out.push({ first: c, length, along });
   }
   return out;
+}
+
+const spanDistance = (a: number, b: number) => Math.hypot((a % W) - (b % W), Math.floor(a / W) - Math.floor(b / W));
+const piers = ({ first, along, length }: Span) => [first, first + (length - 1) * along];
+
+/** 並んだ橋の全部にアーチを立てると、谷の反対側も飛んでくる矢も見えない。入口の正面と、離れた長い橋を目印にする。 */
+export function suspensionSpans(l: Level, bridges: readonly Span[], seat: number | null): Span[] {
+  if (bridges.length <= 1 && seat === null) return [...bridges];
+  const yaw = entryYaw(l),
+    sx = l.start % W,
+    sz = Math.floor(l.start / W);
+  const score = (b: Span) => {
+    let n = Math.min(b.length, 14);
+    for (const c of piers(b)) {
+      const x = (c % W) - sx,
+        z = Math.floor(c / W) - sz,
+        d = spanDistance(c, l.start);
+      if (d < 13 && d > 0 && -x * Math.sin(yaw) - z * Math.cos(yaw) > d * 0.9) n += 14 - d * 0.55;
+    }
+    return n;
+  };
+  const anchors: number[] = [],
+    keep: Span[] = [];
+  for (const b of [...bridges].sort((a, b) => score(b) - score(a))) {
+    if (b.length < 4 || piers(b).some((i) => anchors.some((j) => spanDistance(i, j) < 7))) continue;
+    if (seat !== null && Array.from({ length: b.length }, (_, k) => b.first + k * b.along).some((i) => spanDistance(i, seat) < 9)) continue;
+    keep.push(b);
+    anchors.push(...piers(b));
+    if (keep.length === (seat === null ? 5 : 3)) break;
+  }
+  return keep;
 }
 
 function suspension(l: Level, bridge: Span, f: Frame): void {
@@ -121,9 +153,9 @@ function belfry(f: Frame): void {
   haze(0, eaves - 0.6, 0, r * 5.2, 11, tint, 0.062);
 }
 
-export function chasms(l: Level, seed: number, put: Inscribe, shafts: Shaft[]): void {
+export function chasms(l: Level, seed: number, put: Inscribe, shafts: Shaft[], seat: number | null): void {
   const bridges = spans(l);
-  for (const b of bridges) {
+  for (const b of suspensionSpans(l, bridges, seat)) {
     const f = landscapeFrame(
       l,
       { cell: b.first, span: CELL, height: nth(l.ceil, b.first), variant: 0, yaw: b.along === 1 ? -Math.PI / 2 : Math.PI },
@@ -137,25 +169,25 @@ export function chasms(l: Level, seed: number, put: Inscribe, shafts: Shaft[]): 
   const rng = keyedRand('chapel', seed),
     spots: number[] = [];
   // 最寄りの島が、塔の左右の輪郭を横切らないだけの間を測る。
-  const at = (a: number, b: number) => Math.hypot((a % W) - (b % W), Math.floor(a / W) - Math.floor(b / W));
-  const ends = bridges.flatMap(({ first, length, along }) => [first, first + along * (length - 1)]);
+  const ends = bridges.flatMap(piers);
   const candidates = [];
   for (let c = 0; c < CELL_COUNT; c++) {
     if (l.tile[c] !== TILE_CHASM || nth(l.ceil, c) < 5) continue;
+    if (seat !== null && spanDistance(c, seat) < 10) continue;
     let ok = true;
     for (let i = -2; i <= 2 && ok; i++)
       for (let j = -2; j <= 2; j++) {
         if (i * i + j * j <= 5 && l.tile[c + i * W + j] !== TILE_CHASM) ok = false;
       }
     if (!ok) continue;
-    const d = Math.min(20, ...ends.map((a) => at(a, c)));
+    const d = Math.min(20, ...ends.map((a) => spanDistance(a, c)));
     candidates.push({ c, score: Math.abs(d - 6.9) + rng() * 2.8 });
   }
   candidates.sort((a, b) => a.score - b.score);
   for (const { c } of candidates) {
-    if (spots.some((p) => at(p, c) < 6.4)) continue;
+    if (spots.some((p) => spanDistance(p, c) < 6.4)) continue;
     spots.push(c);
     belfry(landscapeFrame(l, { cell: c, yaw: 0, span: 4, height: nth(l.ceil, c), variant: Math.floor(rng() * 3) }, seed, put, shafts));
-    if (spots.length >= 9) break;
+    if (spots.length >= (seat === null ? 8 : 5)) break;
   }
 }
