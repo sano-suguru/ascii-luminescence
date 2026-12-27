@@ -140,6 +140,8 @@ body.paused #resume,body.over #resume,body:not(.started) #resume{display:none!im
 #look small{font:inherit;color:#e6c887;}
 #hint{max-width:min(560px*var(--ts,1),86vw);font-size:calc(13px*var(--ts,1));line-height:1.5;text-align:center;color:#ffd9a8;padding:3px 12px;background:rgba(6,4,14,.72);}
 #hint:empty{display:none;}
+#hint:has(.evade){position:absolute;top:calc(-50vh + 72px*var(--ts,1));width:max-content;max-width:46vw;background:rgba(24,5,12,.94);}
+body.touch #hint:has(.evade){top:calc(-50vh + 108px);}
 /* 案内の一言は、狙っている敵に重ならないように、両手の間まで下げる。左下の伝言が5行あっても届かない高さにする
    （指で遊ぶ時は、下に棒とボタンがあるので、十字のすぐ下のまま） */
 #focus{display:contents;}

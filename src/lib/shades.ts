@@ -1,4 +1,5 @@
 // 隠れた敵の位置を影で知らせない。影の計算は見た目に限り、敵が気づく明るさには反映しない。
+import { screened } from './cover.ts';
 import { must, nth } from './array.ts';
 import type { Body, Glyph } from './bodies/kit.ts';
 import { lastPose } from './bodies/lastking.ts';
@@ -102,7 +103,7 @@ const FAINT = 0.03;
 export function shadeOf(m: Mob): number {
   if (m.drawHide || m.hidden || m.dead || m.down !== undefined || (m.ty.invisible && !m.visible)) return 0;
   const d = Math.hypot(m.x - player.x, m.z - player.z);
-  if (d > FAR || bodyUnseen(m, d)) return 0;
+  if (d > FAR || bodyUnseen(m, d) || screened(m)) return 0;
   let k = 1 - clamp((d - NEAR) / (FAR - NEAR), 0, 1);
   if (m.ty.form === 'eel') k *= clamp(m.surf ?? 0, 0, 1);
   if (m.ty.habitat === 'deep') k *= clamp(m.rise ?? 0, 0, 1);

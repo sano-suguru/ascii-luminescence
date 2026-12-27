@@ -1,3 +1,5 @@
+import { tallAt } from './occlusion.ts';
+export { tallAt } from './occlusion.ts';
 import { must, nth } from './array.ts';
 import { sBubble, sChime, sCrackleBurst, sDist, sHiss, sNoise, sOut, sShriek, sSplash, sSqueak, sTone, sndReady } from './audio.ts';
 import { type Color, css } from './color.ts';
@@ -40,7 +42,6 @@ import {
   SF_BRIM,
   SF_DEAD,
   SF_FOLIAGE,
-  SF_FUNGFOR,
   SF_GRASS,
   SF_HAY,
   SF_ICE,
@@ -432,14 +433,6 @@ export function crackIce(i: number, dt: number): void {
     });
   }
 }
-/** マス i が、踏み分けていない背の高い草や茸の茂みか（燃えた所・水の上は違う） */
-export const tallAt = (i: number): boolean =>
-  i >= 0 &&
-  i < CELL_COUNT &&
-  (currentLevel().surface[i] === SF_FOLIAGE || currentLevel().surface[i] === SF_FUNGFOR) &&
-  blaze.cellFlag[i] !== 20 &&
-  !blaze.burnt[i] &&
-  !currentLevel().liquid[i];
 /** マス i の茂みを踏み分ける（踏んだ時刻を blaze.trampled に覚える。regrow が、しばらくして元に戻す） */
 export function trample(i: number): void {
   if (!tallAt(i)) return;

@@ -31,7 +31,7 @@ export const MARK_HEIGHTS = {
   shadowbeast: 4.75,
 };
 const markTable: Readonly<Record<string, number>> = MARK_HEIGHTS;
-/** 頭の上の印（眠っている z・気づいた !・怪しんでいる ?・攻撃の溜めの !）の、足もとからの高さ（MARK_HEIGHTS に体の大きさを掛けて 0.25 足す） */
+/** 頭の上の印（眠っている z・気づいた v・怪しんでいる ?・攻撃の溜めの !）の、足もとからの高さ（MARK_HEIGHTS に体の大きさを掛けて 0.25 足す） */
 export const markHeight = (ty: { look?: string | null | undefined; form: string; scale: number }): number =>
   (markTable[ty.look ?? ''] || markTable[ty.form] || 1.5) * ty.scale + 0.25;
 export const MINIMAP_COLUMNS = 33,

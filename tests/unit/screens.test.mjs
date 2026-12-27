@@ -36,8 +36,9 @@ describe('指紋', () => {
         (k) => !has(k),
       ),
     ).toEqual([]);
-    // 頭の上の印は z・!・? の3つとも出る
-    expect(['z', '!', '?'].filter((c) => !gs.has(glyphIndex(c)))).toEqual([]);
+    // 頭の上の印は z・v・? の3つとも出る。! は攻撃の予兆のために空ける
+    expect(['z', 'v', '?'].filter((c) => !gs.has(glyphIndex(c)))).toEqual([]);
+    expect(gs.has(glyphIndex('!'))).toBe(false);
     // 付け替え：詠唱を始める場合と、石碑のそばですぐ替わる場合（粒子が16増える）。両手を変えて閉じると詠唱になる場合。
     // 石碑のそばで、鈴の音を鳴らす場合（鳴らせる偽の Web Audio に、音の部品を作った記録が残る）
     const swaps = calls.filter((c) => c.f === 'startSwap' || (c.f === 'setInv' && !c.on));
@@ -48,7 +49,7 @@ describe('指紋', () => {
       cases.some((c) => c.calls.some((x) => x.grew === 16) && c.log.some((e) => e[1] === 'start')),
     ]).toEqual([true, true, true, true]);
     caseOut('screens-2', all);
-    expect([fnv(all), all.length]).toEqual(['93d1bcbb', 768124]);
+    expect([fnv(all), all.length]).toEqual(['76d17186', 768184]);
   });
 });
 

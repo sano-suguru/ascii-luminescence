@@ -1,9 +1,10 @@
 // 画面の外からの攻撃も、音を切ったままで気づけるようにする。
+import { nextHit, danger } from './tells.ts';
 import { textScale } from './textsize.ts';
 import { must } from './array.ts';
 import { aimOrigin, losClear, viewDir } from './aim.ts';
 import { clamp } from './rng.ts';
-import { currentLevel, type Mob, adventure, graphics, currentLocation, player, ui } from './state.ts';
+import { currentLevel, adventure, graphics, currentLocation, player, ui } from './state.ts';
 import { isPaused } from './status.ts';
 import { CELL, MAP_WIDTH, cellCenter } from './world.ts';
 
@@ -68,14 +69,6 @@ export function inPlainSight(t: ArrowTarget): boolean {
   return losClear(ox, oy, oz, t.x, 0.9, t.z);
 }
 
-/** 敵 m の次の一撃までの秒（溜めていなければ 0）：技の続けて当たる分は、まだ当てていない一番早い物。技・ふつうの攻撃・撃つ前の溜めのどれも */
-function nextHit(m: Mob): number {
-  if ((m.charge ?? 0) > 0) return m.charge ?? 0;
-  if (!((m.wind ?? 0) > 0)) return 0;
-  if (!m.act) return m.noticed ? (m.wind ?? 0) : 0; // 見失った敵は、溜めの途中で止まっている
-  const left = m.act.zones.filter((zn) => zn.left > 0).map((zn) => Math.max(0, zn.delay) + zn.left);
-  return left.length ? Math.min(...left) : (m.wind ?? 0);
-}
 /** 画面の外（左右でも上下でも）にいて、こちらへの攻撃を溜めている敵：向いている方から見た向き th（右が正、真後ろは半回転）と、次の一撃までの秒 left */
 export function threats(): { th: number; left: number }[] {
   const out: { th: number; left: number }[] = [],
@@ -88,7 +81,7 @@ export function threats(): { th: number; left: number }[] {
     const left = nextHit(m),
       dx = m.x - player.x,
       dz = m.z - player.z;
-    if (m.dead || m.hidden || m.down !== undefined || !m.visible || !(left > 0) || Math.hypot(dx, dz) > 12) continue;
+    if (m.drawHide || m.dead || m.hidden || m.down !== undefined || !m.visible || !(left > 0) || Math.hypot(dx, dz) > 12) continue;
     const right = dx * Math.cos(player.yaw) - dz * Math.sin(player.yaw),
       ahead = -dx * Math.sin(player.yaw) - dz * Math.cos(player.yaw);
     // 体の真ん中か、頭の上の印が写っていれば、画面の中
@@ -163,6 +156,28 @@ export function drawArrows(): void {
   if (foes.length) {
     ui.arrowsDrawn = true;
     drawThreats(c, W, H, foes);
+  }
+  const due = danger();
+  if (due < Infinity) {
+    // 中央の十字は空けておく。二つの山形は、足元が安全になれば消える。
+    ui.arrowsDrawn = true;
+    const k = clamp(H * 0.041, devicePixelRatio * 14, devicePixelRatio * 32),
+      close = clamp(1 - due / 0.9, 0, 1),
+      gap = k * (2.42 - close * 1.23);
+    c.save();
+    c.setTransform(1, 0, 0, 1, W / 2, H / 2);
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.font = `bold ${k}px "M PLUS 1 Code",monospace`;
+    c.lineWidth = 0.21 * k;
+    c.strokeStyle = 'rgba(8,4,10,0.92)';
+    c.fillStyle = `rgb(255,${Math.round(193 - close * 103)},86)`;
+    for (const s of [-1, 1]) {
+      const glyph = s < 0 ? '>' : '<';
+      c.strokeText(glyph, gap * s, 0);
+      c.fillText(glyph, gap * s, 0);
+    }
+    c.restore();
   }
   const ts = arrowTargets().filter((t) => !inPlainSight(t));
   if (!ts.length) return;

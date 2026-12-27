@@ -31,6 +31,8 @@ const foeNear = (r: number, ok: (m: (typeof currentLocation.monsters)[number]) =
       !m.ty.peaceful &&
       !m.ty.critter &&
       !m.dead &&
+      !m.hidden &&
+      m.down === undefined &&
       m.visible &&
       ok(m) &&
       Math.hypot(m.x - player.x, m.z - player.z) < r &&
@@ -47,10 +49,10 @@ const far = (i: number): number => {
 export const LESSONS: Lesson[] = [
   {
     id: 'roll',
-    when: () => foeNear(6, (m) => (m.wind ?? 0) > 0),
+    when: () => foeNear(11, (m) => (m.wind ?? 0) > 0 || (m.charge ?? 0) > 0),
     done: () => !!player.roll,
     text: () =>
-      say`<b>!</b> が出たら、攻撃が来る合図。${byInput('<b>Space</b>', say('<b>[回避]</b>'), `<b>${padKey('LB')}</b>`)} で転がって、かわす`,
+      say`<b class="evade">!</b> 左右の印が閉じる直前に ${byInput('<b>Space</b>', say('<b>[回避]</b>'), `<b>${padKey('LB')}</b>`)} で回避`,
     max: 6,
   },
   {
