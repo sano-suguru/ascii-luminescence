@@ -54,7 +54,8 @@ import {
   vfx,
 } from './state.ts';
 import { isPaused, placeLabel, renderStatus } from './status.ts';
-import { SPECIALS } from './strata.ts';
+import { testPlaces } from './test-places.ts';
+import { landmarks } from './landmarks.ts';
 import { visW } from './text.ts';
 import { THREE } from './three.ts';
 import { TUNE } from './touchpad.ts';
@@ -69,7 +70,6 @@ import {
   LQ_WATER,
   MAP_WIDTH,
   MAP_HEIGHT,
-  REALMS,
   SF_BRIM,
   SF_ICE,
   TILE_CHASM,
@@ -881,13 +881,19 @@ export function initTestApi(): void {
         return adventure.progress.n;
       },
       // every place a run can visit, for generation checks
-      places() {
-        return [
-          ...Array.from({ length: FINAL_DEPTH }, (_, i) => ({ depth: i + 1 })),
-          ...Object.keys(SPECIALS).map((k) => ({ inter: k })),
-          ...Object.values(BRANCHES).flatMap((B) => Array.from({ length: B.len }, (_, i) => ({ branch: B.key, lvl: i + 1 }))),
-          ...Object.values(REALMS).map((R) => ({ realm: R.key, depth: R.minD + 2 })),
-        ];
+      places: testPlaces,
+      // 実際に生成された地点を使う。gen を呼ぶとこの後に遊んだ時の乱数が変わる。
+      sites() {
+        const l = currentLevel();
+        return {
+          landmark: landmarks(l, levelSeed()),
+          lamp: l.lanterns?.stands.map((s) => ({ cell: s.i, light: s.light })) ?? [],
+          path: (l.byways ?? []).map((p) => ({ cell: p.a, end: p.b, kind: p.kind })),
+          circle: l.teles.map((t) => ({ cell: t.a, end: t.b })),
+          foe: currentLocation.monsters
+            .filter((m) => !m.dead && !m.hidden && !m.ty.peaceful && !m.ty.critter)
+            .map((m) => ({ cell: m.cz * MAP_WIDTH + m.cx, key: m.key, height: m.ty.scale })),
+        };
       },
       // 年代記、乱数列、灯りの表は元に戻らないので、専用のページで使う。
       gen(seed: number, pl: { branch?: string; lvl?: number; inter?: string; realm?: string; depth?: number }) {

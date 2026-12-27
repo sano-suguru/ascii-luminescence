@@ -4,6 +4,10 @@
 //   pnpm scene 水                  見る物を名前で（水・深い水・川・溶岩・沼・氷・茂み・灯り。water・deep・river・lava・bog・ice・tall・light でもよい。, で幾つでも）
 //   pnpm scene entry --scene all   全ての場所の入口を、通常の視点・手元・表示・敵のまま写す（無敵にしない）
 //   pnpm scene entry --scene depth=3,inter=town --walk 1 --low   1秒前進して写す。--low は画素の比0.75・にじみなし
+//   pnpm scene entry --scene depth=1 --seed 202 --site lamp --steps W:18,W:18,Right:30,R:24,-:6
+//   --site landmark:2              その階の2番目の見せ場の手前。lamp・path・circle も可（既定1番目）。--at 35,41,35,1,37 は足元と見る点を直接指定
+//   --steps W:18,Right:30,-:6      2秒後の写真に続き、1/30秒単位で前進・右旋回・休止。区間ごとに1枚、同じボタンは押したまま
+//   --site foe:2 --warm 0.1 --equip blade,orb:fire    2体目の敵を見て0.1秒後から。左に刃、右に火の玉
 //   --scene depth=3,branch=snake:2  写す階（URL の指定。, で区切る。既定は見る物ごとの表 PLACES）
 //   --seed 202                     シード（既定 202）
 //   --views eye,across,high        見え方（eye：岸から目の高さで見る・across：岸から向こうを水平に近く見渡す・high：岸の上の高い所から見下ろす。tests/lib.mjs の pickView）
@@ -24,6 +28,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PNG } from 'pngjs';
 import { withBrowser, newPage, openTest, advance, frames, measureView, pickView, setView, arg, OUT, ROOT } from '../tests/lib.mjs';
+import { testPlaces } from '../src/lib/test-places.ts';
+import { approach, poseOf, stepsOf, walkFrame } from './scene-path.mjs';
 import { writeSheet } from './sheet.mjs';
 
 const W = 960,
@@ -44,7 +50,7 @@ const VIEWS = ['eye', 'across', 'high'];
 const argv = process.argv.slice(2);
 const usage = (why) => {
   console.log(
-    `${why}\n使い方：pnpm scene entry [--scene all | depth=3,branch=crypt:1,realm=ice,inter=town] [--seed 202] [--walk 秒] [--low] [--rev <版>] [--out <ディレクトリ>]\n        pnpm scene <見る物,…> [--scene depth=3,…] [--seed 202] [--views eye,across,high] [--max-hidden 0.2] [--min-cover 0.02] [--hud] [--hands] [--mobs] [--rev <版>] [--out <ディレクトリ>]\n見る物：${Object.entries(
+    `${why}\n使い方：pnpm scene entry [--scene all | depth=3,branch=crypt:1,realm=ice,inter=town] [--seed 202] [--walk 秒] [--at x,z,x,y,z | --site lamp] [--warm 秒] [--equip blade,bolt] [--steps W:30,R:18,-:6] [--low] [--rev <版>] [--out <ディレクトリ>]\n        pnpm scene <見る物,…> [--scene depth=3,…] [--seed 202] [--views eye,across,high] [--max-hidden 0.2] [--min-cover 0.02] [--hud] [--hands] [--mobs] [--rev <版>] [--out <ディレクトリ>]\n見る物：${Object.entries(
       KINDS,
     )
       .map(([k, v]) => `${v.name}（${k}）`)
@@ -52,7 +58,21 @@ const usage = (why) => {
   );
   process.exit(1);
 };
-const VALUED = new Set(['--scene', '--seed', '--views', '--max-hidden', '--min-cover', '--rev', '--out', '--walk']);
+const VALUED = new Set([
+  '--scene',
+  '--seed',
+  '--views',
+  '--max-hidden',
+  '--min-cover',
+  '--rev',
+  '--out',
+  '--walk',
+  '--at',
+  '--steps',
+  '--site',
+  '--warm',
+  '--equip',
+]);
 const opt = (k) => {
   const v = arg(k, null);
   if (argv.includes(k) && (!v || v.startsWith('--'))) usage(`${k} の後に値を書いてください`);
@@ -75,6 +95,18 @@ const walk = Number(opt('--walk') ?? 0),
 if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) usage('シードは0〜4294967295の整数');
 if (!Number.isFinite(walk) || walk < 0 || walk > 60) usage('--walk は0〜60秒');
 if (!entry && (argv.includes('--walk') || low || sceneOpt?.includes('all'))) usage('--walk・--low・--scene all は入口の撮影用');
+const site = opt('--site'),
+  at = poseOf(opt('--at')),
+  warm = Number(opt('--warm') ?? 2),
+  equip = opt('--equip'),
+  steps = stepsOf(opt('--steps'));
+if (!Number.isFinite(warm) || warm < 0 || warm > 60) usage('--warm は0〜60秒');
+if (equip && !/^[a-z]+(:[a-z]+)?,[a-z]+(:[a-z]+)?$/.test(equip)) usage('--equip は左手,右手 の形。例 blade,orb:fire');
+if (site && !/^(landmark|lamp|path|circle|foe)(:[1-9]\d*)?$/.test(site))
+  usage('--site は landmark・lamp・path・circle・foe のいずれか（例 lamp:2）');
+if (site && at) usage('--site と --at の両方は指定できません');
+if ((site || at || steps.length || equip || argv.includes('--warm')) && (!entry || argv.includes('--walk')))
+  usage('--site・--at・--steps・--equip・--warm は entry のみ。--walk の代わりに --steps W:30 の形で指定してください');
 const views = (opt('--views') ?? VIEWS.join(',')).split(',');
 if (!views.every((v) => VIEWS.includes(v))) usage(`--views は ${VIEWS.join('・')} から`);
 const maxHidden = Number(opt('--max-hidden') ?? 0.2),
@@ -204,16 +236,13 @@ const entryRows = [],
 async function entries({ browser, base }, suffix) {
   mkdirSync(entryDir, { recursive: true });
   if (!suffix) {
-    const menu = await newPage(browser, errs);
-    await openTest(menu, base, `seed=${seed}`);
-    const places = await menu.evaluate(() => __test.places());
-    await menu.close();
+    const places = testPlaces();
     const lookup = new Map(places.map((p) => [placeName(p), p]));
     const selection = sceneOpt ?? ['depth=1', 'depth=3', 'depth=6', 'depth=9', 'depth=12'];
     for (const place of selection.length === 1 && selection[0] === 'all' ? lookup.keys() : selection) {
       const p = lookup.get(place);
       if (!p) throw new Error('知らない場所：' + place + '（' + [...lookup.keys()].join(',') + '）');
-      entryRows.push({ place, query: p.inter ? '' : p.realm ? place + '&depth=' + p.depth : place });
+      entryRows.push({ place, ...(at ? { at } : {}), query: p.inter ? '' : p.realm ? place + '&depth=' + p.depth : place });
     }
     if (!entryRows.length) throw new Error('写す場所を指定してください');
   }
@@ -225,7 +254,60 @@ async function entries({ browser, base }, suffix) {
     if (!query) await pg.evaluate((key) => dbg.inter(key), place.slice(6));
     if (low) await pg.evaluate(() => __test.quality({ pr: 0.75, bloom: false }));
     const ready = performance.now();
-    await advance(pg, 2);
+    if (equip) {
+      await pg.evaluate((equipment) => {
+        for (const [i, spec] of equipment.split(',').entries()) {
+          const hand = i === 0 ? 'L' : 'R',
+            [weapon, elem] = spec.split(':'),
+            result = __test.equip(hand, weapon);
+          if (weapon !== result) throw Error(result);
+          if (elem) {
+            const got = __test.elem(hand, elem);
+            if (got !== elem) throw Error(got);
+          }
+        }
+      }, equip);
+    }
+    if (!suffix && site) {
+      const sites = await pg.evaluate(() => __test.sites());
+      const [what, index] = site.split(':');
+      const chosen = sites[what]?.[Number(index ?? 1) - 1];
+      if (!chosen) throw Error(`${place} に ${site} がありません。${JSON.stringify(sites)}`);
+      const { w, h, cells } = await pg.evaluate(() => {
+        const { w, h } = __test.size(),
+          doors = new Set(
+            __test
+              .doors()
+              .filter((d) => !d.gone && d.o < 0.5)
+              .map((d) => d.i),
+          );
+        return {
+          w,
+          h,
+          cells: Array.from({ length: w * h }, (_, i) => {
+            const { x, z, floor, chasm, lava, water, thin, tall, fire } = __test.cell(i);
+            return { x, z, floor, chasm, lava, water, thin, tall, fire, door: doors.has(i) };
+          }),
+        };
+      });
+      row.site = chosen;
+      row.at = approach(what, chosen, w, h, (i) => cells[i]);
+      if (!row.at) throw Error(`${place} の ${site} を見渡せる足場がありません`);
+    }
+    if (row.at) {
+      const ok = await pg.evaluate(([x, z]) => {
+        const { w, h } = __test.size(),
+          side = 2 * __test.cell(0).x,
+          a = Math.floor(x / side),
+          b = Math.floor(z / side);
+        return a >= 0 && a < w && b >= 0 && b < h && __test.cell(b * w + a).floor;
+      }, row.at);
+      if (!ok) throw Error(`${place}${suffix} の ${row.at.slice(0, 2)} は立てる床ではありません。ほかの地点で比較してください`);
+      await pg.evaluate(([x, z]) => dbg.step(x, z), row.at);
+      await advance(pg, 1 / 30);
+      await pg.evaluate(([, , x, y, z]) => dbg.look(x, y, z), row.at);
+    }
+    await advance(pg, warm);
     if (walk) {
       await pg.keyboard.down('KeyW');
       await advance(pg, walk);
@@ -233,31 +315,50 @@ async function entries({ browser, base }, suffix) {
     }
     await frames(pg, 1);
     await pg.evaluate('document.fonts.ready');
-    const { location, ...state } = await pg.evaluate(() => {
-      const { pos, yaw, time, hp, started } = __test.state();
-      const { depth, branch, realm, inter, god, seed } = dbg.info();
-      const { pitch, placed } = __test.cam();
-      if (placed) throw new Error('入口をプレイヤーの目で見ていません');
-      return {
-        pos,
-        yaw,
-        pitch,
-        time,
-        hp,
-        started,
-        god,
-        seed,
-        quality: __test.quality(),
-        location: { depth, branch: branch?.key, lvl: branch?.lvl, realm: realm?.key, inter },
-      };
-    });
-    state.place = placeName(location);
-    if (!state.started || state.god || state.seed !== seed || state.place !== place)
-      throw new Error(`${place} に入れません（${JSON.stringify(state)}）`);
-    const file = join(entryDir, place.replace(/[:=]/g, '-') + suffix + '.png');
-    await pg.screenshot({ path: file, timeout: 90000 });
-    row['shot' + suffix] = { ...state, file, bootMs: Math.round(ready - start), shotMs: Math.round(performance.now() - ready) };
-    console.log(place + suffix, state.pos, file);
+    const snap = async (tag, from) => {
+      const { location, ...state } = await pg.evaluate(() => {
+        const { pos, yaw, time, hp, started, cast, projs, paused, dead } = __test.state();
+        const { depth, branch, realm, inter, god, seed } = dbg.info();
+        const { pitch, placed, pos: eye, yaw: heading } = __test.cam();
+        if (placed) throw new Error('入口をプレイヤーの目で見ていません');
+        return {
+          pos,
+          yaw,
+          pitch,
+          eye,
+          heading,
+          cast,
+          projs,
+          paused,
+          dead,
+          time,
+          hp,
+          started,
+          god,
+          seed,
+          quality: __test.quality(),
+          location: { depth, branch: branch?.key, lvl: branch?.lvl, realm: realm?.key, inter },
+        };
+      });
+      state.place = placeName(location);
+      if (!state.started || state.god || state.seed !== seed || (!tag && state.place !== place))
+        throw new Error(`${place} に入れません（${JSON.stringify(state)}）`);
+      const file = join(entryDir, place.replace(/[:=]/g, '-') + tag + suffix + '.png');
+      await pg.screenshot({ path: file, timeout: 90000 });
+      console.log(place + tag + suffix, state.pos, file);
+      return { ...state, file, ...(tag ? {} : { bootMs: Math.round(ready - start) }), shotMs: Math.round(performance.now() - from) };
+    };
+    row['shot' + suffix] = await snap('', ready);
+    if (steps.length) {
+      const path = (row['path' + suffix] = []);
+      let held = [];
+      for (const [i, step] of steps.entries()) {
+        const from = performance.now();
+        await walkFrame(pg, held, step);
+        held = step.input;
+        path.push(await snap('-' + String(i + 1).padStart(3, '0'), from));
+      }
+    }
     await pg.close();
   }
 }
@@ -282,9 +383,35 @@ if (rev) await withOld((root) => withBrowser((ctx) => run(ctx, '-old'), { root }
 
 if (entry) {
   const rect = { x: 0, y: 0, w: W, h: H };
-  const rows = entryRows.map((row) => (rev ? [row['shot-old'], row.shot] : [row.shot]).map((s) => ({ file: s.file, rect })));
-  writeSheet(rows, join(entryDir, 'sheet.png'), W / 2, H / 2);
-  writeFileSync(join(entryDir, 'summary.json'), JSON.stringify({ seed, walk, low, rev, rows: entryRows }, null, 1));
+  const rows = entryRows.flatMap((row) => {
+    const old = [row['shot-old'], ...(row['path-old'] ?? [])];
+    return [row.shot, ...(row.path ?? [])].map((s, i) => {
+      const before = old[i];
+      if (before) {
+        const same =
+          before.place === s.place &&
+          before.heading === s.heading &&
+          before.pitch === s.pitch &&
+          before.eye.every((x, j) => x === s.eye[j]);
+        if (!same) console.log('視点の違いあり：', s.file);
+        s.sameView = same;
+      }
+      return (before ? [before, s] : [s]).map((item) => ({ file: item.file, rect }));
+    });
+  });
+  // 全階を連写しても、巨大な1枚をメモリに展開しない。
+  for (let i = 0; i < rows.length; i += 32) {
+    const name = i ? 'sheet-' + (i / 32 + 1) + '.png' : 'sheet.png';
+    writeSheet(rows.slice(i, i + 32), join(entryDir, name), W / 2, H / 2);
+  }
+  writeFileSync(
+    join(entryDir, 'summary.json'),
+    JSON.stringify(
+      { seed, walk, low, rev, warm, equip, ...(site ? { site } : {}), ...(steps.length ? { steps } : {}), rows: entryRows },
+      null,
+      1,
+    ),
+  );
 }
 for (const kind of kinds) {
   const dir = join(outRoot, kind),
