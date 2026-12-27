@@ -39,7 +39,7 @@ import { currentLevel, type Hands, adventure, gear, currentLocation, player, sav
 import { visW } from './text.ts';
 import { byInput } from './touch.ts';
 import { lockedOf, weaponPool } from './unlocks.ts';
-import { FINAL_DEPTH, LQ_DEEP, LQ_LAVA, MAP_HEIGHT, MAP_WIDTH, CELL_COUNT, TILE_FLOOR, cellCenter } from './world.ts';
+import { FINAL_DEPTH, LQ_DEEP, LQ_LAVA, MAP_HEIGHT, MAP_WIDTH, CELL_COUNT, TILE_FLOOR, blocksWalk, cellCenter } from './world.ts';
 
 const hands = (): Hands => must(gear.hands, '両手 gear.hands');
 /** 体の枠 i のルーン（枠は b0・b1 の2つ。ほかは無い） */
@@ -70,7 +70,7 @@ export function altarFill(grp: string, r?: () => number): void {
     its = level.items.filter((o) => o.grp === grp && o.altar),
     first = its[0];
   if (!first || first.rune) return;
-  const rr = r ?? keyedRand(first.lord ? 'lordaltar' : 'altar', levelSeed(), first.i); // 主の祭壇は、取り終えた祭壇と同じマスに置かれうるので、名前を分ける
+  const rr = r ?? keyedRand(first.lord ? 'lordaltar' : 'altar', levelSeed(), first.altarSeedCell ?? first.i); // 主の祭壇は、取り終えた祭壇と同じマスに置かれうるので、名前を分ける
   const lord = first.lord;
   if (first.forge) {
     const fo = forgeOptions(3, rr);
@@ -633,6 +633,57 @@ export function mainPathAltars(r: () => number, free: (c: number) => boolean): v
     }
   }
 }
+// 候補を先に削ると、ほかの祭壇・群れ・セーブ済みの品の番号まで変わる。すべて置いてから重なった組だけを近くの床へ移す。
+function moveOffHazards(first: number, free: (i: number) => boolean): void {
+  const level = currentLevel(),
+    exits = [level.start, level.stairs, level.upstairs, level.bstairs?.cell ?? -1, level.portal?.cell ?? -1].filter((c) => c >= 0),
+    unsafe = new Set(exits);
+  for (const t of level.teles) {
+    unsafe.add(t.a);
+    unsafe.add(t.b);
+  }
+  for (const e of level.erupts) for (const c of e.order) unsafe.add(c);
+  for (const { mdata: m } of level.rooms) {
+    if (m?.type === 'lavaflow') for (const c of m.order ?? []) unsafe.add(c);
+    if (m?.type === 'collapse') for (const c of m.pit ?? []) unsafe.add(c);
+  }
+  const steps = [-MAP_WIDTH, -1, 1, MAP_WIDTH],
+    approaches = new Set(exits.flatMap((i) => steps.map((step) => i + step)));
+  const nearest = (from: number): number | undefined => {
+    const queue = new Set([from]);
+    let fallback: number | undefined;
+    for (const c of queue) {
+      if (
+        !unsafe.has(c) &&
+        free(c) &&
+        !level.fixCell.has(c) &&
+        !level.traps.some((t) => t.i === c) &&
+        !level.steles?.some((s) => s.i === c)
+      ) {
+        if (!approaches.has(c)) return c;
+        fallback ??= c;
+      }
+      // 斜めに並ぶ墓石の間は歩ける。祭壇を置けないマスも、道を探す時は通す。
+      for (const step of steps) {
+        const j = c + step;
+        if (level.tile[j] === TILE_FLOOR && !blocksWalk(nth(level.liquid, j))) queue.add(j);
+      }
+    }
+    return fallback;
+  };
+  for (let k = first; k < level.items.length; k++) {
+    const from = nth(level.items, k).i;
+    if (!unsafe.has(from)) continue;
+    const to = nearest(from);
+    if (to === undefined) continue;
+    for (const item of level.items.slice(k)) {
+      if (item.i !== from) continue;
+      if (item.altar) item.altarSeedCell = from;
+      item.i = to;
+    }
+  }
+}
+
 /**
  * 今の階に、ルーンと祭壇を置く（階に入るたびに、階のシードで決める）。深さ1は、始まりのそばの3つの台（まだ選んでいなければ）と
  * 最初の祭壇（まだ取っていなければ）。深さ2から下は mainPathAltars。宝物庫の褒美に起きることを決め、階段と門のそばに石碑を置く。
@@ -640,6 +691,7 @@ export function mainPathAltars(r: () => number, free: (c: number) => boolean): v
  */
 export function placeRunesForLevel(): void {
   const level = currentLevel(),
+    first = level.items.length,
     seed = levelSeed(),
     r = mulberry32(seed ^ 0x5eed1);
   const free = (c: number): boolean =>
@@ -698,6 +750,7 @@ export function placeRunesForLevel(): void {
     const nb = [1, -1, MAP_WIDTH, -MAP_WIDTH, MAP_WIDTH + 1, MAP_WIDTH - 1, -MAP_WIDTH + 1, -MAP_WIDTH - 1].map((o) => c0 + o).find(free);
     if (nb !== undefined) level.steles.push({ i: nb, g: nth(RUNE_CHARS, Math.floor(r() * RUNE_CHARS.length)) });
   }
+  moveOffHazards(first, free);
   level.items.forEach((it, k) => {
     if (rs.taken.has(seed + ':' + k + ':' + it.kind)) it.taken = true;
   });

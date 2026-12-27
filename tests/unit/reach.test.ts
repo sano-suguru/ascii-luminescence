@@ -19,6 +19,7 @@ describe('歩いて行けるか', () => {
     const L = { tile, liquid, start: 71, stairs: 74, bstairs: null, portal: null, upstairs: -1, items: [{ kind: 'rune', i: 77 }] };
     expect(reachProblems(L, false)).toEqual(['物（rune） @7,1']);
     expect(reachProblems({ ...L, stairs: 80, items: [] }, false)).toEqual(['階段 @10,1']);
+    expect(reachProblems({ ...L, portal: { cell: 75 }, items: [] }, false)).toEqual(['異界の門 @5,1']);
     expect(reachProblems({ ...L, stairs: -1, items: [] }, false)).toEqual(['階段が無い']);
     expect(reachProblems({ ...L, stairs: -1, items: [] }, true)).toEqual([]);
   });
@@ -48,9 +49,7 @@ describe('歩いて行けるか', () => {
           const exits = pl.branch || pl.realm ? [] : [L.portal?.cell, L.bstairs?.cell].filter((c) => c !== undefined);
           if (exits.length) {
             exitSeen++;
-            const tile = Uint8Array.from(L.tile);
-            for (const c of exits) tile[c] = 0;
-            say(reachProblems({ ...L, tile }, isFinal(pl)), exitFails);
+            say(reachProblems(L, isFinal(pl), new Set(exits)), exitFails);
           }
           const flows = [
             ...L.rooms.flatMap((r) => (r.mdata?.type === 'lavaflow' ? (r.mdata.order ?? []) : [])),
@@ -72,6 +71,18 @@ describe('歩いて行けるか', () => {
       expect(lavaSeen).toBeGreaterThan(40);
       expect(lavaFails).toEqual([]);
     });
+  });
+  it.each([
+    [36, 2563095421, 'bstairs', 469],
+    [54, 4173008079, 'portal', 373],
+  ] as const)('探索シード %i の廃墟で、溶岩が広がっても入口に踏み込める', (run, seed, kind, cell) => {
+    const { level } = gen(env, seed, { depth: 7 }, run);
+    expect(level[kind]?.cell).toBe(cell);
+    const flow = level.rooms.flatMap((r) => (r.mdata?.type === 'lavaflow' ? (r.mdata.order ?? []) : []));
+    expect(flow.length).toBeGreaterThan(0);
+    const liquid = Uint8Array.from(level.liquid);
+    for (const i of flow) liquid[i] = 3;
+    expect(reachProblems({ ...level, liquid }, false)).toEqual([]);
   });
   it('転移の陣は、道をふさがない（踏まなくても、下り階段と置かれた物まで行ける。80 シード）', () => {
     const lab = PLACES.find((p) => p.realm?.key === 'lab');

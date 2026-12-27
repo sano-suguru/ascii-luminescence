@@ -299,6 +299,8 @@ export interface Item {
   vault?: boolean;
   /** 祭壇の組（'altar1'・'start' など） */
   grp?: string;
+  /** 階段や危ない床と重なって動かした祭壇も、選択肢の乱数は初めのマスで決める */
+  altarSeedCell?: number;
   altar?: boolean;
   slot?: number;
   /** 主の祭壇（強い選択肢）・鍛えの祭壇 */
@@ -3812,11 +3814,14 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
   {
     const posts = [...solid.keys()].filter((i) => tile[i] === TILE_FLOOR),
       lava: number[] = [];
+    // 支道や門は流れを決めた後に置く。入口そのものが溶岩になると、残った床の数だけを比べても気付けない。
+    const exits = [stI, upstairs, bstairs?.cell ?? -1, portal?.cell ?? -1].filter((i) => i >= 0);
     for (const i of posts) tile[i] = TILE_PILLAR;
     let lost = countTF() - flood(startI);
     const trim = (src: number, order: number[]): number[] => {
       const kept = new Set<number>();
       for (const c of order) {
+        if (exits.some((i) => i === c || (c !== src && cd(c, i) <= 1))) continue;
         if (c !== src && !CARDINAL_DIRECTIONS.some((d) => kept.has(c + d[0] + d[1] * W))) continue;
         const was = nth(liquid, c);
         liquid[c] = LQ_LAVA;
