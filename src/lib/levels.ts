@@ -528,16 +528,21 @@ export function initEvents(): void {
       currentLocation.events.push({ type: 'haunt', ri, tombs: must(md.tombs).map((tb) => tb.i), done: false, t: -1 });
   });
 }
+const sightLines = Array.from({ length: 300 }, (_, k) => {
+  const a = (k / 300) * Math.PI * 2;
+  return { dx: Math.cos(a), dz: Math.sin(a) };
+});
+const openSight = new Uint8Array(CELL_COUNT);
 /** 見えるマスを数え直す（300 の向きに 18 マスまで。壁・背の高い茂み・柱・閉じた扉で止まる。見えたマスは覚える） */
 export function computeFOV(): void {
-  currentLocation.fovStamp++;
-  const ox = player.x / CELL,
+  const stamp = ++currentLocation.fovStamp,
+    { tile, doors, doorAt } = currentLevel(),
+    { visibleCellStamps, explored } = currentLocation,
+    ox = player.x / CELL,
     oz = player.z / CELL,
     pcF = Math.floor(oz) * MAP_WIDTH + Math.floor(ox);
-  for (let k = 0; k < 300; k++) {
-    const a = (k / 300) * Math.PI * 2,
-      dx = Math.cos(a),
-      dz = Math.sin(a);
+  openSight.fill(0);
+  for (const { dx, dz } of sightLines) {
     for (let s = 0; s < 18; s += 0.25) {
       const x = ox + dx * s,
         z = oz + dz * s,
@@ -545,14 +550,17 @@ export function computeFOV(): void {
         cz = Math.floor(z);
       if (cx < 0 || cz < 0 || cx >= MAP_WIDTH || cz >= MAP_HEIGHT) break;
       const i = cz * MAP_WIDTH + cx;
-      currentLocation.visibleCellStamps[i] = currentLocation.fovStamp;
-      currentLocation.explored[i] = 1;
-      const tt = currentLevel().tile[i];
+      if (openSight[i]) continue;
+      visibleCellStamps[i] = stamp;
+      explored[i] = 1;
+      const tt = tile[i];
       if (tt === TILE_WALL) break;
       if (s > 0.9 && i !== pcF && tallAt(i)) break;
       if (tt === TILE_PILLAR && Math.hypot(x - cx - 0.5, z - cz - 0.5) < 0.28) break;
-      const di = nth(currentLevel().doorAt, i);
-      if (di >= 0 && i !== pcF && !nth(currentLevel().doors, di).gone && nth(currentLevel().doors, di).o < 0.35 && s > 0.3) break; // a door in the cell you stand in does not hide what is around you
+      const di = nth(doorAt, i);
+      if (di >= 0 && i !== pcF && !nth(doors, di).gone && nth(doors, di).o < 0.35 && s > 0.3) break;
+      // 同じマスを多くの線が通る。柱は通る位置、足元の茂みや扉は距離によって判定が違うので覚えない。
+      if (tt !== TILE_PILLAR && (s > 0.9 || i === pcF)) openSight[i] = 1;
     }
   }
 }

@@ -222,7 +222,8 @@ export function tick(realDeltaSeconds: number, draw: boolean): void {
   });
   inPhase('lights', () => {
     updateLights(t);
-    updateShades();
+    // 進行に使う明るさは常に更新し、撮影しない自動プレイでは影の描画用の配列だけ省く。
+    inPhase('shades', updateShades);
     updateAtmosphere(dt);
     updateSectionAir(dt);
   });

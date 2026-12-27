@@ -105,7 +105,7 @@ const vaultGuards = async (pg, extra) => {
 };
 // 段の終わりごとに見た目の乱数を noise 回、tick の外で extra 回余分に引いて、杖を溜めて撃ち、近くの敵と戦う。状態・伝言・画面写真を返す
 // skip：止める段の名前（__test.skipPhase）
-const SKIP = ['hands', 'swing', 'mob draw'];
+const SKIP = ['hands', 'swing', 'mob draw', 'shades'];
 const noisy = async (browser, base, noise, extra, skip = []) => {
   const pg = await newPage(browser, errs, { width: 640, height: 360, still: true });
   await openTest(pg, base, 'seed=202&depth=4&god=1');
