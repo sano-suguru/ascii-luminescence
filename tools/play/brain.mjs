@@ -1017,7 +1017,7 @@ export function installBrain(opt) {
     place.hpOut = Math.round(e.hp);
   };
   /** 1歩：見て、決めて、手を動かし、ゲームを1歩進める */
-  const step = () => {
+  const step = (observe) => {
     e = game.eyes();
     if (now() >= mapT) {
       map = game.eyesMap();
@@ -1029,7 +1029,8 @@ export function installBrain(opt) {
     note();
     if (lord && !lord.win && (!e.mobs.some((m) => m.boss) || e.won)) {
       // 主が見えない：倒したか（倒した数が増えていて、その階の主がもういない）
-      if (e.rec.kills > lord.kills && now() - lord.seen > 1.5 && e.rec.lordGone) {
+      // 王を倒すとその歩で勝利画面になるので、姿が消えてから1.5秒は待てない。
+      if (e.won || (e.rec.kills > lord.kills && now() - lord.seen > 1.5 && e.rec.lordGone)) {
         lord.win = true;
         lord.sec = Math.round(now() - lord.t0);
         lord.hurt = Math.round(lord.hurt);
@@ -1042,6 +1043,7 @@ export function installBrain(opt) {
     if (e.won || (opt.lord && rec.lords.some((l) => l.win))) return finish('勝ち');
     if (e.dead) return finish('倒れた', e.rec.cause);
     if (now() > opt.maxMin * 60) return finish('時間切れ', '');
+    const seconds = now();
     // 選ぶ画面が開いていれば、それが先（開いている間はゲームが止まるので、階を移る途中でも先に選ぶ）
     if (panels()) {
       // 選んでいる
@@ -1070,13 +1072,16 @@ export function installBrain(opt) {
       }
       watch();
     }
-    game.advance(stepSeconds);
+    // 写真を撮るときだけ、呼び出し側が advance の代わりに frames(1) でこの歩を進める。
+    const photo = observe?.(e, seconds, seconds - lastEvent, goal, target, down);
+    if (!photo) game.advance(stepSeconds);
     tick++;
+    return photo;
   };
   window.__play = {
     /** n 歩進める。終わったら記録を返す（まだなら null） */
-    run(n) {
-      for (let k = 0; k < n && !rec.result; k++) step();
+    run(n, observe) {
+      for (let k = 0; k < n && !rec.result; k++) if (step(observe)) break;
       return rec.result ? rec : null;
     },
     /** 今の様子（調べる時に） */
