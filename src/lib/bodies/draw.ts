@@ -1,3 +1,4 @@
+import { screened } from '../cover.ts';
 import { lurchOf } from '../feel.ts';
 import { lookup, must, nth } from '../array.ts';
 import { glyphIndex, SWAPSET } from '../glyphs.ts';
@@ -11,6 +12,8 @@ import { keyLight } from '../shades.ts';
 import { inSight } from '../sight.ts';
 import { type Mob, clock, graphics, player, ui } from '../state.ts';
 import { bodyUnseen } from '../monsters.ts';
+import { drawTell } from '../tells.ts';
+import { flashK } from '../calm.ts';
 import { SHOT_CHARGE, handOf } from '../foeshots.ts';
 import { drawMark } from '../status.ts';
 import {
@@ -196,19 +199,15 @@ export function krakenArms(m: Mon, t: number): void {
   });
 }
 
-/** 生き物を描く：近接の攻撃を溜めている間は頭の上に !、当たって光っている間は明るく描く（hitGlow。__test.hideMonster で隠した物は描かない） */
+/** 生き物を描く：攻撃を溜めている間は頭の上に !、当たって光っている間は明るく描く（hitGlow。__test.hideMonster で隠した物は描かない） */
 export function drawMonster(m: Mon, t: number): void {
-  if (m.drawHide) return; // __test.hideMonster: not drawn for a moment (its light stays)
+  if (m.drawHide || screened(m)) return; // __test.hideMonster: not drawn for a moment (its light stays)
   if (m.down !== undefined) return; // 骨の山（崩れた体は src/lib/debris.ts が描く）
-  // すぐそばの敵の印は、大きく写って画面を白く飛ばすので、近いほど小さく暗くする
-  const near = clamp(Math.hypot(m.x - player.x, m.z - player.z) / 4, 0.35, 1);
-  if ((m.wind ?? NaN) > 0) addDynamicGlyph(m.x, m.y + markY(m), m.z, glyphIndex('!'), 0.5 * near, 3.2 * near, 0.6 * near, 0.4 * near);
-  // 撃つ前の溜め：頭の上の !（金色）と、手元で育つ光の玉
-  if ((m.charge ?? 0) > 0) {
+  if ((m.wind ?? 0) > 0 || (m.charge ?? 0) > 0) drawTell(m, markY(m));
+  if (m.visible && !m.dead && !m.hidden && (m.charge ?? 0) > 0) {
     const f = 1 - (m.charge ?? 0) / SHOT_CHARGE,
       h = handOf(m);
-    addDynamicGlyph(m.x, m.y + markY(m), m.z, glyphIndex('!'), 0.5 * near, 3.0 * near, 2.4 * near, 0.8 * near);
-    addDynamicGlyph(h[0], h[1], h[2], glyphIndex('*'), 0.15 + 0.3 * f, 2.6, 2.2, 1.2);
+    addDynamicGlyph(h[0], h[1], h[2], glyphIndex('*'), 0.15 + 0.25 * f, 1.85, 1.4, 0.48);
   }
   drawMonster1(m, t, hitGlow(m));
 }
@@ -297,7 +296,7 @@ export function drawAilMarks(m: Mob, t: number): number {
     near = clamp(dp / 4, 0.5, 1);
   on.forEach(([k, g, col, sz], n) => {
     const off = (n - (on.length - 1) / 2) * AIL_MARK_GAP,
-      b = (st[k] ?? 0) < AIL_BLINK ? 0.5 + 0.5 * Math.sin(t * 18) : 1;
+      b = (st[k] ?? 0) < AIL_BLINK ? 1 - (0.5 - 0.5 * Math.sin(t * 18)) * flashK() : 1;
     addDynamicGlyph(
       m.x + rx * off,
       y,
@@ -330,7 +329,7 @@ function markY(m: Mob): number {
  * （掛けると、気づいた敵に照準を合わせたり当てたりした時に、光のにじみで体が白く飛ぶ。pnpm glare で数える）
  */
 export function drawMonster1(m: Mon, t: number, hitK = 1): void {
-  const aimed = m === ui.aimMon && !m.hidden,
+  const aimed = m === ui.aimMon && !m.hidden && m.visible,
     add = glowBoost(m, Math.max(hitK, aimed ? AIM_GLOW : 1)) - 1,
     g0 = m.glow;
   m.glow += add;
@@ -440,11 +439,14 @@ export function drawMonster0(m: Mon, t: number): void {
     sy = Math.sin(yaw),
     dp = Math.sqrt(d2);
   const near = clamp(dp / 3.5, 0.45, 1);
+  // 照準と体が重なる近さでは、発光が白い面になる前に陰を戻す。目と刃の縁は残す。
+  const close = m.galShow || graphics.drawBodyOnly ? 0 : clamp((sc / Math.max(dp, 0.2) - 0.12) * 3.6, 0, 1),
+    shade = 1 - close * 0.32;
   const swing = Math.sin(m.walk) * 0.55 * m.moving,
     bob = Math.abs(Math.sin(m.walk)) * 0.04 * m.moving;
   const lit = cellLight(m.x, m.z),
     // 体に足すまわりの明かりは、強い所で頭打ちにする
-    litK = 0.12 * litScale(lit);
+    litK = 0.12 * litScale(lit) * shade;
   const eelArc = ty.form === 'eel' ? Math.sin(Math.PI * (m.surf ?? NaN)) : 0;
   // 状態異常の体の色の強さ（燃える・毒は、点ごとに揺らす）
   const tChill = ailK(m, 'chill'),
@@ -740,7 +742,7 @@ export function drawMonster0(m: Mon, t: number): void {
         away = Math.hypot(wx - cx, wy - ceye, wz - cz) || 1,
         size = clamp((away - BACK_GONE[0]) / (BACK_GONE[1] - BACK_GONE[0]), 0, 1),
         q = 1 + (BACK_AWAY * p.s * sc) / away,
-        k = BACK_K * m.glow * side,
+        k = BACK_K * m.glow * side * shade,
         a = litK * BACK_LIT;
       addDynamicGlyph(
         cx + (wx - cx) * q + lurchX * lk,
@@ -790,6 +792,7 @@ export function drawMonster0(m: Mon, t: number): void {
     let k = (rim ? (p.eb ?? p.b) : p.b) * shim * m.glow * 0.62 * (isCore ? near : 1) * (sc < 0.9 ? 1.4 : 1);
     if (pose) k *= p.part === 'maw' ? Math.min(1, gapeAt(p, pose) * 2.5) : mawGlow(p, pose);
     k *= side;
+    if (!rim && p.part !== 'eye') k *= shade;
     if (p.part === 'pulse') k *= 0.5 + 0.9 * Math.max(0, Math.sin(t * 2.5 + p.ph * 0.3));
     if (p.part === 'eye')
       k *= (1 + (2 * Math.max(0, Math.sin(t * 0.7 + m.ph) - 0.85)) / 0.15) * (ty.form === 'watcher' && m.noticed ? 1.8 : 1);

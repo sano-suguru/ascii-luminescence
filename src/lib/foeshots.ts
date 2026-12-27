@@ -5,7 +5,7 @@ import { sOut, sTone, sndReady } from './audio.ts';
 import { css } from './color.ts';
 import { applyHit, hurtPlayer, onDodged } from './combat.ts';
 import type { Spec } from './gear.ts';
-import { glyphIndex } from './glyphs.ts';
+import { G_DISC, glyphIndex } from './glyphs.ts';
 import { jp, say } from './lang.ts';
 import { spendLight } from './lanterns.ts';
 import { renderStatus } from './status.ts';
@@ -279,21 +279,48 @@ export function updateFoeShots(dt: number): void {
   fight.foeShots = keep;
 }
 
+/** 今の向きに進むと胸に届く、見通せる矢までの秒。斬り返した矢と転がって抜けた矢は除く。 */
+export function shotDue(s: FoeShot): number {
+  if (s.back || s.dodged) return Infinity;
+  const [px, py, pz] = chest(),
+    dx = px - s.x,
+    dy = py - s.y,
+    dz = pz - s.z,
+    speed2 = s.vx * s.vx + s.vy * s.vy + s.vz * s.vz,
+    t = (dx * s.vx + dy * s.vy + dz * s.vz) / speed2;
+  if (!(t > 0 && t <= 0.52 && t + s.t <= SHOT_LIFE) || Math.hypot(dx - s.vx * t, dy - s.vy * t, dz - s.vz * t) >= SHOT_HIT) return Infinity;
+  return losClear(s.x, s.y, s.z, px, py, pz) ? t : Infinity;
+}
+
 /** 敵の矢を描く（tick の段 'foeshots draw'。乱数は引かない）：明るい矢じりと、後ろへ細くなる光の尾 */
 export function drawFoeShots(): void {
   for (const s of fight.foeShots) {
     const v = Math.hypot(s.vx, s.vy, s.vz) || 1,
       col = s.back ? BACK_COL : (s.col ?? SHOT_COL);
-    addDynamicGlyph(s.x, s.y, s.z, glyphIndex(s.ch ?? '*'), 0.32, col[0], col[1], col[2], 0, 0);
-    for (let k = 1; k <= 4; k++) {
-      const b = 0.09 * k,
-        f = 1 - k / 5;
+    const dx = s.x - player.x,
+      dz = s.z - player.z,
+      d = Math.max(Math.hypot(dx, dz), 0.1);
+    const size = clamp(0.125 * d, 0.14, 0.36),
+      b0 = s.back ? 1 : 0.79;
+    addDynamicGlyph(s.x, s.y, s.z, glyphIndex(s.ch ?? '*'), size, col[0] * b0, col[1] * b0, col[2] * b0, 0, 0);
+    if (!s.back && !s.dodged) {
+      // 横からは尾が、正面からは背景と分かれた字と赤い二枚羽が見える。
+      const offset = (size * 0.06) / d;
+      addDynamicGlyph(s.x + dx * offset, s.y + (s.y - player.eye) * offset, s.z + dz * offset, G_DISC, size * 1.18, 0.03, 0.006, 0.015);
+      for (const side of [-1, 1]) {
+        const off = (side * size * 0.7) / d;
+        addDynamicGlyph(s.x - dz * off, s.y, s.z + dx * off, glyphIndex(side < 0 ? '[' : ']'), size * 0.83, 1.45, 0.24, 0.17);
+      }
+    }
+    for (let k = 1; k <= 5; k++) {
+      const b = Math.min(0.14, (s.t * v) / 8) * k,
+        f = 1 - k / 6;
       addDynamicGlyph(
         s.x - (s.vx / v) * b * 1.6,
         s.y - (s.vy / v) * b * 1.6,
         s.z - (s.vz / v) * b * 1.6,
         glyphIndex('-'),
-        0.24 * f + 0.06,
+        size * (0.62 * f + 0.21),
         col[0] * f,
         col[1] * f,
         col[2] * f,

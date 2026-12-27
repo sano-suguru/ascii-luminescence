@@ -87,6 +87,11 @@ const playerWet = (): boolean => {
     lq = currentLevel().liquid[i];
   return !currentLevel().bridge[i] && (lq === LQ_WATER || lq === LQ_DEEP);
 };
+/** 照準の両脇の合図にも、技そのものと同じ境界・水深・遮蔽の判定を使う。 */
+export const insideZone = (mv: Move, zn: Zone): boolean =>
+  !!mv.shape &&
+  inShape(mv.shape, zn.yaw, player.x - zn.x, player.z - zn.z, playerWet()) &&
+  (mv.at === 'you' || losClear(zn.x, 1, zn.z, player.x, 1, player.z));
 /** 技 mv を今使えるか */
 function usable(m: Mob, mv: Move, k: number, dp: number): boolean {
   if (dp < mv.near || dp > mv.far || clock.gameTimeSeconds < (m.mvAt?.[k] ?? 0)) return false;
@@ -207,11 +212,7 @@ export function layWeb(i: number): void {
 function strikeZone(m: Mob, mv: Move, zn: Zone): void {
   const s = must(mv.shape);
   if (!mv.rush) {
-    if (
-      inShape(s, zn.yaw, player.x - zn.x, player.z - zn.z, playerWet()) &&
-      (mv.at === 'you' || losClear(zn.x, 1, zn.z, player.x, 1, player.z))
-    )
-      strike(m, mv);
+    if (insideZone(mv, zn)) strike(m, mv);
     if (mv.big) {
       const near = Math.max(0, 1 - Math.hypot(player.x - zn.x, player.z - zn.z) / 18);
       vfx.shake = Math.max(vfx.shake, 0.35 * near);
@@ -503,8 +504,9 @@ export function drawActs(t: number): void {
   const [ex, , ez] = aimOrigin();
   for (const m of currentLocation.monsters) {
     const a = m.act;
-    if (!a) continue;
-    if ((m.dizzyT ?? 0) > 0)
+    if (!a || m.dead || m.down !== undefined || m.drawHide) continue;
+    const seen = m.visible && !m.hidden;
+    if (seen && (m.dizzyT ?? 0) > 0)
       for (let q = 0; q < 4; q++) {
         const an = t * 5 + (q / 4) * Math.PI * 2;
         addDynamicGlyph(m.x + Math.cos(an) * 0.5, m.y + 1.9 * m.ty.scale, m.z + Math.sin(an) * 0.5, glyphIndex('*'), 0.22, 2.6, 2.3, 0.8);
@@ -512,13 +514,15 @@ export function drawActs(t: number): void {
     const s = a.mv.shape;
     if (!s) continue;
     for (const zn of a.zones) {
+      // 姿のない相手の位置から伸びる合図で、その居場所を教えない。足元を直接襲う技は足元だけを示す。
+      if (!seen && a.mv.at !== 'you') continue;
       if (zn.delay > 0 || (zn.left <= 0 && (zn.fade <= 0 || a.mv.rush))) continue;
       if (Math.hypot(zn.x - ex, zn.z - ez) > 26) continue;
       // 細い字（~・-・.）は床で見えにくいので、大きく明るくする
       const thin = '~-.'.includes(a.mv.ch),
         f = zn.left > 0 ? 1 - zn.left / a.mv.tell : 1,
         hot = zn.left <= 0,
-        b = (hot ? 1.8 : 0.5 + 0.7 * f + (zn.left < 0.25 ? 0.5 : 0)) * (thin ? 1.5 : 1),
+        b = (hot ? 1.48 : 0.56 + 0.62 * f + 0.36 * clamp(1 - zn.left / 0.34, 0, 1)) * (thin ? 1.32 : 1),
         put = (dx: number, dz: number, k: number, g: string, sz: number, y = 0.12): void => {
           const x = zn.x + dx,
             z = zn.z + dz,

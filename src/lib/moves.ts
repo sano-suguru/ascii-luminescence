@@ -1,4 +1,10 @@
 import type { Color } from './color.ts';
+import type { Mob } from './state.ts';
+
+/** ふつうの攻撃では、この間合いで構え、一歩踏み込んで放つ。 */
+export const meleeReach = (m: Mob) => (m.ty.habitat === 'deep' ? 3.2 : 0.95 + 0.45 * m.ty.scale);
+export const LUNGE_REACH = 0.35,
+  MELEE_TELL = 0.55;
 
 /**
  * 技の当たる所の形。disc は点のまわりの円、cone は体から向きへの扇（a は半分の角度）、line は体から向きへの帯（w は半分の幅）、

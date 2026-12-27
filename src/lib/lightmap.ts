@@ -1,3 +1,4 @@
+import { screened } from './cover.ts';
 import { must, nth } from './array.ts';
 import { flashK } from './calm.ts';
 import { equippedCharmCount } from './gear.ts';
@@ -193,7 +194,15 @@ export function updateLights(t: number): void {
   }
   const list = currentLocation.monsters
     // 骨の山（骸骨兵が崩れている間）は、体を描かないので光らない
-    .filter((m) => m.ty.light > 0 && !m.ty.invisible && m.down === undefined && (m.ty.form !== 'eel' || (m.surf ?? NaN) > 0))
+    .filter(
+      (m) =>
+        m.ty.light > 0 &&
+        !m.ty.invisible &&
+        !m.hidden &&
+        !screened(m) &&
+        m.down === undefined &&
+        (m.ty.form !== 'eel' || (m.surf ?? NaN) > 0),
+    )
     .map((m): [number, Monster] => [(m.x - player.x) ** 2 + (m.z - player.z) ** 2, m])
     .sort((a, b) => a[0] - b[0]);
   const flOn = vfx.zapFlash && vfx.zapFlash.t > 0;

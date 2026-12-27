@@ -1,6 +1,7 @@
 import { flashK } from './calm.ts';
 import { must, nth } from './array.ts';
 import { cellLight } from './lightmap.ts';
+import { screened } from './cover.ts';
 import { bodyUnseen } from './monsters.ts';
 import { clamp } from './rng.ts';
 import { currentLevel, graphics, currentLocation, player, ui, vfx } from './state.ts';
@@ -23,7 +24,7 @@ export function updateAtmosphere(dt: number): void {
     const d = Math.hypot(m.x - player.x, m.z - player.z);
     if (d >= 5) continue;
     // 描かれない生き物（bodyUnseen。視界の外かは見ない）と化けている生き物は、目に入る明るさに数えない（近づいたのが暗さで分からないように）
-    if (m.hidden || bodyUnseen(m, d)) continue;
+    if (m.hidden || bodyUnseen(m, d) || screened(m)) continue;
     B += (1 - d / 5) ** 2 * 0.7;
   }
   for (const f of currentLocation.fixtures) {

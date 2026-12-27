@@ -339,7 +339,7 @@ export const EN: Readonly<Record<string, string>> = {
   '足元の硫黄が、ぼっと燃え上がった！ しばらくすると、また燃えるようになる。':
     'The brimstone underfoot flares up! After a while it will be ready to burn again.',
   // 初回の案内
-  'が出たら、攻撃が来る合図。{0} で転がって、かわす': 'means an attack is coming. Roll clear with {0}',
+  '左右の印が閉じる直前に {0} で回避': 'Roll with {0} before the marks close',
   '<b>[回避]</b>': '<b>[Dodge]</b>',
   'を押し続けて溜め、照準が満ちたら離して放つ': ': hold to charge, then release when the reticle is full',
   '<b>右クリック</b>': '<b>Right mouse</b>',

@@ -1,3 +1,4 @@
+import { meleeReach, MELEE_TELL, LUNGE_REACH } from './moves.ts';
 import { burning, spendLight } from './lanterns.ts';
 import { lookup, must, nth } from './array.ts';
 import {
@@ -2122,14 +2123,14 @@ export function monsterStrike(m: Mob, dt: number, dp: number): void {
   if (m.ty.form === 'eel' && !(m.surf > 0)) return;
   if ((m.ty.habitat === 'deep' || m.ty.habitat === 'bog') && (m.rise || 0) < 0.5) return;
   const st = statOf(m),
-    reach = m.ty.habitat === 'deep' ? 3.2 : 0.95 + 0.45 * m.ty.scale;
+    reach = meleeReach(m);
   m.atkCd = (m.atkCd ?? NaN) - dt;
   if (!((m.wind ?? 0) > 0)) sWindupCut(m);
   if ((m.wind ?? NaN) > 0) {
     m.wind = (m.wind ?? NaN) - dt;
     if (m.wind <= 0) {
       m.atkCd = nth(st, 3);
-      if (dp < reach + 0.35) {
+      if (dp < reach + LUNGE_REACH) {
         if (player.roll) {
           onDodged(m);
           if (clock.gameTimeSeconds - (monsterStrike.mt || -9) > 2) {
@@ -2140,7 +2141,7 @@ export function monsterStrike(m: Mob, dt: number, dp: number): void {
       }
     }
   } else if (dp < reach && m.atkCd <= 0 && nth(st, 2) > 0) {
-    m.wind = 0.55;
+    m.wind = MELEE_TELL;
     if (m.ty.invisible) m.showT = clock.gameTimeSeconds + 1.6;
     sWindup(m);
   }

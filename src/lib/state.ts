@@ -1089,7 +1089,7 @@ export interface Monster {
   alarmed?: boolean;
   howled?: boolean;
   woke?: boolean;
-  /** 頭の上の印（! ?）を出してからの秒 */
+  /** 頭の上の印（v ?）を出してからの秒 */
   mark?: number;
   /** 向き（ラジアン）と、歩いている度合い（0 から 1） */
   yaw?: number;
