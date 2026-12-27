@@ -50,7 +50,7 @@ export const PICK_STATIC = 1,
 /**
  * 迷宮の動かない文字（壁・床・備品など）の頂点シェーダー。文字1つは四角1枚（頂点4つ。角は頂点の番号の下の2桁）で、値は文字ごと（4つの頂点に同じ値。
  * buildWorld が PACK の上限で縮めて写す）：position は真ん中の位置、iRot は向き（左右の向きの cos・sin と、上下の傾きの cos・sin）、iLight は3つの灯りの重みと大きさ、
- * iCol は色と揺れの位相、iEmit は光りと溶岩の冷めた皮か、iId は文字と3つの灯りの番号（1 から。0 は無し）、iKind は種類と遠くで省く段
+ * iCol は色と揺れの位相、iEmit は光りと表面の印（溶岩の皮・彫った岩肌）、iId は文字と3つの灯りの番号（1 から。0 は無し）、iKind は種類と遠くで省く段
  */
 export const STATIC_VS = `
 #define NSL ${MAX_STATIC_LIGHTS}
@@ -66,6 +66,7 @@ void main(){
   // 奥の層と細かい文字は、遠いほど縮めて、区切りごと省く所では消えている
   float cd=distance(ctr,cameraPosition), size=iLight.w*${PACK.size}.0;
   if(kind>13.5) size*=mix(0.27,1.0,smoothstep(0.3,3.4,cd));
+  else if(abs(iRot.z)>0.8 && kind<8.5) size*=mix(0.50,1.0,smoothstep(0.28,2.55,cd));
   if(iKind.y>2.5) size*=mix(${FINE_SIZE},1.0,smoothstep(${FADE_FINE}.0*0.7,${FADE_FINE}.0,cd));
   else if(iKind.y>0.5){ float cut=iKind.y>1.5?${FADE_FINE}.0:${FADE_BACK}.0; size*=1.0-smoothstep(cut*0.7,cut,cd); if(iKind.y>1.5) size*=smoothstep(1.9,3.4,cd); }
   int corner=gl_VertexID&3;
@@ -156,10 +157,9 @@ void main(){
   float h=hash(vec2(ph*97.13,tt));
   float flash=0.0;
   if(kind<0.5||(kind>5.5&&kind<6.5)){
-    if(h>0.991){ g=3.0+floor(hash(vec2(tt,ph*13.7))*90.0); flash=1.0; }
+    if(h>0.991 && uDawn.y>0.5) flash=0.35*smoothstep(1.5,5.0,cd);
   } else if(kind>3.5&&kind<4.5){
-    if(h>0.55) g=3.0+floor(hash(vec2(tt*1.3,ph*5.1))*90.0);
-    emis*=1.0+1.1*pow(0.5+0.5*sin(uTime*2.0+ph*20.0),4.0);
+    emis*=1.0+0.55*uDawn.y*pow(0.5+0.5*sin(uTime*2.0+ph*20.0),4.0);
   } else if(kind>1.5&&kind<2.5){
     emis*=0.45+1.3*pow(0.5+0.5*sin(uTime*(1.2+ph*2.5)+ph*50.0),6.0);
   } else if(kind>2.5&&kind<3.5){
@@ -197,7 +197,7 @@ void main(){
   }
   if(kind>10.5){ vec3 pr=0.55+0.45*cos(6.2831*(vec3(0.0,0.33,0.67)+ctr.y*0.12+uTime*0.04+ph*0.5)); vCol=iColor*mix(vec3(1.0),pr,0.55)*(lit*0.7+vec3(emis)); }
   else if(kind>9.5){ vCol=mix(vec3(0.6,0.06,0.02),vec3(1.0,0.47,0.115),heat)*(0.52+1.78*heat*heat)+lit*iColor*0.105; }
-  else if(kind>7.5){
+  else if(kind>7.5 && iEmit.y<0.5){
     // ASCII-art shading: the glyph itself encodes how much light the rock receives
     float L=dot(vCol,vec3(0.3,0.55,0.15));
     float ri=sqrt(L*2.4)*15.99+(fract(ph*13.7)-0.5)*1.8;
@@ -221,7 +221,7 @@ void main(){
   vec4 mv=viewMatrix*wp;
   float dd=length(mv.xyz);
   // すぐ近くの立っている字（壁・柱）は大きく写り、明るいと画面全体が白く飛ぶ：近いほど、色を保ったまま明るさの上を抑える（床・溶岩・水の字は寝ていて小さく写るので、そのまま）
-  if(abs(n.y)<0.5) vCol*=mix(1.0,min(1.0,0.74/max(max(vCol.r,max(vCol.g,vCol.b)),0.001)),1.0-smoothstep(1.0,4.0,dd));
+  if(abs(n.y)<0.5) vCol*=mix(1.0,min(1.0,0.39/max(max(vCol.r,max(vCol.g,vCol.b)),0.001)),1.0-smoothstep(1.4,5.0,cd));
   vFog=1.0-exp(-uFogDen*uFogDen*dd*dd);
   gl_Position=projectionMatrix*mv;
 }`;

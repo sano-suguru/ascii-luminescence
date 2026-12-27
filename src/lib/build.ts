@@ -1,6 +1,7 @@
 import { lookup, must, nth } from './array.ts';
 import { buildScenery } from './scenery.ts';
 import { setShafts } from './shafts.ts';
+import { backWall, carving, panelAt, striae } from './relief.ts';
 import { dressStone, frameDoors, type Inscribe } from './architecture.ts';
 import { type FormType, buildForm } from './bodies/build.ts';
 import type { Color } from './color.ts';
@@ -464,6 +465,7 @@ export function buildWorld(): void {
     graphics.occlusionMesh.geometry.dispose();
   }
   const { tile, liquid, surface, roomOf, rooms, ceil } = currentLevel();
+  const region = currentLocation.branch?.key ?? currentLocation.realm?.key ?? currentLocation.inter?.key ?? currentLevel().stratum.k;
   setNoiseSeed(currentLevel().noiseSeed);
   let { cap, PO, RO, SZ, GL, CO, EM, LI, LW, NN, CK, RF, RK } = glyphWork;
   let n = 0;
@@ -612,6 +614,10 @@ export function buildWorld(): void {
     occl: boolean,
     th: Theme | null,
   ) => {
+    const panel =
+      currentLocation.showroomGen || faceSkip || faceWindow || (faceStyle && region !== 'lab' && region !== 'crypt')
+        ? undefined
+        : panelAt(region, ref);
     const ruinW = currentLevel().stratum.k === 'ruins',
       fortW = currentLevel().stratum.k === 'fortress',
       rmF = nth(roomOf, ref) >= 0 ? nth(rooms, nth(roomOf, ref)) : null;
@@ -638,8 +644,8 @@ export function buildWorld(): void {
             let u = (col + 0.5) * (CELL / cols) - CELL / 2 + off;
             if (u > CELL / 2) u -= CELL;
             if (faceSkip && faceSkip(u, yc)) continue;
-            const dp = L === 0 ? rand() * 0.035 : -(L * 0.24 + rand() * 0.04),
-              v = (0.75 + rand() * 0.45) * dim;
+            let dp = L === 0 ? rand() * 0.035 : -(L * 0.24 + rand() * 0.04);
+            const v = (0.75 + rand() * 0.45) * dim;
             let r = nth(tint, 0) * v,
               g = nth(tint, 1) * v,
               bb = nth(tint, 2) * v,
@@ -676,7 +682,26 @@ export function buildWorld(): void {
               emis = 0.35 + rand() * 0.25;
               kind = 7;
             }
-            if (kind === 0 && (!faceStyle || currentLevel().stratum.k === 'town') && yc > 0 && !currentLocation.showroomGen) {
+            if (kind === 0 && panel && !L && a === 0 && rows === 8) {
+              const relief = carving(panel, row, col);
+              ch = relief.ch;
+              r *= relief.shade;
+              g *= relief.shade;
+              bb *= relief.shade;
+              dp += relief.relief;
+              if (relief.light) {
+                r = 1;
+                g = 0.77;
+                bb = 0.4;
+                emis = 0.55;
+              }
+            } else if (kind === 0 && faceStyle && yc > 0 && !faceWindow && !currentLocation.showroomGen) {
+              const mul = L ? 0.23 : row % 4 === 0 ? 0.71 : 0.42;
+              r *= mul;
+              g *= mul;
+              bb *= mul;
+              if (!L && (row % 4 === 0 || col === 0)) ch = row % 4 === 0 ? '=' : '|';
+            } else if (kind === 0 && (!faceStyle || currentLevel().stratum.k === 'town') && yc > 0 && !currentLocation.showroomGen) {
               const course = dressStone(ruinW, fortW, ref, row, col, L, a > 0, ch);
               ch = course.ch;
               r *= course.shade;
@@ -723,32 +748,7 @@ export function buildWorld(): void {
           nZ,
         );
     }
-    if (occl) {
-      const od = layers * 0.24 + 0.1,
-        ocx = pcx - nX * od,
-        ocz = pcz - nZ * od,
-        hw = (CELL + 0.1) / 2;
-      occ.push(
-        ocx - tX * hw,
-        y0,
-        ocz - tZ * hw,
-        ocx + tX * hw,
-        y0,
-        ocz + tZ * hw,
-        ocx + tX * hw,
-        y1,
-        ocz + tZ * hw,
-        ocx - tX * hw,
-        y0,
-        ocz - tZ * hw,
-        ocx + tX * hw,
-        y1,
-        ocz + tZ * hw,
-        ocx - tX * hw,
-        y1,
-        ocz - tZ * hw,
-      );
-    }
+    if (occl) backWall(occ, tile, ref % MAP_WIDTH, Math.floor(ref / MAP_WIDTH), -nX, -nZ, y0, y1);
   };
 
   // ---- organic cavern surfaces: a smoothed distance field + 3D noise, sliced into contour lines
@@ -1023,10 +1023,17 @@ export function buildWorld(): void {
             g = glyphIndex(pick(RUNESET));
           }
         }
+        const carved = kind === 8 && !currentLocation.showroomGen;
+        if (carved) {
+          const stripe = striae(region, px, y, pz, bnd, L);
+          v *= stripe.shade;
+          g = glyphIndex(stripe.ch);
+        }
         if (deep) {
           const k = clamp(1 + y / CHASM_DEPTH, 0.15, 1);
           v *= k;
         }
+        const before = n;
         push(
           px - nx * d,
           y - ny * d,
@@ -1045,6 +1052,8 @@ export function buildWorld(): void {
           ny,
           nz,
         );
+        // 岩肌の濃淡が文字に彫られている時、シェーダーでは字を替えず光だけを動かす。
+        if (carved && before < n) EM[before * 4 + 3] = 1;
       }
       rank = KEEP;
     };
@@ -1134,7 +1143,10 @@ export function buildWorld(): void {
               ? [0.6 + th.col[0] * 0.14, 0.6 + th.col[1] * 0.14, 0.78 + th.col[2] * 0.14]
               : [0.5, 0.53, 0.8];
       const c0 = nth(ceil, i);
-      if (!cave) {
+      if (cave) {
+        for (const [dx, dz] of FACES)
+          backWall(occ, tile, cx, cz, dx, dz, ti === TILE_CHASM ? -CHASM_DEPTH : -0.4, Math.max(CEILING_HEIGHT, c0 + 1.25));
+      } else {
         for (let fi = 0; fi < 4; fi++) {
           const f = nth(FACES, fi);
           const ax = cx + f[0],
@@ -3055,7 +3067,6 @@ export function buildWorld(): void {
   }
   lightGlyphs(glyphWork, n);
   const fixedCount = n;
-  const region = currentLocation.branch?.key ?? currentLocation.realm?.key ?? currentLocation.inter?.key ?? currentLevel().stratum.k;
   const put: Inscribe = (x, y, z, yaw, size, ch, c, emis, ref) => {
     push(x, y, z, 0, yaw, size, glyphIndex(ch), c[0], c[1], c[2], emis, 14, ref, null, 0, 0);
   };
