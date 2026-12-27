@@ -3,6 +3,7 @@ import type { Inscribe } from './architecture.ts';
 import type { Color } from './color.ts';
 import type { Level } from './generate.ts';
 import { type Frame, landscapeFrame, amber, bone, stone, dark, ice, violet, ember, silk, leaf } from './landscape.ts';
+import { sigil } from './rubbings.ts';
 import type { RefugeKind } from './refuges.ts';
 import type { Shaft } from './shafts.ts';
 import { MAP_WIDTH as W } from './world.ts';
@@ -392,7 +393,7 @@ export function refugeArt(l: Level, seed: number, put: Inscribe, shafts: Shaft[]
         at + 0.22 * i,
         2.48 + 0.3 * cos(i * 0.36),
         v,
-        i === 0 ? 'ᚱ' : abs(i) === 4 ? 'o' : '=',
+        i === 0 ? sigil(r.kind) : abs(i) === 4 ? 'o' : '=',
         i === 0 ? 0.43 : 0.24,
         i === 0 ? bone : amber,
         i === 0 ? 1.52 : 0.73,

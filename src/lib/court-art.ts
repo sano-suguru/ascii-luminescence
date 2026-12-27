@@ -1,4 +1,5 @@
 import { type Frame, landscapeFrame, bone, amber, dark, ember, ice, stone, violet, leaf } from './landscape.ts';
+import { sigil } from './rubbings.ts';
 import type { Inscribe } from './architecture.ts';
 import type { Shaft } from './shafts.ts';
 import type { Level, Room } from './generate.ts';
@@ -213,6 +214,11 @@ export function courtArt(l: Level, seed: number, put: Inscribe, shafts: Shaft[])
     if (!r.court) continue;
     const site = { cell: r.cy * W + r.cx, yaw: 0, height: r.court.height, span: r.w, variant: 0 };
     const f = landscapeFrame(l, site, seed, put, shafts);
+    // どの橋から来ても中央の刻印が読めるよう、手が届く一歩手前で頭上に囲む。
+    for (const s of [-1, 1]) {
+      f.mark(1.48 * s, 2.92, 0, sigil(r.court.kind), 0.51, bone, 1.38);
+      f.mark(0, 2.92, 1.48 * s, sigil(r.court.kind), 0.51, bone, 1.38);
+    }
     switch (r.court.kind) {
       case 'bell':
         hangingBell(f);
