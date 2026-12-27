@@ -197,7 +197,8 @@ body.inv :is(#log,#hotbar){opacity:0!important;}
 /* 解放と設定の画面では、ロゴを隠して、枠を大きく出す */
 #intro.sub #title{display:none;}
 #intro.sub #intropanel{background:rgba(4,3,12,.88);}
-#logo{position:relative;font-family:"JetBrains Mono",monospace;font-size:min(19px,calc(150vw / var(--cols)),2.85vh);line-height:.8;font-weight:800;}
+/* 1文字の幅は .6em。縦向きのスマホでも左右の余白（24px ずつ）と丸めの余裕を残す。 */
+#logo{position:relative;font-family:"JetBrains Mono",monospace;font-size:min(19px,calc(150vw / var(--cols)),calc((100vw - 52px) / (.6 * var(--cols))),2.85vh);line-height:.8;font-weight:800;}
 #intro #logo pre{margin:0;text-align:left;white-space:pre;font:inherit;font-variant-ligatures:none;letter-spacing:0;}
 #logo .lg-face{background:linear-gradient(#ff9d40,#fff7bd 24%,transparent 27%),linear-gradient(100deg,#a98cff 0%,#c79bff 30%,#ff9fd0 55%,#ffc27a 78%,#ffe3a6 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 5px rgba(190,150,255,.55)) drop-shadow(0 0 18px rgba(255,170,110,.25));}
 #logo .lg-pulse{position:absolute;inset:0;color:transparent;animation:lgpulse .56s ease-out;}
