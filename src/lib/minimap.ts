@@ -369,12 +369,11 @@ export function drawMap(): void {
     context.fillText('%', MINIMAP_PADDING + (c + 0.5) * MINIMAP_CELL_WIDTH, MINIMAP_PADDING + (r + 0.5) * MINIMAP_CELL_HEIGHT);
   }
   for (const m of currentLocation.monsters) {
-    const ghost = m.ty.invisible && !m.visible && Math.hypot(m.x - player.x, m.z - player.z) < 6;
-    if (!m.visible && !ghost) continue;
+    if (m.dead || !m.visible) continue;
     const c = m.cx - ox,
       r = m.cz - oy;
     if (c < 0 || r < 0 || c >= MINIMAP_COLUMNS || r >= MINIMAP_ROWS) continue;
-    const col: readonly [number, number, number] = ghost ? [0.25, 0.3, 0.4] : m.hidden ? [1.0, 0.82, 0.42] : m.ty.col;
+    const col: readonly [number, number, number] = m.hidden ? [1.0, 0.82, 0.42] : m.ty.col;
     context.shadowColor = css(col);
     context.fillStyle = css(col);
     context.fillText(

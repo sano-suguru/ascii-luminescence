@@ -836,13 +836,21 @@ export async function viewCases(F, seeds) {
         aimAt(m.x, 0.6, m.z, 3);
         run('drawMonster0', [m, clock.gameTimeSeconds]);
       } else if (scene === 'phantom') {
-        // 見えない生き物（6 より近い時だけ、空気の揺らぎとして見える）
+        // 同じ位置で、視界に入る前と後を比べる。
         const [x, z] = near(2),
           m = mon(pick(inv.length ? inv : types), x, z);
-        Object.assign(m, { dead: false, y: 0 });
+        Object.assign(m, { cx: Math.floor(x / CELL), cz: Math.floor(z / CELL), dead: false, visible: false, y: 0 });
         aimAt(m.x, 1.1, m.z, 2);
         Object.assign(player, { x: graphics.camera.position.x, z: graphics.camera.position.z });
-        run('look', [], 2);
+        currentLocation.monsters = [m];
+        currentLocation.visibleCellStamps = new Uint32Array(CELL_COUNT);
+        currentLocation.fovStamp = 1;
+        for (const inSight of [false, true]) {
+          currentLocation.visibleCellStamps[m.cz * MAP_WIDTH + m.cx] = Number(inSight);
+          ui.lookPend = '';
+          run('look', [], 2);
+          calls.at(-1).inSight = inSight;
+        }
       } else if (scene === 'floor' || scene === 'trampled') {
         // 床の表面（ほかの物の無い床）。trampled は、踏み分けた茂みと茸の森を交互に
         const i = floorAt(() => chance(0.1)),

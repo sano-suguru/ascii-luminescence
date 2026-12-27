@@ -116,6 +116,9 @@ describe('たくさんの場合', () => {
     const src = readFileSync(join(import.meta.dirname, '../../src/lib/look.ts'), 'utf8'),
       want = [...src.matchAll(/lookLine\(\s*'[^']*',\s*(?:\[[^\]]*\]|[\w.()]+),\s*say\('([^']+)'\)/g)].map((m) => m[1]),
       seen = new Set(calls.filter((c) => c.look).map((c) => lookName(c.look[2])));
+    const shimmer = calls.filter((c) => c.inSight !== undefined && lookName(c.look[2]) === '空気の揺らぎ');
+    expect(shimmer.some((c) => c.inSight)).toBe(true);
+    expect(shimmer.some((c) => !c.inSight)).toBe(false);
     expect(want.length).toBe(49);
     expect(want.filter((w) => !seen.has(w))).toEqual([]);
     expect(calls.filter((c) => c.look && c.look[1] && c.look[1] !== 'old').length).toBeGreaterThan(300);

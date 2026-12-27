@@ -22,6 +22,7 @@ const PROPS = ['fillStyle', 'strokeStyle', 'shadowColor', 'shadowBlur', 'font', 
     'restore',
     'translate',
     'scale',
+    'rotate',
   ];
 /** 偽のキャンバスと描き手。描き手にしたことを log に1行ずつ書く（数は String のまま。丸めない） */
 export function fakeArrowCanvas() {
@@ -387,8 +388,9 @@ export async function hintsCases(F, seeds) {
       ui.arrowCtx = chance(0.05) ? null : fc.ctx;
       const hb = pick(['shown', 'hidden', 'none']),
         hbTop = pick([fc.cv.clientHeight - 40, fc.cv.clientHeight * 0.5, 30, 0, 0.5]);
+      // 以前の版は方向を描く時にここを読む。読んだ回数で、後に試す技や向きの乱数を変えない。
       ui.hotbarEl =
-        hb === 'none' ? null : { getBoundingClientRect: () => ({ top: hbTop, height: hb === 'hidden' ? pick([0, 0.5, 1]) : 40 }) };
+        hb === 'none' ? null : { getBoundingClientRect: () => ({ top: hbTop, height: hb === 'hidden' ? [0, 0.5, 1][s % 3] : 40 }) };
       ui.hotbarWatch = chance(0.6);
       ui.hotbarTop = chance(0.3) ? pick([null, -1, 300]) : null;
       ui.arrowsDrawn = chance(0.5);

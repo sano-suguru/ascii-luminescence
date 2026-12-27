@@ -231,18 +231,6 @@ export function boot(): void {
   saved.knownReactions = loadSet('al_book');
   ui.arrowCanvas = canvasById('arrows');
   ui.arrowCtx = ui.arrowCanvas ? ui.arrowCanvas.getContext('2d') : null;
-  ui.hotbarEl = document.getElementById('hotbar');
-  // 伝言を更新するたびに HUD の位置を読むと、ブラウザがその都度レイアウトを計算し直す。
-  // oxlint-disable-next-line typescript/no-unnecessary-condition -- ResizeObserver の無いブラウザもある
-  ui.hotbarWatch = !!(ui.hotbarEl && window.ResizeObserver);
-  if (ui.hotbarWatch) {
-    new ResizeObserver(() => {
-      ui.hotbarTop = null;
-    }).observe(must(ui.hotbarEl, '下の HUD の #hotbar'));
-    addEventListener('resize', () => {
-      ui.hotbarTop = null;
-    });
-  }
   ui.crossEl = document.getElementById('cross');
   initDbg();
   saved.seenCreatures = loadSet('al_seen');

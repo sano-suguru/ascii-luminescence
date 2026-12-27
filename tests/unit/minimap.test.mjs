@@ -22,15 +22,55 @@ describe('指紋', () => {
     Object.assign(ui, { minimapCanvas: fake.canvas, minimapContext: fake.ctx });
     const body = await minimapCases(MM, fake, 120);
     caseOut('minimap', body);
-    expect([fnv(body), body.length]).toEqual(['20787b26', 19353042]);
+    expect([fnv(body), body.length]).toEqual(['59af02e3', 19351079]);
     // 場合が中身を通っているか：マスの分かれ道と、上に重ねる物の文字が全部出る
     const drawn = new Set([...body.matchAll(/^fillText\((.),/gm)].map((m) => m[1]));
     expect('#0:=~,"*^\'+.$%?@/'.split('').filter((ch) => !drawn.has(ch))).toEqual([]);
-    // 毒の霧（マスを塗る）・透明な生き物の気配（薄い色）・化けている生き物（?）・鉄格子（金色）を描いた
+    // 毒の霧・化けている生き物（?）・鉄格子を描く。透明な生き物を薄い色で知らせない。
     expect(body).toMatch(/^fillStyle=rgba\(120,190,60,/m);
-    expect(body).toMatch(/^shadowColor=rgb\(92,103,125\)/m);
+    expect(body).not.toMatch(/^shadowColor=rgb\(92,103,125\)/m);
     expect(body).toMatch(/^shadowColor=#ffd48a/m);
   });
+});
+
+it('姿を見せた間だけ地図に映り、そばでも透明な間は座標も文字も分からない', async () => {
+  const before = { ...currentLocation };
+  const pos = { ...player };
+  const canvas = { minimapCanvas: ui.minimapCanvas, minimapContext: ui.minimapContext };
+  try {
+    const level = gen(await loadEnv(), 1234, PLACES[0]).level;
+    Object.assign(currentLocation, {
+      level,
+      monsters: [],
+      explored: new Uint8Array(CELL_COUNT).fill(1),
+      mem: new Float32Array(CELL_COUNT * 3),
+      visibleCellStamps: new Uint32Array(CELL_COUNT).fill(2),
+      fovStamp: 2,
+    });
+    Object.assign(player, { x: 21, z: 21, yaw: 0 });
+    const mob = { x: 23, z: 21, cx: 11, cz: 10, ty: { invisible: true, ch: 'P', col: [0.6, 0.7, 1] }, visible: false };
+    const draw = () => {
+      const fake = fakeCanvas();
+      Object.assign(ui, { minimapCanvas: fake.canvas, minimapContext: fake.ctx });
+      MM.drawMap();
+      return fake.log.join('\n');
+    };
+    const empty = draw();
+    currentLocation.monsters.push(mob);
+    expect(draw()).toBe(empty);
+    mob.visible = true;
+    expect(draw()).toContain('fillText(P,');
+    mob.visible = false;
+    expect(draw()).toBe(empty);
+    currentLocation.visibleCellStamps.fill(1);
+    const behind = draw();
+    currentLocation.monsters.length = 0;
+    expect(draw()).toBe(behind);
+  } finally {
+    Object.assign(currentLocation, before);
+    Object.assign(player, pos);
+    Object.assign(ui, canvas);
+  }
 });
 
 describe('火と灰', () => {

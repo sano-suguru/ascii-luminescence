@@ -2,6 +2,7 @@ import { lookup, must, nth } from './array.ts';
 import { guardedNow } from './altars.ts';
 import { emberLine, noteLine } from './echo.ts';
 import type { Door, Fixture, Item, Trap } from './generate.ts';
+import { tallAt } from './ground.ts';
 import { say } from './lang.ts';
 import { ceilAt } from './lightmap.ts';
 import { lights, type Light } from './lanterns.ts';
@@ -105,10 +106,13 @@ export function look(): void {
     }
   };
   for (const m of currentLocation.monsters) {
-    const s = m.ty.scale,
-      near = Math.hypot(m.x - ox, m.z - oz) < 6;
+    if (m.dead) continue;
+    const s = m.ty.scale;
     if (m.ty.invisible && !m.visible) {
-      if (near) sph(m.x, (m.y ?? NaN) + 1.1, m.z, 0.6, { k: 'ph' });
+      const i = m.cz * MAP_WIDTH + m.cx,
+        d = Math.hypot(m.x - ox, m.z - oz);
+      if (d < 6 && currentLocation.visibleCellStamps[i] === currentLocation.fovStamp && (d <= 3 || !tallAt(i)))
+        sph(m.x, (m.y ?? NaN) + 1.1, m.z, 0.6, { k: 'ph' });
       continue;
     }
     if (!m.visible) continue;

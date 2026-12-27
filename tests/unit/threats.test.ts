@@ -12,6 +12,7 @@ function foe(dx: number, dz: number, wind: number) {
   const m = makeMonster({ key: 'k', cx: 5, cz: 5, g: -1, lead: true }, mulberry32(1));
   m.x = player.x + dx;
   m.z = player.z + dz;
+  m.visible = true;
   m.wind = wind;
   m.noticed = true;
   currentLocation.monsters.push(m);
@@ -53,6 +54,9 @@ describe('threats', () => {
     foe(0, 3, 0);
     foe(0, 13, 0.5);
     foe(0, 3, 0.5).dead = true;
+    foe(0, 3, 0.5).visible = false;
+    foe(0, 3, 0.5).hidden = true;
+    foe(0, 3, 0.5).down = 1;
     foe(0, 3, 0.5).noticed = false; // 見失った敵は、溜めの途中で止まっている
     expect(threats()).toEqual([]);
   });

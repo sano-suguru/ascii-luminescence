@@ -352,7 +352,7 @@ export const EN: Readonly<Record<string, string>> = {
   '<b>[装備]</b>': '<b>[Gear]</b>',
   'で歩く。<b>マウス</b>で見回す': 'to walk. <b>Mouse</b> to look around',
   '画面の<b>左半分</b>を押して倒すと歩く。<b>右半分</b>をなぞって見回す':
-    'Drag on the <b>left half</b> of the screen to walk, and on the <b>right half</b> to look around',
+    'Drag the <b>left half</b> to walk, the <b>right half</b> to look around',
   '<b>左スティック</b>で歩く。<b>右スティック</b>で見回す': '<b>Left stick</b> to walk. <b>Right stick</b> to look around',
   'は下り階段。降りると、この階には戻れない。先に見て回ってもいい':
     "is the way down. You can't come back up to this level, so feel free to explore first",
@@ -1290,6 +1290,7 @@ export const EN: Readonly<Record<string, string>> = {
   '選ぶ画面は、1回押すと説明、もう1回で決まる': 'In choice screens, tap once for details, again to choose',
   '押して詠唱、満ちたら離して放つ': 'Hold to charge, release when full',
   '+-- 操作 ----------------------': '+-- Controls ----------------------',
+  '方位の輪は上が正面。金の > は下り階段': 'Compass top = ahead. Gold > = stairs down',
   '立ち止まると、辺りを自動で調べる': 'Stand still to search your surroundings',
   '深度 {0}{1}    地図 {2}%': 'Depth {0}{1}    Mapped {2}%',
   'シード {0}': 'Seed {0}',
