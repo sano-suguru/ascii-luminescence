@@ -1,23 +1,46 @@
 #!/usr/bin/env node
 // タイトルの画面のテスト（どれもテスト用モードでない時のページ）：タイトルの画面が出るか（遊ぶ人には開発用の物を出さない）、開発用モードのまま読み直した時・保存が使えない時（持ち主として開く）のタイトル、
 // 自動再生を許さないブラウザで、音の部品がタイトルでは動かず、迷宮に入ると動き出すか（診断の記録で見る）。
-// テスト用モードではないので、ゲームを止めて進められない。ロゴの変化と、動きを減らす設定に応じて元に戻ることも確かめる。ページのエラーを確かめ、画面写真を tests/out/ に保存。
+// テスト用モードではないので、ゲームを止めて進められない。ロゴの変化と、動きを減らす設定に応じて元に戻ることも確かめる。背景を含む絵の比較は tests/visual.mjs が受け持つ。
 //   node tests/title.mjs          テスト版（.build/test/。既定）
-//   node tests/title.mjs --prod   公開用の版（dist/）。JetBrains Mono を指定した所の日本語は、システムのフォントで描く
+//   node tests/title.mjs --prod   公開用の版（dist/）。JetBrains Mono を指定した所の日本語は、システムのフォントで描く。背景を含む画面写真を tests/out/title.png に保存
 import { TITLE_LINES } from '../src/lib/title.ts';
 import { join } from 'node:path';
 import { withBrowser, newPage, OUT } from './lib.mjs';
 import { fakeClaude, readDiag, strictAudio } from './page-fakes.mjs';
 
+const prod = process.argv.includes('--prod');
 const errs = [];
+
+// このテストで見るのは DOM と音。CPU で背景の迷宮を描くと、ロゴを更新する次のフレームまで何秒もかかる。
+// ゲームの時計とメインループはそのまま動かし、このページだけ WebGL の描画命令を省く。
+async function titlePage(browser, capture = false) {
+  const page = await newPage(browser, errs);
+  if (!capture)
+    await page.addInitScript(() => {
+      for (const name of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'])
+        WebGL2RenderingContext.prototype[name] = () => {};
+    });
+  return page;
+}
+
+// 診断は 250ms ごとに音の状態の変化を記録する。目的の状態を記録したらすぐに先へ進む。
+async function waitAudio(page, state) {
+  for (let i = 0; i < 24; i++) {
+    const rec = await readDiag(page);
+    if (rec?.events.some((e) => e.k === 'audio' && e.v === state)) return rec;
+    await page.waitForTimeout(250);
+  }
+  return readDiag(page);
+}
+
 await withBrowser(
   async ({ browser, base }) => {
-    const pg = await newPage(browser, errs);
+    const pg = await titlePage(browser, prod);
     await pg.emulateMedia({ reducedMotion: 'no-preference' });
     // 1. テスト用モードでない時：タイトルの画面が出るまで
     await pg.goto(base, { waitUntil: 'commit', timeout: 120000 });
     await pg.waitForSelector('#enter', { timeout: 90000 });
-    await pg.waitForFunction(() => document.fonts.status === 'loaded', null, { timeout: 90000 });
     if ((await pg.title()) !== 'RUNE & WICK' || (await pg.getAttribute('#title', 'aria-label')) !== 'RUNE & WICK')
       errs.push('ページと読み上げ用の題名が RUNE & WICK になっていない');
     // 4組がそろった時の絵。太い線だけが変わり、横切る光の形も追いつく。
@@ -34,7 +57,10 @@ await withBrowser(
       (art) => !document.querySelector('.lg-pulse') && document.querySelector('.lg-face').textContent === art,
       original,
     );
-    await pg.screenshot({ path: join(OUT, 'title.png'), timeout: 90000 });
+    if (prod) {
+      await pg.evaluate(() => document.fonts.ready);
+      await pg.screenshot({ path: join(OUT, 'title.png'), timeout: 90000 });
+    }
     // 遊ぶ人（開発用モードがオフで、Artifact の持ち主でない）には、開発用の物を出さない
     const devShown = await pg.evaluate(() => ['galDev', 'autoB'].filter((id) => document.getElementById(id)));
     if (devShown.length) errs.push(`遊ぶ人のタイトルに、開発用の物が出た（${devShown.join('・')}）`);
@@ -42,7 +68,7 @@ await withBrowser(
 
     // 2. 開発用モードをオンにしたまま（localStorage の al_dev が '1'）、?dev=1 も ?test=1 も付けずにページを読み直しても、
     //    タイトルは開発用モードの形で出る（試練の行がある。ボタンは「オン」）。テスト用モードではないので、タイトルが出るまでだけ待つ
-    const dev = await newPage(browser, errs);
+    const dev = await titlePage(browser);
     await dev.addInitScript(() => {
       try {
         localStorage.setItem('al_dev', '1');
@@ -57,7 +83,7 @@ await withBrowser(
     await dev.close();
     // 3. localStorage が使えない時（保存を止めたブラウザ）も、開発用モードのボタンを押すと、表示が「オン」に変わる。
     //    ボタンは Artifact の持ち主にだけ出る（偽の window.claude の持ち主。持ち主と分かった後にタイトルを描き直して出す）。押してオフに戻しても、ボタンは残る
-    const blocked = await newPage(browser, errs);
+    const blocked = await titlePage(browser);
     await blocked.addInitScript(fakeClaude, true);
     await blocked.addInitScript(() => {
       const no = () => {
@@ -78,13 +104,12 @@ await withBrowser(
     // 4. 自動再生を許さないブラウザ（iPhone の Safari など。tests/page-fakes.mjs の strictAudio で真似る）：音の部品はタイトルを出した時に先に作るが（src/lib/audio.ts の sndPrep）、
     //    動かない。［迷宮に入る］を押すと、押した中で動かし始める（sndInit）。本物の時計なので、診断の記録（偽の window.claude の持ち主）の
     //    音の部品の状態 audio と、かかった時間 took（迷宮に入った時・音を鳴らし始めた時）で見る。テスト用モードでは音の部品が偽物で、いつも動いているので、ここで見る
-    const snd = await newPage(browser, errs);
+    const snd = await titlePage(browser);
     await snd.addInitScript(strictAudio);
     await snd.addInitScript(fakeClaude, true);
     await snd.goto(base, { waitUntil: 'commit', timeout: 120000 });
     await snd.waitForSelector('#enter', { timeout: 90000 });
-    await snd.waitForTimeout(1500); // 診断の記録が始まり（持ち主かを確かめる）、できごとを 0.25 秒ごとに見るまで
-    const before = await readDiag(snd);
+    const before = await waitAudio(snd, 'suspended');
     if (!before) errs.push('音の部品：診断の記録が書かれない（テストの前提が崩れた）');
     else if (
       !before.events.some((e) => e.k === 'audio' && e.v === 'suspended') ||
@@ -92,11 +117,7 @@ await withBrowser(
     )
       errs.push(`音の部品：押す前に、先に作った部品が止まっていない（${JSON.stringify(before.events)}）`);
     await snd.click('#enter');
-    let after = null;
-    for (let i = 0; i < 20 && !after?.events.some((e) => e.k === 'audio' && e.v === 'running'); i++) {
-      await snd.waitForTimeout(300);
-      after = await readDiag(snd);
-    }
+    const after = await waitAudio(snd, 'running');
     if (!after?.events.some((e) => e.k === 'audio' && e.v === 'running'))
       errs.push(`音の部品：［迷宮に入る］を押しても動き出さない（${JSON.stringify(after?.events ?? null).slice(0, 300)}）`);
     const tk = (k) => after?.took.find((r) => r.k === k);
@@ -107,7 +128,7 @@ await withBrowser(
       errs.push('迷宮に入った後もロゴの光が動いている');
     await snd.close();
   },
-  { prod: process.argv.includes('--prod') },
+  { prod },
 );
 console.log('page errors:', errs.length ? errs : 'none');
 process.exit(errs.length ? 1 : 0);

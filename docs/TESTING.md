@@ -61,10 +61,13 @@
 | 描画 | SwiftShader（CPU）で描く。引数は tests/lib.mjs の `GL_ARGS` | 端末の GPU |
 | ポインタロック | `requestPointerLock` を差し替えて止める（tests/lib.mjs）。tests/frame.mjs だけは差し替えず、サンドボックスの iframe で本来どおり断られる | 本物（クリックで捕まえる） |
 | フォント | システムのフォントを見せない（tests/fonts.conf）。JetBrains Mono を指定した所の日本語も、同梱の M PLUS 1 Code と BIZ UDGothic で描く（tools/vite-plugins.mjs の `cjkFallback`）。マシンが違っても同じ画素になる | JetBrains Mono の所の日本語は端末のシステムのフォント。`node tests/smoke.mjs --prod` で公開用の版を起動できる |
-| 時計と音 | 仮想の時計。音の部品はいつも動いている扱い | 本物。音は最初の操作の後に動き出す（tests/title.mjs の4つ目だけ本物の時計で確かめる） |
+| 時計と音 | 仮想の時計。音の部品はいつも動いている扱い | 本物。音は最初の操作の後に動き出す（tests/title.mjs の4つ目で自動再生を許さない端末を再現する） |
 | CSS のアニメーション | 実時間で進む。画面写真の比較では止める（`newPage(…, {still:true})`） | 実時間 |
 | 開発用モード | 必ずオン（全部解放済みに見える） | オフ。解放を確かめる時は、テスト用モードを使わず `al_dev` を `0` にする |
 | claude.ai の Artifact | — | サンドボックスの iframe。リンクに付けた `?auto` などはゲームのページに届かない |
+
+タイトルの動き・ボタン・音は `tests/title.mjs` で確認する。通常はこのテストのページだけ WebGL の描画命令を省き、背景の迷宮を CPU で描く時間がロゴの動作確認に影響しないようにする。
+背景を含めた画像の比較は `node tests/visual.mjs --only title` で行う。公開版の起動画面を撮る時は `node tests/title.mjs --prod` を使う。
 
 ## テストを書く時に気をつける事
 - 実時間では待たない。例外は、本物の時計が要る tests/title.mjs（テスト用モードでないタイトルの画面と音の部品）と tests/auto.mjs（自動で試す台本を最後まで流す）。
