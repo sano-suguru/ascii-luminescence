@@ -12,6 +12,7 @@ import { roll } from '../../src/lib/random.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 import * as R from '../../src/lib/runes.ts';
 import * as SH from '../../src/lib/shaders.ts';
+import { SHAFT_FS, SHAFT_VS } from '../../src/lib/shafts.ts';
 import * as SND from '../../src/lib/sound.ts';
 import { stratumAtDepth } from '../../src/lib/strata.ts';
 import * as TI from '../../src/lib/title.ts';
@@ -193,7 +194,8 @@ describe('タイトル・文字の並び・シェーダー・小さな関数：�
       SH.MAX_POINTS,
       SH.PARTICLE_OFFSET,
     ];
-    expect(fingerprint(v)).toEqual(['5e406e45', 24720]);
+    expect(fingerprint(v)).toEqual(['8e8a025f', 25392]);
+    expect(fingerprint([SHAFT_VS, SHAFT_FS])).toEqual(['84fe5474', 1044]);
   });
   it('表示の大きさ・名前と説明・音・ルーンの表', () => {
     const v = asJson([
