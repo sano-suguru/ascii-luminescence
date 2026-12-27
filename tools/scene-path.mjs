@@ -50,7 +50,7 @@ export function approach(what, site, w, h, cell) {
     const end = cell(site.end);
     return [target.x, target.z, end.x, 1.3, end.z];
   }
-  const far = what === 'landmark',
+  const far = what === 'landmark' || what === 'court',
     yaw = site.yaw ?? 0,
     y = far ? Math.min(3.5, Math.max(target.tall ? 3 : 1.3, site.height * 0.36)) : what === 'foe' ? Math.min(3, site.height * 0.75) : 0.95;
   let best,

@@ -49,7 +49,12 @@ beforeEach(() => {
 describe('探索の途中の保存', () => {
   it('以前の保存は、再開後にもう一度保存しても以前の地形のまま。新しい探索は新しい道を含む', () => {
     const current = snapRun();
-    expect(current.layout).toBe(1);
+    expect(current.layout).toBe(2);
+    const byways = { ...current, layout: 1 as const };
+    expect(isRunSave(byways)).toBe(true);
+    applyRun(byways);
+    expect(adventure.runState.layout).toBe(1);
+    expect(snapRun()).toEqual(byways);
     const old = { ...current };
     delete old.layout;
     expect(isRunSave(old)).toBe(true);
@@ -57,11 +62,11 @@ describe('探索の途中の保存', () => {
       const copy = decode(encode(old));
       if (!isRunSave(copy)) throw new Error('以前の保存が読めない');
       applyRun(copy);
-      expect(adventure.runState.originalLayout).toBe(true);
+      expect(adventure.runState.layout).toBe(0);
       expect(snapRun()).toEqual(old);
     }
     applyRun(current);
-    expect(adventure.runState.originalLayout).toBe(false);
+    expect(adventure.runState.layout).toBe(2);
     expect(snapRun()).toEqual(current);
   });
   it('作って、化かして、読んで、戻して、もう一度作ると、同じ形になる', () => {

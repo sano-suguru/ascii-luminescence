@@ -101,7 +101,7 @@ describe('迷宮の生成', () => {
   }, 30000);
   it('抜け道を増やす前からの探索は、すべての場所で以前と同じ地形、敵、品の並びを再現する', () => {
     let all = '';
-    for (const pl of PLACES) all += text(gen0(env, 202, pl, 42, true));
+    for (const pl of PLACES) all += text(gen0(env, 202, pl, 42, 0));
     expect([fnv(all), all.length]).toEqual(['db30cb7d', 20238816]);
   }, 30000);
   it('今の迷宮と同じになる（全部の場所の指紋）', () => {

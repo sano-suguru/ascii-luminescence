@@ -78,7 +78,7 @@ import { hurtPlayer } from './combat.ts';
 import { initDust, spawn } from './particles.ts';
 import { makeMonster } from './monsters.ts';
 import { placeRunesForLevel } from './altars.ts';
-import { sDenied, sFall, sHeal, sPortal, sRumble, sStairs } from './audio.ts';
+import { sCourt, sDenied, sFall, sHeal, sPortal, sRumble, sStairs } from './audio.ts';
 import { stairsGuarded } from './omens.ts';
 import { updatePlayer } from './player.ts';
 import { css } from './color.ts';
@@ -241,7 +241,7 @@ export function generate(seed: number, depth: number): Level {
       realm: currentLocation.realm,
       inter: currentLocation.inter,
       showroom: currentLocation.showroomGen,
-      originalLayout: !!adventure.runState.originalLayout,
+      layout: adventure.runState.layout ?? 2,
       hist: must(adventure.history),
       trials: adventure.runTrials,
       weapons: weaponPool(),
@@ -579,11 +579,13 @@ export function checkEvents(first?: boolean): void {
     );
   if (ri >= 0 && !currentLocation.visitedRooms.has(ri)) {
     currentLocation.visitedRooms.add(ri);
-    const th = must(nth(currentLevel().rooms, ri).theme);
-    msg(`<b style="color:${css(th.col)}">${nth(currentLevel().rooms, ri).cave ? '~' : '*'}</b>${th.msg}`);
-    const km = nth(currentLevel().rooms, ri).kindMsg;
+    const room = nth(currentLevel().rooms, ri),
+      th = must(room.theme);
+    if (room.court) sCourt(room.court.kind, ...cellCenter(room.cy * MAP_WIDTH + room.cx));
+    msg(`<b style="color:${css(th.col)}">${room.cave ? '~' : '*'}</b>${th.msg}`);
+    const km = room.kindMsg;
     if (km) msg(`<b style="color:${css(th.col)}">=</b>${km}`);
-    const mc = nth(currentLevel().rooms, ri).machine;
+    const mc = room.machine;
     if (mc) {
       const mi = lookup(MACHINE_INFO, mc);
       msg(`<b style="color:${css(mi.col)}">${mi.ch}</b>${mi.msg}`);
@@ -698,7 +700,7 @@ export function checkEvents(first?: boolean): void {
 // 開発用の階指定では背景の差し替えより早くシードと深さが変わるため、書き込むときに鍵を照合する。
 const plans = new WeakMap<Level, { key: string; lamps: Lanterns }>();
 function planLanterns(): void {
-  if (adventure.runState.originalLayout || ui.gallery) return;
+  if (adventure.runState.layout === 0 || ui.gallery) return;
   const region = isFinal()
     ? 'throne'
     : (currentLocation.branch?.key ?? currentLocation.realm?.key ?? currentLocation.inter?.key ?? currentLevel().stratum.k);
@@ -711,7 +713,7 @@ function planLanterns(): void {
 
 export function placeLanterns(): void {
   const l = currentLocation.level;
-  if (!l || l.lanterns || adventure.runState.originalLayout || ui.gallery) return;
+  if (!l || l.lanterns || adventure.runState.layout === 0 || ui.gallery) return;
   const plan = plans.get(l);
   if (!plan || plan.key !== memKey()) return;
   // 再訪では周囲の祭壇や落とし物が変わっても、最初に見た位置と選択肢を保つ。

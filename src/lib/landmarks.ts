@@ -108,6 +108,7 @@ export function landmarks(l: Level, seed: number): Landmark[] {
       l.solid.has(c) ||
       l.bridge[c] ||
       nth(l.roomOf, c) < 0 ||
+      l.rooms[nth(l.roomOf, c)]?.court ||
       nth(l.ceil, c) < 3.1
     )
       continue;

@@ -1,5 +1,6 @@
 // 階は再開時にも同じ入力から生成し直す。生成の途中で画面や通信の状態を参照しない。
 import { lookup, must, nth } from './array.ts';
+import { courtPlan, carveCourt, type Court } from './courts.ts';
 import { colonnade, cutByways } from './byways.ts';
 import type { Color } from './color.ts';
 import { jp } from './lang.ts';
@@ -94,7 +95,7 @@ export interface GenInput {
   inter: InterPlace | null;
   /** 図鑑の見本の階か */
   showroom: boolean;
-  originalLayout?: boolean;
+  layout?: 0 | 1 | 2;
   hist: History;
   /** 選んだ試練 */
   trials: readonly string[];
@@ -168,6 +169,7 @@ export interface Room {
   ruin?: boolean;
   fort?: boolean;
   rkind?: string;
+  court?: Court;
   rh?: number;
   special?: boolean;
   kindMsg?: string;
@@ -411,7 +413,8 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         ? lookup<Stratum>(SPECIALS, inter.key)
         : stratumOf(depth);
   const [UW, UH] = levelDims(stratum, depth, { showroom, realm, branch });
-  const newPaths = !showroom && !input.originalLayout;
+  const newPaths = !showroom && input.layout !== 0,
+    newCourts = newPaths && (input.layout ?? 2) >= 2;
   let caves: Room[] = [],
     normals: Room[] = [],
     rooms: Room[];
@@ -445,6 +448,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         carveS(x, Y0 + 1);
       }
     }
+    const courts: Room[] = [];
     const KINDS = fort
       ? ['dining', 'forge', 'crypt', 'library', 'statues', 'hall', 'flooded']
       : ['hall', 'hall', 'atrium', 'plaza', 'garden'];
@@ -457,7 +461,14 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
           w = bw - 4,
           h = bh - 4;
         if (w < 5 || h < 4 || x + w > UW - 1 || y + h > UH - 1) continue;
-        if (normals.length > 0 && rand() < 0.08) continue;
+        if (normals.length > 0 && rand() < 0.08) {
+          // これまで街区ごと石に埋まっていた場所。古いセーブでは、元の部屋割りと生成順を保つ。
+          if (newCourts && !courts.length && w >= 8 && h >= 6) {
+            const court = courtPlan(seed, fort);
+            courts.push(newRoom(x, y, w, h, 'court', { ruin: true, fort, court, special: true, rh: court.height, kindMsg: court.story }));
+          }
+          continue;
+        }
         normals.push(
           newRoom(x, y, w, h, 'rect', {
             ruin: true,
@@ -467,6 +478,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
           }),
         );
       }
+    normals.push(...courts);
     rooms = normals;
     caves = [];
     rooms.forEach((r, ri) => {
@@ -478,6 +490,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
           ceil[i] = must(r.rh);
         }
     });
+    for (const r of courts) carveCourt({ tile, bridge, bridgeDir, liquid, surface, flow }, r);
     // gates (2 wide) from every hall onto the avenues, and a few extra ones
     rooms.forEach((r) => {
       const gate = (x0: number, y0: number, horiz: boolean): void => {
@@ -2728,7 +2741,10 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       }
     });
   if (stratum.flood) {
+    // 沈んだ街でも鐘の島と織機の飛び石は水面の上。橋を水に沈めたり、浅瀬を深くしたりしない。
+    const court = (i: number) => !!rooms[nth(roomOf, i)]?.court;
     for (let i = 0; i < N; i++) {
+      if (court(i)) continue;
       if (walk(i) && !liquid[i] && !used.has(i) && !solid.has(i) && i !== stI && i !== startI) {
         liquid[i] = LQ_WATER;
         surface[i] = 0;
@@ -2736,7 +2752,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     }
     const core = [];
     for (let i = W; i < N - W; i++) {
-      if (liquid[i] !== LQ_WATER || nth(roomOf, i) < 0) continue;
+      if (liquid[i] !== LQ_WATER || nth(roomOf, i) < 0 || court(i)) continue;
       let ok = true;
       for (let dy = -1; dy <= 1 && ok; dy++)
         for (let dx = -1; dx <= 1; dx++) {
@@ -3086,6 +3102,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
           !nth(rooms, ri).cave &&
           !nth(rooms, ri).vault &&
           !nth(rooms, ri).mdata &&
+          !nth(rooms, ri).court &&
           nth(rooms, ri).cells.length >= 12 &&
           nth(rooms, ri).cells.length <= 60 &&
           !nth(rooms, ri).cells.includes(stI),
@@ -3117,6 +3134,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       ),
     );
   let gid = 0;
+  let courtGroups = 0;
   for (let g2 = 0; g2 < 800 && gid < nH && avail.length; g2++) {
     let tot = 0;
     for (const H of avail) tot += H.w;
@@ -3132,6 +3150,11 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     const room = rooms[randomInt(1, rooms.length - 1)],
       i = room && room.cells.length && rand() < 0.85 ? pick(room.cells) : randomInt(0, N - 1);
     if (!okCell(i)) continue;
+    // 街区の中央では、柱を回ると四方の群れが一度に反応する。三つ目以降の群れは別の部屋に回す。
+    if (rooms[nth(roomOf, i)]?.court) {
+      if (courtGroups >= 2) continue;
+      courtGroups++;
+    }
     taken.add(i);
     spawns.push({ key: H.lead, cx: i % W, cz: (i / W) | 0, g: gid, lead: true });
     const nearC: number[] = [];
@@ -3286,7 +3309,13 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     const rs = rooms
       .map((_r, ri) => ri)
       .filter(
-        (ri) => ri > 0 && nth(rooms, ri).cells.length >= 30 && !nth(rooms, ri).vault && !nth(rooms, ri).shell && !nth(rooms, ri).mdata,
+        (ri) =>
+          ri > 0 &&
+          nth(rooms, ri).cells.length >= 30 &&
+          !nth(rooms, ri).vault &&
+          !nth(rooms, ri).shell &&
+          !nth(rooms, ri).court &&
+          !nth(rooms, ri).mdata,
       );
     if (rs.length) {
       const r = nth(rooms, nth(rs, Math.floor(rand() * rs.length))),
@@ -3459,7 +3488,14 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         const posts = [...solid.keys()].filter((i) => tile[i] === TILE_FLOOR);
         for (const i of posts) tile[i] = TILE_PILLAR;
         const clear = (i: number) =>
-          walk(i) && !used.has(i) && !bridge[i] && !taken.has(i) && !vaultCell[i] && !glyph[i] && nth(doorAt, i) < 0;
+          walk(i) &&
+          !used.has(i) &&
+          !bridge[i] &&
+          !taken.has(i) &&
+          !vaultCell[i] &&
+          !glyph[i] &&
+          nth(doorAt, i) < 0 &&
+          !rooms[nth(roomOf, i)]?.court;
         const floor = Array.from({ length: N }, (_, i) => i).filter((i) => clear(i) && cd(i, startI) >= 36 && cd(i, stI) >= 16);
         floor.sort((a, b) => Math.abs(cd(a, stI) - 81) - Math.abs(cd(b, stI) - 81));
         const lost = countTF() - flood(startI);
@@ -3610,6 +3646,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       if (
         ri === 0 ||
         r.cave ||
+        r.court ||
         r.vault ||
         r.sanct ||
         r.camp !== undefined ||
@@ -3872,6 +3909,8 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       lava: number[] = [];
     // 支道や門は流れを決めた後に置く。入口そのものが溶岩になると、残った床の数だけを比べても気付けない。
     const exits = [stI, upstairs, bstairs?.cell ?? -1, portal?.cell ?? -1].filter((i) => i >= 0);
+    // レバーと格子も後から選ぶ。仕掛けを動かした後でも寄り道を閉ざさない。
+    if (newCourts && gate) exits.push(gate.lever, gate.cell, ...items.filter((t) => t.vault).map((t) => t.i));
     for (const i of posts) tile[i] = TILE_PILLAR;
     let lost = countTF() - flood(startI);
     const trim = (src: number, order: number[]): number[] => {
