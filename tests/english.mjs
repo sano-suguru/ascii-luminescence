@@ -197,15 +197,16 @@ try {
       await advance(pg, 1);
       await pg.evaluate(() => dbg.give('legends'));
       for (const to of ['hub', 'spring', 'altar', 'elite', 'vault', 'stairs', 'branch', 'portal', 'lord']) {
-        await pg.evaluate((to) => dbg.to(to), to);
-        await advance(pg, 0.6);
-        for (let k = 0; k < 6; k++) {
-          await pg.evaluate((k) => {
+        // 1地点ずつ同じ仮想時計で6方向を向く。読み取りのない途中の往復をまとめる。
+        await pg.evaluate((to) => {
+          dbg.to(to);
+          __test.advance(0.6);
+          for (let k = 0; k < 6; k++) {
             const [x, z] = __test.state().pos;
             dbg.look(x + Math.sin(k * 1.05), 0.8, z + Math.cos(k * 1.05));
-          }, k);
-          await advance(pg, 0.2);
-        }
+            __test.advance(0.2);
+          }
+        }, to);
         const bad = await leftovers(pg);
         if (bad.length) errs.push(`${q} の ${to}：日本語が残っている（${bad.join('、')}）`);
       }
