@@ -1,3 +1,4 @@
+import { caveArt } from './cave-art.ts';
 import { foundryGates } from './ironworks.ts';
 import { archiveShelf, leaves } from './library.ts';
 import { crystalEdges } from './facets.ts';
@@ -351,6 +352,11 @@ export function buildScenery(l: Level & LevelExtra, region: string, seed: number
   if (region === 'magma' && journey) foundryGates(l, seed, put, journey);
   arcadeArt(l, put);
   crystalEdges(l, put);
+  if (l.formation) {
+    const { center, along, shape } = l.formation;
+    const yaw = along === W ? PI : -PI / 2;
+    caveArt(landscapeFrame(l, { cell: center, span: 5, height: nth(l.ceil, center), yaw, variant: shape }, seed, put, shafts), l.formation);
+  }
   courtArt(l, seed, put, shafts);
   refugeArt(l, seed, put, shafts);
   for (const site of landmarks(l, seed, journey)) {

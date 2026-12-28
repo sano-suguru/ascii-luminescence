@@ -107,6 +107,7 @@ export function landmarks(l: Level, seed: number, journey?: Journey): Landmark[]
   const candidates: number[] = [];
   for (let c = 0; c < CELL_COUNT; c++) {
     if (
+      (l.formation && distance(l.formation.center, c) < 6) ||
       l.tile[c] !== TILE_FLOOR ||
       blocksWalk(nth(l.liquid, c)) ||
       l.solid.has(c) ||

@@ -821,6 +821,15 @@ export async function viewCases(F, seeds) {
         );
         aimAt(x, 1, z, 2);
         run('look', [], 2);
+        // 同じ柱でも、大岩の種類と形で案内が変わる。氷の門は結晶に当てる。
+        D.solid.delete(i);
+        D.decoCell.delete(i);
+        for (const kind of ['ribs', 'spindle', 'meander', 'rift']) {
+          D.formation = { kind, center: i, shape: visit % 2, along: 1 };
+          D.tile[i] = kind === 'rift' ? TILE_CRYSTAL : TILE_PILLAR;
+          ui.lookPend = '';
+          run('look', [], 2);
+        }
       } else if (scene === 'halo') {
         // 王の影を、真上から見る（面の裏と縁の見分け）
         const sh = types.filter(([k, ty]) => k === 'final' || ty.form === 'shadowking'),

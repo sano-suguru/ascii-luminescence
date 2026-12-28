@@ -107,7 +107,7 @@ function faceSite(what, site, w, h, cell, avoid) {
   }
   const gallery = what === 'gallery',
     crater = what === 'crater';
-  const far = what === 'landmark' || what === 'court' || what === 'refuge',
+  const far = what === 'landmark' || what === 'court' || what === 'refuge' || what === 'formation',
     yaw = site.yaw ?? 0,
     y = crater
       ? 1.62

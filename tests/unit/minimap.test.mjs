@@ -22,7 +22,7 @@ describe('指紋', () => {
     Object.assign(ui, { minimapCanvas: fake.canvas, minimapContext: fake.ctx });
     const body = await minimapCases(MM, fake, 120);
     caseOut('minimap', body);
-    expect([fnv(body), body.length]).toEqual(['d328f74a', 19391106]);
+    expect([fnv(body), body.length]).toEqual(['4a9feb22', 19366912]);
     // 場合が中身を通っているか：マスの分かれ道と、上に重ねる物の文字が全部出る
     const drawn = new Set([...body.matchAll(/^fillText\((.),/gm)].map((m) => m[1]));
     expect('#0:=~,"*^\'+.$%?@/'.split('').filter((ch) => !drawn.has(ch))).toEqual([]);
