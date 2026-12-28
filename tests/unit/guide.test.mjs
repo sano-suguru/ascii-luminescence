@@ -17,6 +17,7 @@ beforeEach(() => {
     pitch: player.pitch,
     D: currentLocation.level,
     monsters: currentLocation.monsters,
+    transition: currentLocation.transition,
     progress: saved.progress,
     hands: gear.hands,
   };
@@ -37,7 +38,7 @@ beforeEach(() => {
   guide.z = player.z;
 });
 afterEach(() => {
-  Object.assign(currentLocation, { level: old.D, monsters: old.monsters });
+  Object.assign(currentLocation, { level: old.D, monsters: old.monsters, transition: old.transition });
   saved.progress = old.progress;
   gear.hands = old.hands;
   player.roll = null;
@@ -69,6 +70,50 @@ test('指で遊ぶ時は、指の操作で書く', () => {
   ui.touch = true;
   run(1.5);
   expect(el.innerHTML).toContain('左半分');
+});
+test('階段を踏んだ瞬間に案内が消え、暗転の後にも前の階の説明が戻らない', () => {
+  saved.progress.guide.push('move');
+  const i = currentLocation.level.stairs;
+  currentLocation.explored[i] = 1;
+  [player.x, player.z] = cellCenter(i - 1);
+  run(3.5);
+  expect(el.innerHTML).toContain('下り階段');
+  currentLocation.transition = { phase: 'out', t: 0 };
+  run(0.1);
+  expect(el.innerHTML).toBe('');
+  expect(saved.progress.guide).toContain('stairs');
+  currentLocation.transition = null;
+  currentLocation.explored.fill(0);
+  run(1);
+  expect(el.innerHTML).not.toContain('下り階段');
+});
+test('移動中にほかの伝言を取り消さず、読み始めたばかりの案内は次の機会まで残す', () => {
+  run(1.5);
+  expect(el.innerHTML).toContain('WASD');
+  const message = showHint('音量');
+  currentLocation.transition = { phase: 'out', t: 0 };
+  run(1);
+  expect(el.innerHTML).toBe('音量');
+  expect(saved.progress.guide).not.toContain('move');
+  clearHint(message);
+  currentLocation.transition = null;
+  run(1);
+  expect(el.innerHTML).toContain('WASD');
+});
+test('階段を見つけた直後に転移して離れた時は、戻ってから読み直せる', () => {
+  saved.progress.guide.push('move');
+  const i = currentLocation.level.stairs;
+  currentLocation.explored[i] = 1;
+  [player.x, player.z] = cellCenter(i - 1);
+  run(1.6);
+  expect(el.innerHTML).toContain('下り階段');
+  [player.x, player.z] = cellCenter(currentLocation.level.start);
+  run(0.1);
+  expect(el.innerHTML).not.toContain('下り階段');
+  expect(saved.progress.guide).not.toContain('stairs');
+  [player.x, player.z] = cellCenter(i - 1);
+  run(0.8);
+  expect(el.innerHTML).toContain('下り階段');
 });
 test('敵が構えたら、出ている一言を押しのけて、かわし方が出る。転がると済む', () => {
   run(1.5);

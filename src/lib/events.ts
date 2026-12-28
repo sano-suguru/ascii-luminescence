@@ -16,7 +16,7 @@ import { spawn } from './particles.ts';
 import { look, pickVisual, visualRandom, soundRandom } from './random.ts';
 import { steer } from './steer.ts';
 import { currentLevel, type Mob, adventure, blaze, clock, graphics, currentLocation, player, stealth, vfx } from './state.ts';
-import { makeNoise } from './status.ts';
+import { clearLook, makeNoise } from './status.ts';
 import {
   CELL,
   CARDINAL_DIRECTIONS,
@@ -396,6 +396,7 @@ export function updateEvents(dt: number, t: number): void {
               );
             }
           });
+        clearLook();
         player.x = tx2;
         player.z = tz2;
         player.vx = player.vz = 0;
