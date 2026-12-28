@@ -101,7 +101,8 @@ describe('指紋', () => {
       lines = all.split('\n'),
       count = (re: RegExp): number => lines.filter((l) => re.test(l)).length;
     // 場合が中身を通っているか：本道と脇道の祭壇・鍛えの祭壇・泉・墓・強敵の褒美・深さ1の台・最初の祭壇・十字路・階段の前の群れ・取った物が、それぞれ出てくる
-    expect([
+    // 件数が変わった場合にも、比較に使う全行を下で書き出す。
+    const counts = [
       lines.length,
       count(/altar\d+m/),
       count(/altar\d+s/),
@@ -114,7 +115,8 @@ describe('指紋', () => {
       count(/"hub":\{/),
       count(/"stairGuard":\d/),
       count(/"taken":true/),
-    ]).toEqual([300, 232, 21, 27, 159, 46, 53, 6, 4, 139, 32, 60]);
+    ];
+    expect.soft(counts).toEqual([300, 232, 21, 27, 159, 46, 53, 6, 4, 139, 32, 60]);
     caseOut('place-2', all);
     expect([fnv(all), all.length]).toEqual(['eab9b5ed', 771091]);
   }, 60000);

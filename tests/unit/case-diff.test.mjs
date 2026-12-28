@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { applyFix, linkChanges, linkSnapshot, plainText, report, summarize, vitestCmd } from '../../tools/case-diff.mjs';
+import { applyFix, formatCmd, linkChanges, linkSnapshot, plainText, report, summarize, vitestCmd } from '../../tools/case-diff.mjs';
 import { stateFp } from './case-out.mjs';
 
 const line = (calls) => JSON.stringify(calls);
@@ -129,6 +130,25 @@ describe('前の版を走らせる所', () => {
     expect(existsSync(args[0])).toBe(true);
     expect(args.slice(1)).toEqual(['run', 'tests/unit/a.test.mjs']);
     expect([cmd, ...args].some((a) => /(^|\/)pnpm/.test(a))).toBe(false);
+  });
+  it('指紋の更新後は本体の oxfmt で変更したファイルだけを整形する', () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'al-format-'));
+    try {
+      const file = join(cwd, 'one test.mjs'),
+        other = join(cwd, 'two.mjs');
+      const src = 'export const x= [1,2]';
+      writeFileSync(join(cwd, '.oxfmtrc.json'), '{}');
+      writeFileSync(file, src);
+      writeFileSync(other, src);
+      const [cmd, args] = formatCmd([file]);
+      expect(cmd).toBe(process.execPath);
+      expect(args.slice(1)).toEqual(['--write', file]);
+      execFileSync(cmd, args, { cwd });
+      expect(readFileSync(file, 'utf8')).toContain('export const x = [1, 2]');
+      expect(readFileSync(other, 'utf8')).toBe(src);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
   });
   it('node_modules のリンクが張り直されたら、その名前を出す', () => {
     const d = mkdtempSync(join(tmpdir(), 'al-links-'));
