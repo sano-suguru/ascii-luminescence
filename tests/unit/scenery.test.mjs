@@ -4,9 +4,28 @@ import { spans, suspensionSpans } from '../../src/lib/bridges.ts';
 import { RUNE_CHARS } from '../../src/lib/glyphs.ts';
 import { firstScene, landmarks, throneCell } from '../../src/lib/landmarks.ts';
 import { randAt, withVisualRand } from '../../src/lib/random.ts';
-import { buildScenery } from '../../src/lib/scenery.ts';
+import { buildScenery, overhead } from '../../src/lib/scenery.ts';
 import { CELL_COUNT, MAP_WIDTH, TILE_FLOOR, blocksWalk } from '../../src/lib/world.ts';
 import { PLACES, gen, isFinal, loadEnv } from './gen-places.ts';
+
+it('広間の前に低い梁がある時だけ、見通せる高さで舟を吊る', () => {
+  const start = 6 * MAP_WIDTH + 3,
+    target = start + 8;
+  const l = {
+    start,
+    tile: new Uint8Array(CELL_COUNT).fill(TILE_FLOOR),
+    ceil: new Float32Array(CELL_COUNT).fill(8),
+  };
+  expect(overhead(l, target)).toBe(8);
+  l.ceil[start + 6] = 3.5;
+  const near = overhead(l, target);
+  expect(near).toBeGreaterThan(3.5);
+  expect(near).toBeLessThan(4.1);
+  l.ceil[start + 6] = 8;
+  l.ceil[start + 2] = 3.5;
+  expect(overhead(l, target)).toBeGreaterThan(near);
+  expect(overhead(l, start)).toBe(8);
+});
 
 it.each([
   ['maze', 1, 2],

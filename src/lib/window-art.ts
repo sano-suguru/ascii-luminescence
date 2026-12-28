@@ -20,13 +20,15 @@ export function panorama(f: Facade, region: string) {
   const sunset = citadel || region === 'town' || region === 'bigroom';
   const lamp = sunset ? amber : drowned ? leaf : region === 'lab' ? ice : tomb ? silk : bone;
   const dusk: Color = sunset ? blue : drowned ? [0.08, 0.56, 0.85] : tomb ? [0.26, 0.32, 0.8] : [0.47, 0.32, 0.93];
+  // 白い環の裏で霞が重なる。手前の鎖が背景から浮くよう、円の内側に暗部を残す。
+  const ruin = region === 'ruins';
   const rows = Math.ceil(width / (depth * 0.56));
   for (let j = 0; j < rows; j++) {
     const u = ((j + 0.5) * width) / rows;
-    haze(u, 2.1, depth * 0.5, 12, 13, dusk, 0.128);
-    haze(u, 0.75, depth * 0.44, 9, 8, lamp, 0.086);
+    haze(u, 2.1, depth * 0.5, 12, 13, dusk, ruin ? 0.049 : 0.097);
+    haze(u, 0.75, depth * 0.44, 9, 8, ruin ? blue : lamp, ruin ? 0.026 : 0.063);
   }
-  haze(x, 3.25, depth * 0.56, 7.6, 12, lamp, 0.15);
+  haze(x, 3.25, depth * 0.56, 7.6, 12, ruin ? pale : lamp, ruin ? 0.021 : 0.106);
   if (tomb || region === 'lab' || drowned) {
     pinnacles(f, lamp, region, x);
     if (drowned) dial(f, x, ice, region === 'oracle');
@@ -108,7 +110,7 @@ function windows({ width, depth, rng, mark }: Facade, lamp: Color, region: strin
           lit ? (i % 2 ? 'H' : 'I') : ':',
           lit ? lamp : pale,
           0.31 + rng() * 0.066,
-          lit ? (i > 1 ? 1.47 : 1.07) : 0.48,
+          lit ? (ruin ? 0.92 : i > 1 ? 1.47 : 1.07) : 0.48,
         );
       }
       if (i === 3 || i === 6) mark(u, h - 0.26, d, '=', pale, 0.77, 0.72);
@@ -190,13 +192,13 @@ function dial({ width, depth, mark, haze }: Facade, x: number, lamp: Color, star
     const u = x + r * cos(a),
       d = depth * 0.55 + r * 0.17 * sin(a),
       y = h + r * sin(a);
-    mark(u, y, d, j % 5 ? 'o' : 'ᛜ', j % 5 ? pale : lamp, 0.41, j % 5 ? 0.8 : 1.58);
+    mark(u, y, d, j % 5 ? 'o' : 'ᛜ', j % 5 ? pale : lamp, 0.41, j % 5 ? 0.8 : 1.41);
     if (j % 2 === 0) mark(x + r * 0.85 * cos(a), h + r * 0.85 * sin(a), d + 0.12, '#', stone, 0.42, 0.49);
     if (star && j % 9 === 0)
       for (let n = 1; n < 8; n++) mark(x + r * 0.092 * n * cos(a), h + r * 0.092 * n * sin(a), d - 0.4, '+', lamp, 0.32, 0.92);
   }
   mark(x, h, depth * 0.49, 'ᚾ', lamp, 0.73, 1.95);
-  haze(x, h, depth * 0.46, r * 1.22, 6.2, lamp, 0.16);
+  haze(x, h, depth * 0.46, r * 1.22, 6.2, lamp, star ? 0.105 : 0.039);
 }
 
 // 一番手前は石橋のアーチか、両端から下がる鎖の橋。
@@ -226,7 +228,7 @@ function bridge({ width, depth, mark, rng }: Facade, lamp: Color) {
     const cord = y + 0.39 + 1.56 * (1 - sin(f * PI));
     mark(u, y, d, '=', pale, 0.48, 0.85);
     mark(u, y - 0.21, d + 0.25, 'H', stone, 0.5, 0.52);
-    mark(u, cord, d - 0.3, j % 5 ? 'o' : '*', j % 5 ? stone : lamp, 0.34, j % 5 ? 0.8 : 1.78);
+    mark(u, cord, d - 0.3, j % 5 ? 'o' : '*', j % 5 ? stone : lamp, 0.34, j % 5 ? 0.74 : 1.49);
     if (j % 5 === 0) for (let h = y + 0.26; h < cord - 0.06; h += 0.32) mark(u, h, d - 0.3, '|', stone, 0.35, 0.74);
   }
 }
