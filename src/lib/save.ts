@@ -1,6 +1,7 @@
 // 開発者の道具で記録が一目で読めないようにするだけで、内容の保護には使えない。
 // 既存の保存キーは変えない。アプリ版では al_ に英小文字を続けたキーしか保存できない。
 import type { MonsterType } from './creatures.ts';
+import type { Rubbing } from './rubbings.ts';
 import { mulberry32 } from './rng.ts';
 import { adventure, saved } from './state.ts';
 
@@ -49,6 +50,13 @@ export function dropRec(k: string): void {
 export const saveSet = (k: string, s: Iterable<unknown>): void => writeRec(k, [...s]);
 export function saveMeta(): void {
   writeRec('al_meta', saved.progress);
+}
+/** 写した時点で残す。前の版の中断から戻った時も、まだ綴じていない分だけ足す。 */
+export function keepRubbings(found: readonly Rubbing[]): void {
+  const seen = saved.progress.folio ?? [];
+  if (found.every((k) => seen.includes(k))) return;
+  saved.progress.folio = Array.from(new Set([...seen, ...found]));
+  saveMeta();
 }
 export function saveBook(): void {
   saveSet('al_book', saved.knownReactions);

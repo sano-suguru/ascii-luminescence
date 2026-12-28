@@ -31,6 +31,8 @@ export interface Meta {
   trials: string[];
   /** 済んだ始めの案内（LESSONS の id） */
   guide?: string[];
+  /** 過去の探索も含む。伝承の計算には今の探索の rubbings だけを使う。 */
+  folio?: import('./rubbings.ts').Rubbing[];
 }
 /** 墓（倒れた層 k・深さ・倒れた訳と、残したルーン。次の探索の同じ深さに置く） */
 export interface Grave {

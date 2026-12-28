@@ -90,6 +90,7 @@ import { glyphIndex } from './glyphs.ts';
 import { standStill } from './acts.ts';
 import { MORPH_SEC, transformShadow } from './bodies/auras.ts';
 import { shadowKingScale } from './bodies/lastking.ts';
+import { keepRubbings } from './save.ts';
 import { dropRun } from './runsave.ts';
 import { enterEchoes, leaveEmber, shapeOf } from './echo.ts';
 import { weekOf, weekSeed } from './wire.ts';
@@ -632,6 +633,7 @@ export function checkEvents(first?: boolean): void {
     if (k && !adventure.runState.rubbings?.includes(k)) {
       const seen = (adventure.runState.rubbings ??= []);
       seen.push(k);
+      keepRubbings([k]);
       const whole = reveal(k, seen);
       // 戦闘の伝言に流されても、地名の隣で読み取れるようにする。
       level.rubbing = { key: k, paired: !!whole, until: clock.gameTimeSeconds + 5 };

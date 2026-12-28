@@ -249,7 +249,7 @@ export interface Ui {
   lastMouseX: number;
   lastMouseY: number;
   /** タイトルの画面に出している物（'main'：タイトル、'unlock'：解放の画面） */
-  introMode: 'main' | 'unlock' | 'set' | 'world' | 'lic';
+  introMode: 'main' | 'folio' | 'unlock' | 'set' | 'world' | 'lic';
   /** ［自分の記録を消す］を押した後の、ボタンに出す一言 */
   forget: string;
   /** タッチ操作中はポインタをロックしない。 */
