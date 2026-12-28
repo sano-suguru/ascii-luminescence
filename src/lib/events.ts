@@ -16,7 +16,6 @@ import { spawn } from './particles.ts';
 import { look, pickVisual, visualRandom, soundRandom } from './random.ts';
 import { steer } from './steer.ts';
 import { currentLevel, type Mob, adventure, blaze, clock, graphics, currentLocation, player, stealth, vfx } from './state.ts';
-import { clamp } from './rng.ts';
 import { makeNoise } from './status.ts';
 import {
   CELL,
@@ -25,11 +24,13 @@ import {
   LQ_WATER,
   MAP_WIDTH,
   CELL_COUNT,
+  PLAYER_RADIUS,
   PROPHECIES,
   TILE_CHASM,
   TILE_FLOOR,
   TILE_WALL,
   cellCenter,
+  overlapsCell,
 } from './world.ts';
 
 /**
@@ -39,9 +40,7 @@ import {
 const onWay = (m: Mob, i: number): boolean => {
   if (m.ty.flier || m.ty.habitat === 'lava') return false;
   if (m.cz * MAP_WIDTH + m.cx === i || m.tz * MAP_WIDTH + m.tx === i) return true;
-  const x0 = (i % MAP_WIDTH) * CELL,
-    z0 = Math.floor(i / MAP_WIDTH) * CELL;
-  return Math.hypot(m.x - clamp(m.x, x0, x0 + CELL), m.z - clamp(m.z, z0, z0 + CELL)) < 0.35 * m.ty.scale;
+  return overlapsCell(i % MAP_WIDTH, Math.floor(i / MAP_WIDTH), m.x, m.z, 0.35 * m.ty.scale);
 };
 /** 溶岩をマス i に流すと、流れる所（flow）の中にいるプレイヤーが、溶岩に囲まれて外へ出られなくなるか */
 const strands = (i: number, flow: Set<number>): boolean => {
@@ -61,7 +60,12 @@ const strands = (i: number, flow: Set<number>): boolean => {
 /** 溶岩をマス i に流せないか（プレイヤーの近くか、逃げ道の最後のマスか、生き物がいる・向かっている・体がかかっている）。flow：流れる所の全部のマス */
 const lavaBlocked = (i: number, flow: Set<number>): boolean => {
   const [x, z] = cellCenter(i);
-  return Math.hypot(x - player.x, z - player.z) < 1.6 || currentLocation.monsters.some((m) => onWay(m, i)) || strands(i, flow);
+  return (
+    Math.hypot(x - player.x, z - player.z) < 1.6 ||
+    overlapsCell(i % MAP_WIDTH, Math.floor(i / MAP_WIDTH), player.x, player.z, PLAYER_RADIUS) ||
+    currentLocation.monsters.some((m) => onWay(m, i)) ||
+    strands(i, flow)
+  );
 };
 /** 流れる途中で、同じマスを試し直す回数 */
 const FLOW_TRIES = 10;
