@@ -21,6 +21,7 @@
 
 - `pnpm scene find --scene depth=3 --site refuge:grove --seed 6 --span 20` は、6から25までを Node で生成し、片岸の森がある階の撮影コマンドを出す。候補とマス番号は `tests/out/scene/find.json`。対象は `landmark`・`gallery`・`court`・`refuge`・`path`・`circle`。例は `court:loom`、`path:chain`、`landmark:2`。見通しと立てる位置は撮影時に確認する。
 - `pnpm scene find --scene depth=3 --site landmark:lotus --seed 202 --span 6` のように、本道の入口で最初に見える景色も名前で選べる。石の迷宮では `brazier`・`keel`・`lamps`、大洞窟では `canopy`・`vines`・`lotus`、古代の廃墟では `wheel`・`orbit`・`sundial`、溶岩の海では `anchor`・`flume`・`bell`。
+- 支道の1階と2階は `--site landmark:形` で入口の形を指定できる。墓所は `pipes` と `scales-of-ash`、獣の巣は `ribs` と `antlers`、蜘蛛の巣は `spokes` と `cocoons`、蛇の穴は `coils` と `fangs`、水没神殿は `chimes` と `manta`。入口からの見え方は `pnpm scene entry --scene branch=crypt:1,branch=crypt:2 --seed 202` で確認する。
 - `pnpm scene find --scene branch=sunken:2 --site court --seed 641 --span 12` は探索ごとの支道の入口を調べ、`--from-depth` も付けて出す。支道・異界で入口の深さが分かる場合は `entry`・`find` で直接指定できる。`find` は異界も本道に実際に門が開く深さをすべて調べる。門がなければ候補から外す。指定なしの `entry` と、深さを指定した場合は、門の有無にかかわらず再現用の階を使う。
 - `pnpm scene entry --scene branch=sunken:2 --from-depth 6 --seed 25459 --site foe:lord` のように、敵と灯籠も撮影時には名前で選べる。名前の一致した最初の1件を使う。指定がなければ従来通り1件目。
 

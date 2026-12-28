@@ -1,5 +1,5 @@
 import { nth } from './array.ts';
-import type { Level } from './generate.ts';
+import type { BranchPlace, Level } from './generate.ts';
 import { keyedRand } from './random.ts';
 import {
   CELL,
@@ -14,7 +14,7 @@ import {
   cellCenter,
 } from './world.ts';
 
-export type Journey = { runSeed: number; depth: number };
+export type Journey = { runSeed: number; depth: number; branch?: Pick<BranchPlace, 'key' | 'lvl'> | null };
 
 export interface Landmark {
   cell: number;
@@ -31,6 +31,21 @@ const scenes = {
   ruins: ['wheel', 'orbit', 'sundial'],
   magma: ['anchor', 'flume', 'bell'],
 } as const;
+
+// 上の階で見た形は次の階では使わない。倒した主や生き物の状態は手掛かりにしない。
+const thresholds: Readonly<Record<string, readonly [string, string]>> = {
+  crypt: ['pipes', 'scales-of-ash'],
+  lair: ['ribs', 'antlers'],
+  nest: ['spokes', 'cocoons'],
+  snake: ['coils', 'fangs'],
+  sunken: ['chimes', 'manta'],
+};
+export function branchScene(region: string, runSeed: number, floor: number) {
+  const choices = thresholds[region];
+  if (!choices) return;
+  const flip = keyedRand('threshold ' + region, runSeed)() < 0.5;
+  return nth(choices, (floor + Number(flip)) % 2);
+}
 
 // 同じ地域の三階で、最初に出会う大きな輪郭が重ならないようにする。順序は探索ごとに六通り。
 export function firstScene(region: string, runSeed: number, depth: number) {
@@ -78,6 +93,7 @@ function space(l: Level, i: number, step: number): number {
  */
 export function landmarks(l: Level, seed: number, journey?: Journey): Landmark[] {
   const { k, special, branch, realm } = l.stratum;
+  const signature = branch && journey?.branch ? branchScene(journey.branch.key, journey.runSeed, journey.branch.lvl) : undefined;
   const scene = journey && !branch && !realm && !special ? firstScene(k, journey.runSeed, journey.depth) : undefined;
   const rnd = keyedRand('landmark', seed),
     variant = Math.floor(rnd() * 3),
@@ -128,6 +144,7 @@ export function landmarks(l: Level, seed: number, journey?: Journey): Landmark[]
       // 場所の抽選は意匠の決定と分ける。灯籠はこの座標を手がかりにする。
       variant: ((scene?.variant ?? variant) + sites.length) % 3,
       ...(sites.length === 0 && scene),
+      ...(sites.length === 0 && signature ? { kind: signature } : {}),
     });
   };
   choose((c) => {

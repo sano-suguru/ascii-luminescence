@@ -2984,7 +2984,11 @@ export function buildWorld(): void {
   else
     withRandAt(levelSeed(), () => {
       frameDoors(currentLevel(), put);
-      const shafts = buildScenery(currentLevel(), region, levelSeed(), put, { runSeed: adventure.runSeed, depth: currentLocation.depth });
+      const shafts = buildScenery(currentLevel(), region, levelSeed(), put, {
+        runSeed: adventure.runSeed,
+        depth: currentLocation.depth,
+        branch: currentLocation.branch,
+      });
       if (views?.size) {
         // 岩盤に新しい区切りを作らず、窓から見えるものは窓の床と一緒に描く。
         // Three.js が区切りごとに引く UUID の乱数も、窓を開ける前のままにする。
