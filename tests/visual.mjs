@@ -2,7 +2,7 @@
 // 画面写真の比較：決まった場面を写し、tests/baseline/ の基準の画像と画素で比べる。
 //   node tests/visual.mjs              比べる（違いが大きければ失敗。違いの画像を tests/out/visual/ に出す）
 //   node tests/visual.mjs --update     基準の画像を作り直す（見た目を意図して変えた時だけ）
-//   node tests/visual.mjs --only bow   その場面だけ
+//   node tests/visual.mjs --only bow,staff --sheet   指定した場面の基準・今回・差分を1枚ずつに並べる
 //   node tests/visual.mjs --soft       画面が違っても失敗にしない（基準が無い・大きさが違う時も。違いの画像は作る。ページのエラーは失敗のまま）
 // テスト版はフォントを npm から同梱しているので、マシンが違っても文字の形は同じになる。
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -10,15 +10,13 @@ import { join } from 'node:path';
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 import { GALLERY_SPECIMENS } from './gallery-specimens.mjs';
-import { withBrowser, newPage, openTest, frames, advance, nearAltar, arg, ROOT, OUT } from './lib.mjs';
+import { withBrowser, newPage, openTest, frames, advance, nearAltar, ROOT, OUT } from './lib.mjs';
+import { compareRow, visualCases } from '../tools/visual-cases.mjs';
 
 const SIZE = [640, 360]; // 場面ごとに size で変えられる
 const MAX_RATIO = 0.002;
 const BASE = join(ROOT, 'tests/baseline'),
   DIFF = join(OUT, 'visual');
-const update = process.argv.includes('--update'),
-  soft = process.argv.includes('--soft'),
-  only = arg('--only');
 
 const enter = async (pg) => {
   await advance(pg, 2);
@@ -131,6 +129,7 @@ const SCENES = [
   ...GALLERY_SPECIMENS.map((g) => ({ name: g.scene, q: '', size: [1280, 720], go: bestiary(g.name, g.yaw, g.pose, g.zoom) })),
 ];
 
+const { scenes, update, soft, sheet } = visualCases(SCENES, process.argv.slice(2));
 mkdirSync(BASE, { recursive: true });
 mkdirSync(DIFF, { recursive: true });
 // 透明度は使わないので RGB で保存する（少し小さくなる）
@@ -138,8 +137,7 @@ const save = (file, png) => writeFileSync(file, PNG.sync.write(png, { colorType:
 const errs = [],
   rows = [];
 await withBrowser(async ({ browser, base }) => {
-  for (const sc of SCENES) {
-    if (only && sc.name !== only) continue;
+  for (const sc of scenes) {
     const [W, H] = sc.size || SIZE;
     const pg = await newPage(browser, errs, { width: W, height: H, still: true });
     await openTest(pg, base, sc.q);
@@ -175,6 +173,7 @@ await withBrowser(async ({ browser, base }) => {
     const diff = new PNG({ width: W, height: H });
     const n = pixelmatch(ref.data, shot.data, diff.data, W, H, { threshold: 0.1 });
     const ratio = n / (W * H);
+    if (sheet) save(join(DIFF, `${sc.name}.compare.png`), compareRow(ref, shot, diff));
     if (n) {
       save(join(DIFF, `${sc.name}.png`), shot);
       save(join(DIFF, `${sc.name}.diff.png`), diff);
