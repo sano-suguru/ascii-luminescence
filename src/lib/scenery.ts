@@ -1,3 +1,5 @@
+import { leaves } from './library.ts';
+import { crystalEdges } from './facets.ts';
 import { arcadeArt } from './arcade-art.ts';
 import { refugeArt } from './refuge-art.ts';
 import { courtArt } from './court-art.ts';
@@ -340,6 +342,7 @@ export function buildScenery(l: Level & LevelExtra, region: string, seed: number
   const shafts: Shaft[] = [];
   jambs(l, seed, put, shafts);
   arcadeArt(l, put);
+  crystalEdges(l, put);
   courtArt(l, seed, put, shafts);
   refugeArt(l, seed, put, shafts);
   for (const site of landmarks(l, seed, journey)) {
@@ -385,7 +388,10 @@ export function buildScenery(l: Level & LevelExtra, region: string, seed: number
     if (region === 'oracle') astrolabe(f);
     if (region === 'fortress') forge(f);
   }
-  if (region === 'lab') stacks(l, seed, put, shafts);
+  if (region === 'lab') {
+    stacks(l, seed, put, shafts);
+    leaves(l, put);
+  }
   if (region === 'crypt') alcoves(l, put);
   const seat = l.finalVault ? throneCell(l) : null;
   if (seat !== null) crown(l, seat, seed, put, shafts);
