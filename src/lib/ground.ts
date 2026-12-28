@@ -442,15 +442,17 @@ export function trample(i: number): void {
   sHiss(player.x, player.z, 0.22);
 }
 /** マス i の硫黄が燃え上がる（燃える物が残っていて、燃えていない時。隣の硫黄にも火が移る。初めての時は、その階で一度だけ伝言を出す） */
-export function brimFlare(i: number): void {
+export function brimFlare(i: number, underfoot = true): void {
   if (currentLevel().surface[i] !== SF_BRIM || (blaze.fire[i] ?? NaN) > 0.1 || (blaze.fuel[i] ?? NaN) <= 0) return;
   ignite(i, 1.0, false);
   for (const d of CARDINAL_DIRECTIONS) {
     const j = i + d[0] + d[1] * MAP_WIDTH;
     if (currentLevel().surface[j] === SF_BRIM && (blaze.fuel[j] ?? NaN) > 0) ignite(j, 0.6, false);
   }
+  // 遠くの生き物が踏んだ時には、足元の危険を告げる伝言を使い切らない。
+  if (!underfoot && (!currentLocation.fovStamp || currentLocation.visibleCellStamps[i] !== currentLocation.fovStamp)) return;
   sCrackleBurst(((i % MAP_WIDTH) + 0.5) * CELL, (((i / MAP_WIDTH) | 0) + 0.5) * CELL);
-  if (!currentLocation.brimMsg) {
+  if (underfoot && !currentLocation.brimMsg) {
     currentLocation.brimMsg = true;
     msg(say('<b style="color:#ffd04a">*</b>足元の硫黄が、ぼっと燃え上がった！ しばらくすると、また燃えるようになる。'));
   }

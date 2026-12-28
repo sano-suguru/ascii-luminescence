@@ -10,7 +10,19 @@ import { bodyUnseen, makeMonster, updateMonster } from '../../src/lib/monsters.t
 import { MOVES, inShape, outline } from '../../src/lib/moves.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 import { HORDES, STRATA } from '../../src/lib/strata.ts';
-import { adventure, blaze, renderCounts, clock, fight, graphics, currentLocation, player, ui } from '../../src/lib/state.ts';
+import {
+  adventure,
+  blaze,
+  gear,
+  logMessages,
+  renderCounts,
+  clock,
+  fight,
+  graphics,
+  currentLocation,
+  player,
+  ui,
+} from '../../src/lib/state.ts';
 import { CELL, FINAL_DEPTH, LQ_WATER, MAP_WIDTH, CELL_COUNT, TILE_FLOOR, TILE_WALL } from '../../src/lib/world.ts';
 import { fakeDom } from './fight-cases.mjs';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
@@ -88,6 +100,35 @@ function put(key, d, ty = MONSTER_TYPES[key]) {
   currentLocation.monsters.push(m);
   return m;
 }
+it('壁の向こうの火事では敵の名を出さず、倒した数は変えない。自分の一撃には手応えがある', () => {
+  const times = adventure.runStats.kills,
+    hands = gear.hands,
+    progress = { ...adventure.progress },
+    messages = logMessages.slice();
+  try {
+    gear.hands = { L: {}, R: {} };
+    const fell = (visible, recent) => {
+      const m = put('Rw', 12);
+      Object.assign(m, { visible, hp: 1, playerT: recent ? clock.gameTimeSeconds : -99 });
+      logMessages.length = 0;
+      damageMonster(m, 3, 'fire');
+      expect(m.dead).toBe(true);
+      return logMessages.map((o) => o.html).join(' ');
+    };
+    expect(fell(false, false)).toBe('');
+    const blind = fell(false, true);
+    expect(blind).toContain('敵を倒した。');
+    expect(blind).not.toContain('監視機');
+    expect(fell(true, true)).toContain('監視機');
+    expect(adventure.runStats.kills).toBe(times + 3);
+  } finally {
+    adventure.runStats.kills = times;
+    gear.hands = hands;
+    Object.assign(adventure.progress, progress);
+    logMessages.splice(0, logMessages.length, ...messages);
+  }
+});
+
 /** 1コマ進める（move は、プレイヤーの速さ [x, z]） */
 function step(m, move = [0, 0]) {
   clock.gameTimeSeconds += DT;

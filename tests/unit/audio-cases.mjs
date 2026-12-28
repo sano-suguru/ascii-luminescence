@@ -232,6 +232,7 @@ export function audioCases(F, seeds) {
             x: player.x + (r() - 0.5) * 24,
             z: player.z + (r() - 0.5) * 24,
             ty: { flier: r() < 0.5 },
+            visible: true,
           }));
           // 半分は音楽の場面に入っている時（低い持続音が曲の主音に合う）。そのうち3/4は曲が鳴っていて（地鳴りと風が下がる）、残りは楽器を作っている途中
           musicState.root = r() < 0.5 ? 40 + Math.floor(r() * 40) : null;

@@ -2,6 +2,7 @@
 import { thankNote } from './echo.ts';
 import { dropCast, pressCast, releaseCast, startRoll } from './chant.ts';
 import { sndInit } from './audio.ts';
+import { canIdentify } from './cover.ts';
 import { galleryDrag, galleryHold, galleryReset, galleryZoom } from './gallery.ts';
 import { turnBy } from './lookset.ts';
 import { backPick, clearPick, movePick, pressPick, quickEquip, screenNow, scrollPick, syncPick } from './padnav.ts';
@@ -174,7 +175,7 @@ function lookStep(p: Gamepad, dt: number, dead: number): void {
     return;
   }
   edgeT = Math.hypot(x, y) > 0.97 ? edgeT + dt : 0;
-  const onFoe = padVal('assist') > 0 && ui.crossMon && !ui.crossMon.dead,
+  const onFoe = padVal('assist') > 0 && ui.crossMon && canIdentify(ui.crossMon),
     rate = padVal('look') * (onFoe ? 0.5 : 1),
     far = 1 + 0.6 * clamp((edgeT - 0.15) / 0.3, 0, 1);
   turnBy(x * far, y * PITCH, rate * dt);

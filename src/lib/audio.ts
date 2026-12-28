@@ -1,5 +1,6 @@
 import { must, nth } from './array.ts';
 import type { Court } from './courts.ts';
+import { canIdentify } from './cover.ts';
 import { soundRandom } from './random.ts';
 import { clamp } from './rng.ts';
 import { CHANT_STEPS, SND_LV, VOWELS, sEnv } from './sound.ts';
@@ -72,7 +73,7 @@ function makeSound(): SoundParts | null {
     const nb = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate),
       nd = nb.getChannelData(0);
     for (let i = 0; i < nd.length; i++) nd[i] = soundRandom() * 2 - 1;
-    const loop = (type: BiquadFilterType, freq: number, q: number): SoundLoop => {
+    const loop = (type: BiquadFilterType, freq: number, q: number, local = false): SoundLoop => {
       const s0 = ctx.createBufferSource();
       s0.buffer = nb;
       s0.loop = true;
@@ -84,14 +85,23 @@ function makeSound(): SoundParts | null {
       g.gain.value = 0;
       s0.connect(f);
       f.connect(g);
+      if (local && ctx.createStereoPanner) {
+        const pan = ctx.createStereoPanner();
+        // モノラルをそのまま左右へ流していた時と、正面の大きさを合わせる。
+        pan.channelCountMode = 'explicit';
+        g.connect(pan);
+        pan.connect(input);
+        s0.start();
+        return { g, f, pan };
+      }
       g.connect(input);
       s0.start();
       return { g, f };
     };
     const rumble = loop('lowpass', 90, 0.7);
-    const water = loop('bandpass', 700, 0.6);
-    const fire = loop('bandpass', 1100, 0.5);
-    const wind = loop('bandpass', 320, 0.4);
+    const water = loop('bandpass', 700, 0.6, true);
+    const fire = loop('bandpass', 1100, 0.5, true);
+    const wind = loop('bandpass', 320, 0.4, true);
     const drone = ctx.createGain();
     drone.gain.value = 0;
     drone.connect(input);
@@ -626,6 +636,34 @@ export function sTick(): void {
   sEnv(sNoise(t, 0.015, 'bandpass', 3000, 2, o), t, 0.001, 0.015, 0.5);
 }
 
+function cellInSight(x: number, z: number): boolean {
+  return (
+    !!currentLocation.fovStamp &&
+    currentLocation.visibleCellStamps[Math.floor(z / CELL) * MAP_WIDTH + Math.floor(x / CELL)] === currentLocation.fovStamp
+  );
+}
+// すべての水音を「いちばん近いマス」に寄せると、川の中央で毎歩左右が入れ替わる。
+// 見通せる面の向きを平均し、両側を囲まれるほど正面へ戻す。方向のない残響はそのまま。
+function ear() {
+  let x = 0,
+    z = 0,
+    w = 0;
+  return {
+    at(dx: number, dz: number, amount: number) {
+      const d = Math.max(1, Math.hypot(dx, dz));
+      x += (amount * dx) / d;
+      z += (amount * dz) / d;
+      w += amount;
+    },
+    total: () => w,
+    bearing: () => (Math.hypot(x, z) > 0.38 * Math.max(2, w) ? Math.atan2(z, x) : undefined),
+    steer(loop: SoundLoop | undefined, now: number) {
+      const sideways = x * Math.cos(player.yaw) - z * Math.sin(player.yaw);
+      loop?.pan?.pan.setTargetAtTime((0.62 * sideways) / Math.max(2, w), now, 0.13);
+    },
+  };
+}
+
 /**
  * まわりの音（毎フレーム）。0.25秒ごとに、まわり13×13マスの水・溶岩・崖・沼・水晶・燃えている所と、近くの火と滝を数え直し、
  * 鳴り続ける音の大きさを変える。しずく・はぜる音・泡・鈴・飛ぶ生き物の声を、ときどき鳴らす
@@ -637,6 +675,9 @@ export function sndUpdate(dt: number): void {
   if (soundState.secondsUntilAmbientUpdate <= 0) {
     soundState.secondsUntilAmbientUpdate = 0.25;
     const level = currentLevel();
+    const bank = ear(),
+      coals = ear(),
+      air = ear();
     const pcx = Math.floor(player.x / CELL),
       pcz = Math.floor(player.z / CELL);
     let water = 0,
@@ -663,6 +704,12 @@ export function sndUpdate(dt: number): void {
         if (tt === TILE_CHASM) chasm += w;
         if (tt === TILE_CRYSTAL) xtal += w;
         if (fi > 0) burn += w * fi;
+        if (!currentLocation.fovStamp || currentLocation.visibleCellStamps[i] !== currentLocation.fovStamp) continue;
+        const sx = (x + 0.5) * CELL - player.x,
+          sz = (z + 0.5) * CELL - player.z;
+        if (lq === LQ_WATER || lq === LQ_DEEP) bank.at(sx, sz, w);
+        if (lq === LQ_LAVA || fi > 0) coals.at(sx, sz, w * Math.max(fi, 0.5));
+        if (tt === TILE_CHASM) air.at(sx, sz, w);
       }
     let fb = 0,
       fx = 0,
@@ -671,6 +718,7 @@ export function sndUpdate(dt: number): void {
       if (!FIRE_TYPES.has(f.type) || f.type === 'lava' || f.type === 'abyss') continue;
       const d = Math.hypot(f.x - player.x, f.z - player.z),
         v = Math.max(0, 1 - d / 7);
+      if (v > 0 && cellInSight(f.x, f.z)) coals.at(f.x - player.x, f.z - player.z, v * 4);
       if (v > fb) {
         fb = v;
         fx = f.x;
@@ -680,9 +728,13 @@ export function sndUpdate(dt: number): void {
     const ri = level.roomOf[pcz * MAP_WIDTH + pcx] ?? NaN;
     let fallN = 0;
     for (const f of currentLocation.fixtures) {
-      if (f.type === 'fall') fallN = Math.max(fallN, 1 - Math.hypot(f.x - player.x, f.z - player.z) / 16);
+      if (f.type !== 'fall') continue;
+      const v = 1 - Math.hypot(f.x - player.x, f.z - player.z) / 16;
+      fallN = Math.max(fallN, v);
+      if (v > 0 && cellInSight(f.x, f.z)) bank.at(f.x - player.x, f.z - player.z, 12 * v);
     }
     Object.assign(E, {
+      bank: bank.bearing(),
       fall: fallN,
       water: Math.min(1, water / 12),
       lava: Math.min(1, lava / 8),
@@ -706,7 +758,10 @@ export function sndUpdate(dt: number): void {
     set(soundState.ambientLoops.rumble, (0.05 + (E.cave ? 0.04 : 0)) * bed + E.chasm * 0.45 + E.lava * 0.3);
     set(soundState.ambientLoops.water, E.water * 0.05 + (E.fall ?? 0) * 0.22);
     set(soundState.ambientLoops.fire, Math.min(0.3, E.burn * 0.25 + E.fire * 0.03));
-    set(soundState.ambientLoops.wind, (E.cave ? 0.01 : 0.004) * bed);
+    set(soundState.ambientLoops.wind, (E.cave ? 0.01 : 0.004) * bed + Math.min(1, air.total() / 8) * 0.023);
+    bank.steer(soundState.ambientLoops.water, now);
+    coals.steer(soundState.ambientLoops.fire, now);
+    air.steer(soundState.ambientLoops.wind, now);
     set(drone, 0.03);
     const [d0, d1] = droneHz();
     must(drone.o[0], '低い音の波').frequency.setTargetAtTime(d0, now, 2);
@@ -715,7 +770,7 @@ export function sndUpdate(dt: number): void {
   }
   const roll = (r: number): boolean => soundRandom() < r * dt;
   if (roll(0.25 + E.water * 2.4 + (E.cave ? 0.4 : 0))) {
-    const a = soundRandom() * 6.28,
+    const a = E.bank === undefined ? soundRandom() * 6.28 : E.bank + (soundRandom() - 0.5) * 1.4,
       r = 2 + soundRandom() * 9;
     sDrip(player.x + Math.cos(a) * r, player.z + Math.sin(a) * r, 0.2 + soundRandom() * 0.15);
   }
@@ -725,7 +780,7 @@ export function sndUpdate(dt: number): void {
   if (roll(E.lava * 2)) sBubble(undefined, undefined, 0.3, true);
   if (roll(E.xtal * 0.8)) sChime(undefined, undefined, 0.12);
   for (const m of currentLocation.monsters) {
-    if (m.ty.flier && Math.hypot(m.x - player.x, m.z - player.z) < 10 && roll(0.35)) sSqueak(m.x, m.z);
+    if (m.ty.flier && !m.sleep && canIdentify(m) && Math.hypot(m.x - player.x, m.z - player.z) < 10 && roll(0.35)) sSqueak(m.x, m.z);
   }
 }
 /**

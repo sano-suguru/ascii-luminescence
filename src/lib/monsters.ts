@@ -5,6 +5,7 @@ import { hittable, losClear } from './aim.ts';
 import { sHowl, sBubble, sChime, sRumble, sSplash } from './audio.ts';
 import { buildForm } from './bodies/build.ts';
 import { css } from './color.ts';
+import { canIdentify } from './cover.ts';
 import { LORD_HP, type MonsterType, MSTAT, MONSTER_TYPES } from './creatures.ts';
 import type { Spawn } from './generate.ts';
 import { say, sayTitle } from './lang.ts';
@@ -34,7 +35,7 @@ import { glyphIndex } from './glyphs.ts';
 import { brimFlare, ignite, splash, tallAt, trample, updateCritter } from './ground.ts';
 import { ceilAt } from './lightmap.ts';
 import { clamp } from './rng.ts';
-import { flyOpen, onNoticed } from './status.ts';
+import { beastAwake, flyOpen, onNoticed } from './status.ts';
 import { lerpAngle } from './math.ts';
 import { RISE_T, monsterStrike } from './combat.ts';
 import { reassemble, release } from './debris.ts';
@@ -297,8 +298,13 @@ export function chooseNext(m: Mob): void {
           m.tracked = true;
           if (clock.gameTimeSeconds - (houndScent.msgT || -99) > 20) {
             houndScent.msgT = clock.gameTimeSeconds;
-            msg(say`<b style="color:${css(m.ty.col)}">Z</b>どこかで${monsterName(m)}の群れが、あなたの匂いを嗅ぎつけた。`);
-            sHowl(m.x, m.z);
+            if (canIdentify(m)) {
+              msg(say`<b style="color:${css(m.ty.col)}">Z</b>どこかで${monsterName(m)}の群れが、あなたの匂いを嗅ぎつけた。`);
+              sHowl(m.x, m.z);
+            } else {
+              msg(say('どこかで遠吠えがした。匂いをたどられている。'));
+              sHowl(player.x, player.z);
+            }
           }
         }
         return;
@@ -510,8 +516,13 @@ export function shapeShift(m: Mob): void {
     }
   });
   vfx.shake = Math.max(vfx.shake, 0.22);
-  sHowl(m.x, m.z);
-  msg(say`<b style="color:${css(ty.col)}">${ty.ch}</b>${was}が天を仰いで吠え、狼の姿に変わった！`);
+  if (canIdentify(m)) {
+    sHowl(m.x, m.z);
+    msg(say`<b style="color:${css(ty.col)}">${ty.ch}</b>${was}が天を仰いで吠え、狼の姿に変わった！`);
+  } else {
+    sHowl(player.x, player.z);
+    msg(say('どこかで獣が吠えた。'));
+  }
   // 吠え声で、まわりの敵が起きて気づく
   for (const o of currentLocation.monsters)
     if (o !== m && hostile(o) && Math.hypot(o.x - m.x, o.z - m.z) < 16) {
@@ -596,7 +607,7 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
   }
   m.visible = inView && !bodyUnseen(m, dp);
   if (tallAt(cell) && !ty.flier && m.moving > 0.5 && visualRandom() < dt * 0.5) trample(cell);
-  if (currentLevel().surface[cell] === SF_BRIM && !ty.flier && m.moving > 0.5) brimFlare(cell);
+  if (currentLevel().surface[cell] === SF_BRIM && !ty.flier && m.moving > 0.5) brimFlare(cell, false);
   if (ty.critter) {
     if (dp > 30 && !ty.critter.startsWith('clean') && ty.critter !== 'engineer') {
       m.visible = false;
@@ -778,6 +789,7 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
     }
   }
   if (ty.form === 'bloat' && ((dp < 1.4 && !m.sleep) || fireNear(m.cx, m.cz, 1) >= 0)) {
+    const seen = canIdentify(m);
     m.dead = true;
     for (const d of [[0, 0], ...CARDINAL_DIRECTIONS, [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
       const i = (m.cz + nth(d, 1)) * MAP_WIDTH + m.cx + nth(d, 0);
@@ -806,16 +818,25 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
         );
       }
     });
-    sBubble(m.x, m.z, 0.5, true);
-    sSplash(0.2);
-    msg(say`<b style="color:${css(c)}">b</b>${monsterName(m)}が弾け、腐食性のガスが広がった。`);
+    if (seen) {
+      sBubble(m.x, m.z, 0.5, true);
+      sSplash(0.2);
+      msg(say`<b style="color:${css(c)}">b</b>${monsterName(m)}が弾け、腐食性のガスが広がった。`);
+    } else if (dp < 4) {
+      sSplash(0.2);
+      msg(say('近くで腐食性のガスが広がった！'));
+    }
     return;
   }
   if (ty.conj) {
     const hunt = m.noticed && dp < 10;
     if (hunt && !m.bladeMsg) {
       m.bladeMsg = true;
-      msg(say`<b style="color:${css(c)}">g</b>${monsterName(m)}の霊剣が、あなたの周りを旋回し始めた。`);
+      msg(
+        canIdentify(m)
+          ? say`<b style="color:${css(c)}">g</b>${monsterName(m)}の霊剣が、あなたの周りを旋回し始めた。`
+          : say('霊剣があなたの周りを旋回し始めた。'),
+      );
     }
     for (const b of must(m.blades)) {
       b.a += dt * (hunt ? 2.6 : 1.6);
@@ -841,6 +862,8 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
       msg(say`<b style="color:${css(c)}">${ty.ch}</b>${monsterName(m)}がいる。この地の主だ。`);
       if (m.key === 'lord') banner(bannerTop(say('この地の主')), sayTitle(ty.name));
       sRumble(0.25, 1.6);
+    } else if (ty.beast && m.woke && canIdentify(m) && dp < 16) {
+      beastAwake(m, false);
     } else if (m.visible && dp < 16 && ty.beast) {
       m.seen = true;
       msg(say`<b style="color:${css(c)}">X</b>${monsterName(m)}が、洞窟の奥で眠っている。`);
@@ -880,7 +903,7 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
       const ci = m.cz * MAP_WIDTH + m.cx;
       if ((blaze.fuel[ci] ?? NaN) > 0 && (blaze.fire[ci] ?? NaN) <= 0) ignite(ci, 0.5, false);
     }
-    if (must(ty.spec).sing && dp < 22 && soundRandom() < dt * 0.5) sChime(m.x, m.z, 0.35);
+    if (must(ty.spec).sing && dp < 22 && soundRandom() < dt * 0.5 && canIdentify(m)) sChime(m.x, m.z, 0.35);
   }
   if (dp < 30 && ty.trail) {
     m.acc += dt * ty.trail * (m.sleep ? 0.25 : 1);

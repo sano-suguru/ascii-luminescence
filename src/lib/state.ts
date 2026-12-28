@@ -1456,6 +1456,7 @@ export const saved: SaveState = {
 
 /** 鳴り続ける雑音（大きさ g と、濾す部品 f） */
 export interface SoundLoop {
+  pan?: StereoPannerNode;
   g: GainNode;
   f: BiquadFilterNode;
 }
@@ -1493,6 +1494,7 @@ export interface SoundState {
    * 滝 fall はその時に初めて入る。洞窟か cave は、部屋の外では部屋の欄が無いので undefined になりうる */
   env: {
     water: number;
+    bank?: number | undefined;
     lava: number;
     chasm: number;
     bog: number;
