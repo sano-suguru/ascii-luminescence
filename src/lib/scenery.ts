@@ -1,3 +1,4 @@
+import { arcadeArt } from './arcade-art.ts';
 import { refugeArt } from './refuge-art.ts';
 import { courtArt } from './court-art.ts';
 import type { LevelExtra } from './state.ts';
@@ -338,6 +339,7 @@ function jambs(l: Level, seed: number, put: Inscribe, shafts: Shaft[]): void {
 export function buildScenery(l: Level & LevelExtra, region: string, seed: number, put: Inscribe, journey?: Journey): Shaft[] {
   const shafts: Shaft[] = [];
   jambs(l, seed, put, shafts);
+  arcadeArt(l, put);
   courtArt(l, seed, put, shafts);
   refugeArt(l, seed, put, shafts);
   for (const site of landmarks(l, seed, journey)) {

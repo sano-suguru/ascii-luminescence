@@ -116,8 +116,8 @@ describe('指紋', () => {
       count(/"stairGuard":\d/),
       count(/"taken":true/),
     ];
-    expect.soft(counts).toEqual([300, 232, 21, 27, 159, 46, 53, 6, 4, 139, 32, 60]);
+    expect.soft(counts).toEqual([300, 232, 21, 27, 159, 46, 52, 6, 4, 139, 33, 60]);
     caseOut('place-2', all);
-    expect([fnv(all), all.length]).toEqual(['eab9b5ed', 771091]);
+    expect([fnv(all), all.length]).toEqual(['23496e78', 768066]);
   }, 60000);
 });

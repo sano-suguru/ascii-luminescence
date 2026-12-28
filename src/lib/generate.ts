@@ -1,6 +1,7 @@
 // 階は再開時にも同じ入力から生成し直す。生成の途中で画面や通信の状態を参照しない。
 import { lookup, must, nth } from './array.ts';
 import { entranceBearing, returnStair, sideStair } from './arrival.ts';
+import { type Arcade, arcadeBays, arcadePlan } from './arcades.ts';
 import { reserveCrater } from './craters.ts';
 import { seatLord } from './lord-floor.ts';
 import { criticalFloor } from './routes.ts';
@@ -177,6 +178,7 @@ export interface Room {
   ruin?: boolean;
   fort?: boolean;
   rkind?: string;
+  arcade?: Arcade;
   court?: Court;
   rh?: number;
   special?: boolean;
@@ -1690,17 +1692,28 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
   });
   // pillars in ordinary rooms
   let base = flood(startI);
-  rooms.forEach((r) => {
+  const pillar = (i: number) => {
+    if (tile[i] !== TILE_FLOOR) return;
+    tile[i] = TILE_PILLAR;
+    const c = flood(startI);
+    if (c !== base - 1) tile[i] = TILE_FLOOR;
+    else base = c;
+  };
+  rooms.forEach((r, district) => {
     if (r.cave || r.vault || r.special || r.shape !== 'rect' || r.w < 7 || r.h < 6 || (r.ruin ? r.rkind !== 'hall' : rand() < 0.25)) return;
+    if (layout >= 6 && !showroom && r.ruin) {
+      const plan = arcadePlan(runSeed, depth, !!r.fort, district);
+      const bays = arcadeBays(r, plan);
+      if (bays.length) {
+        r.arcade = plan;
+        for (const i of new Set(bays.flat())) pillar(i);
+        return;
+      }
+    }
     for (let py = r.y + 2; py < r.y + r.h - 2; py += 3)
       for (let px = r.x + 2; px < r.x + r.w - 2; px += 3) {
         if (px === r.cx || py === r.cy) continue;
-        const i = py * W + px;
-        if (tile[i] !== TILE_FLOOR) continue;
-        tile[i] = TILE_PILLAR;
-        const c = flood(startI);
-        if (c !== base - 1) tile[i] = TILE_FLOOR;
-        else base = c;
+        pillar(py * W + px);
       }
   });
   const TH: Theme[] = stratum.themes
