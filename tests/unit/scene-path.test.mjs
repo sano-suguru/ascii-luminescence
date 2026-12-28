@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { replayPage } from '../../tools/scene-replay.mjs';
 import { approach, poseOf, stepsOf, walkFrame } from '../../tools/scene-path.mjs';
 import { testPlaces } from '../../src/lib/test-places.ts';
 import { PLACES } from './gen-places.ts';
@@ -22,6 +23,26 @@ it('区間ごとの入力を読み、歩数や知らない鍵、重複、座標�
   for (const s of ['W:0', 'Space:1.2', 'S:1801', 'w:3', 'A+A:5', 'W', 'D:3,', 'constructor:3']) expect(() => stepsOf(s)).toThrow();
   expect(poseOf('35,41,35,.9,37')).toEqual([35, 41, 35, 0.9, 37]);
   for (const s of ['35,41,35,,37', '35,41,35,0,37,9', 'x,1,2,3,4', '1,2,NaN,3,4']) expect(() => poseOf(s)).toThrow();
+});
+
+it('撮影の間隔で入力を分け、端数とキーを離す時点は元のままにする', () => {
+  expect(stepsOf('W+L:5,L:3,-:2', '3')).toEqual(stepsOf('W+L:3,W+L:2,L:3,-:2'));
+  expect(stepsOf('W:120', '1')).toHaveLength(120);
+  expect(() => stepsOf('W:120,D:1', '1')).toThrow();
+  expect(() => stepsOf(null, '2')).toThrow();
+  for (const s of ['0', '1.5', 'foo', '1801', '-4', 'Infinity']) expect(() => stepsOf('W:31', s)).toThrow();
+});
+it('連写を相対パスだけで再生する。比較元と視点のずれも残す', () => {
+  const shot = { file: '/private/test/a.png', place: 'depth=2', pos: [1, 4], hp: 31, sameView: false };
+  const old = { ...shot, file: '/private/test/a-old.png', pos: [2, 8] };
+  const html = replayPage([{ place: '</script>', shot, 'shot-old': old, path: [shot], 'path-old': [old] }], stepsOf('W:13'), 6);
+  expect(html).not.toContain('/private/test');
+  expect(html).not.toContain('"</script>"');
+  const data = JSON.parse(html.match(/id="data">([^<]+)<\/script>/)[1]);
+  expect(data.frames).toEqual([0, 13]);
+  expect(data.clips[0].images[1].before.src).toBe('a-old.png');
+  expect(data.clips[0].images[1].after.same).toBe(false);
+  expect(data.clips[0].images[1].after.input).toBe('KeyW');
 });
 
 it('続けるキーを押し直さず、撮影する1歩も区間に含める', async () => {
@@ -52,6 +73,16 @@ it('続けるキーを押し直さず、撮影する1歩も区間に含める', 
       ['draw', 1],
       ['up', 'right'],
       ['tick', 2],
+      ['draw', 1],
+    ]);
+    calls.length = 0;
+    const [walk, stop] = stepsOf('W:5,-:1');
+    await walkFrame(pg, [], walk, false);
+    await walkFrame(pg, walk.input, stop);
+    expect(calls).toEqual([
+      ['down', 'KeyW'],
+      ['tick', 5],
+      ['up', 'KeyW'],
       ['draw', 1],
     ]);
   } finally {

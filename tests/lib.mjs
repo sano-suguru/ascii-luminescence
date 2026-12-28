@@ -84,7 +84,13 @@ export async function withBrowser(fn, { prod = false, root = ROOT } = {}) {
   const mode = prod ? 'production' : 'test',
     dir = join(root, prod ? 'dist' : '.build/test');
   if (prod || root !== ROOT || process.env.AL_PREBUILT !== '1')
-    await build({ configFile: join(root, 'vite.config.mjs'), mode, logLevel: 'warn' });
+    await build({
+      configFile: join(root, 'vite.config.mjs'),
+      mode,
+      logLevel: 'warn',
+      // --rev は毎回別の場所で組み立てる。出力のコメントに一時ディレクトリ名が入ると同じ版の連写を再利用できない。
+      ...(root !== ROOT && { build: { rolldownOptions: { cwd: root } } }),
+    });
   else console.log('組み立ては済んでいるので、組み立てない（AL_PREBUILT=1。1つだけ走らせる時は、この環境変数を消すこと）');
   mapDir = join(root, '.build/maps', mode);
   // サンドボックス内の iframe からも読めるようにする。

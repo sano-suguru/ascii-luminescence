@@ -2,7 +2,8 @@ import { it, expect, beforeEach, afterEach } from 'vitest';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
-import { playRecord, playVersion } from '../../tools/play/record.mjs';
+import { playRecord, playVersion, testVersion } from '../../tools/play/record.mjs';
+import { photoRecord } from '../../tools/scene-record.mjs';
 
 let dir;
 const run = {
@@ -91,4 +92,48 @@ it('未コミットの組み立てや操作の違いも区別する', () => {
     expect(version()).not.toBe(first);
     writeFileSync(join(dir, path), 'a');
   }
+});
+
+it('前の版の連写は、今の版の操作と前の版のゲームの両方を照合する', () => {
+  const old = join(dir, 'old');
+  for (const path of ['tools', 'tests', '.build/test', 'old/.build/test']) mkdirSync(join(dir, path), { recursive: true });
+  for (const path of [
+    'tools/scene.mjs',
+    'tests/lib.mjs',
+    'tests/fonts.conf',
+    'pnpm-lock.yaml',
+    '.build/test/app.js',
+    'old/.build/test/app.js',
+  ])
+    writeFileSync(join(dir, path), 'a');
+  const version = () => testVersion(dir, '123', ['tools/scene.mjs'], old);
+  const first = version();
+  writeFileSync(join(dir, '.build/test/app.js'), 'b');
+  expect(version()).toBe(first);
+  writeFileSync(join(old, '.build/test/app.js'), 'b');
+  const rebuilt = version();
+  expect(rebuilt).not.toBe(first);
+  writeFileSync(join(dir, 'tools/scene.mjs'), 'b');
+  expect(version()).not.toBe(rebuilt);
+});
+
+it('組み立て、入力、PNG、敵を照合する。書きかけは再利用しない', () => {
+  const file = join(dir, 'ice.png');
+  const png = Buffer.from([1, 2, 3]);
+  const open = (steps = ['KeyW'], version = 'v1') => photoRecord(file, { steps, version });
+  const first = { state: { hp: 40 }, monsters: [['O', 2, 2]] };
+  expect(open().reuse).toBe(false);
+  writeFileSync(file, png);
+  open().save(first, png);
+  const old = open();
+  expect(old.reuse).toBe(true);
+  old.verify(first);
+  expect(() => old.verify({ ...first, monsters: [] })).toThrow('違う状態');
+  expect(open(['KeyA']).reuse).toBe(false);
+  expect(open(undefined, 'v2').reuse).toBe(false);
+  writeFileSync(file, Buffer.from([1]));
+  expect(open().reuse).toBe(false);
+  writeFileSync(file, png);
+  writeFileSync(file + '.json', '{');
+  expect(open().reuse).toBe(false);
 });
