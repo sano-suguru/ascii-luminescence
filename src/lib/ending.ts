@@ -2,6 +2,7 @@
 import { must, nth, lookup } from './array.ts';
 import { sChime, sHeal } from './audio.ts';
 import { banner } from './banner.ts';
+import { showReturn } from './skyline.ts';
 import { flashK } from './calm.ts';
 import { crumble } from './debris.ts';
 import { glyphIndex } from './glyphs.ts';
@@ -34,6 +35,7 @@ export function updateEnding(dt: number): void {
   if (!w || !ui.started) {
     if (on) document.body.classList.remove('win');
     on = false;
+    showReturn(0);
     u.w = 0;
     return;
   }
@@ -50,6 +52,9 @@ export function updateEnding(dt: number): void {
   if (at(WAVE)) sHeal(w.x, w.z);
   for (let k = 0; k < 8; k++) if (at(WAVE + 0.35 + k * 0.5)) sChime(w.x, w.z, 0.5);
   if (at(TITLE)) title();
+  // 足場から地上へ灯りが広がるのを見届けてから、出発の町へ。
+  const rise = clamp((w.t - 5.5) / 2.4, 0, 1);
+  showReturn(rise * rise * (3 - 2 * rise));
   for (const m of currentLocation.monsters)
     if (!m.dead && !m.ty.critter && Math.hypot(m.x - w.x, m.z - w.z) < r) {
       m.dead = true;
