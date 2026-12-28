@@ -98,7 +98,7 @@ export function landmarks(l: Level, seed: number, journey?: Journey): Landmark[]
   const rnd = keyedRand('landmark', seed),
     variant = Math.floor(rnd() * 3),
     [sx, sz] = cellCenter(l.start),
-    view = l.startYaw,
+    view = journey ? (l.entryYaw ?? l.startYaw) : l.startYaw,
     fx = -Math.sin(view),
     fz = -Math.cos(view),
     sites: Landmark[] = [];

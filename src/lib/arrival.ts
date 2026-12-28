@@ -3,6 +3,8 @@ import type { Level } from './generate.ts';
 import { criticalFloor, steps, distances, unsafeFloor, type WalkingFloor } from './routes.ts';
 import { CELL, LQ_BOG, MAP_WIDTH as W, PLAYER_RADIUS, TILE_FLOOR, blocksWalk } from './world.ts';
 
+export const STAIR_RADIUS = 0.95;
+
 interface Entrance extends WalkingFloor {
   start: number;
   upstairs: number;
@@ -107,6 +109,33 @@ export function returnStair(g: WalkingFloor, start: number, candidates: readonly
     }
   }
   return best;
+}
+
+/** 入口が狭く、上り階段の脇だけを通れる場合、マスの角を階段そのものと数えず、
+ * 階段を踏む半径に肩幅を足した余裕を取る。灯籠の抽選に使う地形の向きは変えない。 */
+export function firstBearing(l: Level): number {
+  const { start, upstairs, startYaw } = l;
+  if (upstairs < 0) return startYaw;
+  let best = clearAhead(l, start, startYaw, 4, undefined, l.gate?.cell);
+  if (best >= 4) return startYaw;
+  const avoid = unsafeFloor(l);
+  avoid.add(l.stairs);
+  for (const trap of l.traps) avoid.add(trap.i);
+  const ux = ((upstairs % W) - (start % W)) * CELL,
+    uz = (Math.floor(upstairs / W) - Math.floor(start / W)) * CELL;
+  let yaw = startYaw;
+  for (let k = -31; k <= 32; k++) {
+    const a = (k * Math.PI) / 32,
+      dx = -Math.sin(a),
+      dz = -Math.cos(a);
+    if (ux * dx + uz * dz > 0 && Math.abs(ux * dz - uz * dx) < STAIR_RADIUS + PLAYER_RADIUS) continue;
+    const d = clearAhead(l, start, a, 12, avoid, l.gate?.cell);
+    if (d > best || (d === best && Math.cos(a - startYaw) > Math.cos(yaw - startYaw))) {
+      best = d;
+      yaw = a;
+    }
+  }
+  return yaw;
 }
 
 // 旧版の探索を再開したときはもとの側を向き、欄干や建物の向きも保つ。

@@ -1,4 +1,5 @@
-import { clearAhead, returnPoint } from '../../src/lib/arrival.ts';
+import { landmarks } from '../../src/lib/landmarks.ts';
+import { clearAhead, firstBearing, returnPoint } from '../../src/lib/arrival.ts';
 import { getLegend } from '../../src/lib/legend.ts';
 import { randAt } from '../../src/lib/random.ts';
 import { expect, it } from 'vitest';
@@ -197,4 +198,40 @@ it.each([0, 1, 2, 3, 4, 5])('最後の一つを持って上りから引き返す
     currentLocation.arrive = null;
     saved.legend = null;
   }
+});
+
+it('上り階段の脇を抜ける時に、手前の壁を向かない。保存した地形と元の灯籠の抽選を保つ', () => {
+  const l = arrive(40407, 9, 'snake', 5, 1),
+    start = l.startYaw,
+    before = randAt(),
+    lamps = lanternSites(l, 'snake', levelSeed()),
+    yaw = firstBearing(l),
+    [x, z] = cellCenter(l.start),
+    [u, v] = cellCenter(l.upstairs);
+  expect(clearAhead(l, l.start, start, 6)).toBeLessThan(4);
+  expect(clearAhead(l, l.start, yaw, 6)).toBe(6);
+  for (let t = 0; t <= 6; t += 0.05) {
+    const a = x - t * Math.sin(yaw),
+      b = z - t * Math.cos(yaw);
+    expect(solidAt(a, b, PLAYER_RADIUS)).toBe(false);
+    expect(Math.hypot(a - u, b - v)).toBeGreaterThan(0.95 + PLAYER_RADIUS);
+  }
+  expect(l.startYaw).toBe(start);
+  expect(lanternSites(l, 'snake', levelSeed())).toEqual(lamps);
+  expect(randAt()).toBe(before);
+});
+
+it('上り階段をよけた向きに天井の印も合わせ、灯籠の位置と以前の探索の向きを保つ', () => {
+  const runSeed = 52711,
+    depth = 7;
+  const old = arrive(runSeed, depth, 'sunken', 4),
+    seed = levelSeed();
+  const lamps = lanternSites(old, 'sunken', seed);
+  const l = arrive(runSeed, depth, 'sunken', 5);
+  expect(old.entryYaw).toBeUndefined();
+  expect(l.startYaw).toBe(old.startYaw);
+  expect(l.entryYaw).toBe(firstBearing(l));
+  expect(landmarks(l, seed, { runSeed, depth, branch: currentLocation.branch })[0].yaw).toBe(l.entryYaw);
+  expect(landmarks(l, seed)).toEqual(landmarks(old, seed));
+  expect(lanternSites(l, 'sunken', seed)).toEqual(lamps);
 });
