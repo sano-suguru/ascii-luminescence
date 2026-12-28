@@ -312,7 +312,7 @@ export interface Item {
   vault?: boolean;
   /** 祭壇の組（'altar1'・'start' など） */
   grp?: string;
-  /** 階段や危ない床と重なって動かした祭壇も、選択肢の乱数は初めのマスで決める */
+  /** 動かした祭壇の選択肢や、もう開ける枠がない時にもらうルーンは、初めのマスで決める */
   altarSeedCell?: number;
   altar?: boolean;
   slot?: number;

@@ -505,9 +505,9 @@ function resumeRun(s: RunSave): void {
   // タイトルの裏の階を外してから作る（階を作る初めに、選んでいない枠の選択を、今の階で片付ける処理があり、タイトルの裏の階で片付けると枠を失うため）
   currentLocation.level = null;
   newLevel();
+  placeLanterns();
   restoreExtra(s);
   player.hp = s.hp;
-  placeLanterns();
   renderHotbar();
   renderStatus();
   beginPlay();

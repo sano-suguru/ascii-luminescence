@@ -1,5 +1,6 @@
 // 階はシードから作り直せるが、後から増えた物は再現できない。拾わなかった報酬は離れた階の分も残す。
 // RUN_VER を変えると以前の途中保存から再開できなくなる。
+import { returnPrizes } from './spoils.ts';
 import { isLanterns, type Lanterns } from './lanterns.ts';
 import { isRubbings, type Rubbing } from './rubbings.ts';
 import { okPid } from './wire.ts';
@@ -283,7 +284,7 @@ export function applyRun(s: RunSave): void {
 export function restoreExtra(s: RunSave): void {
   const level = currentLocation.level;
   if (!level) return;
-  for (const o of s.extra) level.items.push(o.born === undefined ? o : { ...o, born: clock.gameTimeSeconds - 10 });
+  returnPrizes(level, s.extra, clock.gameTimeSeconds);
 }
 /** 保存してある探索を読む（無い・版が違う・読めない時は null） */
 export function loadRun(): RunSave | null {
