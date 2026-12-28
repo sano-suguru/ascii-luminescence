@@ -1,3 +1,4 @@
+import { districtVariant } from './arcades.ts';
 import { nth } from './array.ts';
 import type { BranchPlace, Level } from './generate.ts';
 import { keyedRand } from './random.ts';
@@ -50,8 +51,7 @@ export function branchScene(region: string, runSeed: number, floor: number) {
 // 同じ地域の三階で、最初に出会う大きな輪郭が重ならないようにする。順序は探索ごとに六通り。
 export function firstScene(region: string, runSeed: number, depth: number) {
   if (region !== 'maze' && region !== 'cavern' && region !== 'ruins' && region !== 'magma') return;
-  const roll = keyedRand('horizon ' + region, runSeed);
-  const variant = (Math.floor(roll() * 3) + (roll() < 0.5 ? depth : depth * 2)) % 3;
+  const variant = districtVariant(region, runSeed, depth);
   return { kind: nth(scenes[region], variant), variant };
 }
 

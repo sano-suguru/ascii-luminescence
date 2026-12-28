@@ -51,6 +51,6 @@ describe('指紋', () => {
     expect([lines.length, names.size, all.includes('目を覚まし')]).toEqual([300, 17, true]);
     expect(all).toContain('何かに気づかれた');
     caseOut('status', all);
-    expect([fnv(all), all.length]).toEqual(['87cd1d3b', 856928]);
+    expect([fnv(all), all.length]).toEqual(['f80acf8c', 855762]);
   }, 60000);
 });
