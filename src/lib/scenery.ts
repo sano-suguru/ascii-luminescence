@@ -348,9 +348,10 @@ export function buildScenery(l: Level & LevelExtra, region: string, seed: number
     if (site.kind) {
       const [x, z] = cellCenter(site.cell),
         [sx, sz] = cellCenter(l.start);
-      ahead = -(x - sx) * sin(l.startYaw) - (z - sz) * cos(l.startYaw);
+      const view = l.entryYaw ?? l.startYaw;
+      ahead = -(x - sx) * sin(view) - (z - sz) * cos(view);
       if (l.stratum.branch) {
-        if (site.yaw === l.startYaw) {
+        if (site.yaw === view) {
           const range = Math.hypot(x - sx, z - sz);
           f.radius = Math.min(f.radius, Math.max(1.9, range * 0.56));
           f.top = Math.min(f.top, Math.max(3.12, overhead(l, site.cell)), EYE + range * 0.61);

@@ -1,7 +1,7 @@
 import { lookup, must, nth } from './array.ts';
 import { banner, bannerTop } from './banner.ts';
 import { lanternSites, type Lanterns } from './lanterns.ts';
-import { previousBearing, returnPoint } from './arrival.ts';
+import { firstBearing, previousBearing, returnPoint, STAIR_RADIUS } from './arrival.ts';
 import { lostEntrance } from './routes.ts';
 import { startDawn } from './dawn.ts';
 import { MONSTER_TYPES } from './creatures.ts';
@@ -255,10 +255,15 @@ export function generate(seed: number, depth: number): Level {
     { monsterTypes: MONSTER_TYPES, makeRune, rollTraits },
   );
   // 古い探索の生成結果は変えず、以前と同じく生成後に上り階段を背にする。
-  if (layout < 4 || currentLocation.showroomGen) r.level.startYaw = previousBearing(r.level);
+  const l: Level = r.level;
+  if (layout < 4 || currentLocation.showroomGen) l.startYaw = previousBearing(l);
+  else if (layout >= 5 && l.upstairs >= 0) {
+    const view = firstBearing(l);
+    if (view !== l.startYaw) l.entryYaw = view;
+  }
   if (r.lordType) MONSTER_TYPES['lord'] = r.lordType;
   if (r.beastType) MONSTER_TYPES['X'] = r.beastType;
-  return r.level;
+  return l;
 }
 function oldLostEntrance(level: Level): number {
   // 階段から歩いて近い順に調べる（柱や置物のマスも通れるとみなす：斜めに並んだ間を、人はすり抜けられる）。
@@ -655,7 +660,7 @@ export function checkEvents(first?: boolean): void {
   if (ui.started && !currentLocation.transition && currentLevel().upstairs >= 0 && currentLocation.lockCell !== currentLevel().upstairs) {
     const ux = ((currentLevel().upstairs % MAP_WIDTH) + 0.5) * CELL,
       uz = (((currentLevel().upstairs / MAP_WIDTH) | 0) + 0.5) * CELL;
-    if (Math.hypot(player.x - ux, player.z - uz) < 0.95) {
+    if (Math.hypot(player.x - ux, player.z - uz) < STAIR_RADIUS) {
       currentLocation.transition = { phase: 'out', t: 0, regen: false, go: 'up' };
       sStairs(true);
       msg(say('<b style="color:#c9b8ff">&lt;</b>上り階段を上り、来た道を引き返す……'));
@@ -669,7 +674,7 @@ export function checkEvents(first?: boolean): void {
   ) {
     const bx = ((must(currentLevel().bstairs).cell % MAP_WIDTH) + 0.5) * CELL,
       bz = (((must(currentLevel().bstairs).cell / MAP_WIDTH) | 0) + 0.5) * CELL;
-    if (Math.hypot(player.x - bx, player.z - bz) < 0.95) {
+    if (Math.hypot(player.x - bx, player.z - bz) < STAIR_RADIUS) {
       currentLocation.transition = { phase: 'out', t: 0, regen: false, go: 'branch' };
       sStairs(false);
       msg(
@@ -698,7 +703,7 @@ export function checkEvents(first?: boolean): void {
     ui.started &&
     !currentLocation.transition &&
     currentLocation.lockCell !== currentLevel().stairs &&
-    Math.hypot(player.x - sx, player.z - sz) < 0.95 &&
+    Math.hypot(player.x - sx, player.z - sz) < STAIR_RADIUS &&
     !isFinal()
   ) {
     if (stairsGuarded()) {
@@ -881,7 +886,7 @@ export function newLevel(seedOverride?: number): void {
   player.x = ((currentLevel().start % MAP_WIDTH) + 0.5) * CELL;
   player.z = (((currentLevel().start / MAP_WIDTH) | 0) + 0.5) * CELL;
   player.vx = player.vz = 0;
-  player.yaw = currentLevel().startYaw;
+  player.yaw = currentLevel().entryYaw ?? currentLevel().startYaw;
   player.pitch = -0.04;
   currentLocation.lockCell = -1;
   if (door >= 0) {

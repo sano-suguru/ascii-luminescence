@@ -4212,4 +4212,5 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
 /** 生成の結果（階・その階の主の種類・忘れられた獣） */
 export type GenResult = ReturnType<typeof generateLevel>;
 
-export type Level = GenResult['level'];
+// 最初に向く方向を補った時だけ保持する。地形を基にした抽選には元の startYaw を使う。
+export type Level = GenResult['level'] & { entryYaw?: number };
