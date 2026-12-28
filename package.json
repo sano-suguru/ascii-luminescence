@@ -34,10 +34,10 @@
     "deploy": "vite build && pnpm dlx wrangler@4 deploy"
   },
   "dependencies": {
-    "@fontsource/biz-udgothic": "5.3.1",
-    "@fontsource/jetbrains-mono": "5.3.1",
-    "@fontsource/m-plus-1-code": "5.3.2",
-    "@fontsource/noto-sans-runic": "5.3.1",
+    "@fontsource/biz-udgothic": "6.0.0",
+    "@fontsource/jetbrains-mono": "6.0.0",
+    "@fontsource/m-plus-1-code": "6.0.0",
+    "@fontsource/noto-sans-runic": "6.0.0",
     "hono": "5.0.5",
     "three": "0.188.0"
   },
