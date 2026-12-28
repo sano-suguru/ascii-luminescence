@@ -162,5 +162,12 @@ export const VEIN_COL: Record<number, [number, number, number]> = {
 
 /** マス i の真ん中の、世界の座標 [x, z] */
 export const cellCenter = (i: number): [number, number] => [((i % MAP_WIDTH) + 0.5) * CELL, (((i / MAP_WIDTH) | 0) + 0.5) * CELL];
+
+/** マスの辺・角と丸い足元の重なり。通れるか調べる時も、通れない床に変える時も同じ境を使う。 */
+export function overlapsCell(cx: number, cz: number, x: number, z: number, radius: number): boolean {
+  const nx = clamp(x, cx * CELL, (cx + 1) * CELL),
+    nz = clamp(z, cz * CELL, (cz + 1) * CELL);
+  return (x - nx) ** 2 + (z - nz) ** 2 < radius * radius;
+}
 /** 火の備品の種類（火の音や、燃え広がる元に使う） */
 export const FIRE_TYPES = new Set(['brazier', 'torch', 'lava', 'embers', 'abyss']);

@@ -14,7 +14,6 @@ import { brimFlare, crackIce, tallAt, trample } from './ground.ts';
 import { msg } from './log.ts';
 import { spawn } from './particles.ts';
 import { visualRandom } from './random.ts';
-import { clamp } from './rng.ts';
 import { currentLevel, adventure, blaze, clock, edge, graphics, currentLocation, keys, thumb, player, stealth, ui, vfx } from './state.ts';
 import { clearHint, showHint } from './status.ts';
 import {
@@ -36,6 +35,7 @@ import {
   TILE_PILLAR,
   TILE_WALL,
   TILE_CRYSTAL,
+  overlapsCell,
 } from './world.ts';
 
 /** 半径 r の丸が、(x, z) で通れない所に重なるか（壁・裂け目・結晶・溶岩・閉じた鉄格子・柱・置物。重なった物を player.blockType に入れる） */
@@ -51,9 +51,7 @@ export function solidAt(x: number, z: number, r: number): boolean {
         return true;
       }
       if (currentLevel().gate && must(currentLevel().gate).o < 0.7 && cz * MAP_WIDTH + cx === must(currentLevel().gate).cell) {
-        const nx = clamp(x, cx * CELL, (cx + 1) * CELL),
-          nz = clamp(z, cz * CELL, (cz + 1) * CELL);
-        if ((x - nx) ** 2 + (z - nz) ** 2 < r * r) {
+        if (overlapsCell(cx, cz, x, z, r)) {
           player.blockType = 'gate';
           return true;
         }
@@ -66,9 +64,7 @@ export function solidAt(x: number, z: number, r: number): boolean {
         tt === TILE_CRYSTAL ||
         lqc === LQ_LAVA
       ) {
-        const nx = clamp(x, cx * CELL, (cx + 1) * CELL),
-          nz = clamp(z, cz * CELL, (cz + 1) * CELL);
-        if ((x - nx) ** 2 + (z - nz) ** 2 < r * r) {
+        if (overlapsCell(cx, cz, x, z, r)) {
           player.blockType = tt === TILE_CHASM ? 'chasm' : tt === TILE_CRYSTAL ? 'xtal' : lqc === LQ_LAVA ? 'lava' : 'wall';
           return true;
         }

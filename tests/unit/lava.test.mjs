@@ -5,10 +5,11 @@ import { initFire } from '../../src/lib/ground.ts';
 import { initEvents } from '../../src/lib/levels.ts';
 import { withVisualRand } from '../../src/lib/random.ts';
 import { makeMonster } from '../../src/lib/monsters.ts';
+import { solidAt } from '../../src/lib/player.ts';
 import { updateStatuses } from '../../src/lib/projs.ts';
 import { mulberry32 } from '../../src/lib/rng.ts';
 import { blaze, clock, fight, graphics, currentLocation, player } from '../../src/lib/state.ts';
-import { CELL, LQ_LAVA, MAP_WIDTH, CELL_COUNT, TILE_FLOOR, TILE_WALL } from '../../src/lib/world.ts';
+import { CELL, LQ_LAVA, MAP_WIDTH, CELL_COUNT, PLAYER_RADIUS, TILE_FLOOR, TILE_WALL } from '../../src/lib/world.ts';
 import { fakeDom } from './fight-cases.mjs';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
 import { swapGlobals } from './ui-cases.mjs';
@@ -126,6 +127,28 @@ function lavaCount() {
 }
 
 describe('溶岩の流れ', () => {
+  it.each(['lavaflow', 'erupt'])('斜めのマスの角に足が掛かる間は流れず、退けば流れる（%s）', (type) => {
+    const i = at(15, 12);
+    // 水没神殿で動けなくなった位置。中心からは1.6m以上離れていても、角まで約0.21m。
+    for (const sx of [-1, 1])
+      for (const sz of [-1, 1]) {
+        currentLocation.level.liquid[i] = 0;
+        currentLocation.events = [{ type, ri: -1, src: i, order: [i], state: 1, t: 0, k: 0 }];
+        const x = 15.5 * CELL + sx * 1.1885,
+          z = 12.5 * CELL + sz * 1.0977;
+        Object.assign(player, { x, z });
+        runEvents(5);
+        expect(lava(i)).toBe(false);
+        expect(solidAt(x + sx * 0.02, z, PLAYER_RADIUS)).toBe(false);
+        expect(solidAt(x, z + sz * 0.02, PLAYER_RADIUS)).toBe(false);
+        player.x += sx * 0.3;
+        runEvents(1);
+        expect(lava(i)).toBe(true);
+        expect(solidAt(player.x, z, PLAYER_RADIUS)).toBe(false);
+        expect(solidAt(x, z, PLAYER_RADIUS)).toBe(true);
+      }
+  });
+
   it.each(['lavaflow', 'erupt'])('流れる所の真ん中にいても、囲まれて出られなくならない。外へ出れば、残りも流れる（%s）', (type) => {
     const order = Array.from({ length: 9 }, (_, k) => row(9 + k, 12, 20)).flat(),
       ev = { type, ri: -1, src: order[0], order, state: type === 'erupt' ? 0 : 1, t: type === 'erupt' ? 0.01 : 0, k: 0 };
