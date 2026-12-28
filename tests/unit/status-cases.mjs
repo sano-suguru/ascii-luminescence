@@ -154,6 +154,7 @@ export async function statusCases(F, seeds) {
           aware: r() * 1.2,
           sleep: r() < 0.4,
           noticed: r() < 0.3,
+          visible: !!MONSTER_TYPES[key].beast || k % 2 === 0,
           hidden: r() < 0.15,
           dead: r() < 0.1,
           surf: r() < 0.5 ? 0 : r(),

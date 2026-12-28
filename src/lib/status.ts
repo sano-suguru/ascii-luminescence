@@ -3,6 +3,7 @@ import { carvings, rubbingRows, sigil } from './rubbings.ts';
 import { lookup, nth } from './array.ts';
 import { sAlarm, sAlert, sChime, sHowl, sRoar, soundStats } from './audio.ts';
 import { cssOf } from './color.ts';
+import { canIdentify } from './cover.ts';
 import { glyphIndex } from './glyphs.ts';
 import { equippedCharmCount } from './gear.ts';
 import { LIGHT_COLS, LIGHT_NAMES, markHeight } from './hud.ts';
@@ -281,11 +282,19 @@ export function cycleUi(dir = 1): void {
  * 忘れられた獣は目を覚ます（伝言を出してここで終わる）。ほかは群れごと気づき、同じ群れの伝言は12秒あける
  */
 export function onNoticed(m: Mob): void {
+  const seen = canIdentify(m),
+    // 座標なしの音は左右を無作為に振る。向きの分からない警報は聞き手の真ん中で鳴らす。
+    x = seen ? m.x : player.x,
+    z = seen ? m.z : player.z;
   if (m.ty.watcher && !m.alarmed) {
     m.alarmed = true;
-    sAlarm(m.x, m.z);
+    sAlarm(x, z);
     vfx.shake = Math.max(vfx.shake, 0.15);
-    msg(say`<b style="color:${cssOf(m.ty.col)}">R</b>${monsterName(m)}が赤い光を明滅させ、警報を鳴らした！`);
+    msg(
+      seen
+        ? say`<b style="color:${cssOf(m.ty.col)}">R</b>${monsterName(m)}が赤い光を明滅させ、警報を鳴らした！`
+        : say('警報が鳴り響いた！'),
+    );
     for (const o of currentLocation.monsters) {
       if (o === m || o.ty.critter || o.dead) continue;
       if (Math.hypot(o.x - m.x, o.z - m.z) < 22) {
@@ -296,8 +305,12 @@ export function onNoticed(m: Mob): void {
   }
   if (m.ty.snap && !m.howled) {
     for (const o of currentLocation.monsters) if (o.ty.snap) o.howled = true;
-    sHowl(m.x, m.z);
-    msg(say`<b style="color:${cssOf(m.ty.col)}">s</b>${monsterName(m)}が遠吠えを上げた。野営地じゅうが、こちらを向く。`);
+    sHowl(x, z);
+    msg(
+      seen
+        ? say`<b style="color:${cssOf(m.ty.col)}">s</b>${monsterName(m)}が遠吠えを上げた。野営地じゅうが、こちらを向く。`
+        : say('遠吠えが重なり、辺りが騒がしくなる。'),
+    );
     for (const o of currentLocation.monsters) {
       if (!o.ty.snap || o === m) continue;
       if (Math.hypot(o.x - m.x, o.z - m.z) < 30) {
@@ -308,7 +321,7 @@ export function onNoticed(m: Mob): void {
   }
   if (m.ty.hound && !m.howled) {
     for (const o of currentLocation.monsters) if (o.g === m.g) o.howled = true;
-    sHowl(m.x, m.z);
+    sHowl(x, z);
   }
   if (m.ty.beast && !m.woke) {
     m.woke = true;
@@ -317,8 +330,11 @@ export function onNoticed(m: Mob): void {
     m.aware = 1.25;
     vfx.shake = Math.max(vfx.shake, 0.6);
     sRoar();
-    msg(say`<b style="color:${cssOf(m.ty.col)}">X</b>${monsterName(m)}が目を覚まし、こちらを見た。`);
-    msg(say`<b style="color:${cssOf(m.ty.col)}">X</b>──年代記に記された、あの獣だ。${String(m.ty.lore)}`);
+    if (seen) beastAwake(m);
+    else {
+      m.seen = false;
+      msg(say('地を揺らす咆哮が響いた。'));
+    }
     return;
   }
   const g = m.g ?? NaN,
@@ -332,9 +348,25 @@ export function onNoticed(m: Mob): void {
   const k = g >= 0 ? 'g' + g : 'm' + currentLocation.monsters.indexOf(m);
   if (clock.gameTimeSeconds - (ui.noticeMsgT[k] || -99) > 12) {
     ui.noticeMsgT[k] = clock.gameTimeSeconds;
-    msg(say`<b style="color:#ff6a4a">!</b>${monsterName(m)}${grp.length > 1 ? 'の群れ' : ''}があなたに気づいた！`);
-    sAlert(m.x, m.z);
+    const together = seen && grp.some((o) => o !== m && canIdentify(o));
+    msg(
+      seen
+        ? say`<b style="color:#ff6a4a">!</b>${monsterName(m)}${together ? 'の群れ' : ''}があなたに気づいた！`
+        : say('<b style="color:#ff6a4a">!</b>何かに気づかれた！'),
+    );
+    sAlert(x, z);
   }
+}
+
+/** 見えない所で目覚めた時は、姿を見せた時に初めて名前と伝承を告げる。 */
+export function beastAwake(m: Mob, justWoke = true): void {
+  m.seen = true;
+  msg(
+    justWoke
+      ? say`<b style="color:${cssOf(m.ty.col)}">X</b>${monsterName(m)}が目を覚まし、こちらを見た。`
+      : say`<b style="color:${cssOf(m.ty.col)}">X</b>${monsterName(m)}がこちらを見ている。`,
+  );
+  msg(say`<b style="color:${cssOf(m.ty.col)}">X</b>──年代記に記された、あの獣だ。${String(m.ty.lore)}`);
 }
 /** 物音（x・z から r まで。近いほど、生き物の気づく度合いを amt まで上げる。0.35 を超えた眠っている生き物は起きる） */
 export function makeNoise(x: number, z: number, r: number, amt: number): void {

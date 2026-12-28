@@ -3,6 +3,7 @@ import { must, nth } from './array.ts';
 import { aimOrigin, losClear } from './aim.ts';
 import { sBoom, sNoise, sOut, sRoar, sRumble, sSqueak, sTone, sWhoosh, sWindup, sWindupCut, sndReady } from './audio.ts';
 import { css } from './color.ts';
+import { canIdentify } from './cover.ts';
 import { hurtPlayer, monsterStrike, onDodged } from './combat.ts';
 import { handOf } from './foeshots.ts';
 import { glyphIndex } from './glyphs.ts';
@@ -361,7 +362,7 @@ function rage(m: Mob): void {
       );
     }
   });
-  msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${monsterName(m)}の目の色が変わった。攻めが激しくなる！`);
+  if (canIdentify(m)) msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${monsterName(m)}の目の色が変わった。攻めが激しくなる！`);
 }
 /** 生き物 m が sec 秒、技をやめて動かない（目を回している間と、王の影の変身の間） */
 export function standStill(m: Mob, sec: number): void {
@@ -379,6 +380,7 @@ export function standStill(m: Mob, sec: number): void {
 export function dizzy(m: Mob, sec: number, why: string): void {
   standStill(m, sec);
   m.dizzyT = sec;
+  if (!canIdentify(m)) return;
   sSqueak(m.x, m.z);
   msg(`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${why}`);
 }
@@ -478,7 +480,7 @@ export function actStep(m: Mob, dt: number, dp: number): boolean {
         m.dizzyT = a.mv.crash;
         vfx.shake = Math.max(vfx.shake, 0.3);
         sBoom(0.4);
-        msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${monsterName(m)}は壁にぶつかり、目を回している！`);
+        if (canIdentify(m)) msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${monsterName(m)}は壁にぶつかり、目を回している！`);
       }
     }
     return true;
@@ -505,7 +507,7 @@ export function drawActs(t: number): void {
   for (const m of currentLocation.monsters) {
     const a = m.act;
     if (!a || m.dead || m.down !== undefined || m.drawHide) continue;
-    const seen = m.visible && !m.hidden;
+    const seen = canIdentify(m);
     if (seen && (m.dizzyT ?? 0) > 0)
       for (let q = 0; q < 4; q++) {
         const an = t * 5 + (q / 4) * Math.PI * 2;

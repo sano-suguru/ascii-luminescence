@@ -49,7 +49,8 @@ describe('指紋', () => {
       names = new Set(lines.flatMap((l) => [...l.matchAll(/"name":"(\w+)"/g)].map((m) => m[1])));
     // 場合が中身を通っているか：17の関数が全部呼ばれ、忘れられた獣が目を覚ます場合も通る
     expect([lines.length, names.size, all.includes('目を覚まし')]).toEqual([300, 17, true]);
+    expect(all).toContain('何かに気づかれた');
     caseOut('status', all);
-    expect([fnv(all), all.length]).toEqual(['8afc87d7', 863527]);
+    expect([fnv(all), all.length]).toEqual(['87cd1d3b', 856928]);
   }, 60000);
 });

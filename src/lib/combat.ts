@@ -39,6 +39,7 @@ import {
   sCrackleBurst,
 } from './audio.ts';
 import { css } from './color.ts';
+import { canIdentify } from './cover.ts';
 import { RIPPLE_SPEED, WATER_ZAP_Y, addBolt, addBurst, addRipple, shockRise, sparkCrown } from './fx.ts';
 import { parryShots } from './foeshots.ts';
 import { type Spec, equippedCharmCount, type Side, atkType, heldWeapon, isTwo, specOf, turnElem } from './gear.ts';
@@ -1867,8 +1868,9 @@ export function damageMonster(m: Mob, n: number, how: string): void {
     if (how !== 'env') hitFeedback(m, 0, null, false);
     return;
   }
-  if (m.sleep && how !== 'env') {
-    n *= SLEEP_MULT;
+  const surprise = m.sleep && how !== 'env';
+  if (surprise) n *= SLEEP_MULT;
+  if (surprise && canIdentify(m)) {
     // a hit on a sleeper: a bright gold burst and a deep strike sound instead of words
     look(() => {
       for (let q = 0; q < 22; q++) {
@@ -1941,6 +1943,9 @@ export function damageMonster(m: Mob, n: number, how: string): void {
     return;
   }
   if (m.hp <= 0) {
+    // 炎が、まだ見ていない部屋の敵を倒すことがある。自分の攻撃で倒した時だけ、名前なしでも手応えを返す。
+    const seen = canIdentify(m),
+      recent = clock.gameTimeSeconds - (m.playerT || -99) < 6;
     m.dead = true;
     adventure.runStats.kills++;
     lordFell(m);
@@ -1948,7 +1953,7 @@ export function damageMonster(m: Mob, n: number, how: string): void {
       dropRune(m);
       onKilledBy(m);
     }
-    if (clock.gameTimeSeconds - (m.playerT || -99) < 6) gainExp(expOf(m));
+    if (recent) gainExp(expOf(m));
     if (blessingLevel('momentum') && clock.gameTimeSeconds - (m.playerT || -99) < 1) player.momUntil = clock.gameTimeSeconds + 3;
     passAilment(m);
     if (blessingLevel('shatter') && m.st && (m.st.chill ?? NaN) > 0 && clock.gameTimeSeconds - (m.playerT || -99) < 0.1)
@@ -1959,10 +1964,15 @@ export function damageMonster(m: Mob, n: number, how: string): void {
       m.pile = null;
     } else crumble(m, how);
     sWindupCut(m);
-    sFell(m.x, m.z);
-    msg(
-      say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${monsterName(m)}を倒した。${how === 'fire' ? '炎に巻かれて崩れ落ちた。' : ''}`,
-    );
+    if (seen) {
+      sFell(m.x, m.z);
+      msg(
+        say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${monsterName(m)}を倒した。${how === 'fire' ? '炎に巻かれて崩れ落ちた。' : ''}`,
+      );
+    } else if (recent) {
+      sFell(player.x, player.z);
+      msg(say('敵を倒した。'));
+    }
     if (m.key === 'final') winRun(m);
   }
 }
@@ -1992,6 +2002,7 @@ function splitBody(m: Mob): void {
   o.noticed = true;
   o.wait = 0.5;
   o.playerT = m.playerT ?? -99;
+  if (!canIdentify(m)) return;
   sBubble(m.x, m.z, 0.4, true);
   if (clock.gameTimeSeconds - (splitBody.mt ?? -99) > 12) {
     splitBody.mt = clock.gameTimeSeconds;
@@ -2008,6 +2019,7 @@ export const DOWN_T = 4,
   RISE_T = 0.9;
 /** 骨の山から起き上がる生き物が、崩れて骨の山になる（倒れた数・経験・ルーンは、本当に倒れた時に数える） */
 function collapse(m: Mob): void {
+  const seen = canIdentify(m);
   m.down = DOWN_T + RISE_T;
   m.hp = 0;
   m.wind = 0;
@@ -2017,6 +2029,7 @@ function collapse(m: Mob): void {
   m.pile = crumble(m);
   if (m.pile) m.pile.held = true;
   sWindupCut(m);
+  if (!seen) return;
   if (sndReady()) {
     const t = must(soundState.ctx).currentTime;
     sEnv(sTone(t, 'square', 520, 140, 0.25, sOut(m.x, m.z, 0.25)), t, 0.004, 0.22);

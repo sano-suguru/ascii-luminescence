@@ -2,6 +2,7 @@ import { lookup, must, nth } from './array.ts';
 import { aimOrigin, aimTarget, beamFrame, castPoint, handUp, reflectDir, shotFrame, starPoint } from './aim.ts';
 import { flashK } from './calm.ts';
 import { cssOf } from './color.ts';
+import { canIdentify } from './cover.ts';
 import { type Spec, heldWeapon, specOf } from './gear.ts';
 import { glyphIndex } from './glyphs.ts';
 import { seekable } from './monsters.ts';
@@ -307,7 +308,7 @@ export function updateCross(dt: number): void {
     txt = `${E}${' '.repeat(gap + 1)}·${' '.repeat(gap + 1)}${E}`;
     col = cssOf(c);
     cls = gear.castSt.full ? 'full' : 'chant';
-  } else if (tg) {
+  } else if (tg && canIdentify(tg)) {
     txt = '‹·›';
     col = 'rgba(255,190,140,.85)';
   }

@@ -2,6 +2,11 @@ import { losClear, tallAt } from './occlusion.ts';
 import { currentLocation, player, type Mob } from './state.ts';
 import { CELL, MAP_WIDTH } from './world.ts';
 
+/** 名前・位置つきの合図を出せる相手。巻物に化けた姿は visible でも正体が分からない。 */
+export function canIdentify(m: Mob): boolean {
+  return m.visible && !m.hidden && !m.dead && !m.drawHide && m.down === undefined;
+}
+
 // 視界は茂みで止まるが、草の文字の隙間は大きい。向こうの体や影が透けるのを防ぐ。
 // 遠くの敵は距離だけで visible が消えるので、見通せる遠景の輪郭は残す。
 export function screened(m: Mob): boolean {
