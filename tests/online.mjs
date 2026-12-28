@@ -308,6 +308,7 @@ try {
       embers: Array(9000).fill({ id: 1, place: 'd1', h, cell: spot, by: '<img>', gift: '', lv: 1 }),
       notes: {},
     });
+    let interrupted;
     for (const [what, way, on] of [
       ['ページの文が返る', '<!doctype html><title>x</title>', '1'],
       ['形の違う答え', '{"week":"x","embers":5}', '1'],
@@ -326,26 +327,53 @@ try {
       must(e.embers.length === 0 && e.notes.length === 0, `7：${what}：物が出た（${JSON.stringify(e).slice(0, 200)}）`);
       if (on === '0') must(c.net.calls.length === 0, `7：切ったのに、問い合わせた（${c.net.calls.join(' ')}）`);
       else must(c.net.calls.length > 0, `7：${what}：問い合わせていない（テストの前提が崩れた）`);
-      await c.pg.close();
+      if (way === 'silent') interrupted = c;
+      else await c.pg.close();
     }
-    const late = await player(5, { way: 'slow', on: '1' });
-    await enter(late.pg);
-    must((await echoes(late.pg)).embers.length === 0, '7：遅れて届く：もう届いている（テストの前提が崩れた）');
-    // 入口で向いている方角は週ごとに変わる。東西を向く週には z が変わらない。
-    const [x0, z0] = (await st(late.pg)).pos;
-    await late.pg.keyboard.down('KeyS');
-    await advance(late.pg, 0.5);
-    await late.pg.keyboard.up('KeyS');
-    const [x1, z1] = (await st(late.pg)).pos;
-    must(Math.hypot(x1 - x0, z1 - z0) > 0.5, `7：遅れて届く：待っている間、歩けない（${x0},${z0} → ${x1},${z1}）`);
-    must((await echoes(late.pg)).embers.length === 0, '7：遅れて届く：待っている間に出た（テストの前提が崩れた）');
-    late.net.release();
-    await until('7：遅れて届いた残り火と書き置きが出る', async () => {
-      await advance(late.pg, 0.1);
-      const e = await echoes(late.pg);
-      return e.embers.length > 0 && e.notes.length > 0;
-    });
-    await late.pg.close();
+    const requests = (net) => net.calls.filter((s) => s.endsWith('/world')).length;
+    const walkWhileWaiting = async ({ pg, net }, which, expected) => {
+      const empty = async () => {
+        const e = await echoes(pg);
+        return e.embers.length === 0 && e.notes.length === 0;
+      };
+      must(await empty(), `7：${which}：もう届いている`);
+      // 入口の方角は週ごとに変わる。東西を向く週には z が変わらない。
+      const [x0, z0] = (await st(pg)).pos;
+      await pg.keyboard.down('KeyS');
+      await advance(pg, 0.5);
+      await pg.keyboard.up('KeyS');
+      const [x1, z1] = (await st(pg)).pos;
+      must(Math.hypot(x1 - x0, z1 - z0) > 0.5, `7：${which}：待っている間、歩けない（${x0},${z0} → ${x1},${z1}）`);
+      must(await empty(), `7：${which}：待っている間に出た`);
+      must(requests(net) === expected, `7：${which}：保留中の問い合わせがない（${net.calls.join(' ')}）`);
+      net.release();
+      await until(`7：${which}：遅れて届いた残り火と書き置きが出る`, async () => {
+        await advance(pg, 0.1);
+        const e = await echoes(pg);
+        return e.embers.length > 0 && e.notes.length > 0;
+      });
+      must(requests(net) === expected, `7：${which}：別の問い合わせに入れ替わった（${net.calls.join(' ')}）`);
+      await pg.close();
+    };
+
+    // この人は入場時に同意する。タイトル表示にかかった実時間を初回の保留に数えない。
+    const late = await player(5, { way: 'slow' });
+    must(late.net.calls.length === 0, '7：初回：同意する前に問い合わせた');
+    await enter(late.pg, 'worldOn');
+    await walkWhileWaiting(late, '初回', 1);
+
+    // タイトルから応答のなかった人はそのまま同じ階を歩ける。通信の再試行は実時間、探索は仮想時計で進む。
+    await until('7：応答がなく通信が切れる', async () => (await echoes(interrupted.pg)).link === 'down');
+    interrupted.net.way = 'slow';
+    await until(
+      '7：再び問い合わせる',
+      async () => {
+        await advance(interrupted.pg, 0.2);
+        return requests(interrupted.net) >= 2;
+      },
+      25000,
+    );
+    await walkWhileWaiting(interrupted, '再試行', 2);
   });
 } finally {
   await api.close();
