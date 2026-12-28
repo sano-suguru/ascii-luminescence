@@ -311,9 +311,41 @@ export function windBanner({ mark, haze, variant }: Frame): void {
   haze(0, 3.15, 0, 3.3, 5.8, dye, 0.06);
 }
 
+// 横丁の両端に、左右が揃う布屋根。工房の看板とは形を変え、反対の軒が見通せる高さに張る。
+function awnings(l: Level, seed: number, put: Inscribe, shafts: Shaft[]) {
+  for (const { a, b, step } of l.porticos ?? []) {
+    for (const cell of [a, b]) {
+      const yaw = (step === W ? 0 : PI / 2) + (cell === a ? 0 : PI);
+      const { mark } = landscapeFrame(l, { cell, span: 2, height: 4, yaw, variant: 0 }, seed, put, shafts);
+      for (let r = 0; r <= 4; r++) {
+        const length = r / 4;
+        for (let k = -5; k <= 5; k++) {
+          const knot = k % 2 === 0;
+          const y = 3.19 - 0.42 * length + 0.19 * (k / 5) ** 2;
+          mark(
+            k * 0.26,
+            y,
+            1.05 + length * 0.94,
+            r === 4 ? (knot ? 'v' : '=') : knot ? '#' : ':',
+            0.31,
+            knot ? ice : stone,
+            knot ? 1.1 : 0.7,
+          );
+          if (r === 4 && knot) mark(k * 0.26, y - 0.23, 1.99, 'o', 0.21, bone, 1.18);
+        }
+      }
+      for (const s of [-1, 1]) {
+        for (let k = 0; k < 8; k++) mark(s * 0.9, 2.92 - 0.33 * k, 0.86, k % 2 ? '|' : 'o', 0.23, k % 2 ? stone : ice, 0.94);
+        for (let k = 0; k < 9; k++) mark(s * 0.62, 0.09, 1.85 - 0.5 * k, '=', 0.21, k % 3 ? stone : ice, 1.1);
+      }
+    }
+  }
+}
+
 export function hall(l: Level, town: boolean, seed: number, put: Inscribe, shafts: Shaft[]): void {
   if (town) {
     streets(l, seed, put, shafts);
+    awnings(l, seed, put, shafts);
     marketLights(l, seed, put, shafts);
     waterClock(l, seed, put, shafts);
   } else {

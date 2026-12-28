@@ -9,6 +9,7 @@ import { criticalFloor, distances } from './routes.ts';
 import { courtPlan, carveCourt, type Court } from './courts.ts';
 import { carveRefuge, refugeKind } from './refuges.ts';
 import { clearDais, raiseDais, type Dais } from './dais.ts';
+import { openShops } from './workshops.ts';
 import { bankCover, colonnade, cutByways, openArchive } from './byways.ts';
 import type { Color } from './color.ts';
 import { jp } from './lang.ts';
@@ -3112,7 +3113,9 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       if (!L.vis) L.vis = computeVis(L, tile, (c) => (visible[c] ??= []).push(li));
     });
   };
-  traceLights();
+  // 町で街路を開く時は住人の配置後まで待ち、見通しを一度だけ計算する。
+  const market = layout >= 9 && !showroom && stratum.k === 'town';
+  if (!market) traceLights();
   const cellLI = new Float32Array(N * 3).fill(-1),
     cellLW = new Float32Array(N * 3);
   const bakeCellLights = () => {
@@ -3149,7 +3152,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       for (let k = 0; k < 3; k++) cellLW[i * 3 + k] = nth(cellLW, i * 3 + k) * nth(darkMul, i);
     }
   };
-  bakeCellLights();
+  if (!market) bakeCellLights();
   // tall vegetation (after Brogue's foliage and fungus forests): blocks sight, hides whoever stands in it, flattens when walked through
   for (let i = W; i < N - W; i++) {
     if (tile[i] !== TILE_FLOOR || liquid[i] || i === startI || i === stI || vaultCell[i]) continue;
@@ -4202,12 +4205,21 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       for (const L of lights) L.vis = null;
     }
   }
+  const porticos = market ? openShops(tile, vaultCell, new Set([...solid.keys(), ...fixCell.keys(), ...traps.map((t) => t.i)]), seed) : [];
+  if (porticos.length) {
+    floorCount += porticos.length * 2;
+    for (const { a, b } of porticos) {
+      dfield[a] = dfield[b] = 1;
+      nth(rooms, 1).cells.push(a, b);
+    }
+  }
   // lights placed with the inhabitants (campfires) still need their visibility, and the light map must include them
   if (lights.some((L) => !L.vis)) {
     traceLights();
     bakeCellLights();
   }
   const level = {
+    ...(porticos.length ? { porticos } : {}),
     ...(formation ? { formation } : {}),
     ...(dais ? { dais } : {}),
     ...(refuge ? { refuge } : {}),
