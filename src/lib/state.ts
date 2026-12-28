@@ -465,6 +465,7 @@ export interface RunState {
   /** 取得済みの物と倒した敵の番号を保つ。0 は寄り道の追加前、1 は中庭の追加前、2 は入り江の追加前、3 は支道の配置を独立させる前、4 は主の足場を見直す前。未指定は新しく始めた探索。 */
   layout?: Layout;
   rubbings?: import('./rubbings.ts').Rubbing[];
+  trades?: import('./workshops.ts').Trade[];
   lanterns?: Record<string, import('./lanterns.ts').Lanterns>;
   startChosen: boolean;
   altar1: boolean;

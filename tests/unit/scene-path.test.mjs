@@ -104,3 +104,15 @@ it('天蓋は足元に茂みがあっても水越しに見つける。手前の�
   cells[1].door = true;
   expect(find()).toBeUndefined();
 });
+
+it('通りの外にもう一歩下がれない店は敷居の前から。地図の端や一つ前の行へは出ない', () => {
+  const cell = (i) => {
+    if (i < 0 || i >= 25) throw Error('外');
+    return { x: (i % 5) * 2 + 1, z: Math.floor(i / 5) * 2 + 1, floor: true };
+  };
+  const shop = (street, door, cell) => ({ street, door, cell });
+  expect(approach('shop', shop(11, 12, 13), 5, 5, cell)).toEqual([1, 5, 7, 1.45, 5]);
+  expect(approach('shop', shop(11, 12, 13), 5, 5, cell, new Set([10]))).toEqual([3, 5, 7, 1.45, 5]);
+  expect(approach('shop', shop(10, 11, 12), 5, 5, cell)).toEqual([1, 5, 5, 1.45, 5]);
+  expect(approach('shop', shop(2, 7, 12), 5, 5, cell)).toEqual([5, 1, 5, 1.45, 5]);
+});

@@ -1,6 +1,7 @@
 import { lookup, must, nth } from './array.ts';
 import { guardedNow, placeChosen, takeRune, vaultArea, healed } from './altars.ts';
 import { sChime, sChoose, sHeal, sPickup, sRumble } from './audio.ts';
+import { workshops, trades } from './workshops.ts';
 import { lights, chooseLight, lanternStory, marketSigns } from './lanterns.ts';
 import { css } from './color.ts';
 import { damageMonster, hurtPlayer } from './combat.ts';
@@ -150,6 +151,21 @@ export function updateRockfall(dt: number): void {
   if (R.t >= R.dur && !R.rocks.length) fight.rockfall = null;
 }
 
+function visitWorkshop(): void {
+  const l = currentLocation.level;
+  if (l?.stratum?.k !== 'town' || !ui.started || adventure.dead || currentLocation.transition) return;
+  const state = adventure.runState;
+  for (const { kind, cell } of workshops(l, adventure.runSeed)) {
+    if (state.trades?.includes(kind) || currentLocation.visibleCellStamps[cell] !== currentLocation.fovStamp) continue;
+    const [x, z] = cellCenter(cell);
+    if (Math.hypot(player.x - x, player.z - z) > 1.45) continue;
+    (state.trades ??= []).push(kind);
+    const gift = trades[kind];
+    sChime(x, z, 0.58);
+    msg('<b style="color:' + css(gift.color) + '">' + gift.rune + ' ' + say(gift.name) + '</b>　' + say(gift.hint));
+    renderStatus();
+  }
+}
 function takeLight(): void {
   const lamps = currentLocation.level?.lanterns;
   if (!lamps || !ui.started || adventure.dead || currentLocation.transition) return;
@@ -213,6 +229,7 @@ function takeLight(): void {
  * （祭壇の物は祭壇の画面で選ぶ）
  */
 export function pickupItems(): void {
+  visitWorkshop();
   takeLight();
   for (let k = 0; k < (currentLevel().items || []).length; k++) {
     const it = nth(currentLevel().items, k);

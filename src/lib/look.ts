@@ -5,6 +5,7 @@ import type { Door, Fixture, Item, Trap } from './generate.ts';
 import { tallAt } from './ground.ts';
 import { say } from './lang.ts';
 import { ceilAt } from './lightmap.ts';
+import { trades, type Trade, workshops } from './workshops.ts';
 import { lights, type Light } from './lanterns.ts';
 import { CROSSING_SECONDS } from './circles.ts';
 import { DECO_K, DECO_NAMES, FIX_NAMES, TRAP_INFO, lookLine } from './names.ts';
@@ -64,6 +65,7 @@ type Hit = (
   | { k: 'trap'; tr: Trap }
   | { k: 'item'; it: Item }
   | { k: 'lantern'; light: Light }
+  | { k: 'shop'; trade: Trade }
   | { k: 'ember'; e: HereEmber }
   | { k: 'note'; n: HereNote }
   | { k: 'wall'; i: number; prev: number; distance: number }
@@ -190,6 +192,12 @@ export function look(): void {
     const [ix3, iz3] = cellCenter(it.i);
     sph(ix3, 0.55, iz3, 0.4, { k: 'item', it });
   }
+  if (currentLevel().stratum?.k === 'town')
+    for (const { kind, cell } of workshops(currentLevel(), adventure.runSeed)) {
+      if (adventure.runState.trades?.includes(kind) || currentLocation.visibleCellStamps[cell] !== currentLocation.fovStamp) continue;
+      const [x, z] = cellCenter(cell);
+      sph(x, 1.18, z, 0.82, { k: 'shop', trade: kind });
+    }
   const lamps = currentLevel().lanterns;
   if (lamps)
     for (const { i, light } of lamps.stands) {
@@ -260,13 +268,18 @@ export function look(): void {
   }
   if (gasSeen && (!best || best.k === 'floor' || best.k === 'wall' || best.k === 'ceil')) best = { k: 'gas' };
   // 足元の書き置きは、床を見ていなくても出す（敵・物・残り火・罠を見ている時は、そちら）
-  if (onlineState.nearbyNote && !(best && ['m', 'item', 'lantern', 'ember', 'trap'].includes(best.k)))
+  if (onlineState.nearbyNote && !(best && ['m', 'item', 'lantern', 'shop', 'ember', 'trap'].includes(best.k)))
     best = { k: 'note', n: onlineState.nearbyNote };
   let h = '';
   if (best) {
     const i = best.i;
     if (best.k === 'm') ui.aimMon = best.m;
     switch (best.k) {
+      case 'shop': {
+        const t = trades[best.trade];
+        h = lookLine(t.rune, t.color, say(t.name), say(t.hint));
+        break;
+      }
       case 'lantern': {
         const d = lights[best.light];
         const hint = lamps?.chosen

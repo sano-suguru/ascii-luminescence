@@ -1,5 +1,6 @@
 // 画面の外からの攻撃も、音を切ったままで気づけるようにする。
 import { drawDuel, lordInView } from './duel.ts';
+import { bearing, trades } from './workshops.ts';
 import { nextHit, danger } from './tells.ts';
 import { textScale } from './textsize.ts';
 import { must } from './array.ts';
@@ -53,6 +54,22 @@ export function arrowTargets(): ArrowTarget[] {
     else if (it.kind === 'grave') P(it.i, '+', [0.78, 0.78, 0.9], 20, false, true);
     else if (it.vault) P(currentLevel().gate ? must(currentLevel().gate, '宝物庫の門').cell : it.i, '#', [1.0, 0.82, 0.3], 20, false, true);
     else if (it.elitePrize) P(it.i, '*', [1.0, 0.42, 0.32], 20, false, true);
+  }
+  const known = adventure.runState.trades;
+  if ((known || currentLevel().stratum?.k === 'town') && !currentLevel().finalVault) {
+    const target = bearing(
+      currentLevel(),
+      adventure.runSeed,
+      known ?? [],
+      adventure.runState.rubbings ?? [],
+      currentLocation.explored,
+      player.x,
+      player.z,
+    );
+    if (target) {
+      const t = trades[target.kind];
+      P(target.cell, t.rune, [...t.color], 0, false);
+    }
   }
   return out;
 }

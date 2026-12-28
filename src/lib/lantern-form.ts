@@ -1,3 +1,4 @@
+import { drawWorkshops } from './workshop-art.ts';
 import { burning, lights, trail } from './lanterns.ts';
 import { glyphIndex } from './glyphs.ts';
 import { addDynamicGlyph } from './particles.ts';
@@ -59,8 +60,10 @@ function drawTrail(t: number): void {
 
 // 文字は柱と屋根を一周させ、背を向けて渡った後でも同じ姿に見せる。
 export function drawLanterns(t: number): void {
+  if (!ui.started) return;
+  if (currentLocation.level?.stratum?.k === 'town') drawWorkshops(t);
   const lamps = currentLocation.level?.lanterns;
-  if (!lamps || !ui.started) return;
+  if (!lamps) return;
   if (lamps.region === 'town' || lamps.region === 'oracle') drawTrail(t);
   for (const { i, light } of lamps.stands) {
     const [x, z] = cellCenter(i),
