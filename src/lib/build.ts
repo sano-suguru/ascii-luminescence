@@ -2,6 +2,7 @@ import { lookup, must, nth } from './array.ts';
 import { buildScenery } from './scenery.ts';
 import { cellOf, caveField, archCeiling, ROCK_STEP as FR } from './cave-field.ts';
 import { setShafts } from './shafts.ts';
+import { WALL_FACES as FACES, type Bay, aperture, galleries, buildGallery } from './galleries.ts';
 import { backWall, carving, panelAt, striae } from './relief.ts';
 import { dressStone, frameDoors, type Inscribe } from './architecture.ts';
 import { type FormType, buildForm } from './bodies/build.ts';
@@ -610,6 +611,7 @@ export function buildWorld(): void {
     layers: number,
     occl: boolean,
     th: Theme | null,
+    bay?: Bay,
   ) => {
     const panel =
       currentLocation.showroomGen || faceSkip || faceWindow || (faceStyle && region !== 'lab' && region !== 'crypt')
@@ -712,6 +714,11 @@ export function buildWorld(): void {
               emis = 0.8;
               kind = 0;
               ch = Math.abs(u) < 0.2 ? '|' : u < 0 ? '[' : ']';
+            }
+            if (bay && aperture(bay, u, yc, y1)) {
+              // push が取る位相の分も進め、ほかの壁・床を組み立てる乱数を変えない。
+              rand();
+              continue;
             }
             push(pcx + tX * u + nX * dp, yc, pcz + tZ * u + nZ * dp, 0, yaw, sz, glyphIndex(ch), r, g, bb, emis, kind, ref, nX, 0, nZ);
           }
@@ -1012,12 +1019,7 @@ export function buildWorld(): void {
   });
 
   // ---- per-cell content
-  const FACES: [number, number, number][] = [
-    [1, 0, -Math.PI / 2],
-    [-1, 0, Math.PI / 2],
-    [0, 1, Math.PI],
-    [0, -1, 0],
-  ];
+  const views = currentLocation.showroomGen ? undefined : galleries(currentLevel(), levelSeed(), region);
   for (let cz = 0; cz < MAP_HEIGHT; cz++)
     for (let cx = 0; cx < MAP_WIDTH; cx++) {
       const i = cz * MAP_WIDTH + cx,
@@ -1087,7 +1089,8 @@ export function buildWorld(): void {
                 ? (((((must(eg).pi ?? NaN) % MAP_WIDTH) - cx) * tX + ((((must(eg).pi ?? NaN) / MAP_WIDTH) | 0) - cz) * tZ) * CELL) / 2
                 : 0;
             if (art) faceSkip = (u, yc) => Math.abs(u - cOff) < (wide ? 2.0 : 1.1) && yc > aY - aH / 2 - 0.35 && yc < aY + aH / 2 + 0.35;
-            face(pcx, pcz, yaw, nX, nZ, ti === TILE_CHASM ? -CHASM_DEPTH : 0, top, i, vt, 2, true, th);
+            const bay = views?.get(i * 4 + fi);
+            face(pcx, pcz, yaw, nX, nZ, ti === TILE_CHASM ? -CHASM_DEPTH : 0, top, i, vt, 2, !bay, th, bay);
             faceStyle = null;
             faceSkip = null;
             faceVein = 0;
@@ -2974,7 +2977,18 @@ export function buildWorld(): void {
   else
     withRandAt(levelSeed(), () => {
       frameDoors(currentLevel(), put);
-      setShafts(buildScenery(currentLevel(), region, levelSeed(), put, { runSeed: adventure.runSeed, depth: currentLocation.depth }));
+      const shafts = buildScenery(currentLevel(), region, levelSeed(), put, { runSeed: adventure.runSeed, depth: currentLocation.depth });
+      if (views?.size) {
+        // 岩盤に新しい区切りを作らず、窓から見えるものは窓の床と一緒に描く。
+        // Three.js が区切りごとに引く UUID の乱数も、窓を開ける前のままにする。
+        const windowGlyph: Inscribe = (x, y, z, yaw, size, ch, c, emis, ref) => {
+          const k = n;
+          put(x, y, z, yaw, size, ch, c, emis, ref);
+          if (n > k) CK[k] = Math.floor((ref % MAP_WIDTH) / CHUNK) + Math.floor(ref / (MAP_WIDTH * CHUNK)) * CHUNK_COLUMNS;
+        };
+        for (const bay of views.values()) if (!bay.index) buildGallery(occ, currentLevel(), bay, region, levelSeed(), windowGlyph, shafts);
+      }
+      setShafts(shafts);
     });
   // 輪郭を作る自発光の文字には、ほかの灯りを重ねない。前の階の値を残さない。
   LI.fill(-1, fixedCount * 3, n * 3);

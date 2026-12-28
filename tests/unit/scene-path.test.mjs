@@ -78,6 +78,15 @@ it('灯籠から見て、障害物の奥と崩れる床を避ける。通り道�
   cells[11].tall = true;
   expect(approach('lamp', { cell: 12 }, 5, 5, cell)).toBeUndefined();
 });
+it('回廊は窓越しに奥を見る。背面に回らず、狭ければ窓際から見る', () => {
+  const cell = (i) => ({ x: 2 * i + 1, z: 1, floor: i !== 4 });
+  const at = () => approach('gallery', { cell: 3, nx: 1, nz: 0 }, 6, 1, cell);
+  expect(at()).toEqual([3, 1, 10, 2.06, 1]);
+  const view = approach('gallery', { cell: 3, nx: 1, nz: 0 }, 6, 1, cell, new Set([0, 1, 2]));
+  expect(view).toEqual([7, 1, 10, 2.06, 1]);
+  const narrow = (i) => ({ x: i * 2 + 1, z: 1, floor: true, tall: i > 1 });
+  expect(approach('gallery', { cell: 2, nx: 0, nz: -1, count: 4 }, 4, 1, narrow)).toEqual([1, 1, 3, 2.06, -2]);
+});
 it('天蓋は足元に茂みがあっても水越しに見つける。手前の草、閉じた扉は越えない', () => {
   const cells = Array.from({ length: 6 }, (_, i) => ({
     x: 2 * i + 1,

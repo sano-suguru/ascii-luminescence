@@ -1,13 +1,19 @@
 import { nth } from './array.ts';
+import { galleries, WALL_FACES } from './galleries.ts';
 import type { Level } from './generate.ts';
 import { landmarks, type Journey } from './landmarks.ts';
 import { SPECIALS } from './strata.ts';
 import { BRANCHES, FINAL_DEPTH, MAP_WIDTH, REALMS } from './world.ts';
 
 /** Node で探した場所を、同じ番号・向き・高さでブラウザから見られるようにする。 */
-export function sceneSites(l: Level, seed: number, journey: Journey) {
+export function sceneSites(l: Level, seed: number, journey: Journey, region?: string) {
   return {
     landmark: landmarks(l, seed, journey),
+    gallery: [...galleries(l, seed, region ?? l.stratum.k).values()].flatMap((bay) => {
+      if (bay.index !== Math.floor(bay.count / 2)) return [];
+      const [nx, nz] = nth(WALL_FACES, bay.face);
+      return [{ cell: bay.first + (nx * MAP_WIDTH - nz) * bay.index, nx, nz, count: bay.count }];
+    }),
     refuge: l.refuge
       ? [
           {
