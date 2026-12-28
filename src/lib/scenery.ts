@@ -1,5 +1,5 @@
 import { foundryGates } from './ironworks.ts';
-import { leaves } from './library.ts';
+import { archiveShelf, leaves } from './library.ts';
 import { crystalEdges } from './facets.ts';
 import { arcadeArt } from './arcade-art.ts';
 import { refugeArt } from './refuge-art.ts';
@@ -286,6 +286,12 @@ function alcoves(l: Level, put: Inscribe) {
 // 同じ道の両側に同じ組み目を彫る。横から見た岸、渡って振り向いた岸のどちらにも残す。
 function jambs(l: Level, seed: number, put: Inscribe, shafts: Shaft[]): void {
   for (const [n, { a, b, cells, kind }] of (l.byways ?? []).entries()) {
+    if (kind === 'archive') {
+      const yaw = b - a > W ? PI : -PI / 2;
+      for (const [i, cell] of cells.entries())
+        archiveShelf(landscapeFrame(l, { cell, span: 2, height: 4.2, yaw, variant: n }, seed, put, shafts), i, cells.length);
+      continue;
+    }
     const vault = kind === 'arcade' || kind === 'tunnel';
     const tint = kind === 'basalt' ? ice : kind === 'ford' ? leaf : kind === 'chain' ? bone : kind === 'arcade' ? violet : amber;
     const crest = n === 0 ? 'ᛞ' : 'ᚺ';

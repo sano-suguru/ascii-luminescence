@@ -50,6 +50,7 @@ import {
   MAP_WIDTH,
   CELL_COUNT,
   TILE_FLOOR,
+  TILE_WALL,
   blocksWalk,
   cellCenter,
 } from './world.ts';
@@ -325,13 +326,12 @@ interface PathRoom extends ScoredRoom {
  * 本道（始まりから階段まで）の真ん中あたりに祭壇、ときどき脇道にもう1つ。十字路・強敵の部屋・泉・墓・鍛えの祭壇・寄り道の泉も置き、
  * 入口の近くの群れを階段のほうへ動かし、ときどき階段の前に群れを待たせる
  */
-export function mainPathAltars(r: () => number, free: (c: number) => boolean): void {
+export function mainPathAltars(r: () => number, free: (c: number) => boolean, tile = currentLevel().tile): void {
   const level = currentLevel();
   if (level.stratum.special || level.finalVault) return;
   const W = MAP_WIDTH,
     N = level.tile.length,
-    ok = (i: number): boolean =>
-      i >= 0 && i < N && level.tile[i] === TILE_FLOOR && level.liquid[i] !== LQ_DEEP && level.liquid[i] !== LQ_LAVA;
+    ok = (i: number): boolean => i >= 0 && i < N && tile[i] === TILE_FLOOR && level.liquid[i] !== LQ_DEEP && level.liquid[i] !== LQ_LAVA;
   const bfs = (s: number | null | undefined): Int32Array => {
     const d = new Int32Array(N).fill(-1);
     if (s == null || s < 0 || !ok(s)) return d;
@@ -647,7 +647,7 @@ export function mainPathAltars(r: () => number, free: (c: number) => boolean): v
   }
 }
 // 候補を先に削ると、ほかの祭壇・群れ・セーブ済みの品の番号まで変わる。すべて置いてから重なった組だけを近くの床へ移す。
-function moveOffHazards(first: number, free: (i: number) => boolean): void {
+function moveOffHazards(first: number, free: (i: number) => boolean, tile: Uint8Array): void {
   const level = currentLevel(),
     exits = [level.start, level.stairs, level.upstairs, level.bstairs?.cell ?? -1, level.portal?.cell ?? -1].filter((c) => c >= 0),
     unsafe = unsafeFloor(level);
@@ -681,7 +681,7 @@ function moveOffHazards(first: number, free: (i: number) => boolean): void {
       // 斜めに並ぶ墓石の間は歩ける。祭壇を置けないマスも、道を探す時は通す。
       for (const step of steps) {
         const j = c + step;
-        if (level.tile[j] === TILE_FLOOR && !blocksWalk(nth(level.liquid, j))) queue.add(j);
+        if (tile[j] === TILE_FLOOR && !blocksWalk(nth(level.liquid, j))) queue.add(j);
       }
     }
     return fallback;
@@ -709,10 +709,14 @@ export function placeRunesForLevel(): void {
     first = level.items.length,
     seed = levelSeed(),
     r = mulberry32(seed ^ 0x5eed1);
+  // 書庫の近道は後から発見する道。祭壇の番号や番人の位置は、元の道の長さで決める。
+  const archive = level.byways?.find((p) => p.kind === 'archive');
+  const tile = archive ? level.tile.slice() : level.tile;
+  if (archive) for (const i of archive.cells) tile[i] = TILE_WALL;
   const free = (c: number): boolean =>
     c >= 0 &&
     c < CELL_COUNT &&
-    level.tile[c] === TILE_FLOOR &&
+    tile[c] === TILE_FLOOR &&
     !level.liquid[c] &&
     !level.solid.has(c) &&
     c !== level.stairs &&
@@ -756,7 +760,7 @@ export function placeRunesForLevel(): void {
         level.items.push({ i: a, kind: 'rune', rune: makeRune(t), grp: 'altar1', altar: true, slot: k, taken: false });
       });
     }
-  } else if (currentLocation.depth > 1 || currentLocation.branch || currentLocation.realm) mainPathAltars(r, free);
+  } else if (currentLocation.depth > 1 || currentLocation.branch || currentLocation.realm) mainPathAltars(r, free, tile);
   for (const it of level.items) if (it.vault && !it.ev) it.ev = r() < 0.5 ? 'guard' : 'collapse';
   // 階段と門のそばの石碑：そこでは、その場でルーンを付け替えられる
   level.steles = [];
@@ -767,9 +771,9 @@ export function placeRunesForLevel(): void {
       .find((i) => i !== level.dais?.center && free(i));
     if (nb !== undefined) level.steles.push({ i: nb, g: nth(RUNE_CHARS, Math.floor(r() * RUNE_CHARS.length)) });
   }
-  moveOffHazards(first, free);
+  moveOffHazards(first, free, tile);
   const layout = rs.layout ?? CURRENT_LAYOUT;
-  if (layout >= 4 && !ui.gallery) stationGuards(level, layout);
+  if (layout >= 4 && !ui.gallery) stationGuards(archive ? { ...level, tile } : level, layout);
   level.items.forEach((it, k) => {
     if (rs.taken.has(seed + ':' + k + ':' + it.kind)) it.taken = true;
   });

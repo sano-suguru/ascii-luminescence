@@ -33,7 +33,65 @@ export interface Byway {
   a: number;
   b: number;
   cells: number[];
-  kind: 'tunnel' | 'arcade' | 'chain' | 'ford' | 'basalt';
+  kind: 'tunnel' | 'arcade' | 'chain' | 'ford' | 'basalt' | 'archive';
+}
+
+// 書庫の奥が一つの長い行き止まりになる時、別の部屋から終盤へ本棚の間を抜けられるようにする。
+// 入口と階段の間を極端に縮めない。旧道、遺構、寄り道、両脇の壁はすべて残す。
+export function openArchive(
+  g: Ground & { vein: Uint8Array },
+  width: number,
+  height: number,
+  crossed: ReadonlySet<number>,
+  from: Int16Array,
+  away: Int16Array,
+  stairs: number,
+): Byway | undefined {
+  const { tile, bridge, liquid, vaultCell, roomOf } = g;
+  const shortest = Math.max(32, Math.ceil(nth(from, stairs) * 0.6));
+  const end = (i: number) =>
+    tile[i] === TILE_FLOOR && !bridge[i] && !liquid[i] && !vaultCell[i] && !crossed.has(i) && nth(from, i) >= 12 && nth(away, i) >= 2;
+  const wall = (i: number) => tile[i] === TILE_WALL && !vaultCell[i];
+  let result: Byway | undefined;
+  let best = -Infinity;
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const a = y * W + x;
+      if (!end(a)) continue;
+      for (const step of [1, W]) {
+        const side = step === 1 ? W : 1;
+        const max = Math.min(15, step === 1 ? width - 2 - x : height - 2 - y);
+        let n = 1;
+        for (; n < max; n++) {
+          const i = a + n * step;
+          if (!wall(i) || !wall(i - side) || !wall(i + side)) break;
+        }
+        const b = a + n * step;
+        if (n < 2 || !end(b)) continue;
+        const first = nth(away, a) > nth(away, b) ? a : b,
+          last = first === a ? b : a;
+        const left = nth(away, last),
+          gain = nth(away, first) - n - left;
+        if (gain < 12 || left > 18 || nth(from, first) + n + left < shortest) continue;
+        // 道中で見つけやすい、部屋から部屋へ抜ける短い回廊を優先する。
+        const score = Math.min(32, gain) - n * 0.8 - left * 0.9 + (nth(roomOf, first) >= 0 ? 6 : 0) + (nth(roomOf, last) >= 0 ? 3 : 0);
+        if (score <= best) continue;
+        best = score;
+        result = { a, b, cells: Array.from({ length: n - 1 }, (_, k) => a + step * (k + 1)), kind: 'archive' };
+      }
+    }
+  }
+  if (result)
+    for (const i of result.cells) {
+      tile[i] = TILE_FLOOR;
+      liquid[i] = 0;
+      g.surface[i] = SF_RUBBLE;
+      g.roomOf[i] = -1;
+      g.dfield[i] = 1;
+      g.ceil[i] = 4.2;
+      g.vein[i] = 0;
+    }
+  return result;
 }
 
 const offsets = [1, -1, W, -W];
