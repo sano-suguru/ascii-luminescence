@@ -7,6 +7,7 @@ import { say } from './lang.ts';
 import { ceilAt } from './lightmap.ts';
 import { trades, type Trade, workshops } from './workshops.ts';
 import { lights, type Light } from './lanterns.ts';
+import { libraryIndex } from './library.ts';
 import { CROSSING_SECONDS } from './circles.ts';
 import { DECO_K, DECO_NAMES, FIX_NAMES, TRAP_INFO, lookLine } from './names.ts';
 import { BRANCH_OMEN, REALM_OMEN, SPECIAL_OMEN, STRATUM_OMEN, bypassedStop, omenOf, stairsGuarded } from './omens.ts';
@@ -502,12 +503,22 @@ export function look(): void {
             break;
           }
         }
+        if (best.f.type === 'tele' && currentLocation.realm?.key === 'lab') {
+          const i = Math.floor(best.f.z / CELL) * MAP_WIDTH + Math.floor(best.f.x / CELL);
+          if (libraryIndex(currentLevel()).shortcut.has(i)) {
+            h = lookLine('*', best.f.col, '転移の魔法陣', '中で立ち止まると、階段に近い方の陣へ飛ぶ');
+            break;
+          }
+        }
         const n = lookup(FIX_NAMES, best.f.type);
         h = lookLine(n[0], best.f.col, n[1], n[2]);
         break;
       }
       case 'd':
-        h = lookLine('+', [0.95, 0.66, 0.38], say('木の扉'), say('閉ざされている。近づけば開く'));
+        h =
+          currentLocation.realm?.key === 'lab' && libraryIndex(currentLevel()).doors.has(best.d)
+            ? lookLine('+', [1, 0.77, 0.38], '本の印の扉', '近づけば開く。紙片は階段の近くに落ちている')
+            : lookLine('+', [0.95, 0.66, 0.38], say('木の扉'), say('閉ざされている。近づけば開く'));
         break;
       case 'dg':
         h = lookLine(':', [0.45, 0.38, 0.34], say('焼け落ちた扉の跡'), say('黒く焦げた枠だけが残っている'));

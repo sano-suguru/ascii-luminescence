@@ -1865,6 +1865,7 @@ export function buildWorld(): void {
       ri = nth(roomOf, i),
       th = ri >= 0 ? nth(rooms, ri).theme : null;
     const col = currentLevel().xtalCol.get(i) || [0.6, 0.85, 1.0],
+      shadow: Color = [nth(col, 0) * 0.54, nth(col, 1) * 0.65, nth(col, 2) * 0.78],
       top = Math.max(1.3, Math.min(nth(ceil, i) - 0.8, th && th.k === 'crystal' ? 6 : 3.2));
     for (let a = 0; a < 2; a++)
       for (let bb = 0; bb < 2; bb++)
@@ -1901,8 +1902,8 @@ export function buildWorld(): void {
           bz + lz * f,
           tip ? 0.3 : 0.38 * (1 - f * 0.4),
           glyphIndex(tip ? '^' : pick(['|', '|', '!', ':', 'I'])),
-          col,
-          tip ? randomRange(0.9, 1.4) : randomRange(0.25, 0.55),
+          tip || sh % 3 === 0 ? col : shadow,
+          tip ? randomRange(0.77, 1.21) : randomRange(0.19, 0.45),
           11,
           i,
         );
