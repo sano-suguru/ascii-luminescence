@@ -8,6 +8,7 @@ import { branchAtDepth } from './strata.ts';
 import { BRANCHES, FINAL_DEPTH, CURRENT_LAYOUT, type Layout } from './world.ts';
 import { say } from './lang.ts';
 import { landmarks } from './landmarks.ts';
+import { beforePorticos } from './workshops.ts';
 import { distances, steps, unsafeFloor } from './routes.ts';
 import { CELL_COUNT, MAP_WIDTH as W, SF_BRIM } from './world.ts';
 
@@ -64,7 +65,7 @@ const near = (a: number, b: number) => Math.abs((a % W) - (b % W)) + Math.abs(Ma
 export function lanternSites(l: Level & LevelExtra, region: string, seed: number, layout: Layout = CURRENT_LAYOUT): Lanterns | undefined {
   const deck = regions[region];
   if (!deck) return;
-  const blocked = unsafeFloor(l);
+  const blocked = region === 'town' ? beforePorticos(l) : unsafeFloor(l);
   if (l.gate) blocked.add(l.gate.cell);
   // 下りを踏むと次の階に移る。景色の奥に灯籠を置くときも、そこへはこの階から歩いて行けるようにする。
   const exits = layout >= 4 ? new Set([l.stairs, l.upstairs, l.bstairs?.cell ?? -1, l.portal?.cell ?? -1]) : undefined;

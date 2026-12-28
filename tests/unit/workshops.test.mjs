@@ -3,10 +3,55 @@ import { searchJourney } from '../../tools/scene-find.mjs';
 import { currentLocation } from '../../src/lib/state.ts';
 import { randAt } from '../../src/lib/random.ts';
 import { distances, unsafeFloor } from '../../src/lib/routes.ts';
+import { lanternSites } from '../../src/lib/lanterns.ts';
 import { trades, workshops, bearing } from '../../src/lib/workshops.ts';
-import { cellCenter, CELL_COUNT, MAP_WIDTH as W } from '../../src/lib/world.ts';
+import { TILE_WALL, TILE_FLOOR, cellCenter, CELL_COUNT, MAP_WIDTH as W } from '../../src/lib/world.ts';
 import { EN } from '../../src/lib/lang/en.ts';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
+
+it('店の正面と住人を動かさず、横丁は両端の乾いた通りをつなぐ。昔の町には開けない', async () => {
+  const env = await loadEnv(),
+    town = PLACES.find((p) => p.inter?.key === 'town');
+  const turn = new Set();
+  for (const found of [6, 202, 672, 95466]) {
+    const old = [...searchJourney(found)({ inter: 'town' }, 'shop:bridge')][0];
+    expect(old.hit.kind).toBe('bridge');
+    const l = currentLocation.level;
+    const entrances = l.porticos.flatMap(({ a, b }) => [a, b]);
+    expect(entrances).not.toContain(l.lanterns.sign);
+    expect(entrances).not.toContain(l.lanterns.stands[0].i);
+  }
+  for (const seed of [6, 202, 641, 672, 284943603, 4096282229]) {
+    const old = gen(env, seed, town, 672, 8).level;
+    const after = randAt();
+    const l = gen(env, seed, town, 672).level;
+    expect(randAt()).toEqual(after);
+    expect(old.porticos).toBeUndefined();
+    expect(l.spawns).toEqual(old.spawns);
+    expect(lanternSites(l, 'town', seed, 9)).toEqual(lanternSites(old, 'town', seed, 8));
+    expect(workshops(l, 672)).toEqual(workshops(old, 672));
+    expect(l.porticos.length).toBeGreaterThan(1);
+    expect(l.floorCount).toBe(old.floorCount + l.porticos.length * 2);
+    const blocked = new Set([l.stairs, ...unsafeFloor(l)]);
+    const from = distances(l, l.start, blocked);
+    expect(distances(l, l.start, new Set())[l.stairs]).toBeGreaterThan(0);
+    for (const { a, b, step } of l.porticos) {
+      turn.add(step);
+      expect([old.tile[a], old.tile[b]]).toEqual([TILE_WALL, TILE_WALL]);
+      for (let i = a - step; i <= b + step; i += step) {
+        expect(from[i]).toBeGreaterThan(0);
+        expect(l.tile[i]).toBe(TILE_FLOOR);
+        expect(l.liquid[i]).toBe(0);
+        expect(l.solid.has(i)).toBe(false);
+        expect(l.traps.some((t) => t.i === i)).toBe(false);
+      }
+      const across = (town) => distances(town, a - step, blocked)[b + step];
+      expect(across(l)).toBe((b - a) / step + 2);
+      expect(across(old)).toBeGreaterThan(across(l));
+    }
+  }
+  expect(turn).toEqual(new Set([1, W]));
+});
 
 const empty = () => new Uint8Array(CELL_COUNT);
 
