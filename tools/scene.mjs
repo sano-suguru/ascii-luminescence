@@ -19,6 +19,7 @@
 //   --mobs                         生き物を残す（ふだんは全部消す。生き物も手前の物として数える）
 //   --rev <版>                     前の版（git の版。例 origin/main）でも同じ場所・同じ角度で写し、場所ごとに前（上）と今（下）を並べる
 //                                  （src/ と組み立てを前の版にした一時的な作業場所で。角度は今の版で選んだ物を使うので、前の版に測る描画が無くてもよい）
+//   --resume                       entry の同じ操作を再検証し、撮影済みの PNG を使う
 //   --out <ディレクトリ>           置き場所（既定 tests/out/scene/）
 // しくみ：階ごとに、見る物が一番大きくまとまっている所（__test.find）を選び、見え方ごとに、まわりの岸から角度を試して、
 // 測る描画（__test.measure）で、隠された割合が目安以下で、画面に占める割合が一番大きい角度を選ぶ。
@@ -33,6 +34,9 @@ import { withBrowser, newPage, openTest, advance, frames, measureView, pickView,
 import { testPlaces } from '../src/lib/test-places.ts';
 import { FINAL_DEPTH } from '../src/lib/world.ts';
 import { approach, poseOf, siteOf, stepsOf, walkFrame } from './scene-path.mjs';
+import { replayPage } from './scene-replay.mjs';
+import { testVersion } from './play/record.mjs';
+import { photoRecord } from './scene-record.mjs';
 import { writeSheet } from './sheet.mjs';
 
 const W = 960,
@@ -53,7 +57,7 @@ const VIEWS = ['eye', 'across', 'high'];
 const argv = process.argv.slice(2);
 const usage = (why) => {
   console.log(
-    `${why}\n使い方：pnpm scene find --scene depth=3 --site refuge:grove [--seed 6] [--span 20]\n        pnpm scene entry [--scene all | depth=3,branch=crypt:1,realm=ice,inter=town] [--seed 202] [--from-depth 深さ] [--walk 秒] [--at x,z,x,y,z | --site lamp] [--warm 秒] [--equip blade,bolt] [--steps W:30,R:18,-:6] [--low] [--rev <版>] [--out <ディレクトリ>]\n        pnpm scene <見る物,…> [--scene depth=3,…] [--seed 202] [--views eye,across,high] [--max-hidden 0.2] [--min-cover 0.02] [--hud] [--hands] [--mobs] [--rev <版>] [--out <ディレクトリ>]\n見る物：${Object.entries(
+    `${why}\n使い方：pnpm scene find --scene depth=3 --site refuge:grove [--seed 6] [--span 20]\n        pnpm scene entry [--scene all | depth=3,branch=crypt:1,realm=ice,inter=town] [--seed 202] [--from-depth 深さ] [--walk 秒] [--at x,z,x,y,z | --site lamp] [--warm 秒] [--equip blade,bolt] [--steps W:30,R:18,-:6] [--every 歩数] [--resume] [--low] [--rev <版>] [--out <ディレクトリ>]\n        pnpm scene <見る物,…> [--scene depth=3,…] [--seed 202] [--views eye,across,high] [--max-hidden 0.2] [--min-cover 0.02] [--hud] [--hands] [--mobs] [--rev <版>] [--out <ディレクトリ>]\n見る物：${Object.entries(
       KINDS,
     )
       .map(([k, v]) => `${v.name}（${k}）`)
@@ -74,6 +78,7 @@ const VALUED = new Set([
   '--walk',
   '--at',
   '--steps',
+  '--every',
   '--site',
   '--warm',
   '--equip',
@@ -86,6 +91,8 @@ const opt = (k) => {
 const want = argv.find((a, i) => !a.startsWith('--') && !VALUED.has(argv[i - 1] ?? ''));
 if (!want) usage('見る物を書いてください');
 const entry = want === 'entry' || want === '入口';
+const resume = argv.includes('--resume');
+if (resume && !entry) usage('--resume は entry のみ');
 const find = want === 'find';
 const fromDepth = argv.includes('--from-depth') ? Number(opt('--from-depth')) : undefined;
 if (fromDepth !== undefined && (!Number.isInteger(fromDepth) || fromDepth < 1 || fromDepth >= FINAL_DEPTH || (!entry && !find)))
@@ -110,7 +117,7 @@ const site = opt('--site'),
   at = poseOf(opt('--at')),
   warm = Number(opt('--warm') ?? 2),
   equip = opt('--equip'),
-  steps = stepsOf(opt('--steps'));
+  steps = stepsOf(opt('--steps'), opt('--every'));
 if (!Number.isFinite(warm) || warm < 0 || warm > 60) usage('--warm は0〜60秒');
 if (equip && !/^[a-z]+(:[a-z]+)?,[a-z]+(:[a-z]+)?$/.test(equip)) usage('--equip は左手,右手 の形。例 blade,orb:fire');
 if (site && !/^(landmark|gallery|shop|court|refuge|lamp|path|circle|foe)(:[1-9]\d*|:[a-zA-Z][a-zA-Z0-9]*)?$/.test(site))
@@ -286,8 +293,16 @@ async function search() {
 
 const entryRows = [],
   entryDir = join(outRoot, 'entry');
-async function entries({ browser, base }, suffix) {
+async function entries({ browser, base }, suffix, buildRoot) {
   mkdirSync(entryDir, { recursive: true });
+  const version = resume
+    ? testVersion(
+        ROOT,
+        browser.version(),
+        ['tools/scene.mjs', 'tools/scene-path.mjs', 'tools/scene-record.mjs', 'tools/play/record.mjs'],
+        buildRoot,
+      )
+    : null;
   if (!suffix) {
     for (const { place, p } of selectedPlaces()) {
       const depth = fromDepth ?? (p.realm ? p.depth : undefined);
@@ -362,9 +377,15 @@ async function entries({ browser, base }, suffix) {
       await advance(pg, walk);
       await pg.keyboard.up('KeyW');
     }
-    await frames(pg, 1);
-    await pg.evaluate('document.fonts.ready');
-    const snap = async (tag, from) => {
+    const photo = (index) => {
+      const tag = index ? '-' + String(index).padStart(3, '0') : '';
+      const file = join(entryDir, place.replace(/[:=]/g, '-') + tag + suffix + '.png');
+      const record = resume
+        ? photoRecord(file, { version, place, query, seed, warm, low, walk, equip, at: row.at, site, steps: steps.slice(0, index) })
+        : null;
+      return { tag, file, record };
+    };
+    const snap = async ({ tag, file, record }, from) => {
       const { location, ...state } = await pg.evaluate(() => {
         const { pos, yaw, time, hp, started, cast, projs, paused, dead } = __test.state();
         const { depth, branch, realm, inter, god, seed } = dbg.info();
@@ -395,20 +416,35 @@ async function entries({ browser, base }, suffix) {
         throw Error(`${place}${suffix} は深さ${location.depth}。この版は指定の深さ${fromDepth}で比較できません`);
       if (!state.started || state.god || state.seed !== seed || (!tag && state.place !== place))
         throw new Error(`${place} に入れません（${JSON.stringify(state)}）`);
-      const file = join(entryDir, place.replace(/[:=]/g, '-') + tag + suffix + '.png');
-      await pg.screenshot({ path: file, timeout: 90000 });
-      console.log(place + tag + suffix, state.pos, file);
-      return { ...state, file, ...(tag ? {} : { bootMs: Math.round(ready - start) }), shotMs: Math.round(performance.now() - from) };
+      const witness = record && { state, monsters: await pg.evaluate(() => __test.state().monsters) };
+      if (record?.reuse) record.verify(witness);
+      else {
+        const png = await pg.screenshot({ path: file, timeout: 90000 });
+        if (record && !errs.length) record.save(witness, png);
+      }
+      console.log(place + tag + suffix, state.pos, file, record?.reuse ? '再利用' : '');
+      return {
+        ...state,
+        file,
+        ...(record?.reuse && { reused: true }),
+        ...(tag ? {} : { bootMs: Math.round(ready - start) }),
+        shotMs: Math.round(performance.now() - from),
+      };
     };
-    row['shot' + suffix] = await snap('', ready);
+    const first = photo(0);
+    if (first.record?.reuse) await pg.evaluate(() => __test.advance(__test.step));
+    else await frames(pg, 1);
+    await pg.evaluate('document.fonts.ready');
+    row['shot' + suffix] = await snap(first, ready);
     if (steps.length) {
       const path = (row['path' + suffix] = []);
       let held = [];
       for (const [i, step] of steps.entries()) {
-        const from = performance.now();
-        await walkFrame(pg, held, step);
+        const from = performance.now(),
+          next = photo(i + 1);
+        await walkFrame(pg, held, step, !next.record?.reuse);
         held = step.input;
-        path.push(await snap('-' + String(i + 1).padStart(3, '0'), from));
+        path.push(await snap(next, from));
       }
     }
     await pg.close();
@@ -423,8 +459,8 @@ for (const kind of kinds) {
   for (const f of readdirSync(dir)) if (f.endsWith('.png') || f.endsWith('.json')) rmSync(join(dir, f));
 }
 // 組み立てとブラウザの起動は版ごとに1回。ページとその中の乱数・時計は引き続き撮影ごとに分ける。
-async function run(ctx, suffix) {
-  if (entry) return entries(ctx, suffix);
+async function run(ctx, suffix, root = ROOT) {
+  if (entry) return entries(ctx, suffix, root);
   for (const kind of kinds) {
     if (!suffix) all[kind] = await choose(ctx, kind);
     await shoot(ctx, kind, all[kind], suffix);
@@ -432,7 +468,7 @@ async function run(ctx, suffix) {
 }
 if (find) await search();
 else await withBrowser((ctx) => run(ctx, ''));
-if (rev) await withOld((root) => withBrowser((ctx) => run(ctx, '-old'), { root }));
+if (rev) await withOld((root) => withBrowser((ctx) => run(ctx, '-old', root), { root }));
 
 if (entry) {
   const rect = { x: 0, y: 0, w: W, h: H };
@@ -457,6 +493,11 @@ if (entry) {
   for (let i = 0; i < rows.length; i += 32) {
     const name = i ? 'sheet-' + (i / 32 + 1) + '.png' : 'sheet.png';
     writeSheet(rows.slice(i, i + 32), join(entryDir, name), W / 2, H / 2);
+  }
+  if (steps.length) {
+    const replay = join(entryDir, 'replay.html');
+    writeFileSync(replay, replayPage(entryRows, steps, seed));
+    console.log('連写を開く', replay);
   }
   writeFileSync(
     join(entryDir, 'summary.json'),

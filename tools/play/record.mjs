@@ -9,13 +9,25 @@ function digest(...parts) {
   return h.digest('hex');
 }
 
+function filesIn(root, dir) {
+  return readdirSync(join(root, dir), { recursive: true, withFileTypes: true })
+    .filter((item) => item.isFile())
+    .map((item) => relative(root, join(item.parentPath, item.name)));
+}
+
+// --rev の写真では、操作は今の作業場所、ゲーム本体は前の版で組み立てた物を使う。
+export function testVersion(root, browserVersion, tools, buildRoot = root) {
+  const files = ['tests/lib.mjs', 'tests/fonts.conf', 'pnpm-lock.yaml', ...tools];
+  const byPath = (a, b) => (a === b ? 0 : a < b ? -1 : 1);
+  return digest(
+    [browserVersion, process.version, process.platform, process.arch],
+    contents(root, files.sort(byPath)),
+    contents(buildRoot, filesIn(buildRoot, '.build/test').sort(byPath)),
+  );
+}
+
 export function playVersion(root, browserVersion) {
-  // HEAD が同じでも、組み立て結果や操作を決める処理が変われば前の結果を使えない。
-  const files = ['tools/play.mjs', 'tests/lib.mjs', 'tests/fonts.conf', 'pnpm-lock.yaml'];
-  for (const dir of ['.build/test', 'tools/play'])
-    for (const item of readdirSync(join(root, dir), { recursive: true, withFileTypes: true }))
-      if (item.isFile()) files.push(relative(root, join(item.parentPath, item.name)));
-  return digest([browserVersion, process.version, process.platform, process.arch], contents(root, files.sort()));
+  return testVersion(root, browserVersion, ['tools/play.mjs', ...filesIn(root, 'tools/play')]);
 }
 
 function* contents(dir, files) {

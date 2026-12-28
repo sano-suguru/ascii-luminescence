@@ -13,11 +13,15 @@ const keys = {
   L: 'left',
   R: 'right',
 };
-export function stepsOf(spec) {
+export function stepsOf(spec, every) {
+  if (every != null && spec == null) throw Error('--every には --steps が必要です');
   if (spec == null) return [];
+  const span = Number(every ?? 1800);
+  if (!Number.isInteger(span) || span < 1 || span > 1800) throw Error('--every は撮影の間隔（1〜1800歩）');
   const parts = spec.split(',');
   if (parts.length > 120) throw Error('区間は120個まで');
-  return parts.map((part) => {
+  const result = [];
+  for (const part of parts) {
     const m = /^([A-Za-z+]+|-):(\d+)$/.exec(part);
     if (!m || !(Number(m[2]) >= 1 && Number(m[2]) <= 1800)) throw Error('入力は W:30,Right:20,W+Shift:10,-:5 の形で1〜1800歩ずつ');
     const input =
@@ -28,8 +32,12 @@ export function stepsOf(spec) {
             return keys[k];
           });
     if (new Set(input).size !== input.length) throw Error('同じキーが重複しています');
-    return { input, frames: Number(m[2]) };
-  });
+    for (let n = Number(m[2]); n > 0; n -= span) {
+      if (result.length >= 120) throw Error('連写する区間は合計120個まで。--every の歩数を増やしてください');
+      result.push({ input, frames: Math.min(n, span) });
+    }
+  }
+  return result;
 }
 
 export function poseOf(spec) {
@@ -130,13 +138,17 @@ function faceSite(what, site, w, h, cell, avoid) {
   return best;
 }
 
-export async function walkFrame(pg, previous, step) {
+export async function walkFrame(pg, previous, step, draw = true) {
   const press = (code, method) => (code === 'left' || code === 'right' ? pg.mouse[method]({ button: code }) : pg.keyboard[method](code));
   for (const code of previous) if (!step.input.includes(code)) await press(code, 'up');
   for (const code of step.input) if (!previous.includes(code)) await press(code, 'down');
-  await pg.evaluate((n) => {
-    const game = globalThis.__test;
-    if (n > 1) game.advance((n - 1) * game.step);
-    return game.frames(1);
-  }, step.frames);
+  await pg.evaluate(
+    ([n, draw]) => {
+      const game = globalThis.__test;
+      if (!draw) return game.advance(n * game.step);
+      if (n > 1) game.advance((n - 1) * game.step);
+      return game.frames(1);
+    },
+    [step.frames, draw],
+  );
 }
