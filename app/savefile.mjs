@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import { closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 const SAVE_VERSION = 1;
 const checksum = (data) => createHash('sha256').update(JSON.stringify(data)).digest('hex').slice(0, 16);
@@ -57,6 +58,8 @@ export function writeSave(file, data) {
     closeSync(fd);
   }
   // 控えは、今の物が読める時だけ作り直す（壊れた物で、良い控えをつぶさない）
-  if (readCandidate(file)) copyFileSync(file, `${file}.bak`);
+  const previous = readCandidate(file);
+  // 終了時に周期保存と同じ変更をもう一度受け取っても、一つ前の状態に戻せるようにする。
+  if (previous && !isDeepStrictEqual(previous, data)) copyFileSync(file, `${file}.bak`);
   renameSync(`${file}.new`, file);
 }

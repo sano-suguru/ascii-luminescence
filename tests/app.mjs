@@ -193,10 +193,12 @@ try {
   await click(e.page, '#licBack');
   const snd = saved()?.al_snd;
   await click(e.page, '#setB');
-  await e.page.evaluate(() => {
-    document.querySelector('#intropanel button[data-set="snd"]')?.click();
-    document.getElementById('setBack')?.click();
-    document.getElementById('quitB')?.click();
+  const selected = await e.page.evaluate(() => {
+    document.querySelector('#intropanel button[data-set="snd"]').click();
+    const volume = localStorage.getItem('al_snd');
+    document.getElementById('setBack').click();
+    document.getElementById('quitB').click();
+    return volume;
   });
   const code = await Promise.race([e.gone, nap(20000).then(() => '終わらない')]);
   const { api } = JSON.parse(readFileSync(join(ROOT, 'app/store.json'), 'utf8')),
@@ -204,7 +206,8 @@ try {
     away = urls.filter((u) => !/^"url":"\w+:\/\/(127\.0\.0\.1|localhost)[:/]/.test(u) && !(api && u.startsWith(`"url":"${api}`)));
   ok(!away.length, `6：外へつなごうとした（${[...new Set(away)].slice(0, 5).join(' ')}）`);
   ok(code === 0, `4：［終了］で、きれいに終わらない（${code}）`);
-  ok(saved()?.al_snd !== undefined && saved().al_snd !== snd, `4：閉じる直前に変えた設定が残らない（${snd} → ${saved()?.al_snd}）`);
+  ok(selected !== null && selected !== snd, `4：音量が変わらない（${snd} → ${selected}）`);
+  ok(saved()?.al_snd === selected, `4：閉じる直前に選んだ音量が残らない（選択 ${selected}、保存 ${saved()?.al_snd}）`);
 } catch (e) {
   errs.push(String(e.stack ?? e));
 }
