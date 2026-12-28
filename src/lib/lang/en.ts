@@ -87,6 +87,7 @@ export const EN: Readonly<Record<string, string>> = {
   '同じ印を二つ写すと、伝承が一つ増える。': 'Match two signs to earn one Lore.',
   対になった拓本: 'Matching signs',
   風の旗: 'Wind banner',
+  '火口から蒸気が噴いた。光る割れ目から離れよう。': 'Steam hisses from the vent. Step clear of the glowing cracks.',
   旗はもう鳴りやんだ: 'The banner has fallen silent',
   '輪に転がり込むと、すぐまた転がれる。二本で伝承 +1': 'Roll into the circle to roll again. +1 Lore for both.',
   大広間の二本の旗: 'Both banners in the Great Hall',

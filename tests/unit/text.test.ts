@@ -9,6 +9,7 @@ describe('visW', () => {
     expect(visW('！？')).toBe(4);
     expect(visW('　')).toBe(2);
     expect(visW('←→')).toBe(4);
+    expect(visW('←↑↓→')).toBe(8);
     expect(visW('ᚦᛏ')).toBe(2); // ルーン文字は半角
   });
   it('タグは数えず、文字参照は1文字、<input size="n"> は n マス', () => {

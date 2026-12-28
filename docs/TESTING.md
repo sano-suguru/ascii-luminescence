@@ -28,7 +28,7 @@
 ### 同じ足場と入力で撮る
 
 1. `pnpm scene entry --scene depth=1 --seed 202 --site lamp --steps W:18,W:18,Right:30,R:24,-:6` で、灯籠の手前に立って歩き、振り向き、詠唱して放す。最初の1枚と区間の終わりだけ描く。例えば `--steps W:60,Right:10 --every 2` は2歩ごとと区間の終わりに撮る（合計120区間まで）。`entry/replay.html` で場所・歩数を選び、コマ送り・再生・白黒表示ができる。`--rev` で比較元も撮ると、場所や視点のずれがあるコマにはその旨を表示する。手元・敵・HUDを残す。直接移動は到達可能性の証明には使わない。
-2. `--site` はその階に実在する `landmark`（見せ場）、`gallery`（手すりの向こうの景色）、`flag`（大広間の風の旗。`flag:2`で二本目）、`shop`（地下の町の工房。`shop:book`・`shop:bridge`・`shop:wick`）、`court`（廃墟・砦・水没神殿の中庭）、`refuge`（岸や岩壁から入る寄り道）、`path`（抜け道）、`lamp`（灯籠）、`circle`（転移陣）、`foe`（敵）。`--site foe:2` は2体目。立てる場所の候補を床から選ぶ。狙いが違う場合や版をまたいで再現するときは `summary.json` の `rows[].at` の順に、足元の x,z と見る点の x,y,z を `--at 35,33,35,0.95,37` で指定する。
+2. `--site` はその階に実在する `landmark`（見せ場）、`gallery`（手すりの向こうの景色）、`crater`（火山の火口。`pnpm scene find --scene realm=volcano --from-depth 4 --seed 6 --span 1 --site crater` で噴火前後の再生コマンド）、`flag`（大広間の風の旗。`flag:2`で二本目）、`shop`（地下の町の工房。`shop:book`・`shop:bridge`・`shop:wick`）、`court`（廃墟・砦・水没神殿の中庭）、`refuge`（岸や岩壁から入る寄り道）、`path`（抜け道）、`lamp`（灯籠）、`circle`（転移陣）、`foe`（敵）。`--site foe:2` は2体目。立てる場所の候補を床から選ぶ。狙いが違う場合や版をまたいで再現するときは `summary.json` の `rows[].at` の順に、足元の x,z と見る点の x,y,z を `--at 35,33,35,0.95,37` で指定する。
 3. `--warm 0.5` は最初の撮影まで0.5秒（既定2秒）。`--equip blade,orb:fire` は左手に刃、右手に火の玉。入力は `W A S D Shift Space Left Right Up Down L R` と休止 `-`。L と R は左右のマウスボタン。同時押しは `W+Shift:9`。数は秒の30分の1単位で、隣の区間で同じ入力が続けば押したままになる。
 4. `--rev origin/main` を加えて比べる。今の階から選んだ位置を両版で使う。前の版で立てなければ止まる。目の位置・向き・階がずれた写真は `sameView: false` と記録する。移動中のすべてのフレームを描く時と粒子の残り方が違う場合がある。階をまたぐ実際の進行は `pnpm play --trace` または通常操作で確かめる。
 

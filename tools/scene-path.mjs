@@ -58,6 +58,7 @@ export function siteOf(sites, spec) {
 
 // ランドマークは正面から離れて全景を、灯籠と転移陣は歩いて触れられる所から、通り道は端から向こうを写す。
 export function approach(what, site, w, h, cell, avoid = new Set()) {
+  if (what === 'crater') return faceSite(what, site, w, h, cell, new Set([...avoid, ...site.flood]));
   if (what === 'flag') {
     const target = cell(site.cell);
     for (const from of [site.cell - 2, site.cell + 2]) {
@@ -104,16 +105,19 @@ function faceSite(what, site, w, h, cell, avoid) {
     if (!avoid.has(site.end)) return [end.x, end.z, target.x, 1.3, target.z];
     return;
   }
-  const gallery = what === 'gallery';
+  const gallery = what === 'gallery',
+    crater = what === 'crater';
   const far = what === 'landmark' || what === 'court' || what === 'refuge',
     yaw = site.yaw ?? 0,
-    y = gallery
-      ? 2.06
-      : far
-        ? Math.min(3.5, Math.max(target.tall ? 3 : 1.3, site.height * 0.36))
-        : what === 'foe'
-          ? Math.min(3, site.height * 0.75)
-          : 0.95;
+    y = crater
+      ? 1.62
+      : gallery
+        ? 2.06
+        : far
+          ? Math.min(3.5, Math.max(target.tall ? 3 : 1.3, site.height * 0.36))
+          : what === 'foe'
+            ? Math.min(3, site.height * 0.75)
+            : 0.95;
   let best,
     min = Infinity;
   for (let dz = -7; dz <= 7; dz++)
@@ -127,7 +131,8 @@ function faceSite(what, site, w, h, cell, avoid) {
       if (!stand.floor || stand.lava || stand.thin || stand.fire || stand.tall || stand.door) continue;
       const score = gallery
         ? Math.abs(d - 2) + 0.5 * Math.abs(dx * site.nz - dz * site.nx)
-        : Math.abs(d - (far ? 5 : what === 'foe' ? 3 : 2)) + (far ? 2 * (1 - Math.abs((dx * Math.sin(yaw) + dz * Math.cos(yaw)) / d)) : 0);
+        : Math.abs(d - (crater ? 4 : far ? 5 : what === 'foe' ? 3 : 2)) +
+          (far ? 2 * (1 - Math.abs((dx * Math.sin(yaw) + dz * Math.cos(yaw)) / d)) : 0);
       if (score >= min) continue;
       let clear = true;
       for (let s = 0.25; s < d; s += 0.25) {

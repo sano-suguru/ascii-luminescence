@@ -2,6 +2,7 @@ import { lookup, must, nth } from './array.ts';
 import { sAlarm, sBoom, sBubble, sChime, sFall, sGate, sHiss, sLever, sRumble, sSplash } from './audio.ts';
 import { css } from './color.ts';
 import { burning } from './lanterns.ts';
+import { VENT_WARNING } from './eruptions.ts';
 import { stepCircle } from './circles.ts';
 import { boom } from './combat.ts';
 import type { Trap } from './generate.ts';
@@ -433,6 +434,13 @@ export function updateEvents(dt: number, t: number): void {
         for (const j of [i + 1, i - 1, i + MAP_WIDTH, i - MAP_WIDTH])
           if (j >= 0 && j < CELL_COUNT && nth(blaze.fuel, j) > 0) ignite(j, 0.6, false);
       };
+      if (ev.state === 0 && ev.t <= VENT_WARNING && ev.t + dt > VENT_WARNING) {
+        const [x, z] = cellCenter(ev.src);
+        const d = Math.hypot(x - player.x, z - player.z);
+        if (d < 24) sHiss(x, z, 1.2);
+        if (d < 15 && currentLocation.visibleCellStamps[ev.src] === currentLocation.fovStamp)
+          msg(say('火口から蒸気が噴いた。光る割れ目から離れよう。'));
+      }
       if (ev.state === 0 && ev.t <= 0) {
         ev.state = 1;
         ev.k = 0;

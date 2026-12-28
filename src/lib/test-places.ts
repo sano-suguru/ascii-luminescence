@@ -1,3 +1,4 @@
+import { firstEruption } from './craters.ts';
 import { workshops } from './workshops.ts';
 import { nth } from './array.ts';
 import { galleries, WALL_FACES } from './galleries.ts';
@@ -12,6 +13,7 @@ export function sceneSites(l: Level & LevelExtra, seed: number, journey: Journey
   return {
     landmark: landmarks(l, seed, journey),
     shop: workshops(l, journey.runSeed),
+    crater: (l.erupts ?? []).map(({ src }) => ({ cell: src, at: firstEruption(seed, src), flood: l.erupts.flatMap((e) => e.order) })),
     flag: (l.lanterns?.flags ?? []).map((f) => ({ cell: f.i })),
     gallery: [...galleries(l, seed, region ?? l.stratum.k).values()].flatMap((bay) => {
       if (bay.index !== Math.floor(bay.count / 2)) return [];

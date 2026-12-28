@@ -1,3 +1,4 @@
+import { brimSigns } from './brim.ts';
 import { trades } from './workshops.ts';
 import { burning, lights, lanternStory, marketSigns } from './lanterns.ts';
 import { carvings, rubbingRows, sigil } from './rubbings.ts';
@@ -111,7 +112,7 @@ export function updateStealth(dt: number): void {
   lantern.r += ((stealth.sneak ? 3.4 : 8.2) * (trialOn('dusk') ? 0.6 : 1) - lantern.r) * Math.min(1, dt * 3);
   lantern.k += ((stealth.sneak ? 0.35 : 1) - lantern.k) * Math.min(1, dt * 3);
   const seen = currentLocation.monsters.some((m) => m.noticed && !m.dead && Math.hypot(m.x - player.x, m.z - player.z) < 26);
-  const key = stealth.level + '|' + stealth.sneak + '|' + seen;
+  const key = stealth.level + '|' + stealth.sneak + '|' + seen + (ui.started ? brimSigns() : '');
   stealth.seen = seen;
   if (key !== stealth.hudKey) {
     stealth.hudKey = key;
@@ -129,6 +130,8 @@ export function renderStatus(): void {
     .join(' ');
   let l4 = '';
   if (stealth.seen) l4 += say('<span class="glow" style="color:#ff6a4a">!</span> <span class="lab">見つかっている</span>');
+  const warning = ui.started ? brimSigns() : '';
+  if (warning) l4 += (l4 ? '  ' : '') + '<span style="color:#ffd26c">* ' + say('硫黄') + ' ' + warning + '</span>';
   const light = burning(currentLocation.level.lanterns);
   const place = placeLabel(),
     rubbing = currentLocation.level.rubbing;
