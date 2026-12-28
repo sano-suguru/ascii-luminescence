@@ -9,6 +9,7 @@ import type { Shaft } from './shafts.ts';
 import { nth } from './array.ts';
 import { MAP_WIDTH as W, CELL, EYE, TILE_WALL, TILE_FLOOR, cellCenter } from './world.ts';
 import { landscapeFrame, type Frame, ice, bone, violet, stone, amber, leaf } from './landscape.ts';
+import { branchRelic } from './procession.ts';
 import { relics } from './reliquaries.ts';
 import { hall, pavilion, astrolabe, forge } from './halls.ts';
 import { waterways } from './waterways.ts';
@@ -348,7 +349,13 @@ export function buildScenery(l: Level & LevelExtra, region: string, seed: number
       const [x, z] = cellCenter(site.cell),
         [sx, sz] = cellCenter(l.start);
       ahead = -(x - sx) * sin(l.startYaw) - (z - sz) * cos(l.startYaw);
-      if (ahead > 0) {
+      if (l.stratum.branch) {
+        if (site.yaw === l.startYaw) {
+          const range = Math.hypot(x - sx, z - sz);
+          f.radius = Math.min(f.radius, Math.max(1.9, range * 0.56));
+          f.top = Math.min(f.top, Math.max(3.12, overhead(l, site.cell)), EYE + range * 0.61);
+        }
+      } else if (ahead > 0) {
         const tall =
           site.kind === 'orbit' || site.kind === 'wheel'
             ? 1.94
@@ -362,7 +369,7 @@ export function buildScenery(l: Level & LevelExtra, region: string, seed: number
     }
     if (site.kind === 'sundial') sundial(f);
     else if (region === 'ruins') armillary(f);
-    relics(region, f);
+    if (!site.kind || !branchRelic(f, site.kind)) relics(region, f);
     if (site.kind === 'lotus') lotus(f);
     else if (region === 'cavern') canopy(f);
     if (site.kind === 'keel') keel(f, ahead, overhead(l, site.cell));

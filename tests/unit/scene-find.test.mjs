@@ -48,6 +48,14 @@ it('天井の目印を形で探せる。支道や異界の地形の元になっ�
   expect(findScene(202, { realm: 'ice' }, 'landmark:lotus', 3)).toBeUndefined();
 });
 
+it('墓所の葬列の笛と天秤は入口の階ごとに分けて探せる', () => {
+  const upper = { branch: 'crypt', lvl: 1 },
+    deep = { branch: 'crypt', lvl: 2 };
+  expect(findScene(202, upper, 'landmark:pipes')).toBeDefined();
+  expect(findScene(202, deep, 'landmark:pipes')).toBeUndefined();
+  expect(findScene(202, deep, 'landmark:scales-of-ash')).toBeDefined();
+});
+
 it('洞窟の片岸の森と船着き場を区別する', () => {
   const p = { depth: 3 };
   const spec = findScene(6, p, 'refuge');

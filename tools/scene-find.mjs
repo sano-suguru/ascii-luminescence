@@ -65,7 +65,15 @@ export function searchJourney(seed) {
         placeRunesForLevel();
         l.lanterns = lanternSites(l, 'town', floorSeed);
       }
-      const hit = siteOf(sceneSites(l, floorSeed, { runSeed: seed, depth }, p.branch ?? p.realm ?? p.inter), site);
+      const hit = siteOf(
+        sceneSites(
+          l,
+          floorSeed,
+          { runSeed: seed, depth, branch: p.branch ? { key: p.branch, lvl: p.lvl } : null },
+          p.branch ?? p.realm ?? p.inter,
+        ),
+        site,
+      );
       yield { seed, depth, floorSeed, hit };
     }
   };

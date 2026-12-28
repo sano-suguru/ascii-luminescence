@@ -902,7 +902,7 @@ export function initTestApi(): void {
           ...sceneSites(
             l,
             levelSeed(),
-            { runSeed: adventure.runSeed, depth: currentLocation.depth },
+            { runSeed: adventure.runSeed, depth: currentLocation.depth, branch: currentLocation.branch },
             currentLocation.branch?.key ?? currentLocation.realm?.key ?? currentLocation.inter?.key,
           ),
           lamp: l.lanterns?.stands.map((s) => ({ cell: s.i, light: s.light })) ?? [],

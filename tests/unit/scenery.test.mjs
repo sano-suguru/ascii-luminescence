@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { frameDoors } from '../../src/lib/architecture.ts';
 import { spans, suspensionSpans } from '../../src/lib/bridges.ts';
 import { RUNE_CHARS } from '../../src/lib/glyphs.ts';
-import { firstScene, landmarks, throneCell } from '../../src/lib/landmarks.ts';
+import { branchScene, firstScene, landmarks, throneCell } from '../../src/lib/landmarks.ts';
 import { randAt, withVisualRand } from '../../src/lib/random.ts';
 import { buildScenery, overhead } from '../../src/lib/scenery.ts';
 import { CELL_COUNT, MAP_WIDTH, TILE_FLOOR, blocksWalk } from '../../src/lib/world.ts';
@@ -42,6 +42,19 @@ it.each([
   }
   expect(orders.size).toBe(6);
   expect(randAt()).toBe(state);
+});
+
+it.each(['crypt', 'lair', 'nest', 'snake', 'sunken'])('%s では上の階と下の階で別の目印に出会う。順番は探索ごとに入れ替わる', (region) => {
+  const before = randAt(),
+    orders = new Set();
+  for (let seed = 0; seed < 128; seed++) {
+    const order = [1, 2].map((lvl) => branchScene(region, seed, lvl));
+    expect(order).not.toContain(undefined);
+    expect(new Set(order).size).toBe(2);
+    orders.add(order.join('/'));
+  }
+  expect(orders.size).toBe(2);
+  expect(randAt()).toBe(before);
 });
 
 it('風景の組み立ては全地域で生成・進行の乱数に触れず、通れる場所の上に広さを測って印を置く', async () => {
@@ -104,6 +117,23 @@ it('風景の組み立ては全地域で生成・進行の乱数に触れず、�
     }
     expect(marks, region).toBeGreaterThan(0);
     expect(marks, region).toBeLessThan(42000);
+    if (place.branch) {
+      const walk = { ...journey, branch: place.branch };
+      const named = landmarks(l, seed, walk);
+      expect(named[0].kind).toBe(branchScene(region, journey.runSeed, place.branch.lvl));
+      expect(named.map(geometry)).toEqual(sites.map(geometry));
+      const count = marks;
+      withVisualRand(
+        () => {
+          throw new Error('支道の風景が演出の乱数に依存している');
+        },
+        () => buildScenery(l, region, seed, write, walk),
+      );
+      expect(marks - count).toBeGreaterThan(0);
+      expect(marks - count).toBeLessThan(42000);
+      expect(randAt()).toBe(at);
+    }
+
     expect(l.tile).toEqual(before.tile);
     expect(l.liquid).toEqual(before.liquid);
     expect(l.solid).toEqual(before.solid);
