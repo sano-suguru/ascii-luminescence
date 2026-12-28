@@ -2,7 +2,7 @@ import { lookup, must, nth } from './array.ts';
 import { guardedNow, placeChosen, takeRune, vaultArea, healed } from './altars.ts';
 import { sChime, sChoose, sHeal, sPickup, sRumble } from './audio.ts';
 import { workshops, trades } from './workshops.ts';
-import { lights, chooseLight, lanternStory, marketSigns } from './lanterns.ts';
+import { lights, ringFlag, chooseLight, lanternStory, marketSigns } from './lanterns.ts';
 import { css } from './color.ts';
 import { damageMonster, hurtPlayer } from './combat.ts';
 import { MONSTER_TYPES } from './creatures.ts';
@@ -178,6 +178,26 @@ function takeLight(): void {
       for (const s of marketSigns(adventure.runSeed, adventure.runState.layout)) msg(s);
     }
   }
+  if (lamps.flags)
+    for (const flag of lamps.flags) {
+      if (flag.lit) continue;
+      const [x, z] = cellCenter(flag.i);
+      const d = Math.hypot(player.x - x, player.z - z);
+      if (d < 1.43 && player.roll) {
+        const count = ringFlag(lamps, flag.i);
+        if (!count) continue;
+        player.rollCd = 0;
+        sChime(x, z, count === 2 ? 0.92 : 0.62);
+        msg(
+          count === 2
+            ? say('二本の旗が鳴り、空の客席から拍手が湧いた。伝承 +1')
+            : say('風の旗が鳴った。すぐにもう一度転がれる。あと一本。'),
+        );
+      } else if (!lamps.read && d < 13 && currentLocation.visibleCellStamps[flag.i] === currentLocation.fovStamp) {
+        lamps.read = true;
+        msg(say('旗の輪へ転がり込むと、すぐまた転がれる。二本で伝承 +1'));
+      }
+    }
   if (lamps.chosen) return;
   for (const { i } of lamps.stands) {
     const [x, z] = cellCenter(i),

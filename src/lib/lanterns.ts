@@ -26,7 +26,9 @@ export const lights = {
 } as const;
 export type Light = keyof typeof lights;
 export type Stand = { i: number; light: Light };
+export type WindFlag = { i: number; lit: boolean };
 export interface Lanterns {
+  flags?: WindFlag[];
   stands: Stand[];
   region: string;
   chosen?: Light;
@@ -155,11 +157,69 @@ export function lanternSites(l: Level & LevelExtra, region: string, seed: number
   }
   if (!stands.length) return;
   const lamps: Lanterns = { stands, region, spent: false };
+  if (region === 'bigroom') {
+    const flags = windFlags(l, seed, start, occupied, stands, points);
+    if (flags.length) lamps.flags = flags;
+  }
   if (region === 'town' || region === 'oracle') {
     const sign = guidepost(l, start, region === 'town');
     if (sign !== undefined) lamps.sign = sign;
   }
   return lamps;
+}
+
+// 二本の吹き流しは大広間の対角に。どちらの脇廊からも、柱の間を抜けて一回の回避で届く余白を残す。
+function windFlags(
+  l: Level,
+  seed: number,
+  start: Int16Array,
+  occupied: Set<number | undefined>,
+  stands: readonly Stand[],
+  landmarks: number[],
+): WindFlag[] {
+  const r = nth(l.rooms, 1);
+  const rnd = keyedRand('wind flags', seed);
+  const direction = rnd() < 0.5 ? 1 : -1;
+  const free = (i: number) =>
+    nth(start, i) >= 0 &&
+    l.roomOf[i] === 1 &&
+    !l.liquid[i] &&
+    !l.bridge[i] &&
+    !l.thin[i] &&
+    !l.fixCell.has(i) &&
+    !l.decoCell.has(i) &&
+    !occupied.has(i);
+  const flags: WindFlag[] = [];
+  for (const end of [-1, 1]) {
+    const x0 = r.cx + end * (0.21 + rnd() * 0.11) * r.w;
+    const z0 = r.cy + end * direction * (2 + rnd() * 3);
+    let at,
+      best = Infinity;
+    for (const i of r.cells) {
+      const x = i % W,
+        z = Math.floor(i / W);
+      if ((x - r.cx) * end < 4 || (z - r.cy) * end * direction < 1 || Math.abs(z - r.cy) > 7) continue;
+      const score = Math.abs(x - x0) + 1.35 * Math.abs(z - z0);
+      if (score >= best || (x - r.x - 5) % 6 === 0 || stands.some((s) => near(s.i, i) < 4) || landmarks.some((c) => near(c, i) < 3))
+        continue;
+      if (![i - 2, i - 1, i, i + 1, i + 2, i - W, i + W].every(free)) continue;
+      best = score;
+      at = i;
+    }
+    if (at === undefined) return [];
+    flags.push({ i: at, lit: false });
+  }
+  return flags;
+}
+
+export function ringFlag(lamps: Lanterns, i: number): 0 | 1 | 2 {
+  const flags = lamps.flags;
+  if (!flags) return 0;
+  const flag = flags.find((f) => f.i === i);
+  if (!flag || flag.lit) return 0;
+  flag.lit = true;
+  lamps.read = true;
+  return flags.every((f) => f.lit) ? 2 : 1;
 }
 
 // 祭壇の中心は固体。立てる側を選ぶ。神殿のない町なら店、次いで泉の広場へ。
@@ -227,6 +287,7 @@ export function isLanterns(x: unknown): x is Lanterns {
   const { region, stands, spent } = x,
     chosen = 'chosen' in x ? x.chosen : undefined,
     sign = 'sign' in x ? x.sign : undefined,
+    flags = 'flags' in x ? x.flags : undefined,
     heard = 'heard' in x ? x.heard : undefined;
   return (
     typeof region === 'string' &&
@@ -237,6 +298,15 @@ export function isLanterns(x: unknown): x is Lanterns {
     stands.every(
       (s) => s && Number.isInteger(s.i) && s.i >= 0 && s.i < CELL_COUNT && typeof s.light === 'string' && Object.hasOwn(lights, s.light),
     ) &&
+    (flags === undefined ||
+      (region === 'bigroom' &&
+        Array.isArray(flags) &&
+        flags.length === 2 &&
+        flags.every(
+          (f) =>
+            f && Number.isInteger(f.i) && f.i >= 0 && f.i < CELL_COUNT && typeof f.lit === 'boolean' && !stands.some((s) => s.i === f.i),
+        ) &&
+        flags[0].i !== flags[1].i)) &&
     (chosen === undefined || stands.some((s) => s.light === chosen)) &&
     (!('read' in x) || typeof x.read === 'boolean') &&
     (sign === undefined || (typeof sign === 'number' && Number.isInteger(sign) && sign >= 0 && sign < CELL_COUNT)) &&

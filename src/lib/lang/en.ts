@@ -86,6 +86,13 @@ export const EN: Readonly<Record<string, string>> = {
   刻印の拓本: 'Rubbings',
   '同じ印を二つ写すと、伝承が一つ増える。': 'Match two signs to earn one Lore.',
   対になった拓本: 'Matching signs',
+  風の旗: 'Wind banner',
+  旗はもう鳴りやんだ: 'The banner has fallen silent',
+  '輪に転がり込むと、すぐまた転がれる。二本で伝承 +1': 'Roll into the circle to roll again. +1 Lore for both.',
+  大広間の二本の旗: 'Both banners in the Great Hall',
+  '二本の旗が鳴り、空の客席から拍手が湧いた。伝承 +1': 'Both banners ring out. Applause rises from the empty seats. +1 Lore',
+  '風の旗が鳴った。すぐにもう一度転がれる。あと一本。': 'A banner rings out. You can roll again. One to go.',
+  '旗の輪へ転がり込むと、すぐまた転がれる。二本で伝承 +1': 'Roll into a banner’s circle to roll again right away. +1 Lore for both.',
   '{0}の拓本を年代記に挟んだ。': 'Rubbing added to the chronicle. {0}',
   '印がつながった。伝承 +1': 'A match! Lore +1',
   // 旅の灯籠

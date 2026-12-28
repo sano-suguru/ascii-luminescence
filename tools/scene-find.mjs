@@ -59,11 +59,12 @@ export function searchJourney(seed) {
       const { l, floorSeed, shape } = p.branch || p.inter || p.realm ? floor(seed, p, depth) : normal(depth);
       // 洞窟の天井は壁面を組み立てる時に高くなる。目印の選び方にはその高さが要る。
       if (['landmark', 'gallery'].includes(site.split(':')[0])) shape();
-      // 町の工房は灯籠や看板のある間口を使わない。実際に入る時と同じ順で決める。
-      if (p.inter === 'town' && site.split(':')[0] === 'shop') {
+      // 工房や旗は、実際に入る時と同じ順で灯籠や看板の位置が決まってから探す。
+      const kind = site.split(':')[0];
+      if ((p.inter === 'town' && kind === 'shop') || (p.inter === 'bigroom' && kind === 'flag')) {
         currentLocation.level = l;
         placeRunesForLevel();
-        l.lanterns = lanternSites(l, 'town', floorSeed);
+        l.lanterns = lanternSites(l, p.inter, floorSeed);
       }
       const hit = siteOf(
         sceneSites(

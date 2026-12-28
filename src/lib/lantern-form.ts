@@ -1,5 +1,7 @@
 import { drawWorkshops } from './workshop-art.ts';
-import { burning, lights, trail } from './lanterns.ts';
+import { flashK } from './calm.ts';
+import { bone, ice, amber } from './landscape.ts';
+import { burning, lights, trail, type WindFlag } from './lanterns.ts';
 import { glyphIndex } from './glyphs.ts';
 import { addDynamicGlyph } from './particles.ts';
 import { currentLocation, player, ui } from './state.ts';
@@ -58,12 +60,52 @@ function drawTrail(t: number): void {
   }
 }
 
+// 使った旗には閉じた輪、まだ鳴らせる旗には風が走る二つの弧。
+function drawRing(flag: WindFlag, index: number, t: number): void {
+  const { i, lit } = flag;
+  if (currentLocation.visibleCellStamps[i] !== currentLocation.fovStamp) return;
+  const [x, z] = cellCenter(i);
+  const d = Math.hypot(player.x - x, player.z - z);
+  if (d >= 32) return;
+  const intensity = (1 - sstep(23, 32, d)) * (lit ? 0.48 : 1);
+  const [r, g, b] = lit ? bone : index ? ice : amber;
+  const n = lit ? 18 : 30;
+  for (let k = 0; k < n; k++) {
+    const a = (k * 2 * PI) / n;
+    const edge = k % 15;
+    if (!lit && edge >= 13) continue;
+    const h = lit ? 0.09 : 0.12 + flashK() * 0.06 * sin(2 * a - t * 2.5);
+    const glow = intensity * (lit ? 1 : 1.85 + flashK() * 0.6 * cos(a * 2 - t * 2.5));
+    addDynamicGlyph(
+      x + cos(a) * 1.36,
+      h,
+      z + sin(a) * 1.36,
+      glyphIndex(lit ? 'o' : edge === 0 ? '*' : '~'),
+      lit ? 0.17 : 0.26,
+      glow * r,
+      glow * g,
+      glow * b,
+      0,
+      0,
+    );
+  }
+  if (!lit)
+    for (const s of [-1, 1]) {
+      for (let j = 0; j < 4; j++) {
+        const a = t * 1.3 + j * 1.35;
+        const glow = (1 - j * 0.19) * intensity * 1.86;
+        addDynamicGlyph(x + s * 0.41, 0.19 + j * 0.22, z + sin(a) * 0.08, glyphIndex('^'), 0.23, glow * r, glow * g, glow * b, 0, 0);
+      }
+    }
+}
+
 // 文字は柱と屋根を一周させ、背を向けて渡った後でも同じ姿に見せる。
 export function drawLanterns(t: number): void {
   if (!ui.started) return;
   if (currentLocation.level?.stratum?.k === 'town') drawWorkshops(t);
   const lamps = currentLocation.level?.lanterns;
   if (!lamps) return;
+  lamps.flags?.forEach((flag, index) => drawRing(flag, index, t));
   if (lamps.region === 'town' || lamps.region === 'oracle') drawTrail(t);
   for (const { i, light } of lamps.stands) {
     const [x, z] = cellCenter(i),

@@ -55,6 +55,12 @@ export function runLore(victory: boolean): LoreResult {
   add(say('初めて出会った忘れられた獣'), say`${nbe}体`, nbe * 4);
   const pairs = matched(adventure.runState.rubbings ?? []);
   add(say('対になった拓本'), String(pairs), pairs);
+  if (
+    Object.values(adventure.runState.lanterns ?? {}).some(
+      (l) => l.region === 'bigroom' && l.flags?.length === 2 && l.flags.every((f) => f.lit),
+    )
+  )
+    add(say('大広間の二本の旗'), '2', 1);
   const base = parts.reduce((a, p) => a + p[2], 0),
     mult = 1 + 0.25 * adventure.runTrials.length;
   return { parts, base, mult, total: Math.round(base * mult) };

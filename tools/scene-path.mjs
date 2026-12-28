@@ -58,6 +58,15 @@ export function siteOf(sites, spec) {
 
 // ランドマークは正面から離れて全景を、灯籠と転移陣は歩いて触れられる所から、通り道は端から向こうを写す。
 export function approach(what, site, w, h, cell, avoid = new Set()) {
+  if (what === 'flag') {
+    const target = cell(site.cell);
+    for (const from of [site.cell - 2, site.cell + 2]) {
+      if (from < 0 || from >= w * h || Math.floor(from / w) !== Math.floor(site.cell / w) || avoid.has(from)) continue;
+      const at = cell(from);
+      if (at?.floor && !at.fire && !at.lava && !at.tall && !at.door && !at.thin) return [at.x, at.z, target.x, 1.72, target.z];
+    }
+    return;
+  }
   if (what === 'shop') {
     const target = cell(site.cell),
       stand = cell(site.street),

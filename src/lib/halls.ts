@@ -278,6 +278,39 @@ function marketLights(l: Level, seed: number, put: Inscribe, shafts: Shaft[]): v
   }
 }
 
+// 風をはらんだ二枚の裾を巻き上げ、床の輪と同じ結び目を空中にも置く。
+// 矢や頭の通る高さに糸を垂らさない。
+export function windBanner({ mark, haze, variant }: Frame): void {
+  const dye = variant ? ice : amber;
+  for (const s of [-1, 1]) {
+    for (let k = 0; k < 19; k++) {
+      const t = k / 18;
+      const u = s * (0.3 + 1.93 * t),
+        y = 3.05 + 1.4 * t * t + 0.5 * sin(PI * t),
+        v = sin(PI * t) * 0.26;
+      mark(u, y, v, k % 3 ? '=' : '+', 0.24, k % 3 ? dye : bone, 1.42);
+      // 風下ほど細い房にほどける。
+      for (let j = 1; j <= 6; j++) {
+        const h = j / 6;
+        if ((k > 15 - 2 * h && j % 2) || (k < 2 && j > 2)) continue;
+        const x = u + s * 0.44 * h * h;
+        const z = v + h * 0.84 + sin(PI * h * 1.5 + t * 4) * 0.14;
+        mark(x, y + j * 0.165, z, j === 6 ? '~' : (j + k) % 4 ? ':' : 'x', 0.19, j === 6 ? bone : dye, j === 6 ? 1.23 : 0.71);
+      }
+    }
+    for (let k = 0; k < 20; k++) {
+      const t = k / 19;
+      mark(s * (2.2 + 0.26 * sin(t * PI)), 4.46 + t * 4.9, 0, k % 6 ? '|' : 'o', 0.32, k % 6 ? stone : bone, 0.88);
+    }
+  }
+  for (let k = 0; k < 22; k++) {
+    const a = (k * PI) / 11;
+    mark(0.46 * cos(a), 3.17 + 0.46 * sin(a), -0.1, k % 3 ? 'o' : '*', 0.185, dye, 1.57);
+  }
+  for (let k = 0; k <= variant; k++) mark((k - variant * 0.5) * 0.31, 3.16, -0.14, 'ᛊ', 0.32, bone, 2.32);
+  haze(0, 3.15, 0, 3.3, 5.8, dye, 0.06);
+}
+
 export function hall(l: Level, town: boolean, seed: number, put: Inscribe, shafts: Shaft[]): void {
   if (town) {
     streets(l, seed, put, shafts);
