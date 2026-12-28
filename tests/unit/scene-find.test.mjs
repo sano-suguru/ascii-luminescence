@@ -13,6 +13,14 @@ it('同じ被写体を名前と順番で選ぶ。存在しない種類を隣の�
   for (const name of ['lamp:0', 'foe:3', 'court:loom', 'path', 'toString']) expect(siteOf(sites, name)).toBeUndefined();
 });
 
+it('吊り下げる目印の高さは、仮の平天井ではなく丸天井を組み立てた時と一致する', () => {
+  const search = searchJourney(47081);
+  const top = [...search({ depth: 11 }, 'landmark')][0].hit;
+  expect(top.cell).toBe(880);
+  expect(top.height).toBeCloseTo(7.9241, 4);
+  expect([...search({ depth: 11 }, 'landmark:1')][0].hit).toEqual(top);
+});
+
 it('支道はその探索の入口の深さを使い、入り直しても同じ場所を返す', () => {
   const p = testPlaces().find((p) => p.branch === 'sunken' && p.lvl === 2);
   const hits = new Set();

@@ -1,4 +1,5 @@
 // 描画前の地形で候補を絞る。生き物や灯籠の最終配置は、実際に階に入ってから確認する。
+import { archCeiling, caveField } from '../src/lib/cave-field.ts';
 import { generate, interAt, levelSeed } from '../src/lib/levels.ts';
 import { adventure, currentLocation } from '../src/lib/state.ts';
 import { branchAtDepth } from '../src/lib/strata.ts';
@@ -15,7 +16,18 @@ function floor(seed, { branch, inter, lvl, realm }, depth) {
     realm: realm ? { key: realm, ret: depth + 1 } : null,
   });
   const floorSeed = levelSeed();
-  return { l: generate(floorSeed, depth), floorSeed };
+  const l = generate(floorSeed, depth);
+  let shaped = false;
+  return {
+    floorSeed,
+    l,
+    shape() {
+      if (shaped) return;
+      if (!branch && !realm && !inter && depth === FINAL_DEPTH) l.finalVault = true;
+      for (const room of l.rooms) if (room.cave && !room.noShell) archCeiling(l, room, caveField(room));
+      shaped = true;
+    },
+  };
 }
 
 // 同じ探索で支道の入口と3種類の門を探す時は、本道を作り直さない。次のシードには持ち越さない。
@@ -42,7 +54,9 @@ export function searchJourney(seed) {
   return function* search(p, site, fromDepth) {
     for (const depth of depths(p, fromDepth)) {
       if (depth === undefined) throw Error('深さが決まりません');
-      const { l, floorSeed } = p.branch || p.inter || p.realm ? floor(seed, p, depth) : normal(depth);
+      const { l, floorSeed, shape } = p.branch || p.inter || p.realm ? floor(seed, p, depth) : normal(depth);
+      // 洞窟の天井は壁面を組み立てる時に高くなる。目印の選び方にはその高さが要る。
+      if (site.split(':')[0] === 'landmark') shape();
       const hit = siteOf(sceneSites(l, floorSeed), site);
       yield { seed, depth, floorSeed, hit };
     }
