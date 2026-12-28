@@ -49,7 +49,8 @@
 
 1. `node tools/case-diff.mjs` で指紋の元データを比較し、演出とゲーム進行の差を切り分ける。迷宮生成を変えたら、同じ条件でブラウザの `__test.gen` と Node の結果も照合する。
 2. 意図した差だけなら `node tools/case-diff.mjs --update` で更新する。競合時は main を基準に比較し直す。
-3. 画像は `tests/out/visual/` の差分と変更前後の原寸を確認する。意図した差だけなら `node tests/visual.mjs --update` で基準画像を更新し、コードと分けてコミットする。Playwright 更新時も同様。
+3. `node tests/visual.mjs --only maze,cavern --sheet` は指定した場面を一回の組み立てで比較する。`*.compare.png` は左から基準・今回・差分を原寸で並べたもの。全件は `--only` を省く。
+4. 画像は `tests/out/visual/` の差分と変更前後の原寸を確認する。意図した差だけなら `node tests/visual.mjs --only maze,cavern --update` のように対象を指定して基準画像を更新し、コードと分けてコミットする。Playwright 更新時も同様。
 
 ## 通しプレイの特定の歩を見る
 
