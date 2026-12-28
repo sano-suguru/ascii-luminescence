@@ -1,9 +1,8 @@
 import { basename } from 'node:path';
 
 // 画像は開いた場所の一組だけ読む。30階を連写した時に、全ての原寸画像を先に展開しない。
-function playback() {
+function playback({ clips, frames, seed }) {
   const get = (id) => globalThis.document.getElementById(id);
-  const { clips, frames, seed } = JSON.parse(get('data').textContent);
   const place = get('place'),
     progress = get('progress'),
     play = get('play');
@@ -22,8 +21,9 @@ function playback() {
       const box = get(id);
       box.hidden = !s;
       if (!s) return;
-      box.querySelector('img').src = s.src;
-      box.querySelector('a').href = s.src;
+      const url = './' + encodeURIComponent(s.src);
+      box.querySelector('img').src = url;
+      box.querySelector('a').href = url;
       box.querySelector('span').textContent = state(s);
     };
     progress.value = String(index);
@@ -64,8 +64,12 @@ export function replayPage(rows, steps, seed) {
     frames.push(frames.at(-1) + step.frames);
     labels.push(step.input.join('+') || '休止');
   }
-  const frame = (s, i) =>
-    s && { src: encodeURIComponent(basename(s.file)), place: s.place, pos: s.pos, hp: s.hp, input: labels[i], same: s.sameView };
+  const frame = (s, i) => {
+    if (!s) return;
+    const src = basename(s.file);
+    if (!/^[\w-]+\.png$/.test(src)) throw Error('連写のファイル名が不正です');
+    return { src, place: s.place, pos: s.pos, hp: s.hp, input: labels[i], same: s.sameView };
+  };
   const clips = rows.map((row) => {
     const previous = [row['shot-old'], ...(row['path-old'] ?? [])];
     const images = [row.shot, ...row.path].map((s, i) => ({ before: frame(previous[i], i), after: frame(s, i) }));
@@ -92,5 +96,5 @@ figcaption{color:#f2c890}figure span{color:#eee;margin-left:1em}#comparison{colo
 </div>
 <nav><button id="prev">前</button><button id="play">再生</button><button id="next">次</button><input type="range" min="0" id="progress" aria-label="コマ送り"></nav>
 <p>写真を選ぶと原寸で開きます。表示秒数は最初の一枚から進めたゲーム内時間です。再生速度は描画性能の測定に使えません。</p>
-<script type="application/json" id="data">${json}</script><script>(${playback.toString()})()</script></html>`;
+<script>(${playback.toString()})(${json})</script></html>`;
 }

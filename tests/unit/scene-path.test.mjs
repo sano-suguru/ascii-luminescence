@@ -38,11 +38,14 @@ it('連写を相対パスだけで再生する。比較元と視点のずれも�
   const html = replayPage([{ place: '</script>', shot, 'shot-old': old, path: [shot], 'path-old': [old] }], stepsOf('W:13'), 6);
   expect(html).not.toContain('/private/test');
   expect(html).not.toContain('"</script>"');
-  const data = JSON.parse(html.match(/id="data">([^<]+)<\/script>/)[1]);
+  const data = JSON.parse(html.match(/\)\((\{[^<]+\})\)<\/script>/)[1]);
   expect(data.frames).toEqual([0, 13]);
   expect(data.clips[0].images[1].before.src).toBe('a-old.png');
   expect(data.clips[0].images[1].after.same).toBe(false);
   expect(data.clips[0].images[1].after.input).toBe('KeyW');
+  for (const file of ['scheme:abc.png', 'x.png#link', 'x%2Fy.png', 'page.html']) {
+    expect(() => replayPage([{ shot: { ...shot, file }, path: [] }], [], 6)).toThrow('連写のファイル名');
+  }
 });
 
 it('続けるキーを押し直さず、撮影する1歩も区間に含める', async () => {
