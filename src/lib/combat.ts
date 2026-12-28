@@ -1,3 +1,4 @@
+import { pillarFace } from './occlusion.ts';
 import { meleeReach, MELEE_TELL, LUNGE_REACH } from './moves.ts';
 import { burning, spendLight } from './lanterns.ts';
 import { lookup, must, nth } from './array.ts';
@@ -1169,16 +1170,19 @@ export function fireBeam(h: Side, dirIn: V3 | null, orgIn: readonly number[] | n
         ny = y + d[1] * 0.25,
         nz = z + d[2] * 0.25;
       left -= 0.25;
+      const ci = Math.floor(nz / CELL) * MAP_WIDTH + Math.floor(nx / CELL),
+        column = pillarFace(ci, x, y, z, nx, ny, nz);
       let hitM = null;
-      for (const m of currentLocation.monsters) {
-        if (!hittable(m) || hitSet.has(m)) continue;
-        if (m.ty.habitat === 'deep' && (m.rise || 0) < 0.3) continue;
-        const cy = m.y + (m.ty.flier ? 0 : 0.6 * m.ty.scale);
-        if (Math.hypot(m.x - nx, cy - ny, m.z - nz) < 0.57 + 0.35 * m.ty.scale) {
-          hitM = m;
-          break;
+      if (!column)
+        for (const m of currentLocation.monsters) {
+          if (!hittable(m) || hitSet.has(m)) continue;
+          if (m.ty.habitat === 'deep' && (m.rise || 0) < 0.3) continue;
+          const cy = m.y + (m.ty.flier ? 0 : 0.6 * m.ty.scale);
+          if (Math.hypot(m.x - nx, cy - ny, m.z - nz) < 0.57 + 0.35 * m.ty.scale) {
+            hitM = m;
+            break;
+          }
         }
-      }
       if (hitM) {
         seg.push([nx, ny, nz]);
         hitSet.add(hitM);
@@ -1190,17 +1194,17 @@ export function fireBeam(h: Side, dirIn: V3 | null, orgIn: readonly number[] | n
         );
         break;
       }
-      const ci = Math.floor(nz / CELL) * MAP_WIDTH + Math.floor(nx / CELL),
-        wall =
-          nx < 0 ||
-          nz < 0 ||
-          nx >= MAP_WIDTH * CELL ||
-          nz >= MAP_HEIGHT * CELL ||
-          currentLevel().tile[ci] === TILE_WALL ||
-          currentLevel().tile[ci] === TILE_CRYSTAL ||
-          doorBlock(ci) ||
-          ny < 0.02 ||
-          ny > (currentLevel().ceil[ci] ?? NaN);
+      const wall =
+        !!column ||
+        nx < 0 ||
+        nz < 0 ||
+        nx >= MAP_WIDTH * CELL ||
+        nz >= MAP_HEIGHT * CELL ||
+        currentLevel().tile[ci] === TILE_WALL ||
+        currentLevel().tile[ci] === TILE_CRYSTAL ||
+        doorBlock(ci) ||
+        ny < 0.02 ||
+        ny > (currentLevel().ceil[ci] ?? NaN);
       if (wall) {
         seg.push([x, y, z]);
         if (clock.gameTimeSeconds - fight.beamIgT >= 0.5) {
@@ -1209,7 +1213,7 @@ export function fireBeam(h: Side, dirIn: V3 | null, orgIn: readonly number[] | n
         }
         if (bounces <= 0) break;
         bounces--;
-        const r = reflectDir(x, y, z, d);
+        const r = reflectDir(x, y, z, d, column);
         d = r;
         continue;
       }

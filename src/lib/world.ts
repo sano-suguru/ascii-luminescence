@@ -13,6 +13,8 @@ export const TILE_WALL = 0,
   TILE_PILLAR = 2,
   TILE_CHASM = 3,
   TILE_CRYSTAL = 4;
+export const PILLAR_RADIUS = 0.48;
+export const pillarHeight = (ceiling: number, vault: boolean): number => (vault && ceiling >= 5 ? 4.4 : ceiling);
 export const MAX_STATIC_LIGHTS = 96,
   MAX_DYNAMIC_LIGHTS = 6;
 /** 一度に描く影の数の上限：灯りと体の部分の組 MAX_BODY_SHADOWS・足もとの影 MAX_FOOT_SHADOWS（頂点シェーダーに渡せる値の数は、少ない端末で 256 個） */

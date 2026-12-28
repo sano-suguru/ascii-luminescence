@@ -1166,6 +1166,7 @@ export const EN: Readonly<Record<string, string>> = {
   '{0}の地の底に、ひとつの灯りがともった。': 'Deep under the land of {0}, a single lamp is burning.',
   // ルーン
   '{0}が {1} つ増える': '{Cap 0}: {1} more',
+  '敵を {0} 体と壁か柱を一度貫く': 'Pierces {0} more and one wall or pillar',
   '敵を {0} 体貫く': 'Pierces {0} more',
   '壁で {0} 回跳ねる': 'Bounces off walls {0} more',
   '飛びながら敵の方へ曲がる（{0}度）': 'Curves toward enemies in flight ({0}°)',

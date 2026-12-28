@@ -5,6 +5,7 @@ import { hittable, losClear } from './aim.ts';
 import { sHowl, sBubble, sChime, sRumble, sSplash } from './audio.ts';
 import { buildForm } from './bodies/build.ts';
 import { css } from './color.ts';
+import { shotPillar } from './occlusion.ts';
 import { canIdentify } from './cover.ts';
 import { LORD_HP, type MonsterType, MSTAT, MONSTER_TYPES } from './creatures.ts';
 import type { Spawn } from './generate.ts';
@@ -610,7 +611,11 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
     dzp = player.z - m.z,
     dp = Math.hypot(dxp, dzp);
   const cell = m.cz * MAP_WIDTH + m.cx;
-  const inView = currentLocation.visibleCellStamps[cell] === currentLocation.fovStamp && dp < 28;
+  // 柱の脇からマスの端だけが見えても、その陰の相手の名前や予兆はまだ出さない。
+  const inView =
+    currentLocation.visibleCellStamps[cell] === currentLocation.fovStamp &&
+    dp < 28 &&
+    !shotPillar(player.x, player.eye, player.z, m.x, (m.y ?? 0) + (ty.flier ? 0 : 0.6 * ty.scale), m.z);
   if (m.down !== undefined) {
     downStep(m, dt, inView);
     return;

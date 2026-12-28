@@ -130,6 +130,6 @@ describe('指紋', () => {
       lines.filter((l) => /"stored":\[\[/.test(l)).length > 100,
     ]).toEqual([800, 17, true, true]);
     caseOut('ui', all);
-    expect([fnv(all), all.length]).toEqual(['dab7e308', 996524]);
+    expect([fnv(all), all.length]).toEqual(['35995ac2', 996538]);
   });
 });

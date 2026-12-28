@@ -43,7 +43,7 @@ export const pct = (v: number): number => Math.round((v - 1) * 100);
 /** 特性の説明（段 lv、増える物の名前 what） */
 export const TRAIT_DESCRIPTIONS: Record<TraitKey, (lv: TraitLv, what?: string) => string> = {
   count: (lv, what) => say`${what}が ${TRAIT_VALUES.count[lv]} つ増える`,
-  pierce: (lv) => say`敵を ${TRAIT_VALUES.pierce[lv]} 体貫く`,
+  pierce: (lv) => (lv === 5 ? say`敵を ${TRAIT_VALUES.pierce[lv]} 体と壁か柱を一度貫く` : say`敵を ${TRAIT_VALUES.pierce[lv]} 体貫く`),
   bounce: (lv) => say`壁で ${TRAIT_VALUES.bounce[lv]} 回跳ねる`,
   homing: (lv) => say`飛びながら敵の方へ曲がる（${TRAIT_VALUES.homing[lv]}度）`,
   range: (lv) => say`${pct(TRAIT_VALUES.range[lv])}% 遠くまで飛ぶ`,

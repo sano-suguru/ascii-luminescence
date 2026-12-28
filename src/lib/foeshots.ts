@@ -1,5 +1,6 @@
 import { must, nth } from './array.ts';
 import { aimOrigin, doorBlock, hittable, losClear } from './aim.ts';
+import { shotPillar } from './occlusion.ts';
 import { rockAt } from './camera.ts';
 import { sOut, sTone, sndReady } from './audio.ts';
 import { canIdentify } from './cover.ts';
@@ -218,11 +219,19 @@ export function updateFoeShots(dt: number): void {
   if (!fight.foeShots.length) return;
   const keep: FoeShot[] = [];
   for (const s of fight.foeShots) {
+    const x0 = s.x,
+      y0 = s.y,
+      z0 = s.z;
     s.t += dt;
     s.x += s.vx * dt;
     s.y += s.vy * dt;
     s.z += s.vz * dt;
-    if (s.t > SHOT_LIFE || rockAt(s.x, s.y, s.z) || doorBlock(Math.floor(s.z / CELL) * MAP_WIDTH + Math.floor(s.x / CELL))) {
+    if (
+      s.t > SHOT_LIFE ||
+      rockAt(s.x, s.y, s.z) ||
+      shotPillar(x0, y0, z0, s.x, s.y, s.z) ||
+      doorBlock(Math.floor(s.z / CELL) * MAP_WIDTH + Math.floor(s.x / CELL))
+    ) {
       for (let q = 0; q < 6; q++) {
         const a = visualRandom() * 6.28;
         spawn(

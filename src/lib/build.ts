@@ -53,6 +53,8 @@ import {
   TILE_CHASM,
   TILE_FLOOR,
   TILE_PILLAR,
+  PILLAR_RADIUS,
+  pillarHeight,
   TILE_WALL,
   TILE_CRYSTAL,
   VAULT_WALL_H,
@@ -2932,7 +2934,7 @@ export function buildWorld(): void {
       z0 = (((i / MAP_WIDTH) | 0) + 0.5) * CELL,
       SEG = 12,
       rr = 0.38,
-      ph = currentLevel().vaultCell[i] && nth(ceil, i) >= 5 ? 4.4 : nth(ceil, i);
+      ph = pillarHeight(nth(ceil, i), !!currentLevel().vaultCell[i]);
     for (let k = 0; k < SEG; k++) {
       const a0 = (k / SEG) * Math.PI * 2,
         a1 = ((k + 1) / SEG) * Math.PI * 2;
@@ -2956,9 +2958,9 @@ export function buildWorld(): void {
         const ch = column ? (row % 6 === 0 ? column.ring : column.text.charAt((row + k * 3) % column.text.length)) : grain;
         const ink = column?.ink;
         push(
-          x0 + nx * 0.48,
+          x0 + nx * PILLAR_RADIUS,
           y,
-          z0 + nz * 0.48,
+          z0 + nz * PILLAR_RADIUS,
           0,
           Math.atan2(nx, nz),
           0.36,

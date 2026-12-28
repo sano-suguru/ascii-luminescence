@@ -1,4 +1,5 @@
 import { lookup, must, nth } from './array.ts';
+import { doorBlock, pillarFace } from './occlusion.ts';
 import { aimOrigin, aimTarget, beamFrame, castPoint, handUp, reflectDir, shotFrame, starPoint } from './aim.ts';
 import { flashK } from './calm.ts';
 import { cssOf } from './color.ts';
@@ -8,7 +9,7 @@ import { glyphIndex } from './glyphs.ts';
 import { seekable } from './monsters.ts';
 import { addDynamicGlyph, spawn } from './particles.ts';
 import { pickVisual, visualRandom } from './random.ts';
-import { RUNE_DEF, elementColor, traitValue } from './runes.ts';
+import { RUNE_DEF, elementColor, traitValue, traitLevel } from './runes.ts';
 import { currentLevel, type Mob, adventure, clock, gear, graphics, currentLocation, player, ui, vfx, wandPose } from './state.ts';
 import { isPaused } from './status.ts';
 import { CELL, MAP_WIDTH, CELL_COUNT, TILE_CHASM, TILE_WALL, TILE_CRYSTAL } from './world.ts';
@@ -25,6 +26,7 @@ export interface CastPath {
   end: V3;
   hitM: Mob | null;
   orb?: boolean;
+  pierces?: boolean;
 }
 
 // where the spell will go: straight (arrows, beams) or an arc (orbs), with bounces; the first creature in the way
@@ -57,27 +59,29 @@ export function simPath(sp: Spec): CastPath {
         ci = Math.floor(nz / CELL) * MAP_WIDTH + Math.floor(nx / CELL);
       if (ci < 0 || ci >= CELL_COUNT) break;
       if (s % 3 === 0) pts.push([x, y, z]);
-      for (const m of currentLocation.monsters) {
-        if (!seekable(m) || !m.visible) continue;
-        if (Math.hypot(m.x - nx, m.y + 0.6 * m.ty.scale - ny, m.z - nz) < 0.42 + 0.35 * m.ty.scale) {
-          hitM = m;
-          break;
+      const column = pillarFace(ci, x, y, z, nx, ny, nz);
+      if (!column)
+        for (const m of currentLocation.monsters) {
+          if (!seekable(m) || !canIdentify(m)) continue;
+          if (Math.hypot(m.x - nx, m.y + 0.6 * m.ty.scale - ny, m.z - nz) < 0.42 + 0.35 * m.ty.scale) {
+            hitM = m;
+            break;
+          }
         }
-      }
       if (hitM) {
         x = nx;
         y = ny;
         z = nz;
         break;
       }
-      const wall = currentLevel().tile[ci] === TILE_WALL || currentLevel().tile[ci] === TILE_CRYSTAL,
+      const wall = !!column || doorBlock(ci) || currentLevel().tile[ci] === TILE_WALL || currentLevel().tile[ci] === TILE_CRYSTAL,
         fl = ny < 0.03 && currentLevel().tile[ci] !== TILE_CHASM,
         ce = ny > (currentLevel().ceil[ci] ?? NaN);
       if (wall || fl || ce) {
         if (b > 0) {
           b--;
           const v = Math.hypot(vx, vy, vz) || 1,
-            r = reflectDir(x, y, z, [vx / v, vy / v, vz / v]);
+            r = reflectDir(x, y, z, [vx / v, vy / v, vz / v], column);
           vx = r[0] * v;
           vy = r[1] * v * 0.7;
           vz = r[2] * v;
@@ -105,13 +109,15 @@ export function simPath(sp: Spec): CastPath {
       ci = Math.floor(nz / CELL) * MAP_WIDTH + Math.floor(nx / CELL);
     left -= 0.3;
     if (ci < 0 || ci >= CELL_COUNT) break;
-    for (const m of currentLocation.monsters) {
-      if (!seekable(m) || !m.visible) continue;
-      if (Math.hypot(m.x - nx, m.y + 0.6 * m.ty.scale - ny, m.z - nz) < 0.42 + 0.35 * m.ty.scale) {
-        hitM = m;
-        break;
+    const column = pillarFace(ci, x, y, z, nx, ny, nz);
+    if (!column)
+      for (const m of currentLocation.monsters) {
+        if (!seekable(m) || !canIdentify(m)) continue;
+        if (Math.hypot(m.x - nx, m.y + 0.6 * m.ty.scale - ny, m.z - nz) < 0.42 + 0.35 * m.ty.scale) {
+          hitM = m;
+          break;
+        }
       }
-    }
     if (hitM) {
       x = nx;
       y = ny;
@@ -119,14 +125,19 @@ export function simPath(sp: Spec): CastPath {
       break;
     }
     const wall =
+      !!column ||
+      doorBlock(ci) ||
       currentLevel().tile[ci] === TILE_WALL ||
       currentLevel().tile[ci] === TILE_CRYSTAL ||
       ny < 0.02 ||
       ny > (currentLevel().ceil[ci] ?? NaN);
     if (wall) {
+      // 奥の敵は見せず、最初の面に貫通の印を出す。
+      if ((sp.atk === 'bolt' || sp.atk === 'bpower') && traitLevel(sp, 'pierce') >= 5 && ny >= 0.03 && ny <= (currentLevel().ceil[ci] ?? 0))
+        return { pts, end: [x, y, z], hitM: null, pierces: true };
       if (b > 0) {
         b--;
-        d = reflectDir(x, y, z, d);
+        d = reflectDir(x, y, z, d, column);
         pts.push([x, y, z]);
         continue;
       }
@@ -266,7 +277,16 @@ export function drawCastFx(t: number): void {
   // 命中する相手の顔に着弾の印を重ねない。相手がいる時は両脇の括弧が着弾を示す。
   if (!m) {
     const size = Math.min(0.26, 0.065 * Math.hypot(e[0] - aox, e[1] - aoy, e[2] - aoz));
-    addDynamicGlyph(e[0], e[1], e[2], glyphIndex('x'), size, nth(c, 0) * 2 * dim, nth(c, 1) * 2 * dim, nth(c, 2) * 2 * dim);
+    addDynamicGlyph(
+      e[0],
+      e[1],
+      e[2],
+      glyphIndex(path.pierces ? '>' : 'x'),
+      size,
+      nth(c, 0) * 2 * dim,
+      nth(c, 1) * 2 * dim,
+      nth(c, 2) * 2 * dim,
+    );
   }
   if (m) {
     const cy = m.y + 0.6 * m.ty.scale,

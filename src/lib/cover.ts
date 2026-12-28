@@ -1,7 +1,7 @@
 import { losClear, tallAt } from './occlusion.ts';
 import { clamp } from './rng.ts';
 import { currentLevel, currentLocation, graphics, player, type Mob } from './state.ts';
-import { CELL, MAP_WIDTH, TILE_PILLAR } from './world.ts';
+import { CELL, MAP_WIDTH } from './world.ts';
 
 /** 名前・位置つきの合図を出せる相手。巻物に化けた姿は visible でも正体が分からない。 */
 export function canIdentify(m: Mob): boolean {
@@ -52,7 +52,7 @@ export function mobInView(m: Mob): boolean {
   const n = Math.ceil(Math.hypot(dx, dz) / 0.5);
   for (let k = 1; k < n; k++) {
     const i = Math.floor((eye.x + (dx * k) / n) / CELL) + MAP_WIDTH * Math.floor((eye.z + (dz * k) / n) / CELL);
-    if (l.tile[i] === TILE_PILLAR || l.solid.has(i) || (k > 2 && tallAt(i))) return false;
+    if (l.solid.has(i) || (k > 2 && tallAt(i))) return false;
   }
   return true;
 }
