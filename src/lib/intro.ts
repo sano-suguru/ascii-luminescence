@@ -162,21 +162,57 @@ function buildSettingsPanel(el: HTMLElement): void {
   });
   for (const b of el.querySelectorAll<HTMLElement>('button[data-set]'))
     b.addEventListener('click', () => {
-      stepSetting(must(b.dataset['set'], '設定の名前'), 1);
+      const key = must(b.dataset['set'], '設定の名前'),
+        keyboard = document.activeElement === b && b.matches(':focus-visible');
+      stepSetting(key, 1);
       sndInit();
       sTick();
       buildIntroPanel();
+      if (keyboard) el.querySelector<HTMLElement>(`button[data-set="${key}"]`)?.focus();
     });
 }
 // ビルドで埋め込む値は単体テストには存在しない。
 declare const __AL_VER__: string | undefined;
 declare const __AL_LICENSES__: boolean | undefined;
+// 設定などの間は入力欄そのものがない。空にした時も含め、タイトルに戻るまで覚える。
+let seedKeep = '';
+const controls = 'button,a,input';
+
+/** 入る操作と、選んだボタンを押す操作を二重に受け取らない。 */
+export function titleKey(e: KeyboardEvent): boolean {
+  const panel = document.getElementById('intropanel');
+  if (!panel) return false;
+  if (e.code === 'Escape' && ui.introMode !== 'main') {
+    e.preventDefault();
+    Array.from(panel.querySelectorAll('button'))
+      .find((b) => b.id.endsWith('Back'))
+      ?.click();
+    return true;
+  }
+  if (e.code === 'Tab') {
+    const buttons = Array.from(panel.querySelectorAll<HTMLElement>(controls)).filter(
+      (el) => el.tabIndex >= 0 && el.offsetParent !== null && !el.matches(':disabled'),
+    );
+    const at = buttons.findIndex((el) => el === document.activeElement);
+    // 枠の端で背後のキャンバスや、操作できないボタンに移らない。
+    if (at < 0 || at === (e.shiftKey ? 0 : buttons.length - 1)) {
+      e.preventDefault();
+      buttons.at(e.shiftKey ? -1 : 0)?.focus();
+    }
+    return true;
+  }
+  const focus = document.activeElement;
+  return (
+    (e.code === 'Enter' || e.code === 'Space') && (focus?.tagName === 'BUTTON' || focus?.tagName === 'A') && !!focus.closest('#intropanel')
+  );
+}
+
 /** タイトルの枠（#intropanel）を描く。解放の画面を開いていれば、そちらを描く */
 export function buildIntroPanel(): void {
   const devOn = saved.unlockAll;
   if (!devOn) ui.startDepth = 1;
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- シードの欄は、この関数が <input> で作る（無ければ空の欄として読む）
-  const seedKeep = ((document.getElementById('seedIn') || {}) as { value?: string }).value || '';
+  const input = document.getElementById('seedIn');
+  if (input && 'value' in input && typeof input.value === 'string') seedKeep = input.value;
   // 開発用の物（［開発用モード］・［自動で試す］）は、遊ぶ人には出さない。［開発用モード］は、このページで一度でも開発用モードがオンだった時（?dev=1・al_dev が残っている）か、
   // Artifact の持ち主の時だけ（Artifact では ?dev=1 が届かない）。［自動で試す］は持ち主の時だけ
   // 自動で試している間は、どちらも出さない（開発用モードを変えると、台本の中身が変わるため）
@@ -384,6 +420,7 @@ export function redrawIntroLater(): void {
 
 /** タイトルの画面を用意する：記録を読み、タイトルを描き、[迷宮に入る] を受け取る */
 export function initIntro(): void {
+  seedKeep = '';
   saved.progress = loadMeta();
   // タイトルの試練欄が開発モードに依存するので、描画前に設定を読む。
   try {

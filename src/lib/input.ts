@@ -7,7 +7,7 @@ import { galleryDrag, galleryHold, galleryReset, galleryView, galleryWheel, gall
 import { initGamepad } from './gamepad.ts';
 import { snapHands } from './gear.ts';
 import { buildsHave, renderHotbar } from './hotbar.ts';
-import { redrawIntroLater } from './intro.ts';
+import { redrawIntroLater, titleKey } from './intro.ts';
 import { applyBuild, renderInv, setInv, startSwap } from './inventory.ts';
 import { say } from './lang.ts';
 import { mouseK, turnBy } from './lookset.ts';
@@ -94,6 +94,7 @@ function onKeyDown(e: KeyboardEvent): void {
     e.preventDefault();
     return;
   }
+  if (!ui.started && titleKey(e)) return;
   // oxlint-disable-next-line typescript/consistent-type-assertions -- キーを受けた所は画面の部品
   if (e.target && (e.target as HTMLElement).tagName === 'INPUT') {
     if (e.code === 'Enter') {

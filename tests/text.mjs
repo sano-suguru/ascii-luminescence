@@ -49,6 +49,18 @@ await withBrowser(async ({ browser, base }) => {
   const E = (f, a) => pg.evaluate(f, a);
   await pg.evaluate(() => document.fonts.ready);
   await check('タイトル');
+  // 入力欄を離れた後も Tab で歩け、ボタンで Enter を押しても探索が始まらない。
+  await pg.fill('#seedIn', '202');
+  await pg.keyboard.press('Tab');
+  const next = await E(() => Array.from(document.querySelectorAll('#intropanel :is(button,a,input)')).indexOf(document.activeElement));
+  await pg.keyboard.press('Tab');
+  if (next < 0 || !(await E((n) => document.querySelectorAll('#intropanel :is(button,a,input)')[n + 1] === document.activeElement, next)))
+    errs.push('シードの次のボタンで Tab が止まった');
+  await pg.focus('#unlockB');
+  await pg.keyboard.press('Enter');
+  if (!(await E(() => document.getElementById('unlBack') && !__test.state().started))) throw new Error('Enter で解放が開かなかった');
+  await pg.keyboard.press('Escape');
+  if ((await pg.inputValue('#seedIn')) !== '202') errs.push('解放から戻るとシードが消えた');
   await pg.click('#unlockB');
   await check('解放');
   await pg.click('#unlBack');
