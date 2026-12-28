@@ -3,12 +3,48 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { applyFix, formatCmd, linkChanges, linkSnapshot, plainText, report, summarize, vitestCmd } from '../../tools/case-diff.mjs';
+import {
+  applyFix,
+  expectedCases,
+  requireCases,
+  formatCmd,
+  linkChanges,
+  linkSnapshot,
+  plainText,
+  report,
+  summarize,
+  vitestCmd,
+} from '../../tools/case-diff.mjs';
 import { stateFp } from './case-out.mjs';
 
 const line = (calls) => JSON.stringify(calls);
 
 describe('場合の書き出しを比べる', () => {
+  it('両方の版が同じところで止まっても、後の書き出しが無ければ「同じ」にしない', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'al-output-'));
+    try {
+      const files = expectedCases([['place.test.ts', 'caseOut(\'place-1\', v);\n  caseOut(\n  "place-2", v);']]);
+      writeFileSync(join(dir, 'place-1.txt'), 'a');
+      for (const label of ['今の版', '前の版']) {
+        expect(() => requireCases(files, dir, label)).toThrow(label + 'の書き出しが無いため、比較を中止：place-2（place.test.ts）');
+      }
+      writeFileSync(join(dir, 'place-2.txt'), 'b');
+      expect(() => requireCases(files, dir, '今の版')).not.toThrow();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  it('例文を拾わず、名前が衝突したり読み取れない時は止める', () => {
+    const src = "  caseOut('s_1', v);";
+    expect([...expectedCases([['a', `// ${src}\n"${src}"\n${src}`]])]).toEqual([['s_1', 'a']]);
+    expect(() =>
+      expectedCases([
+        ['a', src],
+        ['b', src],
+      ]),
+    ).toThrow('重複');
+    expect(() => expectedCases([['a', 'caseOut(x, v)']])).toThrow('caseOut');
+  });
   it('同じなら、同じと言う', () => {
     const s = summarize('a\nb', 'a\nb');
     expect(s.lines).toBe(0);

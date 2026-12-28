@@ -10,7 +10,7 @@ export const snapshotRunStats = (stats) =>
 
 const dir = () => process.env.AL_CASES_OUT || '';
 
-/** 指紋の元の文を書き出す（名前は、テストのファイルの中で重ならない物にする） */
+/** 指紋の元の文を書き出す（行頭から呼び出し、名前は全テストで重ならない文字列を直接書く） */
 export function caseOut(name, text) {
   if (dir()) writeFileSync(join(dir(), `${name}.txt`), text);
 }
