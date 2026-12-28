@@ -13,7 +13,7 @@ export interface Light {
 export type LitLight = Omit<Light, 'vis'> & { vis: ArrayLike<number> | null };
 
 /** 灯りから見えるマス（壁と柱で遮る）。tile はマスごとのタイルの種類 */
-export function computeVis(L: Pick<Light, 'x' | 'z' | 'rad'>, tile: ArrayLike<number>): Uint8Array {
+export function computeVis(L: Pick<Light, 'x' | 'z' | 'rad'>, tile: ArrayLike<number>, visible?: (cell: number) => void): Uint8Array {
   const vis = new Uint8Array(CELL_COUNT);
   const lcx = Math.floor(L.x / CELL),
     lcz = Math.floor(L.z / CELL),
@@ -56,7 +56,11 @@ export function computeVis(L: Pick<Light, 'x' | 'z' | 'rad'>, tile: ArrayLike<nu
           break;
         }
       }
-      if (ok) vis[cz * MAP_WIDTH + cx] = 1;
+      if (ok) {
+        const i = cz * MAP_WIDTH + cx;
+        vis[i] = 1;
+        visible?.(i);
+      }
     }
   return vis;
 }

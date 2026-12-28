@@ -1,5 +1,6 @@
 // 階は再開時にも同じ入力から生成し直す。生成の途中で画面や通信の状態を参照しない。
 import { lookup, must, nth } from './array.ts';
+import { criticalFloor } from './routes.ts';
 import { courtPlan, carveCourt, type Court } from './courts.ts';
 import { carveRefuge, refugeKind } from './refuges.ts';
 import { colonnade, cutByways } from './byways.ts';
@@ -2839,6 +2840,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
   if (stratum.realm && realm && realm.key === 'volcano') {
     const cand: number[] = [];
     for (let i = 0; i < N; i++) if (walk(i) && !liquid[i] && !used.has(i) && !solid.has(i) && i !== stI && cd(i, startI) > 30) cand.push(i);
+    const cut = flood(startI) === countTF() ? criticalFloor(startI, walk) : null;
     const tried = shuffle(cand.slice()).slice(0, 60);
     for (const src of tried) {
       if (erupts.length >= 3) break;
@@ -2848,9 +2850,12 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         q = [src];
       for (let h = 0; h < q.length && order.length < 22; h++) {
         const c = nth(q, h);
-        liquid[c] = LQ_LAVA;
-        const okc = flood(startI) === countTF();
-        liquid[c] = 0;
+        let okc = !cut?.[c];
+        if (!cut) {
+          liquid[c] = LQ_LAVA;
+          okc = flood(startI) === countTF();
+          liquid[c] = 0;
+        }
         if (!okc && c !== src) continue;
         order.push(c);
         for (const dd of CARDINAL_DIRECTIONS) {
@@ -3055,7 +3060,15 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     }
     if (!near) addFix('lamp', i, pick(lampCols), 2.35, 1.1, 6.5, '*');
   }
-  lights.forEach((L) => (L.vis = computeVis(L, tile)));
+  // 各光源から見えるマスを調べる時に、マスから見える光源も同じ順で控える。
+  const visible: number[][] = [];
+  const none: readonly number[] = [];
+  const traceLights = (): void => {
+    lights.forEach((L, li) => {
+      if (!L.vis) L.vis = computeVis(L, tile, (c) => (visible[c] ??= []).push(li));
+    });
+  };
+  traceLights();
   const cellLI = new Float32Array(N * 3).fill(-1),
     cellLW = new Float32Array(N * 3);
   const bakeCellLights = () => {
@@ -3075,7 +3088,20 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         }
         if (ref < 0) continue;
       }
-      topLights(lights, ((i % W) + 0.5) * CELL, 1.3, (((i / W) | 0) + 0.5) * CELL, null, 0, 0, ref, cellLI, cellLW, i * 3);
+      topLights(
+        lights,
+        ((i % W) + 0.5) * CELL,
+        1.3,
+        (((i / W) | 0) + 0.5) * CELL,
+        null,
+        0,
+        0,
+        ref,
+        cellLI,
+        cellLW,
+        i * 3,
+        visible[ref] ?? none,
+      );
       for (let k = 0; k < 3; k++) cellLW[i * 3 + k] = nth(cellLW, i * 3 + k) * nth(darkMul, i);
     }
   };
@@ -4038,9 +4064,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
   }
   // lights placed with the inhabitants (campfires) still need their visibility, and the light map must include them
   if (lights.some((L) => !L.vis)) {
-    lights.forEach((L) => {
-      if (!L.vis) L.vis = computeVis(L, tile);
-    });
+    traceLights();
     bakeCellLights();
   }
   const level = {
