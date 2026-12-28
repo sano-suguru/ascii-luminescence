@@ -24,17 +24,20 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /**
- * Vitest を走らせる命令（pnpm を通さず、本体の node_modules の Vitest を Node で直に動かす）。
+ * 比べる時も指紋を更新する時も、本体の node_modules を Node で直に動かす。
  * 一時的な作業場所で pnpm exec を走らせると、pnpm が走らせる前に依存を確かめ、記録した場所（本体）と違うので入れ直し、
  * リンクした本体の node_modules を、一時的な作業場所から見た道で張り直してしまう（作業場所を消すと、本体の three などが切れる）
+ * @param {'vitest' | 'oxfmt'} name
  * @param {string[]} args
  * @returns {[string, string[]]}
  */
-export const vitestCmd = (args) => {
-  const dir = join(ROOT, 'node_modules/vitest'),
+function localTool(name, args) {
+  const dir = join(ROOT, 'node_modules', name),
     bin = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).bin;
-  return [process.execPath, [join(dir, typeof bin === 'string' ? bin : bin.vitest), 'run', ...args]];
-};
+  return [process.execPath, [join(dir, typeof bin === 'string' ? bin : bin[name]), ...args]];
+}
+export const vitestCmd = (args) => localTool('vitest', ['run', ...args]);
+export const formatCmd = (files) => localTool('oxfmt', ['--write', ...files]);
 /** node_modules の一番上（@scope の中も）のリンクの行き先（前の版を走らせる前と後で比べ、本体の node_modules が張り直されていないか確かめる） */
 export function linkSnapshot(dir) {
   const out = {};
@@ -229,7 +232,7 @@ function update(files) {
   let total = 0;
   // 書き換えた行は、値の桁が増えて行が長くなりうるので、最後に整形する
   const finish = () => {
-    if (changed.size) spawnSync('pnpm', ['exec', 'oxfmt', ...changed], { cwd: ROOT, stdio: 'ignore' });
+    if (changed.size) execFileSync(...formatCmd([...changed]), { cwd: ROOT, stdio: 'inherit' });
   };
   for (let round = 1; round <= 4; round++) {
     // 前の結果を読まないように、走らせる前に消す（Vitest が書かずに終わったら、止める）
