@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { plainText } from '../../tools/case-diff.mjs';
 import { folioText, pages, sheetCount } from '../../src/lib/folio.ts';
 import { carvings, reveal } from '../../src/lib/rubbings.ts';
 import { keepRubbings, decode } from '../../src/lib/save.ts';
@@ -19,7 +20,7 @@ it('拓本帳は発見したページだけが新しい順に並び、対を写�
       const art = new Set();
       for (const [index, pair] of pages(all).entries()) {
         const complete = folioText(all, index);
-        const text = complete.replace(/<[^>]+>/g, '').replace(/\s/g, '');
+        const text = plainText(complete).replace(/\s/g, '');
         expect(text).toContain(reveal(pair.left, all).replace(/\s/g, ''));
         expect(complete).not.toContain('.?.');
         for (const key of [pair.left, pair.right]) {
