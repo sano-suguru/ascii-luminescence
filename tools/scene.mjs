@@ -5,7 +5,7 @@
 //   pnpm scene entry --scene all   全ての場所の入口を、通常の視点・手元・表示・敵のまま写す（無敵にしない）
 //   pnpm scene entry --scene depth=3,inter=town --walk 1 --low   1秒前進して写す。--low は画素の比0.75・にじみなし
 //   pnpm scene entry --scene depth=1 --seed 202 --site lamp --steps W:18,W:18,Right:30,R:24,-:6
-//   --site landmark:2              その階の2番目の見せ場の手前。court・refuge・lamp・path・circle・gallery・shop・flag も可（既定1番目）。--at 35,41,35,1,37 は足元と見る点を直接指定
+//   --site landmark:2              その階の2番目の見せ場の手前。court・refuge・lamp・path・circle・gallery・shop・flag・crater も可（既定1番目）。--at 35,41,35,1,37 は足元と見る点を直接指定
 //   --steps W:18,Right:30,-:6      2秒後の写真に続き、1/30秒単位で前進・右旋回・休止。区間ごとに1枚、同じボタンは押したまま
 //   --site foe:2 --warm 0.1 --equip blade,orb:fire    2体目の敵を見て0.1秒後から。左に刃、右に火の玉
 //   --scene depth=3,branch=snake:2  写す階（URL の指定。, で区切る。既定は見る物ごとの表 PLACES）
@@ -120,8 +120,10 @@ const site = opt('--site'),
   steps = stepsOf(opt('--steps'), opt('--every'));
 if (!Number.isFinite(warm) || warm < 0 || warm > 60) usage('--warm は0〜60秒');
 if (equip && !/^[a-z]+(:[a-z]+)?,[a-z]+(:[a-z]+)?$/.test(equip)) usage('--equip は左手,右手 の形。例 blade,orb:fire');
-if (site && !/^(landmark|gallery|shop|flag|court|refuge|lamp|path|circle|foe)(:[1-9]\d*|:[a-zA-Z][a-zA-Z0-9]*)?$/.test(site))
-  usage('--site は landmark・gallery・shop・flag・court・refuge・lamp・path・circle・foe のいずれか（例 lamp:2・refuge:grove・foe:lord）');
+if (site && !/^(landmark|gallery|shop|flag|crater|court|refuge|lamp|path|circle|foe)(:[1-9]\d*|:[a-zA-Z][a-zA-Z0-9]*)?$/.test(site))
+  usage(
+    '--site は landmark・gallery・shop・flag・crater・court・refuge・lamp・path・circle・foe のいずれか（例 lamp:2・refuge:grove・foe:lord）',
+  );
 if (site && at) usage('--site と --at の両方は指定できません');
 if (((site && !find) || at || steps.length || equip || argv.includes('--warm')) && (!entry || argv.includes('--walk')))
   usage('--site・--at・--steps・--equip・--warm は entry のみ。--walk の代わりに --steps W:30 の形で指定してください');
@@ -264,8 +266,8 @@ function selectedPlaces() {
 }
 
 async function search() {
-  if (!site || !/^(court|refuge|path|circle|landmark|gallery|shop|flag)(:|$)/.test(site))
-    usage('find --site は court・refuge・path・circle・landmark・gallery・shop・flag のいずれか');
+  if (!site || !/^(court|refuge|path|circle|landmark|gallery|shop|flag|crater)(:|$)/.test(site))
+    usage('find --site は court・refuge・path・circle・landmark・gallery・shop・flag・crater のいずれか');
   if (rev) usage('--rev は撮影のときに指定してください');
   const span = Number(opt('--span') ?? 10);
   if (!Number.isInteger(span) || span < 1 || span > 1000 || seed + span - 1 > 0xffffffff)
@@ -281,7 +283,8 @@ async function search() {
         checked++;
         if (!row.hit) continue;
         const depth = p.branch || p.realm ? ' --from-depth ' + row.depth : '';
-        const command = `pnpm scene entry --scene ${place}${depth} --seed ${n} --site ${site}`;
+        const time = site.split(':')[0] === 'crater' ? ` --warm ${(row.hit.at - 3).toFixed(2)} --steps -:30,-:48,-:27,-:60` : '';
+        const command = `pnpm scene entry --scene ${place}${depth} --seed ${n} --site ${site}${time}`;
         console.log(command, ' #', row.hit.kind ?? site, '@', row.hit.cell);
         results.push({ ...row, place, command });
       }

@@ -1,4 +1,5 @@
 import { lookup, must, nth } from './array.ts';
+import { drawEruptions } from './eruptions.ts';
 import { drawLanterns } from './lantern-form.ts';
 import { circleSign } from './circles.ts';
 import { webFell } from './acts.ts';
@@ -37,6 +38,7 @@ function stairGlyph(x: number, y: number, z: number, ch: number, size: number, c
 export function drawFixtures(t: number, dt: number, onlyLight = false): void {
   // 撮影しない通しの計測でも、ブラッドワートの明滅で発見判定が変わる。
   // 噴気孔は同じ段の乱数で時刻を決めるので、ある階では他の備品も順番どおりに進める。
+  if (!onlyLight) drawEruptions(t);
   const lightOnly = onlyLight && !currentLocation.fixtures.some((f) => f.type === 'vent');
   for (const f of currentLocation.fixtures) {
     if (lightOnly && f.type !== 'bloodwort') continue;

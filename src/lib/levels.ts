@@ -1,4 +1,5 @@
 import { lookup, must, nth } from './array.ts';
+import { firstEruption } from './craters.ts';
 import { banner, bannerTop } from './banner.ts';
 import { lanternSites, type Lanterns } from './lanterns.ts';
 import { firstBearing, previousBearing, returnPoint, STAIR_RADIUS } from './arrival.ts';
@@ -537,7 +538,7 @@ export function initEvents(): void {
       // 初回は毎フレームの乱数の外で決める。描画用の識別子の数や、ほかの火口の有無で時刻をずらさない。
       for (const e of currentLevel().erupts || []) {
         visualRandom(); // 以前と同じく1回進め、直後の灰の初期化や、次の探索の乱数をずらさない。
-        const t = 8 + keyedRand('first eruption', levelSeed(), e.src)() * 14;
+        const t = firstEruption(levelSeed(), e.src);
         currentLocation.events.push({ type: 'erupt', src: e.src, order: e.order.slice(), state: 0, t, k: 0 });
       }
     }

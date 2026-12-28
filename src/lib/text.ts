@@ -1,11 +1,10 @@
 // 全角スペースは M PLUS 1 Code で半角幅になるため、ビルド時に外して BIZ UDGothic で補う。
 // 記号を足す時は BIZ UDGothic の収録文字と visW の幅（2マス）を確認する。
-export const BIZ_CHARS = '←→○□△！：？［］　';
+export const BIZ_CHARS = '←↑↓→○□△！：？［］　';
 
 const WIDE: readonly (readonly [number, number])[] = [
   [0x1100, 0x115f],
-  [0x2190, 0x2190],
-  [0x2192, 0x2192],
+  [0x2190, 0x2193],
   [0x25a1, 0x25a1],
   [0x25b3, 0x25b3],
   [0x25cb, 0x25cb],

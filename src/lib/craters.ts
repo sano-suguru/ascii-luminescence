@@ -1,5 +1,7 @@
+import { keyedRand } from './random.ts';
 import { nth } from './array.ts';
 import { CELL_COUNT, MAP_WIDTH } from './world.ts';
+export const firstEruption = (seed: number, vent: number): number => 8 + keyedRand('first eruption', seed, vent)() * 14;
 const offsets = [1, -1, MAP_WIDTH, -MAP_WIDTH];
 
 /** 既に選んだ火口を含めて通路を調べ、通れる時だけ候補を確定して次の噴火に備える。 */
