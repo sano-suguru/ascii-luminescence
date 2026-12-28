@@ -237,6 +237,43 @@ export const jobCells = (m: Stepper, job: number): number[] => {
   const d = nth(currentLevel().doors, job);
   return [d.i, d.j];
 };
+/** 火や閉じた格子を回り込み、歩数が減る方向へ進む。最短が複数あれば候補の順。 */
+function nearer(m: Mob, opts: Mob['dir'][], steps: Int16Array): boolean {
+  let shortest = CELL_COUNT;
+  for (const d of opts) {
+    const distance = nth(steps, (m.cz + d[1]) * MAP_WIDTH + m.cx + d[0]);
+    if (distance < 0 || distance >= shortest) continue;
+    shortest = distance;
+    m.dir = d;
+    m.tx = m.cx + d[0];
+    m.tz = m.cz + d[1];
+  }
+  return shortest < CELL_COUNT;
+}
+
+// 初めは主の間で待つ。静かな間が長い時は、入口へ向かう道の半ばと降り口の手前を交互に見回る。
+// どちらの道も持ち場からの歩数で決める。見えていないプレイヤーの居場所や足跡は使わない。
+function watchHall(m: Mob, camp: number, opts: Mob['dir'][]): boolean {
+  const now = clock.gameTimeSeconds;
+  const watch = (m.watch ??= { leave: now + 130, out: true, gate: false });
+  if (now < watch.leave) return false;
+  const l = currentLevel();
+  const target = watch.out ? (watch.gate ? l.stairs : l.start) : camp;
+  const steps = walkSteps(m, [target], CELL_COUNT);
+  const left = nth(steps, m.cz * MAP_WIDTH + m.cx);
+  const stop = !watch.out ? 1 : watch.gate ? 2 : Math.max(6, Math.ceil(nth(steps, camp) / 2));
+  if (left > stop && nearer(m, opts, steps)) return true;
+  if (watch.out) {
+    watch.out = false;
+    m.wait = 3;
+    return true;
+  }
+  watch.gate = !watch.gate;
+  watch.out = true;
+  watch.leave = now + 22;
+  return false;
+}
+
 /**
  * 生き物 m が次のマスに着いた時、次に向かうマスを選ぶ（ときどき立ち止まる）。近くに火があれば逃げる。
  * 向かう所は、気づいた敵ならプレイヤー、呼ばれた所、見回りの道、野営の火、猟犬なら匂い（光の猟犬は灯り）、群れの頭の順。無ければ、なるべくまっすぐ歩き回る
@@ -279,6 +316,7 @@ export function chooseNext(m: Mob): void {
     goal = cellCenter(nth(m.route, m.ri % m.route.length));
   }
   if (!goal && (m.camp ?? NaN) >= 0 && m.camp !== undefined && !m.noticed) {
+    if (m.key === 'lord' && watchHall(m, m.camp, opts)) return;
     const [cx2, cz2] = cellCenter(m.camp);
     if (Math.hypot(cx2 - m.x, cz2 - m.z) > 3.2) goal = [cx2, cz2];
     else if (visualRandom() < 0.85) {
@@ -330,6 +368,16 @@ export function chooseNext(m: Mob): void {
       m.wait = 0.4 + visualRandom() * 0.4;
       return;
     }
+  }
+  // 追跡が切れた王は、プレイヤーの居場所を知らない。石柱を回り込み、三つの光の所に戻る。
+  const throne = currentLocation.finalEncounter;
+  if (!goal && !m.noticed && throne?.boss === m) {
+    const { c0 } = throne;
+    if (Math.abs(m.cx - (c0 % MAP_WIDTH)) + Math.abs(m.cz - Math.floor(c0 / MAP_WIDTH)) <= 1) {
+      m.wait = 0.5;
+      return;
+    }
+    if (nearer(m, opts, walkSteps(m, [c0], CELL_COUNT))) return;
   }
   if (goal) {
     let best = nth(opts, 0),

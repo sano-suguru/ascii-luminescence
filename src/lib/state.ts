@@ -1197,6 +1197,8 @@ export interface Mob extends Monster {
   route?: number[] | undefined;
   ri: number;
   camp?: number | undefined;
+  /** 支道の主の見回り。出発時刻、往路か、今回は降り口へ向かうか。 */
+  watch?: { leave: number; out: boolean; gate: boolean };
   key: string;
   /** いるマス cx・cz と、向かっているマス tx・tz、向かう向き dir（上下左右の1つ。初めは [0, 0]） */
   cx: number;
