@@ -50,6 +50,22 @@ export function siteOf(sites, spec) {
 
 // ランドマークは正面から離れて全景を、灯籠と転移陣は歩いて触れられる所から、通り道は端から向こうを写す。
 export function approach(what, site, w, h, cell, avoid = new Set()) {
+  if (what === 'gallery' && site.count) {
+    // 大きな窓では中央の草に視線を塞がれることがある。同じ窓の中だけで横にずらす。
+    const { nx, nz, count } = site,
+      center = Math.floor(count / 2);
+    for (let i = 0; i < count; i++) {
+      const offset = (i % 2 ? -1 : 1) * Math.ceil(i / 2);
+      if (center + offset < 0 || center + offset >= count) continue;
+      const pose = faceSite(what, { cell: site.cell + offset * (nx * w - nz), nx, nz }, w, h, cell, avoid);
+      if (pose) return pose;
+    }
+    return;
+  }
+  return faceSite(what, site, w, h, cell, avoid);
+}
+
+function faceSite(what, site, w, h, cell, avoid) {
   const at = site.cell,
     tx = at % w,
     tz = Math.floor(at / w);
@@ -60,21 +76,30 @@ export function approach(what, site, w, h, cell, avoid = new Set()) {
     if (!avoid.has(site.end)) return [end.x, end.z, target.x, 1.3, target.z];
     return;
   }
+  const gallery = what === 'gallery';
   const far = what === 'landmark' || what === 'court' || what === 'refuge',
     yaw = site.yaw ?? 0,
-    y = far ? Math.min(3.5, Math.max(target.tall ? 3 : 1.3, site.height * 0.36)) : what === 'foe' ? Math.min(3, site.height * 0.75) : 0.95;
+    y = gallery
+      ? 2.06
+      : far
+        ? Math.min(3.5, Math.max(target.tall ? 3 : 1.3, site.height * 0.36))
+        : what === 'foe'
+          ? Math.min(3, site.height * 0.75)
+          : 0.95;
   let best,
     min = Infinity;
   for (let dz = -7; dz <= 7; dz++)
     for (let dx = -7; dx <= 7; dx++) {
       const d = Math.hypot(dx, dz);
-      if (d < 1 || tx + dx < 0 || tx + dx >= w || tz + dz < 0 || tz + dz >= h) continue;
+      if ((!gallery && d < 1) || (gallery && dx * site.nx + dz * site.nz > 0) || tx + dx < 0 || tx + dx >= w || tz + dz < 0 || tz + dz >= h)
+        continue;
       const i = at + dx + dz * w;
       if (avoid.has(i)) continue;
       const stand = cell(i);
       if (!stand.floor || stand.lava || stand.thin || stand.fire || stand.tall || stand.door) continue;
-      const score =
-        Math.abs(d - (far ? 5 : what === 'foe' ? 3 : 2)) + (far ? 2 * (1 - Math.abs((dx * Math.sin(yaw) + dz * Math.cos(yaw)) / d)) : 0);
+      const score = gallery
+        ? Math.abs(d - 2) + 0.5 * Math.abs(dx * site.nz - dz * site.nx)
+        : Math.abs(d - (far ? 5 : what === 'foe' ? 3 : 2)) + (far ? 2 * (1 - Math.abs((dx * Math.sin(yaw) + dz * Math.cos(yaw)) / d)) : 0);
       if (score >= min) continue;
       let clear = true;
       for (let s = 0.25; s < d; s += 0.25) {
@@ -88,7 +113,8 @@ export function approach(what, site, w, h, cell, avoid = new Set()) {
       }
       if (!clear) continue;
       min = score;
-      best = [stand.x, stand.z, target.x, y, target.z];
+      // 窓そのものは通れない。細い廊下では窓際に立って、手すりの向こうを見る。
+      best = gallery ? [stand.x, stand.z, target.x + site.nx * 3, y, target.z + site.nz * 3] : [stand.x, stand.z, target.x, y, target.z];
     }
   return best;
 }

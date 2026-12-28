@@ -19,7 +19,7 @@
 
 ### 撮る場所を探す
 
-- `pnpm scene find --scene depth=3 --site refuge:grove --seed 6 --span 20` は、6から25までを Node で生成し、片岸の森がある階の撮影コマンドを出す。候補とマス番号は `tests/out/scene/find.json`。対象は `landmark`・`court`・`refuge`・`path`・`circle`。例は `court:loom`、`path:chain`、`landmark:2`。見通しと立てる位置は撮影時に確認する。
+- `pnpm scene find --scene depth=3 --site refuge:grove --seed 6 --span 20` は、6から25までを Node で生成し、片岸の森がある階の撮影コマンドを出す。候補とマス番号は `tests/out/scene/find.json`。対象は `landmark`・`gallery`・`court`・`refuge`・`path`・`circle`。例は `court:loom`、`path:chain`、`landmark:2`。見通しと立てる位置は撮影時に確認する。
 - `pnpm scene find --scene depth=3 --site landmark:lotus --seed 202 --span 6` のように、本道の入口で最初に見える景色も名前で選べる。石の迷宮では `brazier`・`keel`・`lamps`、大洞窟では `canopy`・`vines`・`lotus`、古代の廃墟では `wheel`・`orbit`・`sundial`、溶岩の海では `anchor`・`flume`・`bell`。
 - `pnpm scene find --scene branch=sunken:2 --site court --seed 641 --span 12` は探索ごとの支道の入口を調べ、`--from-depth` も付けて出す。支道・異界で入口の深さが分かる場合は `entry`・`find` で直接指定できる。`find` は異界も本道に実際に門が開く深さをすべて調べる。門がなければ候補から外す。指定なしの `entry` と、深さを指定した場合は、門の有無にかかわらず再現用の階を使う。
 - `pnpm scene entry --scene branch=sunken:2 --from-depth 6 --seed 25459 --site foe:lord` のように、敵と灯籠も撮影時には名前で選べる。名前の一致した最初の1件を使う。指定がなければ従来通り1件目。
@@ -27,7 +27,7 @@
 ### 同じ足場と入力で撮る
 
 1. `pnpm scene entry --scene depth=1 --seed 202 --site lamp --steps W:18,W:18,Right:30,R:24,-:6` で、灯籠の手前に立って歩き、振り向き、詠唱して放す。最初の1枚と区間の終わりだけ描く。区間を細かく区切って連写できる。手元・敵・HUDを残す。直接移動は到達可能性の証明には使わない。
-2. `--site` はその階に実在する `landmark`（見せ場）、`court`（廃墟・砦・水没神殿の中庭）、`refuge`（岸や岩壁から入る寄り道）、`path`（抜け道）、`lamp`（灯籠）、`circle`（転移陣）、`foe`（敵）。`--site foe:2` は2体目。立てる場所の候補を床から選ぶ。狙いが違う場合や版をまたいで再現するときは `summary.json` の `rows[].at` の順に、足元の x,z と見る点の x,y,z を `--at 35,33,35,0.95,37` で指定する。
+2. `--site` はその階に実在する `landmark`（見せ場）、`gallery`（手すりの向こうの景色）、`court`（廃墟・砦・水没神殿の中庭）、`refuge`（岸や岩壁から入る寄り道）、`path`（抜け道）、`lamp`（灯籠）、`circle`（転移陣）、`foe`（敵）。`--site foe:2` は2体目。立てる場所の候補を床から選ぶ。狙いが違う場合や版をまたいで再現するときは `summary.json` の `rows[].at` の順に、足元の x,z と見る点の x,y,z を `--at 35,33,35,0.95,37` で指定する。
 3. `--warm 0.5` は最初の撮影まで0.5秒（既定2秒）。`--equip blade,orb:fire` は左手に刃、右手に火の玉。入力は `W A S D Shift Space Left Right Up Down L R` と休止 `-`。L と R は左右のマウスボタン。同時押しは `W+Shift:9`。数は秒の30分の1単位で、隣の区間で同じ入力が続けば押したままになる。
 4. `--rev origin/main` を加えて比べる。今の階から選んだ位置を両版で使う。前の版で立てなければ止まる。目の位置・向き・階がずれた写真は `sameView: false` と記録する。移動中のすべてのフレームを描く時と粒子の残り方が違う場合がある。階をまたぐ実際の進行は `pnpm play --trace` または通常操作で確かめる。
 

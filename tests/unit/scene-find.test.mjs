@@ -56,6 +56,11 @@ it('洞窟の片岸の森と船着き場を区別する', () => {
   expect(findScene(6, p, 'refuge:grove')).toEqual(spec);
 });
 
+it('回廊の窓を探す。地域は特別階を優先し、見える向きも返す', () => {
+  expect(findScene(202, { inter: 'town' }, 'gallery').hit).toEqual({ cell: 2982, nx: 0, nz: 1, count: 12 });
+  expect(findScene(646, { depth: 6 }, 'gallery').hit).toMatchObject({ cell: 133, nx: 0, nz: -1, count: 12 });
+  expect(findScene(202, { realm: 'ice' }, 'gallery', 6)).toBeUndefined();
+});
 it('同じ探索の異界の門だけを列挙する。入り口がない場合も、再現用の深さは指定できる', async () => {
   const { generate, levelSeed } = await import('../../src/lib/levels.ts');
   const { adventure, currentLocation } = await import('../../src/lib/state.ts');

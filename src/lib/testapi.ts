@@ -898,7 +898,12 @@ export function initTestApi(): void {
             ...l.teles.flatMap((t) => [t.a, t.b]),
             ...l.traps.map((t) => t.i),
           ].filter((i) => i >= 0),
-          ...sceneSites(l, levelSeed(), { runSeed: adventure.runSeed, depth: currentLocation.depth }),
+          ...sceneSites(
+            l,
+            levelSeed(),
+            { runSeed: adventure.runSeed, depth: currentLocation.depth },
+            currentLocation.branch?.key ?? currentLocation.realm?.key ?? currentLocation.inter?.key,
+          ),
           lamp: l.lanterns?.stands.map((s) => ({ cell: s.i, light: s.light })) ?? [],
           foe: currentLocation.monsters
             .filter((m) => !m.dead && !m.hidden && !m.ty.peaceful && !m.ty.critter)
