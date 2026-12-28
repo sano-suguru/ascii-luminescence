@@ -31,6 +31,7 @@ import {
 import { KRAKEN, KRAKEN_SINK, KRAKEN_WATER, dragonSleepForm, krakenHead, tailSwish } from './beasts.ts';
 import { withBacking } from './backing.ts';
 import type { Body, Glyph } from './kit.ts';
+import { royalLight } from './royal-light.ts';
 import { HIDDEN, RIM, gapeAt, lastPose, mawGlow, poseAt, stained, toward } from './lastking.ts';
 import { beastSleep } from './lords.ts';
 
@@ -446,7 +447,7 @@ export function drawMonster0(m: Mon, t: number): void {
     bob = Math.abs(Math.sin(m.walk)) * 0.04 * m.moving;
   const lit = cellLight(m.x, m.z),
     // 体に足すまわりの明かりは、強い所で頭打ちにする
-    litK = 0.12 * litScale(lit) * shade;
+    litK = (pose ? 0.066 : 0.12) * litScale(lit) * shade;
   const eelArc = ty.form === 'eel' ? Math.sin(Math.PI * (m.surf ?? NaN)) : 0;
   // 状態異常の体の色の強さ（燃える・毒は、点ごとに揺らす）
   const tChill = ailK(m, 'chill'),
@@ -819,18 +820,29 @@ export function drawMonster0(m: Mon, t: number): void {
     const jx = fj ? (visualRandom() - 0.5) * fj : 0,
       jy = fj ? (visualRandom() - 0.5) * fj : 0,
       jz = fj ? (visualRandom() - 0.5) * fj : 0;
-    addDynamicGlyph(
-      wx + jx + lurchX * lk,
-      wy + jy,
-      wz + jz + lurchZ * lk,
-      g,
-      p.s * sc * sb,
-      cc[0] * k + lit[0] * litK,
-      cc[1] * k + lit[1] * litK,
-      cc[2] * k + lit[2] * litK,
-      0,
-      0,
-    );
+    let red = cc[0] * k + lit[0] * litK,
+      green = cc[1] * k + lit[1] * litK,
+      blue = cc[2] * k + lit[2] * litK;
+    if (pose) {
+      // 六枚羽の冷たい縁と、変身後の首に残る火。変身前から染まる羽の赤は残す。
+      if (pose.form === 'king' && p.part === 'feather') {
+        const ice = clamp((blue - red) * 3 + 0.38, 0, 1);
+        red *= 1 - 0.42 * ice;
+        green *= 1 - 0.09 * ice;
+      } else if (pose.form === 'beast' && p.part === 'hydra') {
+        const fire = clamp((red - green) * 3 + 0.29, 0, 1);
+        green *= 1 - 0.16 * fire;
+        blue *= 1 - 0.44 * fire;
+      }
+    }
+    if (pose || m.key === 'lord' || ty.form === 'wraith') {
+      const accent = !!p.gl || p.part === 'sword' || p.part === 'maw' || p.part === 'blade';
+      const power = royalLight(Math.max(red, green, blue), dp, accent);
+      red *= power;
+      green *= power;
+      blue *= power;
+    }
+    addDynamicGlyph(wx + jx + lurchX * lk, wy + jy, wz + jz + lurchZ * lk, g, p.s * sc * sb, red, green, blue, 0, 0);
   }
   if (!graphics.drawBodyOnly) drawMark(m, t, dp);
   // 霊剣：切っ先を上にした小さな剣（刃・鍔・柄・柄頭）。鍔は、剣が回る向きに張る

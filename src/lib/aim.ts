@@ -1,6 +1,7 @@
 import { doorBlock, losClear } from './occlusion.ts';
 export { doorBlock, losClear } from './occlusion.ts';
 import { must, nth } from './array.ts';
+import { flashK } from './calm.ts';
 import { glyphIndex } from './glyphs.ts';
 import { addDynamicGlyph } from './particles.ts';
 import { clamp } from './rng.ts';
@@ -131,7 +132,10 @@ export function drawSwing(): void {
   ux /= ul;
   uy /= ul;
   uz /= ul;
-  const [cx0, cy0, cz0] = aimOrigin();
+  // 斬撃は同じ軌道を通る。狙いのすぐ上を細くし、両端まで白い帯が残らないようにする。
+  const [cx0, cy0, cz0] = aimOrigin(),
+    tint = player.swingCol ?? [0.8, 0.75, 0.65],
+    shine = (0.78 + 0.39 * flashK()) * (1 - k * 0.6);
   for (let q = 0; q < 7; q++) {
     const a = (q / 6 - 0.5) * 1.6 + (k - 0.5) * 1.2,
       u = Math.sin(a) * 0.75,
@@ -141,10 +145,10 @@ export function drawSwing(): void {
       cy0 + fy * 0.9 + uy * v,
       cz0 + fz * 0.9 + rz * u + uz * v,
       glyphIndex(q % 2 ? '/' : '-'),
-      0.16,
-      nth(player.swingCol || [0.8, 0.75, 0.65], 0) * 2 * (1 - k * 0.6),
-      nth(player.swingCol || [0.8, 0.75, 0.65], 1) * 2 * (1 - k * 0.6),
-      nth(player.swingCol || [0.8, 0.75, 0.65], 2) * 2 * (1 - k * 0.6),
+      q % 2 ? 0.112 : 0.094,
+      nth(tint, 0) * shine,
+      nth(tint, 1) * shine,
+      nth(tint, 2) * shine,
     );
   }
 }
