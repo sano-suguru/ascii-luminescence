@@ -290,7 +290,7 @@ export function pickupItems(): void {
       const [sx, sz] = cellCenter(it.i);
       if (Math.hypot(sx - player.x, sz - player.z) < 0.9) {
         it.taken = true;
-        openSlot(it.i);
+        openSlot(it.i, it.altarSeedCell);
       }
       continue;
     }
@@ -383,7 +383,7 @@ export function grabItem(it: Item, k: number, x: number, z: number, dest?: unkno
  * 空の枠（マス cell）を拾った時：開けられる枠が無ければルーンに変わり、1つなら開け、2つ以上なら、その場に選ぶ祭壇を立てる
  * （選ばなかった枠は、離れた時に settleSlotPick が開ける。前の祭壇の組を選ばずにいれば、選択肢を数える前に片付ける）
  */
-export function openSlot(cell: number): void {
+export function openSlot(cell: number, seedCell = cell): void {
   settleSlotPick();
   const opts: { target: string; label: string }[] = [];
   for (const h of ['R', 'L'] as const)
@@ -411,7 +411,7 @@ export function openSlot(cell: number): void {
     );
   }
   if (!opts.length) {
-    const ru = makeRune(randomRuneType(keyedRand('slot', levelSeed(), cell)));
+    const ru = makeRune(randomRuneType(keyedRand('slot', levelSeed(), seedCell)));
     msg(say('<b style="color:#ffe3a0">{ }</b>空の枠を手にした。開ける枠はもうない。枠は、ひとつのルーンに姿を変えた。'));
     takeRune(ru);
     return;

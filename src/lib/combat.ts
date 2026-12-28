@@ -552,7 +552,8 @@ export function dropRune(m: Mob): void {
   const lord = m.key === 'lord' || m.ty.lord;
   if (m.key === 'final') return;
   if (!lord) return;
-  let at = m.cz * MAP_WIDTH + m.cx;
+  const origin = m.cz * MAP_WIDTH + m.cx;
+  let at = origin;
   for (const d of [-1, MAP_WIDTH, -MAP_WIDTH, 1, MAP_WIDTH + 1, -MAP_WIDTH - 1])
     if (
       currentLevel().tile[at + d] === TILE_FLOOR &&
@@ -562,7 +563,12 @@ export function dropRune(m: Mob): void {
       at += d;
       break;
     }
-  placeAltar(openCell(at), 'lordaltar' + clock.gameTimeSeconds, { lord: true, born: clock.gameTimeSeconds });
+  const i = openCell(at, origin);
+  placeAltar(i, 'lordaltar' + clock.gameTimeSeconds, {
+    lord: true,
+    born: clock.gameTimeSeconds,
+    ...(i === at ? {} : { altarSeedCell: at }),
+  });
   look(() => {
     for (let q = 0; q < 14; q++) {
       const a = visualRandom() * 6.28;
@@ -575,13 +581,15 @@ export function lordFell(m: Mob): void {
   if (m.key !== 'lord' || !currentLocation.branch) return;
   adventure.runState.lordsDone.add(currentLocation.branch.key);
   {
-    let si = m.cz * MAP_WIDTH + m.cx;
+    const origin = m.cz * MAP_WIDTH + m.cx;
+    let si = origin;
     for (const d of [1, -1, MAP_WIDTH, -MAP_WIDTH])
       if (currentLevel().tile[si + d] === TILE_FLOOR && !currentLevel().liquid[si + d]) {
         si += d;
         break;
       }
-    currentLevel().items.push({ i: openCell(si), kind: 'slot', taken: false, born: clock.gameTimeSeconds });
+    const i = openCell(si, origin);
+    currentLevel().items.push({ i, kind: 'slot', taken: false, born: clock.gameTimeSeconds, ...(i === si ? {} : { altarSeedCell: si }) });
   }
   const k = legendOfBranch(currentLocation.branch.key),
     L = getLegend();

@@ -6,6 +6,7 @@ import { lostEntrance } from './routes.ts';
 import { startDawn } from './dawn.ts';
 import { MONSTER_TYPES } from './creatures.ts';
 import { makeRune, applyOpen, resetRunes } from './gear.ts';
+import { prizeCell, returnPrizes } from './spoils.ts';
 import { type Level, generateLevel } from './generate.ts';
 import { tallAt, initFire } from './ground.ts';
 import { makeHistory } from './history.ts';
@@ -54,7 +55,6 @@ import {
   TILE_PILLAR,
   TILE_WALL,
   LQ_DEEP,
-  LQ_LAVA,
   LQ_WATER,
   REALMS,
   MAX_STATIC_LIGHTS,
@@ -485,22 +485,8 @@ function stashExtra(): void {
   // 写しにする（元の物は取っていないままにして、この後の settleSlotPick が見つけて枠を開ける）
   (adventure.runState.left ??= {})[placeKey()] = ex.map((o) => (o.grp?.startsWith('slotpick') && !o.taken ? { ...o, taken: true } : o));
 }
-/**
- * マス i に一番近い、始まりから歩いて行けるマス（i がそうなら i）。壁・裂け目・溶岩と、置物や柱のあるマスは除く。
- * 主が大きな像の中で倒れた時や、作りの変わった階へ物を戻す時に、取れない所へ置かないため
- */
-export function openCell(i: number): number {
-  const level = currentLevel(),
-    ok = (j: number): boolean => level.tile[j] === TILE_FLOOR && !level.solid.has(j) && (level.liquid[j] !== LQ_LAVA || !!level.bridge[j]),
-    far = (j: number): number => Math.hypot((j % MAP_WIDTH) - (i % MAP_WIDTH), ((j / MAP_WIDTH) | 0) - ((i / MAP_WIDTH) | 0)),
-    seen = new Set([level.start]);
-  let best = level.start;
-  for (const c of seen) {
-    if (c === i) return i;
-    if (far(c) < far(best)) best = c;
-    for (const j of [c - 1, c + 1, c - MAP_WIDTH, c + MAP_WIDTH]) if (j >= 0 && j < CELL_COUNT && ok(j)) seen.add(j);
-  }
-  return best;
+export function openCell(i: number, origin = i): number {
+  return prizeCell(currentLevel(), i, { origin });
 }
 // 途中保存の extra と重複しないよう、戻した物は保管先から取り除く。前の時計で記録した時刻は、すぐ拾える値に直す。
 function unstashExtra(): void {
@@ -510,8 +496,7 @@ function unstashExtra(): void {
   if (!left || !ex) return;
   delete left[k];
   // 支道は、最深部の手前から入り直すと、深さが違うので階の作りも変わる。取れない所になる物は、近くへずらす
-  for (const o of ex)
-    currentLevel().items.push({ ...o, i: openCell(o.i), ...(o.born === undefined ? {} : { born: clock.gameTimeSeconds - 10 }) });
+  returnPrizes(currentLevel(), ex, clock.gameTimeSeconds, adventure.runState.lanterns?.[memKey()]);
 }
 /**
  * 選ばれなかった空の枠の祭壇があれば、最初の選択肢の枠を開け、組の物を取ったことにする（枠を選ぶ祭壇から離れた時と、選ばずに次の空の枠を拾った時。
