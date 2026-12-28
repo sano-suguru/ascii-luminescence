@@ -353,6 +353,12 @@ export const EN: Readonly<Record<string, string>> = {
   'クモの巣が、ぱちぱちと音を立てて燃え落ちた。': 'The web crackles and burns away.',
   '光る糸に絡まった！ 巣全体が震えている……。炎なら、糸を焼き払える。':
     'You are caught in glowing threads! The whole web is trembling… Fire would burn them away.',
+  不意の一撃: 'surprise attack',
+  飛び道具: 'projectile',
+  '攻撃が弾かれた。': 'Your attack bounced off.',
+  '転がって攻撃をかわした！': 'You rolled clear of the attack!',
+  '飛んできた矢を斬り返した！': 'Your blade sent the shot back!',
+  '転がって飛び道具をかわした！': 'You rolled clear of the shot!',
   // 敵の飛び道具
   '刃で{0}の{1}を斬り返した！': "Your blade sent {the 0}'s {1} back at it!",
   光の矢: 'bolt of light',

@@ -116,7 +116,7 @@ export function look(): void {
     }
   };
   for (const m of currentLocation.monsters) {
-    if (m.dead) continue;
+    if (m.dead || m.drawHide || m.down !== undefined) continue;
     const s = m.ty.scale;
     if (m.ty.invisible && !m.visible) {
       const i = m.cz * MAP_WIDTH + m.cx,
@@ -269,7 +269,7 @@ export function look(): void {
   let h = '';
   if (best) {
     const i = best.i;
-    if (best.k === 'm') ui.aimMon = best.m;
+    if (best.k === 'm' && !best.m.hidden) ui.aimMon = best.m;
     switch (best.k) {
       case 'shop': {
         const t = trades[best.trade];

@@ -1,4 +1,5 @@
 import { lookup, must, nth } from './array.ts';
+import { canIdentify } from './cover.ts';
 import { musicRandom } from './random.ts';
 import { clamp } from './rng.ts';
 import { SND_LV } from './sound.ts';
@@ -1059,20 +1060,22 @@ function combatStep(t: number): void {
   musicState.step++;
   musicState.nextCombatStepSeconds = t + e;
 }
-/** 今の戦いの段（主か王の影が気づいて近い：2、見つかっている：1、王の影を倒した後は 0）。見つからなくなっても、5秒は続ける */
-function combatLevel(t: number): number {
+/** 今の戦いの段（見分けた主か王の影が気づいて近い時は2、見つかっている時は1）。 */
+export function combatLevel(t: number): number {
   // 王の影を倒したら、戦いの曲をすぐに止める（光が戻る場面の静けさと鐘の音を聞かせる）
   if (adventure.won) return 0;
   const boss = currentLocation.monsters.some(
       (m) =>
-        !m.dead && m.noticed && (m.ty.boss || m.key === 'lord' || m.key === 'final') && Math.hypot(m.x - player.x, m.z - player.z) < 26,
+        m.noticed &&
+        (m.ty.boss || m.key === 'lord' || m.key === 'final') &&
+        canIdentify(m) &&
+        Math.hypot(m.x - player.x, m.z - player.z) < 26,
     ),
     want = boss ? 2 : stealth.seen ? 1 : 0;
-  if (want) {
-    musicState.combatUntilSeconds = t + 5;
-    return want;
-  }
-  return t < musicState.combatUntilSeconds ? musicState.combat : 0;
+  // 柱を横切るたびに刻みが切り替わらないよう、最後に見た段を5秒保つ。
+  if (want < musicState.combat && t < musicState.combatUntilSeconds) return musicState.combat;
+  if (want) musicState.combatUntilSeconds = t + 5;
+  return want;
 }
 
 // ---------------------------------------------------------------- 予約の遅れ（音切れを測る）

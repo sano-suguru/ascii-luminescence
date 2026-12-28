@@ -190,11 +190,15 @@ function strike(m: Mob, mv: Move): boolean {
     onDodged(m);
     if (clock.gameTimeSeconds - (monsterStrike.mt || -9) > 2) {
       monsterStrike.mt = clock.gameTimeSeconds;
-      msg(say`<b style="color:#9fe0ff">~</b>転がって${monsterName(m)}の${mv.name}をかわした！`);
+      msg(
+        canIdentify(m)
+          ? say`<b style="color:#9fe0ff">~</b>転がって${monsterName(m)}の${mv.name}をかわした！`
+          : say('<b style="color:#9fe0ff">~</b>転がって攻撃をかわした！'),
+      );
     }
     return false;
   }
-  hurtPlayer(roll(mv.dmg[0], mv.dmg[1]), jp`${m.ty.name}の${mv.name}`, m);
+  hurtPlayer(roll(mv.dmg[0], mv.dmg[1]), jp`${m.ty.name}の${mv.name}`, m, canIdentify(m) ? undefined : '不意の一撃');
   if (mv.leave === 'ice') player.numbT = 2.2;
   return true;
 }

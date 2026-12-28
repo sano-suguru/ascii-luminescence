@@ -1506,6 +1506,13 @@ export function guarded(m: Mob, sp: Spec): boolean {
 }
 /** 正面の守りで攻撃を弾いた：盾の前に火花と、金物の音。伝言は4秒あける */
 function clang(m: Mob): void {
+  if (!canIdentify(m)) {
+    if (clock.gameTimeSeconds - ui.clangMsgT > 4) {
+      ui.clangMsgT = clock.gameTimeSeconds;
+      msg(say('攻撃が弾かれた。'));
+    }
+    return;
+  }
   const s = m.ty.scale,
     fx = Math.sin(m.yaw),
     fz = Math.cos(m.yaw);
@@ -2048,7 +2055,7 @@ function collapse(m: Mob): void {
  * プレイヤーが傷を受ける（from は傷の来た所。あれば、画面のその向きの縁が赤く光る。加護と護符で増減。受けた分の一部は取り戻せる。体が赤く光って揺れ、音と伝言（同じ原因は 0.8 秒あける）。
  * 体力が尽きたら死ぬ）
  */
-export function hurtPlayer(n: number, cause: string, from?: { x: number; z: number } | null): void {
+export function hurtPlayer(n: number, cause: string, from?: { x: number; z: number } | null, message = cause): void {
   if (ui.godMode) return;
   if (blessingLevel('reckless')) n *= blessingLevel('reckless') >= 2 ? 1.35 : 1.25;
   // 王の影を倒した後は、傷を受けない（結果の画面が出るまでの間に、残った火などで倒れないように）
@@ -2077,7 +2084,8 @@ export function hurtPlayer(n: number, cause: string, from?: { x: number; z: numb
   if (clock.gameTimeSeconds - (hurtPlayer.mt || -9) > 0.8 || hurtPlayer.mc !== cause) {
     hurtPlayer.mt = clock.gameTimeSeconds;
     hurtPlayer.mc = cause;
-    msg(say`<b style="color:#ff5a4a">-</b>${cause}で ${n} のダメージを受けた。`);
+    // 死因と戦闘記録は正確に残し、戦闘中は正体を見分けた相手だけを名指しする。
+    msg(say`<b style="color:#ff5a4a">-</b>${message}で ${n} のダメージを受けた。`);
   }
   if (player.hp <= 0) player.hp = 0;
   renderStatus();
@@ -2091,9 +2099,9 @@ export declare namespace hurtPlayer {
 }
 /**
  * 転がって攻撃をかわした時：加護の身軽な詠唱（quickdodge）と返しの一撃（counter）の効く間を始め、かわした時に放つ発動のルーンで、手ごとに、
- * かわした相手へ術を放つ（剣は近くだけ）。粒と音。生き物の攻撃1回ごとに呼ばれる（何体も同時なら、効く間を入れ直すだけ）
+ * かわした相手へ術を放つ（剣は近くだけ）。撃ち手を見失った時は矢の出た所を狙う。粒と音。生き物の攻撃1回ごとに呼ばれる（何体も同時なら、効く間を入れ直すだけ）
  */
-export function onDodged(m: Mob): void {
+export function onDodged(m: Mob, origin?: [number, number, number]): void {
   if (blessingLevel('quickdodge')) player.qcUntil = clock.gameTimeSeconds + (blessingLevel('quickdodge') >= 2 ? 2.5 : 1.5);
   if (blessingLevel('counter')) player.ctrUntil = clock.gameTimeSeconds + 1.5;
   if (!gear.hands) return;
@@ -2101,13 +2109,10 @@ export function onDodged(m: Mob): void {
   for (const h of ['L', 'R'] as const) {
     const H = gear.hands[h];
     if (!(H.trig && H.trig.type === 'dodge' && H.atk) || fight.trigCd[h] > 0 || gear.swapSt) continue;
-    if (
-      ((atkType(h) === 'blade' || atkType(h) === 'gsweep') && Math.hypot(m.x - player.x, m.z - player.z) > 2.9) ||
-      (atkType(h) === 'dash' && Math.hypot(m.x - player.x, m.z - player.z) > 4.5)
-    )
-      continue;
+    const c = origin ?? mCenter(m);
+    const distance = Math.hypot(c[0] - player.x, c[2] - player.z);
+    if (((atkType(h) === 'blade' || atkType(h) === 'gsweep') && distance > 2.9) || (atkType(h) === 'dash' && distance > 4.5)) continue;
     const [ox, oy, oz] = handPoint(h),
-      c = mCenter(m),
       d = Math.hypot(c[0] - ox, c[1] - oy, c[2] - oz) || 1;
     fight.trigCd[h] = 0.6;
     any = true;
@@ -2156,9 +2161,13 @@ export function monsterStrike(m: Mob, dt: number, dp: number): void {
           onDodged(m);
           if (clock.gameTimeSeconds - (monsterStrike.mt || -9) > 2) {
             monsterStrike.mt = clock.gameTimeSeconds;
-            msg(say`<b style="color:#9fe0ff">~</b>転がって${monsterName(m)}の攻撃をかわした！`);
+            msg(
+              canIdentify(m)
+                ? say`<b style="color:#9fe0ff">~</b>転がって${monsterName(m)}の攻撃をかわした！`
+                : say('<b style="color:#9fe0ff">~</b>転がって攻撃をかわした！'),
+            );
           }
-        } else hurtPlayer(roll(nth(st, 1), nth(st, 2)), m.ty.name, m);
+        } else hurtPlayer(roll(nth(st, 1), nth(st, 2)), m.ty.name, m, canIdentify(m) ? m.ty.name : '不意の一撃');
       }
     }
   } else if (dp < reach && m.atkCd <= 0 && nth(st, 2) > 0) {
