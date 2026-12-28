@@ -1,5 +1,6 @@
 import { must, nth } from './array.ts';
 import { aimOrigin, handUp } from './aim.ts';
+import { flashK } from './calm.ts';
 import { glyphIndex } from './glyphs.ts';
 import { vmGlyph, vmGlyphS } from './hands.ts';
 import { ceilAt } from './lightmap.ts';
@@ -175,8 +176,11 @@ export function addBurst(c: readonly [number, number, number], r: number, col: r
 }
 /** 反応の輪を描く（乱数は引かない。こちらを向いた輪は、近くで画面を覆わないよう、半径 1.7 まで） */
 function drawBurst(f: Bolt): void {
-  if (Math.hypot(f.a[0] - player.x, f.a[2] - player.z) > 34) return;
-  const u = Math.min(1, f.t / BURST_GROW),
+  const distance = Math.hypot(f.a[0] - player.x, f.a[2] - player.z);
+  if (distance > 34) return;
+  // 反応の輪の中では蒸気や火花も視界を横切る。文字の芯と地面の範囲を残し、離れるにつれて輝きを戻す。
+  const flare = clamp((distance - f.amp) / 6, 0, 1) * flashK(),
+    u = Math.min(1, f.t / BURST_GROW),
     out = 1 - (1 - u) ** 3,
     grow = f.style === 'sink' ? 1 - 0.8 * out : 0.15 + 0.85 * out,
     fade = Math.max(0, 1 - f.t / f.life),
@@ -186,7 +190,7 @@ function drawBurst(f: Bolt): void {
   for (const up of [true, false]) {
     const r = (up ? Math.min(1.7, f.amp) : f.amp) * grow,
       n = Math.min(72, Math.max(14, Math.round((Math.PI * 2 * r) / 0.26))),
-      bb = (up ? 3.4 : 2.4) * fade * fade;
+      bb = (up ? 0.76 + 2.64 * flare : 0.8 + 1.6 * flare) * fade * fade;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + (up ? 0 : 0.1),
         side = Math.cos(a) * r,

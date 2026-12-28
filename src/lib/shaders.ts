@@ -391,25 +391,36 @@ void main(){
 export const PT_VS = `
 attribute vec4 aCol; attribute float aGlyph;
 uniform float uScale; uniform float uFogDen;
-varying vec3 vCol; varying float vGlyph;
+varying vec3 vCol; varying float vGlyph; varying float vHalo;
 void main(){
   vec4 mv=viewMatrix*vec4(position,1.0);
   float dd=length(mv.xyz);
   vCol=aCol.rgb*${PACK.glow}.0*exp(-uFogDen*uFogDen*dd*dd)*smoothstep(0.25,1.4,dd);
+  // 明るい火花が重なっても次の弾を読めるよう、手前ほど光の芯だけを残す。
+  // 塵など弱い光の周りのにじみはそのまま。弾の本体・予兆は別の文字で描く。
+  float span=aCol.w*${PACK.span}.0/max(-mv.z,0.05);
+  float peak=max(max(vCol.r,vCol.g),vCol.b);
+  float nearK=1.0-smoothstep(4.0,16.0,dd);
+  float knee=0.75-0.38*nearK;
+  float excess=max(0.0,peak-knee),head=0.61-0.31*nearK;
+  vCol*=1.0-(excess/(excess+head))*(excess/max(peak,0.001));
+  float hot=smoothstep(0.26,0.76,peak);
+  vCol*=1.0-0.52*smoothstep(0.035,0.17,span)*hot;
+  vHalo=0.30-0.236*hot;
   vGlyph=aGlyph;
-  gl_PointSize=clamp(aCol.w*${PACK.span}.0*uScale/max(-mv.z,0.05),0.0,256.0);
+  gl_PointSize=clamp(min(span,0.11)*uScale,0.0,256.0);
   gl_Position=projectionMatrix*mv;
 }`;
 export const PT_FS = `
 uniform sampler2D uAtlas;
-varying vec3 vCol; varying float vGlyph;
+varying vec3 vCol; varying float vGlyph; varying float vHalo;
 void main(){
   vec2 pc=vec2(gl_PointCoord.x,1.0-gl_PointCoord.y);
   vec2 uv=pc*0.94+0.03;
   float cx=mod(vGlyph,16.0), cy=floor(vGlyph/16.0);
   float a=texture2D(uAtlas,vec2((cx+uv.x)/16.0,1.0-(cy+1.0-uv.y)/7.0)).a;
   float r=length(pc-0.5);
-  float k=a+exp(-r*r*20.0)*0.3;
+  float k=a+exp(-r*r*20.0)*vHalo;
   if(k<0.01) discard;
   gl_FragColor=vec4(vCol*k,1.0);
 }`;
