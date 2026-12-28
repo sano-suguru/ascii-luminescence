@@ -2,7 +2,7 @@
 // WebKit では指の pointerdown を取り消してもマウス入力が続く。Chromium の tap だけでは再現できないので、その順でも送る。
 import { FIT_MIN } from '../src/lib/layout.ts';
 import { encode } from '../src/lib/save.ts';
-import { withBrowser, newPage, openTest, advance, frames, nearAltar } from './lib.mjs';
+import { withBrowser, newPage, openTest, advance, frames, nearAltar, partOf } from './lib.mjs';
 import { fakeClaude, readDiag } from './page-fakes.mjs';
 
 const errs = [];
@@ -70,7 +70,7 @@ const reaches = async (pg, sel, what, sides) => {
     errs.push(`押せる範囲：${what}のボタンの押せる範囲が広がっていない（${r.n} 個のうち：${r.bad.slice(0, 6).join('、')}）`);
   if (r.wide) errs.push(`押せる範囲：${what}が横に送れるようになった（${r.wide.join('/')}）`);
 };
-await withBrowser(async ({ browser, base }) => {
+async function layoutChecks(browser, base) {
   // ---------------------------------------------------------------- 1. タイトルの枠が画面に収まる
   for (const device of ['iPhone SE', 'iPhone 13', 'Pixel 7', 'iPhone SE landscape', 'iPhone 13 landscape', 'Pixel 7 landscape']) {
     const pg = await newPage(browser, errs, { device });
@@ -136,7 +136,9 @@ await withBrowser(async ({ browser, base }) => {
     if (lh) errs.push(`${device}：左下の伝言と下の HUD が重なる（${lh}）`);
     await pg.context().close();
   }
+}
 
+async function playChecks(browser, base) {
   // ---------------------------------------------------------------- 2〜5. 指で遊ぶ
   const pg = await newPage(browser, errs, { device: 'iPhone 13 landscape' });
   await openTest(pg, base, 'seed=202');
@@ -298,7 +300,9 @@ await withBrowser(async ({ browser, base }) => {
   if (v.touch) errs.push('マウスを動かしても、指の遊び方が終わらない');
   if (await shown('#touchbar')) errs.push('マウスを動かしても、タッチのボタンが消えない');
   await pg.context().close();
+}
 
+async function gestureChecks(browser, base) {
   // ---------------------------------------------------------------- 8. 指の操作
   {
     const pg = await newPage(browser, errs, { device: 'iPhone 13 landscape' });
@@ -518,7 +522,9 @@ await withBrowser(async ({ browser, base }) => {
     }
     await pg.context().close();
   }
+}
 
+async function panelChecks(browser, base) {
   // ---------------------------------------------------------------- 9. 狭い画面（本物の大きさ 750×312）：パネル・指の時の文言・[持ち替え]・始めの一言
   {
     const pg = await (
@@ -736,7 +742,9 @@ await withBrowser(async ({ browser, base }) => {
     }
     await pg.context().close();
   }
+}
 
+async function galleryChecks(browser, base) {
   // ---------------------------------------------------------------- 10. 図鑑を指で動かす
   {
     const pg = await newPage(browser, errs, { device: 'iPhone 13 landscape' });
@@ -949,7 +957,9 @@ await withBrowser(async ({ browser, base }) => {
       );
     await pg.context().close();
   }
+}
 
+async function portraitChecks(browser, base) {
   // ---------------------------------------------------------------- 11. 縦向きの間は止めて、横にする案内を出す
   {
     const pg = await newPage(browser, errs, { device: 'iPhone 13 landscape' });
@@ -1033,7 +1043,9 @@ await withBrowser(async ({ browser, base }) => {
       );
     await pg.context().close();
   }
+}
 
+async function insetChecks(browser, base) {
   // ---------------------------------------------------------------- 14. 開発用モードでない時のタイトルが、スマホの横向きで送らずに収まる
   // （ホーム画面に置く案内と試練の両方が出る、行の一番多い場合。テスト用モードは開発用モードをオンにするので、[開発用モード] を押してオフにする）
   for (const { what, opts, standalone } of [
@@ -1102,7 +1114,9 @@ await withBrowser(async ({ browser, base }) => {
     if (out.length) errs.push(`切り欠きとホームの棒：避けていない表示がある（画面 750×342、${out.join('、')}）`);
     await pg.context().close();
   }
+}
 
+async function diagnosticChecks(browser, base) {
   // ---------------------------------------------------------------- 7. 診断の記録
   // __hold の間は書き込みを完了させず、遅延中の操作を試す。
   const nextFrames = (p) => p.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
@@ -1216,6 +1230,11 @@ await withBrowser(async ({ browser, base }) => {
     }
     await p.context().close();
   }
+}
+
+const CHECKS = [layoutChecks, playChecks, gestureChecks, panelChecks, galleryChecks, portraitChecks, insetChecks, diagnosticChecks];
+await withBrowser(async ({ browser, base }) => {
+  for (const check of partOf(CHECKS)) await check(browser, base);
 });
 console.log('page errors:', errs.length ? errs : 'none');
 process.exit(errs.length ? 1 : 0);

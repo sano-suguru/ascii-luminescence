@@ -43,7 +43,7 @@ if (missing.length) {
   );
   process.exit(2);
 }
-const TEST_PARTS = { smoke: 2, world: 3 };
+const TEST_PARTS = { smoke: 2, world: 3, touch: 2, english: 2 };
 const JOB_SECONDS = Object.fromEntries(
   Object.entries(ESTIMATED_SECONDS).flatMap(([name, sec]) => {
     const n = TEST_PARTS[name] ?? 1;
