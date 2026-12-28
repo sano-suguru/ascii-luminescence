@@ -331,11 +331,13 @@ try {
     const late = await player(5, { way: 'slow', on: '1' });
     await enter(late.pg);
     must((await echoes(late.pg)).embers.length === 0, '7：遅れて届く：もう届いている（テストの前提が崩れた）');
-    const [z0] = await late.pg.evaluate(() => [__test.state().pos[1]]);
+    // 入口で向いている方角は週ごとに変わる。東西を向く週には z が変わらない。
+    const [x0, z0] = (await st(late.pg)).pos;
     await late.pg.keyboard.down('KeyS');
     await advance(late.pg, 0.5);
     await late.pg.keyboard.up('KeyS');
-    must((await late.pg.evaluate(() => __test.state().pos[1])) !== z0, '7：遅れて届く：待っている間、歩けない');
+    const [x1, z1] = (await st(late.pg)).pos;
+    must(Math.hypot(x1 - x0, z1 - z0) > 0.5, `7：遅れて届く：待っている間、歩けない（${x0},${z0} → ${x1},${z1}）`);
     must((await echoes(late.pg)).embers.length === 0, '7：遅れて届く：待っている間に出た（テストの前提が崩れた）');
     late.net.release();
     await until('7：遅れて届いた残り火と書き置きが出る', async () => {
