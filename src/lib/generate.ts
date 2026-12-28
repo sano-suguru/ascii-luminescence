@@ -2,6 +2,7 @@
 import { lookup, must, nth } from './array.ts';
 import { entranceBearing, returnStair, sideStair } from './arrival.ts';
 import { reserveCrater } from './craters.ts';
+import { seatLord } from './lord-floor.ts';
 import { criticalFloor } from './routes.ts';
 import { courtPlan, carveCourt, type Court } from './courts.ts';
 import { carveRefuge, refugeKind } from './refuges.ts';
@@ -4041,6 +4042,8 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       const kept = new Set<number>();
       if (order.length && crossingsOut.length) isolated ??= away();
       for (const c of order) {
+        // 溶岩の部屋を決めた後に掘った主の池まで溶岩が流れてしまう。
+        if (layout >= 5 && lordType && branch?.key === 'sunken' && liquid[c] === LQ_DEEP) continue;
         if (crossings.has(c) || exits.some((i) => i === c || (c !== src && cd(c, i) <= 1))) continue;
         if (c !== src && !CARDINAL_DIRECTIONS.some((d) => kept.has(c + d[0] + d[1] * W))) continue;
         const was = nth(liquid, c);
@@ -4203,6 +4206,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     bogList: rooms.flatMap((r) => r.bog).concat([...Array(N).keys()].filter((i) => nth(roomOf, i) < 0 && liquid[i] === LQ_BOG)),
   };
   if (!dais && layout >= 4 && !showroom) level.startYaw = entranceBearing(level);
+  if (lordType && branch && layout >= 5 && !showroom) seatLord(level, branch.key);
   return { level, lordType, beastType };
 }
 /** 生成の結果（階・その階の主の種類・忘れられた獣） */

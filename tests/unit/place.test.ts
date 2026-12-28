@@ -116,6 +116,6 @@ describe('指紋', () => {
       count(/"taken":true/),
     ]).toEqual([300, 232, 21, 27, 159, 46, 53, 6, 4, 139, 32, 60]);
     caseOut('place-2', all);
-    expect([fnv(all), all.length]).toEqual(['75d2da1d', 770631]);
+    expect([fnv(all), all.length]).toEqual(['eab9b5ed', 771091]);
   }, 60000);
 });

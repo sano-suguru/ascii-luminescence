@@ -3,13 +3,13 @@ import { MONSTER_TYPES } from './creatures.ts';
 import type { Level, Spawn } from './generate.ts';
 import { distances, steps, unsafeFloor } from './routes.ts';
 import type { LevelExtra } from './state.ts';
-import { MAP_WIDTH as W, TILE_FLOOR } from './world.ts';
+import { LQ_DEEP, MAP_WIDTH as W, TILE_FLOOR, type Layout } from './world.ts';
 
 const cell = (s: Spawn): number => s.cz * W + s.cx;
 
 /** 祭壇と巡回の群れ、追加の支道をすべて置いてから、順番と数を保ったまま足場を整える。
  * 階段は踏むと移動する。先に階段を使わないと倒せない番人がいてはならない。 */
-export function stationGuards(l: Level & LevelExtra): void {
+export function stationGuards(l: Level & LevelExtra, layout: Layout): void {
   const exits = new Set([l.start, l.upstairs, l.stairs, l.bstairs?.cell ?? -1, l.portal?.cell ?? -1]);
   const guarded = new Set(l.items.flatMap((it) => (it.guardG === undefined ? [] : [it.guardG])));
   const occupied = new Set(l.spawns.map(cell)),
@@ -35,6 +35,38 @@ export function stationGuards(l: Level & LevelExtra): void {
     !l.items.some((o) => o.i === i) &&
     !l.teles.some((t) => t.a === i || t.b === i) &&
     safe(i);
+  // 祭壇の番人と巡回は、主の場所が決まった後に追加される。
+  // 深みの主と重なるウナギやヒカリウオは、同じ深さの水の中で離す。
+  const lord = layout >= 5 && l.spawns.find((s) => s.key === 'lord');
+  if (lord) {
+    const at = cell(lord);
+    group.add(at);
+    for (const m of l.spawns) {
+      if (cell(m) !== at || (m.key !== 'e' && m.key !== 'f')) continue;
+      let target = at,
+        nearest = Infinity;
+      for (let i = 0; i < l.liquid.length; i++) {
+        if (
+          l.liquid[i] !== LQ_DEEP ||
+          l.tile[i] !== TILE_FLOOR ||
+          l.solid.has(i) ||
+          l.bridge[i] ||
+          occupied.has(i) ||
+          blocked.has(i) ||
+          exits.has(i)
+        )
+          continue;
+        const d = ((i % W) - lord.cx) ** 2 + (Math.floor(i / W) - lord.cz) ** 2;
+        if (d < nearest) {
+          nearest = d;
+          target = i;
+        }
+      }
+      m.cx = target % W;
+      m.cz = Math.floor(target / W);
+      occupied.add(target);
+    }
+  }
   for (const m of l.spawns) {
     if (!land(m)) continue;
     const c = cell(m),
@@ -49,7 +81,7 @@ export function stationGuards(l: Level & LevelExtra): void {
     // 上り口越し、橋越しなら、まず元の群れと同じ側で近い候補を探す。
     const queue = new Set([c]);
     for (const i of queue) {
-      if (free(i)) {
+      if (free(i) && (!lord || cell(lord) !== c || m.home === undefined || l.roomOf[i] === m.home)) {
         m.cx = i % W;
         m.cz = Math.floor(i / W);
         occupied.add(i);
@@ -61,5 +93,25 @@ export function stationGuards(l: Level & LevelExtra): void {
       }
     }
     if (enemy) group.add(cell(m));
+  }
+  if (layout < 5) return;
+  // 祭壇ごと崩落や戸を避けて別の部屋へ出た番人は、元の部屋だけ歩けるままだと
+  // 足元から動けなくなる。部屋の境に移った時は野営と同じ見張り方をする。
+  for (const m of l.spawns) {
+    if (m.home === undefined || l.roomOf[cell(m)] === m.home) continue;
+    const at = cell(m);
+    const room = l.roomOf[at] ?? -1;
+    if (
+      room >= 0 &&
+      steps.some((step) => {
+        const i = at + step;
+        return l.roomOf[i] === room && l.tile[i] === TILE_FLOOR && !l.liquid[i] && !blocked.has(i) && !l.solid.has(i);
+      })
+    )
+      m.home = room;
+    else {
+      delete m.home;
+      m.camp = at;
+    }
   }
 }

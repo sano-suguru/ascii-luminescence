@@ -654,6 +654,10 @@ function moveOffHazards(first: number, free: (i: number) => boolean): void {
   for (const i of exits) unsafe.add(i);
   // 王の足元で祭壇が開き、最初の一撃を見失わないようにする。
   if (level.dais) unsafe.add(level.dais.center);
+  if ((adventure.runState.layout ?? CURRENT_LAYOUT) >= 5) {
+    const lord = level.spawns.find((s) => s.key === 'lord');
+    if (lord) unsafe.add(lord.cx + lord.cz * MAP_WIDTH);
+  }
   for (const t of level.teles) {
     unsafe.add(t.a);
     unsafe.add(t.b);
@@ -764,7 +768,8 @@ export function placeRunesForLevel(): void {
     if (nb !== undefined) level.steles.push({ i: nb, g: nth(RUNE_CHARS, Math.floor(r() * RUNE_CHARS.length)) });
   }
   moveOffHazards(first, free);
-  if ((rs.layout ?? CURRENT_LAYOUT) >= 4 && !ui.gallery) stationGuards(level);
+  const layout = rs.layout ?? CURRENT_LAYOUT;
+  if (layout >= 4 && !ui.gallery) stationGuards(level, layout);
   level.items.forEach((it, k) => {
     if (rs.taken.has(seed + ':' + k + ':' + it.kind)) it.taken = true;
   });

@@ -180,7 +180,7 @@ it('群れの奥に立つと次の階に押し出される袋小路では、戻�
   expect(lair.spawns.map(spawnAt)).not.toContain(back.cell);
 });
 
-it.each([0, 1, 2, 3, 4])('最後の一つを持って上りから引き返すと、閉じた支道のそばから再開する（版%i）', (layout) => {
+it.each([0, 1, 2, 3, 4, 5])('最後の一つを持って上りから引き返すと、閉じた支道のそばから再開する（版%i）', (layout) => {
   const l = arrive(9408, 12, null, layout);
   const at = l.bstairs.cell;
   const legend = getLegend();
