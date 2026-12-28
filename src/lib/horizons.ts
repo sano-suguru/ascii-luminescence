@@ -139,10 +139,10 @@ export function sundial({ radius, top, mark, haze, rng }: Frame): void {
 }
 
 // 舟底を打ち上げた天井。横木の間から古い灯火がこぼれる。
-export function keel(f: Frame, ahead: number): void {
+export function keel(f: Frame, ahead: number, aperture: number): void {
   const { radius: length, mark, haze } = f;
   // 船底が入口の頭上に消えない高さで船を鎖に吊る。低い部屋では梁に直接つながる。
-  const top = Math.min(f.top, Math.max(3.42, 1.62 + ahead * 0.54)),
+  const top = Math.min(f.top, Math.max(3.42, Math.min(1.62 + ahead * 0.54, aperture + 0.5))),
     h = Math.min(top - 2.35, 1.65);
   if (top < f.top - 0.28) {
     for (const end of [-1, 1]) {

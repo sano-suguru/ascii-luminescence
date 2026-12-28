@@ -7,7 +7,7 @@ import { landmarks, throneCell, type Journey } from './landmarks.ts';
 import type { Inscribe } from './architecture.ts';
 import type { Shaft } from './shafts.ts';
 import { nth } from './array.ts';
-import { MAP_WIDTH as W, TILE_WALL, TILE_FLOOR, cellCenter } from './world.ts';
+import { MAP_WIDTH as W, CELL, EYE, TILE_WALL, TILE_FLOOR, cellCenter } from './world.ts';
 import { landscapeFrame, type Frame, ice, bone, violet, stone, amber, leaf } from './landscape.ts';
 import { relics } from './reliquaries.ts';
 import { hall, pavilion, astrolabe, forge } from './halls.ts';
@@ -16,6 +16,22 @@ import { chasms } from './bridges.ts';
 import { keel, lotus, sundial, anchor, flume, foundryBell } from './horizons.ts';
 const { sin, cos, PI } = Math,
   tau = PI * 2;
+// 高い部屋を低い廊下から見上げる。廊下を出るまで隠れて、出た時には
+// もう頭上を通り過ぎてしまうのを避けるため、見通せる高さまで吊り下ろす。
+export function overhead(l: Level, cell: number): number {
+  const [x, z] = cellCenter(l.start),
+    [tx, tz] = cellCenter(cell);
+  const n = Math.ceil(Math.max(Math.abs(tx - x), Math.abs(tz - z)) * 2);
+  let height = nth(l.ceil, cell);
+  for (let k = 1; k < n; k++) {
+    const u = k / n,
+      i = Math.floor((x + (tx - x) * u) / CELL) + W * Math.floor((z + (tz - z) * u) / CELL);
+    if (l.tile[i] === TILE_WALL) continue;
+    height = Math.min(height, EYE + (nth(l.ceil, i) - 0.14 - EYE) / u);
+  }
+  return height;
+}
+
 // 砕けた天球儀。弧を何か所か欠き、断面を残す。前後の輪を傾けて奥からも同じ裂け目が見えるようにする。
 function armillary(f: Frame) {
   const { radius, top, variant: k, mark, haze, rng } = f,
@@ -349,7 +365,7 @@ export function buildScenery(l: Level & LevelExtra, region: string, seed: number
     relics(region, f);
     if (site.kind === 'lotus') lotus(f);
     else if (region === 'cavern') canopy(f);
-    if (site.kind === 'keel') keel(f, ahead);
+    if (site.kind === 'keel') keel(f, ahead, overhead(l, site.cell));
     else if (region === 'maze') cresset(f);
     if (site.kind === 'anchor') anchor(f);
     if (site.kind === 'flume') flume(f);
