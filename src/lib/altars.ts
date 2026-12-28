@@ -1,3 +1,4 @@
+import { stationGuards } from './formation.ts';
 import { unsafeFloor } from './routes.ts';
 import { lookup, must, nth } from './array.ts';
 import { css, cssOf } from './color.ts';
@@ -40,7 +41,18 @@ import { currentLevel, type Hands, adventure, gear, currentLocation, player, sav
 import { visW } from './text.ts';
 import { byInput } from './touch.ts';
 import { lockedOf, weaponPool } from './unlocks.ts';
-import { FINAL_DEPTH, LQ_DEEP, LQ_LAVA, MAP_HEIGHT, MAP_WIDTH, CELL_COUNT, TILE_FLOOR, blocksWalk, cellCenter } from './world.ts';
+import {
+  CURRENT_LAYOUT,
+  FINAL_DEPTH,
+  LQ_DEEP,
+  LQ_LAVA,
+  MAP_HEIGHT,
+  MAP_WIDTH,
+  CELL_COUNT,
+  TILE_FLOOR,
+  blocksWalk,
+  cellCenter,
+} from './world.ts';
 
 const hands = (): Hands => must(gear.hands, '両手 gear.hands');
 /** 体の枠 i のルーン（枠は b0・b1 の2つ。ほかは無い） */
@@ -640,6 +652,8 @@ function moveOffHazards(first: number, free: (i: number) => boolean): void {
     exits = [level.start, level.stairs, level.upstairs, level.bstairs?.cell ?? -1, level.portal?.cell ?? -1].filter((c) => c >= 0),
     unsafe = unsafeFloor(level);
   for (const i of exits) unsafe.add(i);
+  // 王の足元で祭壇が開き、最初の一撃を見失わないようにする。
+  if (level.dais) unsafe.add(level.dais.center);
   for (const t of level.teles) {
     unsafe.add(t.a);
     unsafe.add(t.b);
@@ -744,10 +758,13 @@ export function placeRunesForLevel(): void {
   level.steles = [];
   for (const c0 of [level.stairs, level.upstairs, level.bstairs?.cell, level.portal?.cell]) {
     if (c0 === undefined || c0 === null || c0 < 0) continue;
-    const nb = [1, -1, MAP_WIDTH, -MAP_WIDTH, MAP_WIDTH + 1, MAP_WIDTH - 1, -MAP_WIDTH + 1, -MAP_WIDTH - 1].map((o) => c0 + o).find(free);
+    const nb = [1, -1, MAP_WIDTH, -MAP_WIDTH, MAP_WIDTH + 1, MAP_WIDTH - 1, -MAP_WIDTH + 1, -MAP_WIDTH - 1]
+      .map((o) => c0 + o)
+      .find((i) => i !== level.dais?.center && free(i));
     if (nb !== undefined) level.steles.push({ i: nb, g: nth(RUNE_CHARS, Math.floor(r() * RUNE_CHARS.length)) });
   }
   moveOffHazards(first, free);
+  if ((rs.layout ?? CURRENT_LAYOUT) >= 4 && !ui.gallery) stationGuards(level);
   level.items.forEach((it, k) => {
     if (rs.taken.has(seed + ':' + k + ':' + it.kind)) it.taken = true;
   });

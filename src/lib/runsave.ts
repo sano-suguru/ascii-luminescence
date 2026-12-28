@@ -12,7 +12,7 @@ import { dropRec, readRec, writeRec } from './save.ts';
 import { elapsedRunSeconds, type Build, type Hands, TEST, adventure, clock, gear, currentLocation, player, saved, ui } from './state.ts';
 import type { BranchPlace, InterPlace, Item, RealmPlace } from './generate.ts';
 import { SPECIALS } from './strata.ts';
-import { BRANCHES, REALMS } from './world.ts';
+import { BRANCHES, CURRENT_LAYOUT, type Layout, REALMS } from './world.ts';
 
 export const RUN_VER = 2;
 const AUTOSAVE_INTERVAL_SECONDS = 15;
@@ -20,7 +20,7 @@ const AUTOSAVE_INTERVAL_SECONDS = 15;
 export interface RunSave {
   v: number;
   /** 途中保存にはマップ自体が無い。省略されている古い探索は、以前と同じ通路・敵・品の順で組み立てる。 */
-  layout?: 1 | 2 | 3;
+  layout?: Exclude<Layout, 0>;
   /** 遊ぶ人の番号・探索の番号 */
   pid: string;
   rid: string;
@@ -92,7 +92,7 @@ export function snapRun(pid = ''): RunSave {
   if (!saved.runId) saved.runId = newId(String(adventure.runSeed));
   return {
     v: RUN_VER,
-    ...(rs.layout === 0 ? {} : { layout: rs.layout ?? 3 }),
+    ...(rs.layout === 0 ? {} : { layout: rs.layout ?? CURRENT_LAYOUT }),
     pid,
     rid: saved.runId,
     seed: adventure.runSeed,
@@ -155,7 +155,7 @@ export function isRunSave(x: unknown): x is RunSave {
     rs = x['rs'],
     h = x['hands'];
   return (
-    (x['layout'] === undefined || x['layout'] === 1 || x['layout'] === 2 || x['layout'] === 3) &&
+    (x['layout'] === undefined || x['layout'] === 1 || x['layout'] === 2 || x['layout'] === 3 || x['layout'] === 4) &&
     isObj(p) &&
     typeof p['depth'] === 'number' &&
     isObj(l) &&

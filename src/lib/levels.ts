@@ -1,6 +1,8 @@
 import { lookup, must, nth } from './array.ts';
 import { banner, bannerTop } from './banner.ts';
 import { lanternSites, type Lanterns } from './lanterns.ts';
+import { previousBearing } from './arrival.ts';
+import { lostEntrance } from './routes.ts';
 import { startDawn } from './dawn.ts';
 import { MONSTER_TYPES } from './creatures.ts';
 import { makeRune, applyOpen, resetRunes } from './gear.ts';
@@ -42,6 +44,7 @@ import { SPECIALS } from './strata.ts';
 import { startTrials, weaponPool } from './unlocks.ts';
 import {
   BRANCHES,
+  CURRENT_LAYOUT,
   CELL,
   FINAL_DEPTH,
   MAP_HEIGHT,
@@ -72,7 +75,7 @@ import {
 } from './results.ts';
 import { tipFor } from './tips.ts';
 import { boxText, wrapPlain } from './text.ts';
-import { entryYaw, throneCell } from './landmarks.ts';
+import { throneCell } from './landmarks.ts';
 import { buildWorld, setFog, updateWater } from './build.ts';
 import { hurtPlayer } from './combat.ts';
 import { initDust, spawn } from './particles.ts';
@@ -233,6 +236,7 @@ export function generate(seed: number, depth: number): Level {
     adventure.history = makeHistory(adventure.runSeed);
     adventure.historySeed = adventure.runSeed;
   }
+  const layout = adventure.runState.layout ?? CURRENT_LAYOUT;
   const r = generateLevel(
     seed,
     depth,
@@ -242,27 +246,20 @@ export function generate(seed: number, depth: number): Level {
       realm: currentLocation.realm,
       inter: currentLocation.inter,
       showroom: currentLocation.showroomGen,
-      layout: adventure.runState.layout ?? 3,
+      layout,
       hist: must(adventure.history),
       trials: adventure.runTrials,
       weapons: weaponPool(),
     },
     { monsterTypes: MONSTER_TYPES, makeRune, rollTraits },
   );
+  // 古い探索の生成結果は変えず、以前と同じく生成後に上り階段を背にする。
+  if (layout < 4 || currentLocation.showroomGen) r.level.startYaw = previousBearing(r.level);
   if (r.lordType) MONSTER_TYPES['lord'] = r.lordType;
   if (r.beastType) MONSTER_TYPES['X'] = r.beastType;
   return r.level;
 }
-/**
- * 最深部の手前で、伝説の物が足りずに下りが封じられている時、取り残した支道への口を階段のそばに開く（本道は下り一方なので、これが無いと行き止まりになる）。
- * 支道を1つ済ませて戻ると、次に足りない支道の口になる。生成の乱数は引かない
- */
-export function openLostBranch(): void {
-  const level = currentLevel(),
-    L = getLegend();
-  if (!L || !descentSealed() || currentLocation.inter || level.bstairs) return;
-  const key = LEGEND_ORDER.filter((k) => !L.have.has(k)).map((k) => lookup(L.items, k).branch)[0];
-  if (!key) return;
+function oldLostEntrance(level: Level): number {
   // 階段から歩いて近い順に調べる（柱や置物のマスも通れるとみなす：斜めに並んだ間を、人はすり抜けられる）。
   // 口は踏むと下りてしまうので、通り道をふさがないように、まわりの4マスも空いている所だけにする
   const floor = (i: number): boolean => level.tile[i] === TILE_FLOOR,
@@ -291,6 +288,19 @@ export function openLostBranch(): void {
       line.push(j);
     }
   }
+  return c;
+}
+/**
+ * 最深部の手前で、伝説の物が足りずに下りが封じられている時、取り残した支道への口を階段のそばに開く（本道は下り一方なので、これが無いと行き止まりになる）。
+ * 支道を1つ済ませて戻ると、次に足りない支道の口になる。生成の乱数は引かない
+ */
+export function openLostBranch(): void {
+  const level = currentLevel(),
+    L = getLegend();
+  if (!L || !descentSealed() || currentLocation.inter || level.bstairs) return;
+  const key = LEGEND_ORDER.filter((k) => !L.have.has(k)).map((k) => lookup(L.items, k).branch)[0];
+  if (!key) return;
+  const c = (adventure.runState.layout ?? CURRENT_LAYOUT) >= 4 ? lostEntrance(level) : oldLostEntrance(level);
   if (c < 0) return;
   const col = lookup(BRANCHES, key).col,
     [x, z] = cellCenter(c);
@@ -306,7 +316,7 @@ export function openLostBranch(): void {
   level.bstairs = { cell: c, key };
 }
 /**
- * 最深部の支度：天井の一番高い、まわりが開けた床（王の影が立つ所 c0）を探し、小さな生き物のほかを消して、最深部の状態を作る
+ * 最深部の支度。王座の位置を覚え、小さな生き物だけを残す。昔の旅では最も天井の高い床を探す。
  */
 export function setupFinal(): void {
   const c0 = throneCell(currentLevel());
@@ -725,7 +735,7 @@ function planLanterns(): void {
     ? 'throne'
     : (currentLocation.branch?.key ?? currentLocation.realm?.key ?? currentLocation.inter?.key ?? currentLevel().stratum.k);
   const key = memKey(),
-    lamps = adventure.runState.lanterns?.[key] ?? lanternSites(currentLevel(), region, levelSeed());
+    lamps = adventure.runState.lanterns?.[key] ?? lanternSites(currentLevel(), region, levelSeed(), adventure.runState.layout);
   if (!lamps) return;
   plans.set(currentLevel(), { key, lamps });
   if (ui.started) placeLanterns();
@@ -861,7 +871,7 @@ export function newLevel(seedOverride?: number): void {
   player.x = ((currentLevel().start % MAP_WIDTH) + 0.5) * CELL;
   player.z = (((currentLevel().start / MAP_WIDTH) | 0) + 0.5) * CELL;
   player.vx = player.vz = 0;
-  player.yaw = entryYaw(currentLevel());
+  player.yaw = currentLevel().startYaw;
   player.pitch = -0.04;
   currentLocation.lockCell = -1;
   {

@@ -14,38 +14,6 @@ import {
   cellCenter,
 } from './world.ts';
 
-/** マス at から見て、来た階段 up を背にし、床が一番遠くまで続く向き（支道と異界に着いた時、光る上り階段でなく、行く先を見せる） */
-export function entryYaw(l: Level): number {
-  if (l.upstairs < 0) return l.startYaw;
-  const at = l.start,
-    up = l.upstairs;
-  const ux = (up % W) - (at % W),
-    uz = ((up / W) | 0) - ((at / W) | 0);
-  let best = Math.atan2(ux, uz),
-    far = 0;
-  for (const [dx, dz] of [
-    [1, 0],
-    [1, 1],
-    [0, 1],
-    [-1, 1],
-    [-1, 0],
-    [-1, -1],
-    [0, -1],
-    [1, -1],
-  ] as const) {
-    // 階段のある側（真横まで）は選ばない
-    if (dx * ux + dz * uz >= 0) continue;
-    let n = 0;
-    while (n < 14 && l.tile[at + (n + 1) * (dz * W + dx)] === TILE_FLOOR) n++;
-    const d = n * Math.hypot(dx, dz);
-    if (d > far) {
-      far = d;
-      best = Math.atan2(-dx, -dz);
-    }
-  }
-  return best;
-}
-
 export interface Landmark {
   cell: number;
   yaw: number;
@@ -94,7 +62,7 @@ export function landmarks(l: Level, seed: number): Landmark[] {
   const rnd = keyedRand('landmark', seed),
     variant = Math.floor(rnd() * 3),
     [sx, sz] = cellCenter(l.start),
-    view = entryYaw(l),
+    view = l.startYaw,
     fx = -Math.sin(view),
     fz = -Math.cos(view),
     sites: Landmark[] = [];
@@ -179,6 +147,7 @@ export function landmarks(l: Level, seed: number): Landmark[] {
 
 /** 王の影の周囲に空きのある最も高い天井。王冠と召喚の両方で使う。 */
 export function throneCell(l: Level): number {
+  if (l.dais) return l.dais.center;
   let c0 = l.stairs,
     bc = l.ceil[c0] || 0;
   const open = (i: number): boolean => i >= 0 && i < CELL_COUNT && l.tile[i] === TILE_FLOOR && !l.liquid[i] && !l.solid.has(i);

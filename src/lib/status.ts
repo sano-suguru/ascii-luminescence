@@ -173,7 +173,7 @@ export function chronRows(compact = false): string[] {
   const lamps = currentLocation.level?.lanterns;
   if (lamps?.chosen) lines.push(f('|') + ' ' + say(lanternStory(lamps.region)));
   if (Object.values(adventure.runState.lanterns ?? {}).some((s) => s.region === 'town' && s.read))
-    for (const s of marketSigns(adventure.runSeed)) lines.push(f('|') + ' ' + s);
+    for (const s of marketSigns(adventure.runSeed, adventure.runState.layout)) lines.push(f('|') + ' ' + s);
   const light = burning(lamps);
   if (light) lines.push(f('|') + ' ' + say(lights[light].name) + '  ' + say(lights[light].hint));
   lines.push(f('+------------------------------'));

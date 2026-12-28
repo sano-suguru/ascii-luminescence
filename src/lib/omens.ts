@@ -318,6 +318,15 @@ export function drawOmens(t: number, dt: number): void {
   }
 }
 
+/** ここを降りると立ち寄れなくなる場所。支道の途中の下りでは、まだ引き返せる。 */
+export function bypassedStop(): string | null {
+  const { branch, realm } = currentLocation;
+  const place = branch ?? realm;
+  if (!place || (branch && branch.lvl < branch.len) || currentLevel().upstairs < 0) return null;
+  const key = interAfter(place.ret - 1);
+  return key ? lookup<{ name: string }>(SPECIALS, key).name : null;
+}
+
 /** 階段が封じられているか（階段の前の部屋の群れが、まだ生きている）。階が無ければ null */
 export const stairsGuarded = (): boolean | null =>
   currentLocation.level &&

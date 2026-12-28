@@ -113,14 +113,59 @@ export function crucible(f: Frame): void {
   haze(0, bottom + height + 0.7, 0, w * 2.8, 4.1, amber, 0.12, 0.17);
 }
 
+// 三つの光が飛ぶ前から、同じ三色の火が曲がり角を案内する。王が動き出した後も道の方を指す。
+function aisle(l: Level, seed: number, put: Inscribe, shafts: Shaft[]) {
+  if (!l.dais) return;
+  const { path, form } = l.dais;
+  const tip = form === 'cross' ? '+' : form === 'wheel' ? 'o' : '*';
+  for (let k = 1; k < path.length - 2; k++) {
+    const cell = nth(path, k),
+      next = nth(path, k + 1),
+      turn = next - cell !== cell - nth(path, k - 1);
+    if (!turn && k % 2 === 0) continue;
+    const yaw = Math.atan2((cell % W) - (next % W), Math.floor(cell / W) - Math.floor(next / W));
+    const { mark } = landscapeFrame(l, { cell, yaw, span: 1, height: 1, variant: 0 }, seed, put, shafts);
+    for (const side of [-1, 1]) {
+      const x = side * 0.67;
+      mark(x, 0.14, 0, '.', 0.27, violet, 0.98);
+      mark(x, 0.19, 0.22, ':', 0.23, ice, 1.55);
+      mark(x, 0.24, 0.45, tip, turn ? 0.38 : 0.27, bone, 1.83);
+    }
+  }
+}
+
 // 冠を描く位置は王の影が立ち上がる位置と揃え、戦いの高さは空けておく。
 export function crown(l: Level, seat: number, seed: number, put: Inscribe, shafts: Shaft[]): void {
-  const top = nth(l.ceil, seat),
+  const top = l.dais ? Math.min(14.8, nth(l.ceil, seat)) : nth(l.ceil, seat),
     base = Math.max(2.87, top * 0.68),
     h = top - base - 0.12;
   if (h < 0.63) return;
   const r = Math.min(4.1, 1.1 + 0.6 * h);
   const { mark, haze } = landscapeFrame(l, { cell: seat, yaw: 0, span: r, height: top, variant: 0 }, seed, put, shafts);
+  if (l.dais) {
+    aisle(l, seed, put, shafts);
+    // 王冠の周りに、足場と同じ輪・十字・星の輪郭を掛ける。羽根の広がる高さは空けておく。
+    const sides = l.dais.form === 'cross' ? 4 : l.dais.form === 'star' ? 8 : 12;
+    for (let j = 0; j < sides; j++) {
+      const a = (tau * j) / sides;
+      for (let k = -7; k <= 7; k++) {
+        const t = k / 7,
+          bend = a + (t * PI * 0.86) / sides;
+        const reach = r + (sides === 12 ? 1.2 : sides === 4 ? 0.85 + 1.8 * (1 - Math.abs(t)) : 1.32 + 0.84 * (1 - Math.abs(t)));
+        const rise = base + 0.14 + (sides === 12 ? 0.29 * sin(2 * bend) : 0.94 * (1 - Math.abs(t)));
+        mark(
+          cos(bend) * reach,
+          rise,
+          sin(bend) * reach,
+          k === 0 ? 'ᛜ' : sides === 12 ? '-' : k < 0 ? '/' : '\\',
+          k === 0 ? 0.43 : 0.29,
+          k === 0 ? bone : ice,
+          k === 0 ? 1.72 : 0.84,
+          PI * 0.5 - bend,
+        );
+      }
+    }
+  }
   for (let i = 0; i < 168; i++) {
     const a = (i * tau) / 168,
       p = 1 - Math.abs((i % 24) - 12) / 12,

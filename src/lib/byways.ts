@@ -148,3 +148,74 @@ export function cutByways(g: Ground, start: number, stratum: string, seed: numbe
   }
   return paths;
 }
+
+/** 溶岩沿いの長い直線で、黒い岩の裏に回って射線を切れる脇道を作る。対岸とつなげない。 */
+export function bankCover(
+  g: Ground,
+  dist: Int32Array,
+  stairs: number,
+  crossings: ReadonlySet<number>,
+  seed: number,
+  reserveAt: ReadonlySet<number>,
+): number[] {
+  const { tile, liquid, vaultCell, bridge, surface, roomOf } = g;
+  const bank = (i: number) => tile[i] === TILE_FLOOR && !liquid[i] && !bridge[i] && !vaultCell[i] && !crossings.has(i);
+  const hot = (i: number) => tile[i] === TILE_FLOOR && liquid[i] === LQ_LAVA && !bridge[i] && !vaultCell[i];
+  const route = new Set<number>();
+  for (let c = stairs; nth(dist, c) > 0;) {
+    route.add(c);
+    const next = offsets.find((v) => dist[c + v] === nth(dist, c) - 1);
+    if (next === undefined) break;
+    c += next;
+  }
+  const pick = keyedRand('breakwater', seed);
+  let center = -1,
+    step = 0,
+    side = 0,
+    best = -1;
+  for (let i = W * 4; i < W * (H - 4); i++) {
+    if (i % W < 4 || i % W >= W - 4 || !bank(i) || nth(dist, i) < 9 || apart(i, stairs) < 7) continue;
+    for (const along of offsets) {
+      if (!hot(i + along)) continue;
+      const dir = Math.abs(along) === 1 ? W : 1;
+      let score = 0,
+        valid = true;
+      for (let j = -3; j <= 3; j++) {
+        const at = i + j * dir;
+        if (Math.abs(j) <= 2 && (reserveAt.has(at + along) || reserveAt.has(at + 2 * along))) {
+          valid = false;
+          break;
+        }
+        if (!bank(at) || !hot(at + along) || !hot(at + 2 * along) || !hot(at + 3 * along)) {
+          valid = false;
+          break;
+        }
+        if (route.has(at)) score += 2;
+        if (!bank(at - along)) score++;
+      }
+      if (!valid) continue;
+      score += pick();
+      if (score <= best) continue;
+      center = i;
+      step = dir;
+      side = along;
+      best = score;
+    }
+  }
+  if (center < 0) return [];
+  const reserve: number[] = [];
+  for (let j = -2; j <= 2; j++) {
+    const from = center + j * step;
+    reserve.push(from);
+    for (const i of [from + side, from + 2 * side]) {
+      const wall = i === from + side && Math.abs(j) < 2;
+      liquid[i] = 0;
+      tile[i] = wall ? TILE_WALL : TILE_FLOOR;
+      surface[i] = wall ? 0 : SF_OBSIDIAN;
+      roomOf[i] = -1;
+      g.dfield[i] = wall ? 0 : 1;
+      reserve.push(i);
+    }
+  }
+  return reserve;
+}

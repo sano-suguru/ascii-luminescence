@@ -72,7 +72,7 @@ function floor(runSeed, layout = 3, place = 'nest') {
         ? 6
         : place === 'maze'
           ? 2
-          : Array.from({ length: 12 }, (_, i) => i + 1).find((d) => branchAtDepth(d, runSeed) === 'nest');
+          : Array.from({ length: 12 }, (_, i) => i + 1).find((d) => branchAtDepth(d, runSeed, layout) === 'nest');
   const branch = place === 'nest' ? { key: 'nest', lvl: 2, len: 2, ret: depth + 1 } : null;
   const realm = place === 'lab' || place === 'volcano' ? { key: place, ret: depth + 1 } : null;
   Object.assign(currentLocation, { depth, branch, inter: null, realm });
