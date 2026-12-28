@@ -1,4 +1,5 @@
 import { lookup, must, nth } from './array.ts';
+import { passageStone, vaultPassages } from './ribs.ts';
 import { buildScenery } from './scenery.ts';
 import { cellOf, caveField, archCeiling, ROCK_STEP as FR } from './cave-field.ts';
 import { setShafts } from './shafts.ts';
@@ -623,7 +624,9 @@ export function buildWorld(): void {
     const panel =
       currentLocation.showroomGen || faceSkip || faceWindow || (faceStyle && region !== 'lab' && region !== 'crypt')
         ? undefined
-        : panelAt(region, ref);
+        : region === 'maze' && nth(roomOf, ref) < 0 && !bay && !faceVein
+          ? passageStone(ref)
+          : panelAt(region, ref);
     const ruinW = currentLevel().stratum.k === 'ruins',
       fortW = currentLevel().stratum.k === 'fortress',
       rmF = nth(roomOf, ref) >= 0 ? nth(rooms, nth(roomOf, ref)) : null;
@@ -2985,6 +2988,8 @@ export function buildWorld(): void {
   else
     withRandAt(levelSeed(), () => {
       frameDoors(currentLevel(), put);
+      if (region === 'maze' && views)
+        vaultPassages(currentLevel(), { runSeed: adventure.runSeed, depth: currentLocation.depth }, views, put);
       const shafts = buildScenery(currentLevel(), region, levelSeed(), put, {
         runSeed: adventure.runSeed,
         depth: currentLocation.depth,

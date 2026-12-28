@@ -1,3 +1,4 @@
+import { foundryGates } from './ironworks.ts';
 import { leaves } from './library.ts';
 import { crystalEdges } from './facets.ts';
 import { arcadeArt } from './arcade-art.ts';
@@ -341,6 +342,7 @@ function jambs(l: Level, seed: number, put: Inscribe, shafts: Shaft[]): void {
 export function buildScenery(l: Level & LevelExtra, region: string, seed: number, put: Inscribe, journey?: Journey): Shaft[] {
   const shafts: Shaft[] = [];
   jambs(l, seed, put, shafts);
+  if (region === 'magma' && journey) foundryGates(l, seed, put, journey);
   arcadeArt(l, put);
   crystalEdges(l, put);
   courtArt(l, seed, put, shafts);
