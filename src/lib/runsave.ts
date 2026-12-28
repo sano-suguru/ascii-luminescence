@@ -10,7 +10,7 @@ import { makeHistory } from './history.ts';
 import { say } from './lang.ts';
 import { getLegend } from './legend.ts';
 import type { Rune } from './runes.ts';
-import { dropRec, readRec, writeRec } from './save.ts';
+import { dropRec, keepRubbings, readRec, writeRec } from './save.ts';
 import { elapsedRunSeconds, type Build, type Hands, TEST, adventure, clock, gear, currentLocation, player, saved, ui } from './state.ts';
 import type { BranchPlace, InterPlace, Item, RealmPlace } from './generate.ts';
 import { SPECIALS } from './strata.ts';
@@ -264,6 +264,7 @@ export function applyRun(s: RunSave): void {
     slotPend: s.rs.slotPend,
     left: s.rs.left,
   };
+  if (s.rs.rubbings) keepRubbings(s.rs.rubbings);
   adventure.runTrials = s.trials;
   adventure.slotPairSequence = s.slotPickN;
   adventure.shotSequence = s.shotN;

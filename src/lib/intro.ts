@@ -3,6 +3,8 @@ import { must, nth } from './array.ts';
 import { sChime, sTick, sndInit } from './audio.ts';
 import { autoSt, canOfferAuto, startAuto } from './auto.ts';
 import { openBestiary, openRange } from './gallery.ts';
+import { folioText, pages, sheetCount } from './folio.ts';
+import { isRubbings, type Rubbing } from './rubbings.ts';
 import { resetRunes } from './gear.ts';
 import { say } from './lang.ts';
 import { buildLicencePanel } from './licence.ts';
@@ -28,8 +30,33 @@ import { weekOf, weekSeed } from './wire.ts';
 
 function loadMeta(): Meta {
   const v = readRec('al_meta');
-  return Object.assign({}, META_DEF, v !== null && typeof v === 'object' ? v : {});
+  const data: Meta = Object.assign({}, META_DEF, v !== null && typeof v === 'object' ? v : {});
+  if (!isRubbings(data.folio)) delete data.folio;
+  return data;
 }
+let folioPage = 0;
+function drawFolio(el: HTMLElement, seen: Rubbing[]): void {
+  const count = pages(seen).length;
+  folioPage %= count;
+  el.innerHTML = folioText(seen, folioPage);
+  const turn = (id: string, delta: number): void => {
+    const button = document.getElementById(id);
+    button?.addEventListener('click', () => {
+      const keyboard = button.matches(':focus-visible');
+      folioPage = (folioPage + delta + count) % count;
+      sTick();
+      drawFolio(el, seen);
+      if (keyboard) document.getElementById(id)?.focus();
+    });
+  };
+  turn('folioPrev', -1);
+  turn('folioNext', 1);
+  must(document.getElementById('folioBack')).addEventListener('click', () => {
+    ui.introMode = 'main';
+    buildIntroPanel();
+  });
+}
+
 /** 解放の画面（タイトルの［解放］）を #intropanel に描く */
 export function buildUnlockPanel(): void {
   const el = document.getElementById('intropanel');
@@ -182,6 +209,11 @@ const controls = 'button,a,input';
 export function titleKey(e: KeyboardEvent): boolean {
   const panel = document.getElementById('intropanel');
   if (!panel) return false;
+  if (ui.introMode === 'folio' && (e.code === 'ArrowRight' || e.code === 'ArrowLeft')) {
+    e.preventDefault();
+    document.getElementById(e.code === 'ArrowRight' ? 'folioNext' : 'folioPrev')?.click();
+    return true;
+  }
   if (e.code === 'Escape' && ui.introMode !== 'main') {
     e.preventDefault();
     Array.from(panel.querySelectorAll('button'))
@@ -225,6 +257,13 @@ export function buildIntroPanel(): void {
   if (!el) return;
   el.parentElement?.classList.toggle('sub', ui.introMode !== 'main');
   const f = (t: string) => `<span class="f">${t}</span>`;
+  const folio = saved.progress.folio;
+  if (ui.introMode === 'folio' && folio?.length) {
+    el.parentElement?.classList.add('folio');
+    drawFolio(el, folio);
+    return;
+  }
+  if (el.parentElement?.classList.contains('folio')) el.parentElement.classList.remove('folio');
   if (ui.introMode === 'unlock') {
     buildUnlockPanel();
     return;
@@ -337,7 +376,9 @@ export function buildIntroPanel(): void {
           say`${f('|')}               <span class="lab">もらった「助かった」 <b>${onlineState.thanks}</b>　討ってもらった仇 <b>${onlineState.avenged}</b></span>`,
         ]
       : []),
-    f('|'),
+    folio?.length
+      ? `${f('|')} <button class="sl" id="folioB" type="button">[ ${say('拓本帳')}  ${folio.length}/${sheetCount} ]</button>`
+      : f('|'),
     galRow,
     // 開発用の物は、遊ぶ人には出ない1行にまとめる（上の行に足すと、小さいスマホの縦向きで横にはみ出す）
     ...(devBtn || autoBtn
@@ -351,6 +392,11 @@ export function buildIntroPanel(): void {
     say`${f('|')} <span class="lab">版 ${typeof __AL_VER__ === 'string' ? __AL_VER__ : ''}</span>${typeof __AL_LICENSES__ === 'boolean' && __AL_LICENSES__ ? say('  <button class="sl" id="licB" type="button">[ ライセンス ]</button>') : ''}`,
     f('+---'),
   ]);
+  document.getElementById('folioB')?.addEventListener('click', () => {
+    folioPage = 0;
+    ui.introMode = 'folio';
+    buildIntroPanel();
+  });
   must(document.getElementById('galB'), '［図鑑］').addEventListener('click', () => {
     sndInit();
     openBestiary();

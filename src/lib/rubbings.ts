@@ -27,7 +27,7 @@ export const carvings: Record<Rubbing, { name: string; note: string }> = {
   plume: { name: '灰の火鳥', note: '片翼にだけ、鋳型の継ぎ目がある。' },
   kiln: { name: '双子の鋳炉', note: '片方の炉から、銅の羽根がこぼれている。' },
   bell: { name: '四つ橋の鐘', note: '鐘には舌がない。内側に一筋の傷。' },
-  watch: { name: '空の見張り台', note: '矢筒に一本だけ、先の丸い矢。' },
+  watch: { name: '空の見張り台', note: '矢筒は空。窓辺に矢羽が一枚。' },
 };
 
 // 片方だけでも読める。もう一方をどこで見つけるかは、文と刻印から想像できる余地を残す。
@@ -43,7 +43,7 @@ const pairs: readonly { left: Rubbing; right: Rubbing; mark: string; reveal: str
   { mark: 'V', left: 'plume', right: 'kiln', reveal: '砦の職人は火鳥にもう一度、翼を与えた。' },
   { mark: '=', left: 'bell', right: 'watch', reveal: '見張りは最後の矢で鐘を鳴らし、町を起こした。' },
 ];
-const pairFor = (k: Rubbing) =>
+export const pairFor = (k: Rubbing) =>
   must(
     pairs.find((p) => p.left === k || p.right === k),
     '刻印の対',
