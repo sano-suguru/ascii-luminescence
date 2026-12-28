@@ -57,7 +57,7 @@ export function searchJourney(seed) {
       const { l, floorSeed, shape } = p.branch || p.inter || p.realm ? floor(seed, p, depth) : normal(depth);
       // 洞窟の天井は壁面を組み立てる時に高くなる。目印の選び方にはその高さが要る。
       if (site.split(':')[0] === 'landmark') shape();
-      const hit = siteOf(sceneSites(l, floorSeed), site);
+      const hit = siteOf(sceneSites(l, floorSeed, { runSeed: seed, depth }), site);
       yield { seed, depth, floorSeed, hit };
     }
   };

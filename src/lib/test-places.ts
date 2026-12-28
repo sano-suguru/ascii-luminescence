@@ -1,13 +1,13 @@
 import { nth } from './array.ts';
 import type { Level } from './generate.ts';
-import { landmarks } from './landmarks.ts';
+import { landmarks, type Journey } from './landmarks.ts';
 import { SPECIALS } from './strata.ts';
 import { BRANCHES, FINAL_DEPTH, MAP_WIDTH, REALMS } from './world.ts';
 
 /** Node で探した場所を、同じ番号・向き・高さでブラウザから見られるようにする。 */
-export function sceneSites(l: Level, seed: number) {
+export function sceneSites(l: Level, seed: number, journey: Journey) {
   return {
-    landmark: landmarks(l, seed),
+    landmark: landmarks(l, seed, journey),
     refuge: l.refuge
       ? [
           {

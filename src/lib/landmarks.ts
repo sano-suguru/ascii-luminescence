@@ -14,12 +14,30 @@ import {
   cellCenter,
 } from './world.ts';
 
+export type Journey = { runSeed: number; depth: number };
+
 export interface Landmark {
   cell: number;
   yaw: number;
   height: number;
   span: number;
   variant: number;
+  kind?: string;
+}
+
+const scenes = {
+  maze: ['brazier', 'keel', 'lamps'],
+  cavern: ['canopy', 'vines', 'lotus'],
+  ruins: ['wheel', 'orbit', 'sundial'],
+  magma: ['anchor', 'flume', 'bell'],
+} as const;
+
+// 同じ地域の三階で、最初に出会う大きな輪郭が重ならないようにする。順序は探索ごとに六通り。
+export function firstScene(region: string, runSeed: number, depth: number) {
+  if (region !== 'maze' && region !== 'cavern' && region !== 'ruins' && region !== 'magma') return;
+  const roll = keyedRand('horizon ' + region, runSeed);
+  const variant = (Math.floor(roll() * 3) + (roll() < 0.5 ? depth : depth * 2)) % 3;
+  return { kind: nth(scenes[region], variant), variant };
 }
 
 function clear(l: Level, from: number, to: number, doors?: ReadonlySet<number>): boolean {
@@ -58,7 +76,9 @@ function space(l: Level, i: number, step: number): number {
  * 入ってすぐに見える空間、離れた大きな部屋、階段への道。実際に歩ける床を中心に選び、
  * 高い・広い・前の場所から離れた所を優先する。照明と生き物を手掛かりにしない。
  */
-export function landmarks(l: Level, seed: number): Landmark[] {
+export function landmarks(l: Level, seed: number, journey?: Journey): Landmark[] {
+  const { k, special, branch, realm } = l.stratum;
+  const scene = journey && !branch && !realm && !special ? firstScene(k, journey.runSeed, journey.depth) : undefined;
   const rnd = keyedRand('landmark', seed),
     variant = Math.floor(rnd() * 3),
     [sx, sz] = cellCenter(l.start),
@@ -105,7 +125,9 @@ export function landmarks(l: Level, seed: number): Landmark[] {
       yaw,
       height: nth(l.ceil, at),
       span: nth(Math.abs(Math.cos(yaw)) > 0.7 ? wideX : wideZ, at),
-      variant: (variant + sites.length) % 3,
+      // 場所の抽選は意匠の決定と分ける。灯籠はこの座標を手がかりにする。
+      variant: ((scene?.variant ?? variant) + sites.length) % 3,
+      ...(sites.length === 0 && scene),
     });
   };
   choose((c) => {

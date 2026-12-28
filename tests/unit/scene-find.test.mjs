@@ -36,6 +36,18 @@ it('支道はその探索の入口の深さを使い、入り直しても同じ�
   expect(hits.size).toBeGreaterThan(1);
 });
 
+it('天井の目印を形で探せる。支道や異界の地形の元になった層とは区別する', () => {
+  const search = searchJourney(202);
+  const kinds = new Set();
+  for (const depth of [3, 4, 5]) {
+    const site = [...search({ depth }, 'landmark:1')][0];
+    kinds.add(site.hit.kind);
+    expect([...search({ depth }, 'landmark:' + site.hit.kind)][0]).toEqual(site);
+  }
+  expect(kinds).toEqual(new Set(['lotus', 'canopy', 'vines']));
+  expect(findScene(202, { realm: 'ice' }, 'landmark:lotus', 3)).toBeUndefined();
+});
+
 it('洞窟の片岸の森と船着き場を区別する', () => {
   const p = { depth: 3 };
   const spec = findScene(6, p, 'refuge');

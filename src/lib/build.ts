@@ -17,7 +17,7 @@ import { randomRange, randomInt, keyedRand, pick, rand, randAt, withRandAt, with
 import { GLYPHS_PER_SECTION, noBounds } from './render.ts';
 import { clamp } from './rng.ts';
 import { FINE_SIZE, PACK } from './shaders.ts';
-import { currentLevel, graphics, currentLocation, hudInfo, staticLightPositions } from './state.ts';
+import { adventure, currentLevel, graphics, currentLocation, hudInfo, staticLightPositions } from './state.ts';
 import { THREE, fogCol } from './three.ts';
 import { ARTS, VAULTS } from './vaults.ts';
 import {
@@ -2974,7 +2974,7 @@ export function buildWorld(): void {
   else
     withRandAt(levelSeed(), () => {
       frameDoors(currentLevel(), put);
-      setShafts(buildScenery(currentLevel(), region, levelSeed(), put));
+      setShafts(buildScenery(currentLevel(), region, levelSeed(), put, { runSeed: adventure.runSeed, depth: currentLocation.depth }));
     });
   // 輪郭を作る自発光の文字には、ほかの灯りを重ねない。前の階の値を残さない。
   LI.fill(-1, fixedCount * 3, n * 3);

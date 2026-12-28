@@ -3,7 +3,7 @@ import { courtArt } from './court-art.ts';
 import type { LevelExtra } from './state.ts';
 import type { Level } from './generate.ts';
 import { crucible, stacks, crown } from './sanctums.ts';
-import { landmarks, throneCell } from './landmarks.ts';
+import { landmarks, throneCell, type Journey } from './landmarks.ts';
 import type { Inscribe } from './architecture.ts';
 import type { Shaft } from './shafts.ts';
 import { nth } from './array.ts';
@@ -13,6 +13,7 @@ import { relics } from './reliquaries.ts';
 import { hall, pavilion, astrolabe, forge } from './halls.ts';
 import { waterways } from './waterways.ts';
 import { chasms } from './bridges.ts';
+import { keel, lotus, sundial, anchor, flume, foundryBell } from './horizons.ts';
 const { sin, cos, PI } = Math,
   tau = PI * 2;
 // 砕けた天球儀。弧を何か所か欠き、断面を残す。前後の輪を傾けて奥からも同じ裂け目が見えるようにする。
@@ -317,17 +318,42 @@ function jambs(l: Level, seed: number, put: Inscribe, shafts: Shaft[]): void {
   }
 }
 
-export function buildScenery(l: Level & LevelExtra, region: string, seed: number, put: Inscribe): Shaft[] {
+export function buildScenery(l: Level & LevelExtra, region: string, seed: number, put: Inscribe, journey?: Journey): Shaft[] {
   const shafts: Shaft[] = [];
   jambs(l, seed, put, shafts);
   courtArt(l, seed, put, shafts);
   refugeArt(l, seed, put, shafts);
-  for (const site of landmarks(l, seed)) {
+  for (const site of landmarks(l, seed, journey)) {
     const f = landscapeFrame(l, site, seed, put, shafts);
-    if (region === 'ruins') armillary(f);
+    // 下端が目より約1m上にある。正面の背の高い輪や錨、鐘は、上端が仰角32度に収まる大きさを目安にする。
+    // 入った後は歩いても振り向いても、同じ場所に同じ大きさで残る。
+    let ahead = 0;
+    if (site.kind) {
+      const [x, z] = cellCenter(site.cell),
+        [sx, sz] = cellCenter(l.start);
+      ahead = -(x - sx) * sin(l.startYaw) - (z - sz) * cos(l.startYaw);
+      if (ahead > 0) {
+        const tall =
+          site.kind === 'orbit' || site.kind === 'wheel'
+            ? 1.94
+            : site.kind === 'lotus'
+              ? 1.5
+              : site.kind === 'bell' || site.kind === 'anchor' || site.kind === 'sundial'
+                ? 1.17
+                : 0.93;
+        f.radius = Math.min(f.radius, Math.max(1.7, (ahead * 0.625 - 1.02) / tall));
+      }
+    }
+    if (site.kind === 'sundial') sundial(f);
+    else if (region === 'ruins') armillary(f);
     relics(region, f);
-    if (region === 'cavern') canopy(f);
-    if (region === 'maze') cresset(f);
+    if (site.kind === 'lotus') lotus(f);
+    else if (region === 'cavern') canopy(f);
+    if (site.kind === 'keel') keel(f, ahead);
+    else if (region === 'maze') cresset(f);
+    if (site.kind === 'anchor') anchor(f);
+    if (site.kind === 'flume') flume(f);
+    if (site.kind === 'bell') foundryBell(f);
     if (region === 'volcano') crucible(f);
     if (region === 'bigroom') pavilion(f);
     if (region === 'oracle') astrolabe(f);
