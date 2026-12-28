@@ -119,7 +119,11 @@ describe('たくさんの場合', () => {
     const shimmer = calls.filter((c) => c.inSight !== undefined && lookName(c.look[2]) === '空気の揺らぎ');
     expect(shimmer.some((c) => c.inSight)).toBe(true);
     expect(shimmer.some((c) => !c.inSight)).toBe(false);
-    expect(want.length).toBe(49);
+    const flags = calls.filter((c) => c.flag && lookName(c.look[2]) === '風の旗');
+    expect(flags.some((c) => c.flag === 'hidden')).toBe(false);
+    expect(flags.some((c) => c.flag === 'ready' && c.look[2].includes('すぐまた転がれる'))).toBe(true);
+    expect(flags.some((c) => c.flag === 'spent' && c.look[2].includes('鳴りやんだ'))).toBe(true);
+    expect(want.length).toBe(50);
     expect(want.filter((w) => !seen.has(w))).toEqual([]);
     expect(calls.filter((c) => c.look && c.look[1] && c.look[1] !== 'old').length).toBeGreaterThan(300);
     // 生き物の形の部位：drawMonster0 が動かし方を分ける部位が全部描かれる

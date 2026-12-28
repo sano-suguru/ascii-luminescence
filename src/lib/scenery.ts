@@ -15,7 +15,7 @@ import { MAP_WIDTH as W, CELL, EYE, TILE_WALL, TILE_FLOOR, cellCenter } from './
 import { landscapeFrame, type Frame, ice, bone, violet, stone, amber, leaf } from './landscape.ts';
 import { branchRelic } from './procession.ts';
 import { relics } from './reliquaries.ts';
-import { hall, pavilion, astrolabe, forge } from './halls.ts';
+import { hall, windBanner, pavilion, astrolabe, forge } from './halls.ts';
 import { waterways } from './waterways.ts';
 import { chasms } from './bridges.ts';
 import { keel, lotus, sundial, anchor, flume, foundryBell } from './horizons.ts';
@@ -403,6 +403,9 @@ export function buildScenery(l: Level & LevelExtra, region: string, seed: number
   if (region === 'crypt') alcoves(l, put);
   const seat = l.finalVault ? throneCell(l) : null;
   if (seat !== null) crown(l, seat, seed, put, shafts);
+  for (const [variant, { i: cell }] of l.lanterns?.flags?.entries() ?? []) {
+    windBanner(landscapeFrame(l, { cell, variant, yaw: -Math.PI / 2, span: 3, height: nth(l.ceil, cell) }, seed, put, shafts));
+  }
   if (region === 'town' || region === 'bigroom') hall(l, region === 'town', seed, put, shafts);
   chasms(l, seed, put, shafts, seat);
   waterways(l, region, seed, put, shafts);

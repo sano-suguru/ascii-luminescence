@@ -851,6 +851,18 @@ export async function viewCases(F, seeds) {
           run('look', [], 2);
           calls.at(-1).inSight = inSight;
         }
+        // 風の旗も同じ位置で。見えてから、使う前と後の案内を調べる。
+        currentLocation.monsters = [];
+        const flag = { i: c0, lit: false };
+        D.lanterns = { stands: [], flags: [flag] };
+        aimAt(px, 3.18, pz, 1.5);
+        for (const state of ['hidden', 'ready', 'spent']) {
+          currentLocation.visibleCellStamps[c0] = Number(state !== 'hidden');
+          flag.lit = state === 'spent';
+          ui.lookPend = '';
+          run('look', [], 2);
+          calls.at(-1).flag = state;
+        }
       } else if (scene === 'floor' || scene === 'trampled') {
         // 床の表面（ほかの物の無い床）。trampled は、踏み分けた茂みと茸の森を交互に
         const i = floorAt(() => chance(0.1)),

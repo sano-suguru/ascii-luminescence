@@ -66,6 +66,7 @@ type Hit = (
   | { k: 'd' | 'dg'; d: Door }
   | { k: 'trap'; tr: Trap }
   | { k: 'item'; it: Item }
+  | { k: 'flag'; lit: boolean }
   | { k: 'lantern'; light: Light }
   | { k: 'shop'; trade: Trade }
   | { k: 'ember'; e: HereEmber }
@@ -200,6 +201,14 @@ export function look(): void {
       const [x, z] = cellCenter(i);
       if (currentLocation.visibleCellStamps[i] === currentLocation.fovStamp) sph(x, 1, z, 0.64, { k: 'lantern', light });
     }
+  if (lamps?.flags && best?.k !== 'm')
+    for (const { i, lit } of lamps.flags) {
+      if (currentLocation.visibleCellStamps[i] !== currentLocation.fovStamp) continue;
+      const [x, z] = cellCenter(i);
+      const hit = { k: 'flag' as const, lit };
+      sph(x, 3.18, z, 0.91, hit);
+      sph(x, 0.32, z, 1.1, hit);
+    }
   for (const e of onlineState.embers) sph(e.x, 0.45, e.z, 0.45, { k: 'ember', e });
   if (currentLevel().gate) {
     const [gx, gz] = cellCenter(must(currentLevel().gate, '鉄格子 gate').cell);
@@ -264,7 +273,7 @@ export function look(): void {
   }
   if (gasSeen && (!best || best.k === 'floor' || best.k === 'wall' || best.k === 'ceil')) best = { k: 'gas' };
   // 足元の書き置きは、床を見ていなくても出す（敵・物・残り火・罠を見ている時は、そちら）
-  if (onlineState.nearbyNote && !(best && ['m', 'item', 'lantern', 'shop', 'ember', 'trap'].includes(best.k)))
+  if (onlineState.nearbyNote && !(best && ['m', 'item', 'lantern', 'flag', 'shop', 'ember', 'trap'].includes(best.k)))
     best = { k: 'note', n: onlineState.nearbyNote };
   let h = '';
   if (best) {
@@ -276,6 +285,14 @@ export function look(): void {
         h = lookLine(t.rune, t.color, say(t.name), say(t.hint));
         break;
       }
+      case 'flag':
+        h = lookLine(
+          'ᛊ',
+          [1, 0.79, 0.4],
+          say('風の旗'),
+          best.lit ? say('旗はもう鳴りやんだ') : say('輪に転がり込むと、すぐまた転がれる。二本で伝承 +1'),
+        );
+        break;
       case 'lantern': {
         const d = lights[best.light];
         const hint = lamps?.chosen
