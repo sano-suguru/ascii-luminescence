@@ -150,6 +150,8 @@ async function init(): Promise<void> {
   newLevel();
   // 音の部品を先に作っておく（迷宮に入る時に止まらないように。鳴らし始めるのは、押した時の sndInit）
   sndPrep();
+  // 文字と最初の階を作る間に、タイトルの問い合わせが期限切れにならないようにする。
+  if (onlineState.consent) void loadWorld(weekOf(Date.now()));
   requestAnimationFrame(frame);
 }
 function start(): void {
@@ -252,7 +254,6 @@ export function boot(): void {
     if (!ui.started && (ui.introMode === 'world' || (ui.introMode === 'main' && now !== got))) redrawIntroLater();
     got = now;
   });
-  if (onlineState.consent) void loadWorld(weekOf(Date.now()));
   ui.lookEl = document.getElementById('look');
   window.addEventListener('resize', () => {
     applySize('resize');
