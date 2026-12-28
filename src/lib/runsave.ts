@@ -156,7 +156,7 @@ export function isRunSave(x: unknown): x is RunSave {
     rs = x['rs'],
     h = x['hands'];
   return (
-    (x['layout'] === undefined || x['layout'] === 1 || x['layout'] === 2 || x['layout'] === 3 || x['layout'] === 4) &&
+    (x['layout'] === undefined || x['layout'] === 1 || x['layout'] === 2 || x['layout'] === 3 || x['layout'] === 4 || x['layout'] === 5) &&
     isObj(p) &&
     typeof p['depth'] === 'number' &&
     isObj(l) &&
