@@ -5,7 +5,7 @@ import type { Level } from './generate.ts';
 import type { LevelExtra } from './state.ts';
 import { VAULTS } from './vaults.ts';
 import { branchAtDepth } from './strata.ts';
-import { BRANCHES, FINAL_DEPTH } from './world.ts';
+import { BRANCHES, FINAL_DEPTH, CURRENT_LAYOUT, type Layout } from './world.ts';
 import { say } from './lang.ts';
 import { landmarks } from './landmarks.ts';
 import { distances, steps, unsafeFloor } from './routes.ts';
@@ -59,16 +59,19 @@ export const lanternStory = (region: string): string => regions[region]?.story ?
 const near = (a: number, b: number) => Math.abs((a % W) - (b % W)) + Math.abs(Math.floor(a / W) - Math.floor(b / W));
 
 // 実際の道の長さを測って脇へ誘う。吹き抜け・天球儀の足元と、別の道に入る所を好む。
-export function lanternSites(l: Level & LevelExtra, region: string, seed: number): Lanterns | undefined {
+export function lanternSites(l: Level & LevelExtra, region: string, seed: number, layout: Layout = CURRENT_LAYOUT): Lanterns | undefined {
   const deck = regions[region];
   if (!deck) return;
   const blocked = unsafeFloor(l);
   if (l.gate) blocked.add(l.gate.cell);
-  const start = distances(l, l.start, blocked),
+  // 下りを踏むと次の階に移る。景色の奥に灯籠を置くときも、そこへはこの階から歩いて行けるようにする。
+  const exits = layout >= 4 ? new Set([l.stairs, l.upstairs, l.bstairs?.cell ?? -1, l.portal?.cell ?? -1]) : undefined;
+  const start = distances(l, l.start, blocked, exits),
     end = distances(l, l.stairs, blocked),
     len = start[l.stairs] ?? -1;
   const occupied = new Set([
     l.start,
+    l.dais?.center,
     l.stairs,
     l.upstairs,
     l.portal?.cell,
@@ -85,6 +88,7 @@ export function lanternSites(l: Level & LevelExtra, region: string, seed: number
   const points = landmarks(l, seed).map((s) => s.cell);
   const ends = (l.byways ?? []).flatMap((b) => [b.a, b.b]);
   const rnd = keyedRand('lamps', seed);
+  const approach = new Set(l.dais?.path);
   const candidates = [];
   for (let c = 0; c < CELL_COUNT; c++) {
     const a = nth(start, c),
@@ -115,11 +119,14 @@ export function lanternSites(l: Level & LevelExtra, region: string, seed: number
     const court = room?.court ? Math.max(0, 34 - 5 * near(room.cy * W + room.cx, c)) : 0;
     const refuge = l.refuge?.cells.includes(c) ? Math.max(0, 32 - 7 * near(c, l.refuge.center)) : 0;
     const arrival = region === 'town' ? Math.max(0, 14 - Math.abs(a - 12)) : 0;
+    // 王に辿り着く前の備え。灯は橋を渡る前か、王座の脇に残す。
+    const dais = l.dais ? Math.max(0, approach.has(c) ? 39 - 3 * Math.abs(a - 6) : 0, 20 - 3 * Math.abs(4 - near(c, l.dais.center))) : 0;
     candidates.push({
       i: c,
       inside: !!room?.court || refuge > 0,
       score:
         court +
+        dais +
         refuge +
         arrival +
         feature +
@@ -169,10 +176,10 @@ function guidepost(l: Level, start: Int16Array, town: boolean): number | undefin
   return;
 }
 
-export function marketSigns(runSeed: number): string[] {
+export function marketSigns(runSeed: number, layout?: Layout): string[] {
   const names: string[] = [];
   for (let d = 3; d < FINAL_DEPTH && names.length < 2; d++) {
-    const k = branchAtDepth(d, runSeed);
+    const k = branchAtDepth(d, runSeed, layout);
     if (k && BRANCHES[k]) names.push(say`深度${d}の支道　${BRANCHES[k].name}`);
   }
   return names;

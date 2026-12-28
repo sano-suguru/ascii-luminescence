@@ -1,7 +1,7 @@
 import { lookup, nth } from './array.ts';
 import type { Color } from './color.ts';
-import { clamp } from './rng.ts';
-import { BRANCHES, MAP_HEIGHT, MAP_WIDTH } from './world.ts';
+import { clamp, mulberry32 } from './rng.ts';
+import { BRANCHES, CURRENT_LAYOUT, type Layout, MAP_HEIGHT, MAP_WIDTH } from './world.ts';
 
 /** 部屋や洞窟のテーマ（灯りの色・備品・入った時の言葉。洞窟は地形 BIOMES） */
 export interface Theme {
@@ -201,15 +201,21 @@ export const REALM_STRATA = {
 export const stratumOf = (d: number): (typeof STRATA)[number] =>
   STRATA.find((st) => d >= st.from && d <= st.to) || nth(STRATA, STRATA.length - 1);
 /** 深さ d に入口がある支道の名前（探索のシード runSeed で決まる。無ければ null） */
-export function branchAtDepth(d: number, runSeed: number): string | null {
+export function branchAtDepth(d: number, runSeed: number, layout: Layout = CURRENT_LAYOUT): string | null {
+  // 古い探索では、既に地図に残った階段と同じ場所に入口を戻す。
+  const route = layout < 4 ? null : mulberry32(runSeed ^ 0x4252414e);
   const taken = new Set<number>();
   for (const k in BRANCHES) {
     const B = lookup(BRANCHES, k),
       span: number[] = [];
     for (let x = B.at[0]; x <= B.at[1]; x++) if (!taken.has(x)) span.push(x);
     if (!span.length) continue;
-    const h = Math.imul(runSeed ^ (k.length * 0x9e37 + k.charCodeAt(0)), 2654435761) >>> 0,
-      at = nth(span, h % span.length);
+    const at = nth(
+      span,
+      route
+        ? Math.floor(route() * span.length)
+        : (Math.imul(runSeed ^ (k.length * 0x9e37 + k.charCodeAt(0)), 2654435761) >>> 0) % span.length,
+    );
     taken.add(at);
     if (at === d) return k;
   }

@@ -1,9 +1,12 @@
 // 階は再開時にも同じ入力から生成し直す。生成の途中で画面や通信の状態を参照しない。
 import { lookup, must, nth } from './array.ts';
+import { entranceBearing, returnStair, sideStair } from './arrival.ts';
+import { reserveCrater } from './craters.ts';
 import { criticalFloor } from './routes.ts';
 import { courtPlan, carveCourt, type Court } from './courts.ts';
 import { carveRefuge, refugeKind } from './refuges.ts';
-import { colonnade, cutByways } from './byways.ts';
+import { clearDais, raiseDais, type Dais } from './dais.ts';
+import { bankCover, colonnade, cutByways } from './byways.ts';
 import type { Color } from './color.ts';
 import { jp } from './lang.ts';
 import { type Light, computeVis, topLights } from './light.ts';
@@ -35,6 +38,8 @@ import {
 } from './strata.ts';
 import {
   CEILING_HEIGHT,
+  CURRENT_LAYOUT,
+  type Layout,
   BRANCHES,
   CELL,
   CARDINAL_DIRECTIONS,
@@ -97,7 +102,7 @@ export interface GenInput {
   inter: InterPlace | null;
   /** 図鑑の見本の階か */
   showroom: boolean;
-  layout?: 0 | 1 | 2 | 3;
+  layout?: Layout;
   hist: History;
   /** 選んだ試練 */
   trials: readonly string[];
@@ -415,9 +420,10 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         ? lookup<Stratum>(SPECIALS, inter.key)
         : stratumOf(depth);
   const [UW, UH] = levelDims(stratum, depth, { showroom, realm, branch });
-  const newPaths = !showroom && input.layout !== 0,
-    newCourts = newPaths && (input.layout ?? 3) >= 2,
-    newShores = newPaths && (input.layout ?? 3) >= 3;
+  const layout = input.layout ?? CURRENT_LAYOUT;
+  const newPaths = !showroom && layout !== 0,
+    newCourts = newPaths && layout >= 2,
+    newShores = newPaths && layout >= 3;
   let caves: Room[] = [],
     normals: Room[] = [],
     rooms: Room[];
@@ -1865,6 +1871,17 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       }
     }
   }
+  const solid = new Map<number, number>();
+  /** マス i を通れなくすると、まわりの歩けるマスどうしが（まわりの8マスだけでは）離れるか */
+  const blocksWay = (i: number): boolean => {
+    const ring = [-W, -W + 1, 1, W + 1, W, W - 1, -1, -W - 1].map((o) => walk(i + o) && !solid.has(i + o));
+    // 上下左右に歩けるマスのかたまりを、輪に沿って数える（角のマスだけのかたまりは、上下左右から入れないので数えない）
+    let n = 0;
+    for (let k = 0; k < 8; k += 2) if (ring[k] && !(ring[(k + 7) % 8] && ring[(k + 6) % 8])) n++;
+    return n > 1;
+  };
+  if (layout >= 4 && !showroom && walk(stI) && blocksWay(stI) && (depth !== FINAL_DEPTH || branch || realm))
+    stI = sideStair(startI, stI, walk, (i) => !liquid[i] && !crossings.has(i) && !bridge[i] && !vaultCell[i]);
   liquid[stI] = 0;
   surface[stI] = 0;
 
@@ -2159,8 +2176,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     }
   });
   // Brogue-style machines: small story set pieces in ordinary rooms
-  const solid = new Map<number, number>(),
-    decoCell = new Map<number, CellMark>();
+  const decoCell = new Map<number, CellMark>();
   const trySolid = (i: number, rad: number): boolean => {
     // 墓石を一つずつ試すだけでは、二つ目で別の道をふさいでしまう。先に置いた物もまとめて壁とみなす。
     if (newPaths && (i === startI || i === stI || !walk(i) || crossings.has(i))) return false;
@@ -2174,14 +2190,6 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     for (const j of posts) tile[j] = TILE_FLOOR;
     if (okc) solid.set(i, rad);
     return okc;
-  };
-  /** マス i を通れなくすると、まわりの歩けるマスどうしが（まわりの8マスだけでは）離れるか */
-  const blocksWay = (i: number): boolean => {
-    const ring = [-W, -W + 1, 1, W + 1, W, W - 1, -1, -W - 1].map((o) => walk(i + o) && !solid.has(i + o));
-    // 上下左右に歩けるマスのかたまりを、輪に沿って数える（角のマスだけのかたまりは、上下左右から入れないので数えない）
-    let n = 0;
-    for (let k = 0; k < 8; k += 2) if (ring[k] && !(ring[(k + 7) % 8] && ring[(k + 6) % 8])) n++;
-    return n > 1;
   };
   const mlist = shuffle(
     ['camp', 'altar', 'library', 'crypt', 'statues', 'collapse', 'bloodwort', 'flood'].concat(
@@ -2509,9 +2517,17 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     portal: { cell: number; key: string } | null = null,
     upstairs = -1;
   if (stratum.branch || stratum.realm) {
-    const c = [1, -1, W, -W, W + 1, W - 1, -W + 1, -W - 1]
+    const stays = [1, -1, W, -W, W + 1, W - 1, -W + 1, -W - 1]
       .map((o) => startI + o)
-      .find((j) => walk(j) && !liquid[j] && !used.has(j) && !solid.has(j) && j !== stI);
+      .filter((j) => walk(j) && !liquid[j] && !used.has(j) && !solid.has(j) && j !== stI);
+    let c = layout >= 4 ? returnStair({ tile, liquid, bridge, solid }, startI, stays) : stays[0];
+    if (layout >= 4 && (c === undefined || blocksWay(c)))
+      c = sideStair(
+        startI,
+        c ?? startI,
+        (i) => walk(i) && !solid.has(i) && i !== stI,
+        (i) => !liquid[i] && !used.has(i) && !bridge[i] && !vaultCell[i],
+      );
     if (c !== undefined) {
       addFix('upstairs', c, stratum.realm ? lookup(REALMS, must(realm).key).col : lookup(BRANCHES, must(branch).key).col, 1.6, 1.5, 7, '<');
       upstairs = c;
@@ -2534,7 +2550,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       }
       return nth(cand, at);
     };
-    const bk = branchAtDepth(depth, runSeed);
+    const bk = branchAtDepth(depth, runSeed, layout);
     if (bk) {
       const c = pickSpot();
       if (c >= 0) {
@@ -2841,7 +2857,8 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     const cand: number[] = [];
     for (let i = 0; i < N; i++) if (walk(i) && !liquid[i] && !used.has(i) && !solid.has(i) && i !== stI && cd(i, startI) > 30) cand.push(i);
     const cut = flood(startI) === countTF() ? criticalFloor(startI, walk) : null;
-    const tried = shuffle(cand.slice()).slice(0, 60);
+    const reserve = layout >= 4 ? reserveCrater(startI, stI, (i) => walk(i) && !solid.has(i)) : null;
+    const tried = shuffle(cand.slice()).slice(0, reserve ? 180 : 60);
     for (const src of tried) {
       if (erupts.length >= 3) break;
       if (erupts.some((e) => cd(e.src, src) < 64)) continue;
@@ -2868,7 +2885,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       order.forEach((j) => (liquid[j] = LQ_LAVA));
       const ok = flood(startI) === countTF();
       order.forEach((j) => (liquid[j] = 0));
-      if (!ok || order.length < 14) continue;
+      if (!ok || order.length < 14 || (reserve && !reserve(order))) continue;
       addFix('crater', src, [1.0, 0.42, 0.12], 0.6, 1.6, 10, '^');
       fixCell.delete(src);
       erupts.push({ src, order });
@@ -3527,19 +3544,22 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         lordType.light = 6;
       }
       const near: number[] = [];
+      // すでに広場に巨像を置いた後で、床が浸水することがある。
+      const clearPool = (i: number): boolean =>
+        liquid[i] === LQ_DEEP &&
+        (layout < 4 || (!solid.has(i) && !bridge[i] && CARDINAL_DIRECTIONS.every(([x, z]) => !solid.has(i + x + z * W))));
       for (let i = 0; i < N; i++) {
         const d = cd(i, stI);
         if (d < 36 || d > 144 || taken.has(i) || (newPaths && cd(i, startI) < 36)) continue;
         const okL =
           LORD.base === 'K'
-            ? liquid[i] === LQ_DEEP && CARDINAL_DIRECTIONS.every((dd) => liquid[i + dd[0] + dd[1] * W] === LQ_DEEP)
+            ? clearPool(i) && CARDINAL_DIRECTIONS.every((dd) => liquid[i + dd[0] + dd[1] * W] === LQ_DEEP)
             : walk(i) && !liquid[i] && !solid.has(i);
         if (okL) near.push(i);
       }
       if (!near.length && LORD.base === 'K') {
         const dw: number[] = [];
-        for (let i = 0; i < N; i++)
-          if (liquid[i] === LQ_DEEP && cd(i, stI) >= 36 && !taken.has(i) && (!newPaths || cd(i, startI) >= 36)) dw.push(i);
+        for (let i = 0; i < N; i++) if (clearPool(i) && cd(i, stI) >= 36 && !taken.has(i) && (!newPaths || cd(i, startI) >= 36)) dw.push(i);
         dw.sort((a, b) => cd(a, stI) - cd(b, stI));
         near.push(...dw.slice(0, 8));
       }
@@ -3988,10 +4008,27 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       lava: number[] = [];
     // 支道や門は流れを決めた後に置く。入口そのものが溶岩になると、残った床の数だけを比べても気付けない。
     const exits = [stI, upstairs, bstairs?.cell ?? -1, portal?.cell ?? -1].filter((i) => i >= 0);
+    const crossingsOut = layout >= 4 ? exits.filter((i) => i !== startI && tile[i] === TILE_FLOOR) : [];
     // レバーと格子も後から選ぶ。仕掛けを動かした後でも寄り道を閉ざさない。
     if (newCourts && gate) exits.push(gate.lever, gate.cell, ...items.filter((t) => t.vault).map((t) => t.i));
     for (const i of posts) tile[i] = TILE_PILLAR;
     let lost = countTF() - flood(startI);
+    // 階段を踏むと別の場所に移るので、階段を含めた判定だけでは横道を失うことがある。
+    // 全床と、出口を通らない床の双方で、切り離される床の数が増えないことを確かめる。
+    const away = (): number => {
+      for (const i of crossingsOut) tile[i] = TILE_PILLAR;
+      const n = countTF() - flood(startI);
+      for (const i of crossingsOut) tile[i] = TILE_FLOOR;
+      return n;
+    };
+    let isolated: number | undefined;
+    const keepsRoute = (): boolean => {
+      if (!crossingsOut.length) return true;
+      const n = away();
+      if (isolated !== undefined && n > isolated) return false;
+      isolated = n;
+      return true;
+    };
     // 火口から流れた先で短い橋を失い、火鳥から出口まで階を一周する配置だけ避ける。
     // 溶岩が道を横切る候補でだけ測り直す。噴火前の最短路そのものを残す必要はない。
     const beforeLava = refuge && erupts.length ? nth(measure(startI), stI) : -1;
@@ -4002,13 +4039,14 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     };
     const trim = (src: number, order: number[]): number[] => {
       const kept = new Set<number>();
+      if (order.length && crossingsOut.length) isolated ??= away();
       for (const c of order) {
         if (crossings.has(c) || exits.some((i) => i === c || (c !== src && cd(c, i) <= 1))) continue;
         if (c !== src && !CARDINAL_DIRECTIONS.some((d) => kept.has(c + d[0] + d[1] * W))) continue;
         const was = nth(liquid, c);
         liquid[c] = LQ_LAVA;
         const now = countTF() - flood(startI);
-        if (now > lost || longDetour(c)) {
+        if (now > lost || longDetour(c) || !keepsRoute()) {
           liquid[c] = was;
           continue;
         }
@@ -4028,11 +4066,12 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
         const m = r.mdata;
         if (m?.type !== 'collapse' || !m.pit) continue;
         const cracks = m.pit;
+        if (cracks.length && crossingsOut.length) isolated ??= away();
         const pit = cracks.filter((i) => {
           if (i === startI || exits.includes(i) || crossings.has(i) || !walk(i)) return false;
           tile[i] = TILE_CHASM;
           const now = countTF() - flood(startI);
-          if (now > lost) {
+          if (now > lost || !keepsRoute()) {
             tile[i] = TILE_FLOOR;
             return false;
           }
@@ -4050,17 +4089,61 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     for (let k = lava.length - 2; k >= 0; k -= 2) liquid[nth(lava, k)] = nth(lava, k + 1);
     for (const i of posts) tile[i] = TILE_FLOOR;
   }
+  let dais: Dais | undefined;
+  if (depth === FINAL_DEPTH && !branch && !realm && !inter && !showroom && layout >= 4) {
+    const avoid = new Set(solid.keys());
+    for (const p of byways) for (const i of p.cells) avoid.add(i);
+    for (const r of rooms) for (const i of r.mdata?.order ?? r.mdata?.pit ?? []) avoid.add(i);
+    const clutter = new Set([...fixCell.keys(), ...decoCell.keys(), ...traps.map((t) => t.i)]);
+    dais = raiseDais(
+      { tile, liquid, bridge, bridgeDir, vaultCell, surface, roomOf, ceil, dfield, solid, width: UW, height: UH },
+      startI,
+      seed,
+      avoid,
+      clutter,
+    );
+    if (dais) {
+      clearDais(dais, traps);
+      floorCount += dais.built.length;
+      for (const r of rooms) r.chasm = r.chasm.filter((c) => tile[c] === TILE_CHASM);
+      sy = dais.yaw;
+    }
+  }
   // the deepest place: a high vault over the bottom, so the last shadow stands under its own dark sky
   if (depth === FINAL_DEPTH && !branch && !realm) {
-    const sx0 = stI % W,
-      sz0 = (stI / W) | 0;
+    const seat = dais?.center ?? stI,
+      sx0 = seat % W,
+      sz0 = (seat / W) | 0;
     for (let dz = -10; dz <= 10; dz++)
       for (let dx = -10; dx <= 10; dx++) {
         const i = (sz0 + dz) * W + sx0 + dx,
           d = Math.hypot(dx, dz);
-        if (i < 0 || i >= N || d > 10) continue;
+        if (i < 0 || i >= N || d > 10 || (dais && (sx0 + dx < 0 || sx0 + dx >= W))) continue;
         ceil[i] = Math.max(nth(ceil, i), 7 + 6 * (1 - d / 10));
       }
+  }
+  if (stratum.k === 'magma' && layout >= 4 && !showroom) {
+    const bank = new Set([...crossings, ...solid.keys(), startI, stI, upstairs, bstairs?.cell ?? -1, portal?.cell ?? -1]);
+    for (const e of erupts) for (const i of e.order) bank.add(i);
+    for (const r of rooms) for (const i of r.mdata?.order ?? r.mdata?.pit ?? []) bank.add(i);
+    const occupied = new Set([...bank, ...fixCell.keys(), ...decoCell.keys()]);
+    if (gate) {
+      occupied.add(gate.cell);
+      occupied.add(gate.lever);
+    }
+    for (const f of fixtures) occupied.add(Math.floor(f.x / CELL) + Math.floor(f.z / CELL) * W);
+    for (const t of traps) occupied.add(t.i);
+    for (const L of lights) occupied.add(Math.floor(L.x / CELL) + Math.floor(L.z / CELL) * W);
+    for (const a of items) occupied.add(a.i);
+    for (const m of spawns) occupied.add(m.cx + m.cz * W);
+    const ridge = bankCover({ tile, liquid, bridge, bridgeDir, vaultCell, surface, roomOf, ceil, dfield }, dist, stI, bank, seed, occupied);
+    if (ridge.length) {
+      floorCount -= ridge.filter((c) => tile[c] === TILE_WALL).length;
+      for (const r of rooms) r.lava = r.lava.filter((c) => nth(roomOf, c) >= 0);
+      for (const i of ridge) if (nth(roomOf, i) < 0) flow[i] = 0;
+      visible.length = 0;
+      for (const L of lights) L.vis = null;
+    }
   }
   // lights placed with the inhabitants (campfires) still need their visibility, and the light map must include them
   if (lights.some((L) => !L.vis)) {
@@ -4068,6 +4151,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     bakeCellLights();
   }
   const level = {
+    ...(dais ? { dais } : {}),
     ...(refuge ? { refuge } : {}),
     ...(byways.length ? { byways } : {}),
     items,
@@ -4118,6 +4202,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     gas: new Float32Array(N),
     bogList: rooms.flatMap((r) => r.bog).concat([...Array(N).keys()].filter((i) => nth(roomOf, i) < 0 && liquid[i] === LQ_BOG)),
   };
+  if (!dais && layout >= 4 && !showroom) level.startYaw = entranceBearing(level);
   return { level, lordType, beastType };
 }
 /** 生成の結果（階・その階の主の種類・忘れられた獣） */

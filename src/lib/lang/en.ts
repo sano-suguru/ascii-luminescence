@@ -685,6 +685,7 @@ export const EN: Readonly<Record<string, string>> = {
   封じられた下り階段: 'Sealed stairs down',
   '見えない封が下りを阻んでいる。控えの間に潜むものを退ければ、解けるだろう':
     'An unseen seal bars the way. Defeat whatever lurks in the antechamber, and it should break',
+  '降りると{0}を通り過ぎる。立ち寄るなら上り階段へ': 'Down skips {0}. To visit, take the stairs back up.',
   下り階段: 'Stairs down',
   木の扉: 'Wooden door',
   '閉ざされている。近づけば開く': 'Closed. It opens as you come near',

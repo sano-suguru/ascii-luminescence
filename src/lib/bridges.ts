@@ -5,7 +5,6 @@ import type { Inscribe } from './architecture.ts';
 import type { Shaft } from './shafts.ts';
 import { CELL, CELL_COUNT, MAP_WIDTH as W, TILE_CHASM, TILE_FLOOR, blocksWalk } from './world.ts';
 import { keyedRand } from './random.ts';
-import { entryYaw } from './landmarks.ts';
 
 interface Span {
   first: number;
@@ -34,7 +33,7 @@ const piers = ({ first, along, length }: Span) => [first, first + (length - 1) *
 /** 並んだ橋の全部にアーチを立てると、谷の反対側も飛んでくる矢も見えない。入口の正面と、離れた長い橋を目印にする。 */
 export function suspensionSpans(l: Level, bridges: readonly Span[], seat: number | null): Span[] {
   if (bridges.length <= 1 && seat === null) return [...bridges];
-  const yaw = entryYaw(l),
+  const yaw = l.startYaw,
     sx = l.start % W,
     sz = Math.floor(l.start / W);
   const score = (b: Span) => {

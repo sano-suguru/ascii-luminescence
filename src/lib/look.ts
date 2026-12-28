@@ -8,7 +8,7 @@ import { ceilAt } from './lightmap.ts';
 import { lights, type Light } from './lanterns.ts';
 import { CROSSING_SECONDS } from './circles.ts';
 import { DECO_K, DECO_NAMES, FIX_NAMES, TRAP_INFO, lookLine } from './names.ts';
-import { BRANCH_OMEN, REALM_OMEN, SPECIAL_OMEN, STRATUM_OMEN, omenOf, stairsGuarded } from './omens.ts';
+import { BRANCH_OMEN, REALM_OMEN, SPECIAL_OMEN, STRATUM_OMEN, bypassedStop, omenOf, stairsGuarded } from './omens.ts';
 import type { Grave } from './progress.ts';
 import { RUNE_DEF, runeColor, thingLabel, runeTraits, traitName } from './runes.ts';
 import {
@@ -66,11 +66,23 @@ type Hit = (
   | { k: 'lantern'; light: Light }
   | { k: 'ember'; e: HereEmber }
   | { k: 'note'; n: HereNote }
-  | { k: 'wall'; i: number; prev: number }
+  | { k: 'wall'; i: number; prev: number; distance: number }
   | { k: 'xtal' | 'pillar' | 'deco' | 'floor' | 'chasm' | 'ceil'; i: number }
 ) & { i?: number };
 /** まだ何も見ていない（型を Hit | null にするため。球に当てる処理の中で入れ替わる） */
 const noHit = (): Hit | null => null;
+
+function stairDescription(): string | null {
+  const stop = bypassedStop();
+  if (stop) return say`降りると${stop}を通り過ぎる。立ち寄るなら上り階段へ`;
+  const st = omenOf()?.stairs;
+  if (!st) return null;
+  if (st.kind === 'branch') {
+    const hint = lookup(BRANCH_OMEN, st.key).look;
+    return st.strong ? say`奥から、主の気配が濃く漂ってくる。${hint}` : hint;
+  }
+  return st.kind === 'special' ? lookup(SPECIAL_OMEN, st.key).look : lookup(STRATUM_OMEN, st.key).look;
+}
 
 /** 見た時の説明：見ている物を調べ、0.5秒見続けたら説明を出す（探索が始まる前と、階を移る途中は消す） */
 export function look(): void {
@@ -211,7 +223,7 @@ export function look(): void {
     if (tt !== TILE_WALL) prevI = i;
     if (t < 8 && y < 2 && (currentLevel().gas[i] ?? NaN) > 0.25) gasSeen = true;
     if (tt === TILE_WALL) {
-      best = { k: 'wall', i, prev: pv };
+      best = { k: 'wall', i, prev: pv, distance: t };
       break;
     }
     if (tt === TILE_CRYSTAL && y < 3.6) {
@@ -471,17 +483,8 @@ export function look(): void {
           break;
         }
         if (best.f.type === 'stairs') {
-          const o = omenOf(),
-            st = o && o.stairs;
-          if (st) {
-            const look =
-              st.kind === 'branch'
-                ? st.strong
-                  ? say`奥から、主の気配が濃く漂ってくる。${lookup(BRANCH_OMEN, st.key).look}`
-                  : lookup(BRANCH_OMEN, st.key).look
-                : st.kind === 'special'
-                  ? lookup(SPECIAL_OMEN, st.key).look
-                  : lookup(STRATUM_OMEN, st.key).look;
+          const look = stairDescription();
+          if (look) {
             h = lookLine('>', best.f.col, say('下り階段'), look);
             break;
           }
@@ -513,6 +516,8 @@ export function look(): void {
             break;
           }
         }
+        // 正面の遠い松明や鉱脈は道しるべ。近づいた時にだけ説明を読み、彫刻は遠くからでも読めるようにする。
+        if (best.distance > CELL * 3) break;
         const fx = currentLevel().fixCell.get(must(i, 'マス i'));
         if (fx) {
           h = lookLine('#', [1.0, 0.72, 0.32], say('壁掛け松明'), say('壁に据えられた松明が、琥珀色の光を投げかけている'));

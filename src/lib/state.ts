@@ -39,7 +39,16 @@ import type { EffectComposer } from 'three/examples/jsm/postprocessing/EffectCom
 import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { QualityRun } from './quality.ts';
 import { DUST_COUNT } from './shaders.ts';
-import { CELL_COUNT, MAX_DYNAMIC_LIGHTS, MAX_FOOT_SHADOWS, MAX_BODY_SHADOWS, MAX_STATIC_LIGHTS, CELL_ROWS, MAP_WIDTH } from './world.ts';
+import {
+  type Layout,
+  CELL_COUNT,
+  MAX_DYNAMIC_LIGHTS,
+  MAX_FOOT_SHADOWS,
+  MAX_BODY_SHADOWS,
+  MAX_STATIC_LIGHTS,
+  CELL_ROWS,
+  MAP_WIDTH,
+} from './world.ts';
 import type { Ember, Note, Trace, World } from './wire.ts';
 
 /** 稲妻の光り（灯りの1つとして描く。t は残りの秒。900 より大きいと消えない） */
@@ -453,8 +462,8 @@ export interface RunStats {
   loreRes?: LoreResult;
 }
 export interface RunState {
-  /** 取得済みの物と倒した敵の番号を保つ。0 は寄り道の追加前、1 は中庭の追加前、2 は入り江の追加前。未指定は新しく始めた探索。 */
-  layout?: 0 | 1 | 2 | 3;
+  /** 取得済みの物と倒した敵の番号を保つ。0 は寄り道の追加前、1 は中庭の追加前、2 は入り江の追加前、3 は支道の配置を独立させる前。未指定は新しく始めた探索。 */
+  layout?: Layout;
   rubbings?: import('./rubbings.ts').Rubbing[];
   lanterns?: Record<string, import('./lanterns.ts').Lanterns>;
   startChosen: boolean;

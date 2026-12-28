@@ -159,7 +159,7 @@ function takeLight(): void {
       lamps.read = true;
       sChime(x, z, 0.6);
       msg(say('石に二本の道が刻まれている。年代記に書き写した。'));
-      for (const s of marketSigns(adventure.runSeed)) msg(s);
+      for (const s of marketSigns(adventure.runSeed, adventure.runState.layout)) msg(s);
     }
   }
   if (lamps.chosen) return;

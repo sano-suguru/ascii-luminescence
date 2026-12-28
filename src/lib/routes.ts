@@ -13,13 +13,21 @@ export function unsafeFloor(l: Level): Set<number> {
   return unsafe;
 }
 export const steps = [-1, 1, -W, W];
-export function distances(l: Level, from: number, blocked: Set<number>): Int16Array {
+export interface WalkingFloor {
+  tile: Uint8Array;
+  liquid: Uint8Array;
+  bridge: Uint8Array;
+  solid: ReadonlyMap<number, unknown>;
+}
+
+export function distances(l: WalkingFloor, from: number, blocked: ReadonlySet<number>, stops?: ReadonlySet<number>): Int16Array {
   const dist = new Int16Array(CELL_COUNT).fill(-1),
     q = [from];
   if (from < 0) return dist;
   dist[from] = 0;
   for (let i = 0; i < q.length; i++) {
     const c = nth(q, i);
+    if (c !== from && stops?.has(c)) continue;
     for (const step of steps) {
       const n = c + step;
       if (dist[n] !== -1 || l.tile[n] !== TILE_FLOOR || l.solid.has(n) || blocked.has(n) || (!l.bridge[n] && blocksWalk(nth(l.liquid, n))))
@@ -66,4 +74,44 @@ export function criticalFloor(start: number, walk: (i: number) => boolean): Uint
     i = j;
   }
   return cut;
+}
+
+// 封じられた階段のそばに、取り残した支道の口を開く。十字路にも一本道の中心となるものがある。
+// 口を踏まずに元の道をたどれる所のうち、4方向の空きを優先し、灯籠・罠・寄り道の床は避ける。
+export function lostEntrance(l: Level): number {
+  const exclude = unsafeFloor(l);
+  if (l.portal) exclude.add(l.portal.cell);
+  const from = distances(l, l.start, exclude),
+    to = distances(l, l.stairs, exclude),
+    cut = criticalFloor(l.start, (i) => nth(from, i) >= 0),
+    used = new Set([
+      l.start,
+      l.stairs,
+      ...l.teles.flatMap((t) => [t.a, t.b]),
+      ...l.traps.map((t) => t.i),
+      ...l.items.map((t) => t.i),
+      ...l.doors.flatMap((d) => [d.i, d.j]),
+      ...l.spawns.map((s) => s.cz * W + s.cx),
+    ]);
+  const x = l.stairs % W,
+    z = Math.floor(l.stairs / W);
+  let best = -1,
+    min = Infinity;
+  for (let i = 0; i < CELL_COUNT; i++) {
+    const d = nth(to, i);
+    if (nth(from, i) < 0 || cut[i] || used.has(i) || l.fixCell.has(i) || l.liquid[i] || l.bridge[i] || l.thin[i]) continue;
+    const width = steps.filter((o) => nth(from, i + o) >= 0).length;
+    const score =
+      (d < 0 ? CELL_COUNT : d) +
+      (Math.hypot((i % W) - x, Math.floor(i / W) - z) < 2.5 ? 100 : 0) +
+      (l.refuge?.cells.includes(i) ? 60 : 0) +
+      (nth(from, i) < 6 ? 60 : 0) +
+      3 * (4 - width) +
+      (l.decoCell.has(i) ? 5 : 0);
+    if (score < min) {
+      best = i;
+      min = score;
+    }
+  }
+  return best;
 }
