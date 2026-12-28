@@ -283,6 +283,29 @@ function update(files) {
   process.exitCode = 1;
 }
 
+// 同じテストが両方で途中終了すると、ディレクトリの比較だけでは欠けた結果に気づけない。
+// テストに書いた名前を先に拾う。指紋そのものの不一致でも Vitest の終了値は 1 になる。
+export function expectedCases(sources) {
+  const files = new Map();
+  for (const [file, src] of sources) {
+    for (const call of src.matchAll(/^[ \t]*caseOut\s*\(([^,]*)/gm)) {
+      const name = /^(['"])([^'"/\\]+)\1$/.exec(call[1].trim())?.[2];
+      if (!name) throw new Error(`${file}：caseOut の名前を文字列で直接指定してください`);
+      if (files.has(name)) throw new Error(`${name} の書き出しが重複：${files.get(name)} と ${file}`);
+      files.set(name, file);
+    }
+  }
+  return files;
+}
+
+export function requireCases(expected, dir, label) {
+  const missing = [];
+  for (const [name, file] of expected) {
+    if (!existsSync(join(dir, `${name}.txt`))) missing.push(`${name}（${file}）`);
+  }
+  if (missing.length) throw new Error(`${label}の書き出しが無いため、比較を中止：${missing.join('、')}`);
+}
+
 function main() {
   const argv = process.argv.slice(2),
     ri = argv.indexOf('--rev'),
@@ -306,6 +329,7 @@ function main() {
     update(files);
     return;
   }
+  const expected = expectedCases(files.map((f) => [f, readFileSync(join(unit, f), 'utf8')]));
   const out = join(ROOT, 'tests/out/case-diff'),
     dirs = { old: join(out, 'old'), new: join(out, 'new') };
   rmSync(out, { recursive: true, force: true });
@@ -319,7 +343,9 @@ function main() {
         maxBuffer: 1 << 28,
       });
     if (r.error) throw r.error;
+    if (r.signal) throw new Error(`Vitest が中断された（${r.signal}）`);
     console.log(`  ${((Date.now() - t0) / 1000).toFixed(0)}秒`);
+    requireCases(expected, dir, dir === dirs.new ? '今の版' : '前の版');
   };
   console.log(`今の版（作業場所のまま）：${files.length} のテストを走らせる`);
   vitest(ROOT, dirs.new);
