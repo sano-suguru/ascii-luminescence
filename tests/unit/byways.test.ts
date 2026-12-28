@@ -84,5 +84,5 @@ it('橋の真ん中は、後から配置する柱や噴火でふさがれない�
         }
       }
     }
-  expect(kinds).toEqual(new Set(['chain', 'ford', 'arcade', 'tunnel', 'basalt']));
+  expect(kinds).toEqual(new Set(['chain', 'ford', 'arcade', 'tunnel', 'basalt', 'archive']));
 }, 30000);

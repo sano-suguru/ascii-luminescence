@@ -4,11 +4,11 @@ import { entranceBearing, returnStair, sideStair } from './arrival.ts';
 import { type Arcade, arcadeBays, arcadePlan } from './arcades.ts';
 import { reserveCrater } from './craters.ts';
 import { seatLord } from './lord-floor.ts';
-import { criticalFloor } from './routes.ts';
+import { criticalFloor, distances } from './routes.ts';
 import { courtPlan, carveCourt, type Court } from './courts.ts';
 import { carveRefuge, refugeKind } from './refuges.ts';
 import { clearDais, raiseDais, type Dais } from './dais.ts';
-import { bankCover, colonnade, cutByways } from './byways.ts';
+import { bankCover, colonnade, cutByways, openArchive } from './byways.ts';
 import type { Color } from './color.ts';
 import { jp } from './lang.ts';
 import { type Light, computeVis, topLights } from './light.ts';
@@ -4157,6 +4157,34 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       floorCount -= ridge.filter((c) => tile[c] === TILE_WALL).length;
       for (const r of rooms) r.lava = r.lava.filter((c) => nth(roomOf, c) >= 0);
       for (const i of ridge) if (nth(roomOf, i) < 0) flow[i] = 0;
+      visible.length = 0;
+      for (const L of lights) L.vis = null;
+    }
+  }
+  // 書庫の本棚を開けても、元からいた生き物や本、転移陣を動かさない。経路は障害物を置いた後に測る。
+  if (layout >= 7 && !showroom && realm?.key === 'lab') {
+    const floor = { tile, liquid, bridge, solid };
+    const blocked = new Set<number>();
+    for (const e of erupts) for (const i of e.order) blocked.add(i);
+    for (const r of rooms) for (const i of r.mdata?.order ?? r.mdata?.pit ?? []) blocked.add(i);
+    const reserved = new Set([upstairs, ...used, ...fixCell.keys(), ...crossings, ...traps.map((t) => t.i), ...items.map((a) => a.i)]);
+    for (const key of engr.keys()) reserved.add(Math.floor(key / 4));
+    for (const t of teles) {
+      reserved.add(t.a);
+      reserved.add(t.b);
+    }
+    const path = openArchive(
+      { tile, liquid, bridge, bridgeDir, vaultCell, surface, roomOf, ceil, dfield, vein },
+      UW,
+      UH,
+      reserved,
+      distances(floor, startI, blocked),
+      distances(floor, stI, blocked),
+      stI,
+    );
+    if (path) {
+      byways.push(path);
+      floorCount += path.cells.length;
       visible.length = 0;
       for (const L of lights) L.vis = null;
     }

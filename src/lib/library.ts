@@ -1,9 +1,44 @@
 import type { Inscribe } from './architecture.ts';
 import { nth } from './array.ts';
 import type { Door, Level } from './generate.ts';
-import { amber, bone, ice, stone } from './landscape.ts';
+import { amber, bone, ice, stone, type Frame } from './landscape.ts';
 import { distances, steps, unsafeFloor } from './routes.ts';
 import { cellCenter } from './world.ts';
+
+// 一冊ずつ立てた背表紙の上に、部屋からは連続した翼に見える開いた本を渡す。
+// 前後から読める頁は頭上に限り、足元と敵の高さには背表紙だけを壁に沿わせる。
+export function archiveShelf({ mark }: Frame, index: number, length: number) {
+  const end = index === 0 || index === length - 1;
+  for (const side of [-1, 1]) {
+    for (let row = 0; row < 3; row++) {
+      const high = 0.3 + row * 0.87;
+      for (let k = -3; k <= 3; k++) {
+        const v = k * 0.255,
+          heavy = (k + row + index + side + 8) % 3 === 0;
+        mark(side * 0.9, high, v, '=', 0.27, stone, 0.81, Math.PI / 2);
+        const letter = heavy ? 'H' : (k + row) % 2 ? '/' : 'I';
+        mark(side * 0.91, high + 0.26, v, letter, 0.28, heavy ? amber : stone, heavy ? 0.85 : 0.62, Math.PI / 2);
+        if (letter !== '/') mark(side * 0.91, high + 0.49, v, heavy ? '+' : '|', 0.25, heavy ? bone : stone, 0.68, Math.PI / 2);
+      }
+    }
+  }
+  if (!end && index % 3 !== 0) return;
+  for (const sign of end ? (length === 1 ? [-1, 1] : [index === 0 ? -1 : 1]) : [0]) {
+    const v = sign * 0.8;
+    mark(0, 2.92, v, 'I', 0.46, amber, 1.45);
+    for (const side of [-1, 1]) {
+      for (let k = 1; k <= 5; k++) {
+        const u = k / 5,
+          y = 2.87 + 0.32 * Math.sin(u * 2.63);
+        mark(side * 0.18 * k, y, v, k === 5 ? '|' : '=', 0.24, bone, 1.02);
+        mark(side * 0.18 * k, y - 0.24, v, k === 5 ? '+' : '-', 0.23, amber, 0.83);
+      }
+      for (let j = 0; j < 10; j++) {
+        mark(side * 0.89, 2.61 - j * 0.255, v, j % 3 ? '|' : '=', 0.27, j % 3 ? stone : ice, 0.73);
+      }
+    }
+  }
+}
 
 interface Index {
   pages: number[];
