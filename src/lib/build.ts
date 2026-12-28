@@ -1,5 +1,6 @@
 import { lookup, must, nth } from './array.ts';
 import { buildScenery } from './scenery.ts';
+import { cellOf, caveField, archCeiling, ROCK_STEP as FR } from './cave-field.ts';
 import { setShafts } from './shafts.ts';
 import { backWall, carving, panelAt, striae } from './relief.ts';
 import { dressStone, frameDoors, type Inscribe } from './architecture.ts';
@@ -241,12 +242,6 @@ function sentAttr(a: Packed | Uint32Array, size: number, normalized = false) {
   });
   return b;
 }
-/** 点 (x, z) のあるマス（迷宮の外なら -1） */
-const cellOf = (x: number, z: number): number => {
-  const cx = Math.floor(x / CELL),
-    cz = Math.floor(z / CELL);
-  return cx < 0 || cz < 0 || cx >= MAP_WIDTH || cz >= MAP_HEIGHT ? -1 : cz * MAP_WIDTH + cx;
-};
 /** 備品の文字の種類（像・家具・柱）。灯りをさえぎる */
 const isProp = (kind: number): boolean => kind === 6 || kind === 8;
 /** 他の灯りに影が埋もれないよう、遮られていない光も少し抑える。 */
@@ -754,8 +749,6 @@ export function buildWorld(): void {
   };
 
   // ---- organic cavern surfaces: a smoothed distance field + 3D noise, sliced into contour lines
-  const FR = 0.5,
-    Y0 = 2.2;
   const rockN = (x: number, y: number, z: number): number => {
     const nn = 0.65 * vnoise(x * 0.5, y * 0.5, z * 0.5) + 0.35 * vnoise(x * 1.25 + 31.7, y * 1.25, z * 1.25);
     const t = sstep(1.4, 3.0, y);
@@ -771,92 +764,8 @@ export function buildWorld(): void {
       tint = tintOf(th),
       thR = th,
       tintR = tint;
-    const gx0 = r.x - 2,
-      gz0 = r.y - 2,
-      ox = gx0 * CELL,
-      oz = gz0 * CELL,
-      fw = (r.w + 4) * 4,
-      fh = (r.h + 4) * 4,
-      NF = fw * fh;
-    const sdf = (pred: (c: number) => boolean): { sd: Float32Array; mx: number } => {
-      const open = new Uint8Array(NF),
-        dO = new Float32Array(NF),
-        dC = new Float32Array(NF);
-      for (let j = 0; j < fh; j++)
-        for (let i = 0; i < fw; i++) {
-          const c = cellOf(ox + (i + 0.5) * FR, oz + (j + 0.5) * FR);
-          const o = c >= 0 && pred(c) ? 1 : 0;
-          const k = j * fw + i;
-          open[k] = o;
-          dO[k] = o ? 1e9 : 0;
-          dC[k] = o ? 0 : 1e9;
-        }
-      // 端の外は読まないように分けてあるので、中では nth を使わない（細かい目ごとに何度も読むので、nth だと時間がかかる）
-      const a = FR,
-        b = FR * 1.4142;
-      for (const arr of [dO, dC]) {
-        for (let j = 0; j < fh; j++)
-          for (let i = 0; i < fw; i++) {
-            const k = j * fw + i;
-            let v = arr[k] ?? 0;
-            if (i > 0) v = Math.min(v, (arr[k - 1] ?? 0) + a);
-            if (j > 0) {
-              v = Math.min(v, (arr[k - fw] ?? 0) + a);
-              if (i > 0) v = Math.min(v, (arr[k - fw - 1] ?? 0) + b);
-              if (i < fw - 1) v = Math.min(v, (arr[k - fw + 1] ?? 0) + b);
-            }
-            arr[k] = v;
-          }
-        for (let j = fh - 1; j >= 0; j--)
-          for (let i = fw - 1; i >= 0; i--) {
-            const k = j * fw + i;
-            let v = arr[k] ?? 0;
-            if (i < fw - 1) v = Math.min(v, (arr[k + 1] ?? 0) + a);
-            if (j < fh - 1) {
-              v = Math.min(v, (arr[k + fw] ?? 0) + a);
-              if (i < fw - 1) v = Math.min(v, (arr[k + fw + 1] ?? 0) + b);
-              if (i > 0) v = Math.min(v, (arr[k + fw - 1] ?? 0) + b);
-            }
-            arr[k] = v;
-          }
-      }
-      const sd0 = new Float32Array(NF);
-      for (let k = 0; k < NF; k++) sd0[k] = open[k] ? (dO[k] ?? 0) - FR * 0.5 : -((dC[k] ?? 0) - FR * 0.5);
-      const sd = new Float32Array(NF);
-      let mx = 0;
-      for (let j = 0; j < fh; j++)
-        for (let i = 0; i < fw; i++) {
-          let acc = 0,
-            c = 0;
-          for (let dj = -1; dj <= 1; dj++)
-            for (let di = -1; di <= 1; di++) {
-              const ii = i + di,
-                jj = j + dj;
-              if (ii < 0 || jj < 0 || ii >= fw || jj >= fh) continue;
-              acc += sd0[jj * fw + ii] ?? 0;
-              c++;
-            }
-          const v = acc / c;
-          sd[j * fw + i] = v;
-          if (v > mx) mx = v;
-        }
-      return { sd, mx };
-    };
-    const samp = (sd: Float32Array, x: number, z: number): number => {
-      let fx = clamp((x - ox) / FR - 0.5, 0, fw - 1.001),
-        fz = clamp((z - oz) / FR - 0.5, 0, fh - 1.001);
-      const i = Math.floor(fx),
-        j = Math.floor(fz),
-        u = fx - i,
-        v = fz - j,
-        k = j * fw + i;
-      // k は、上の clamp で、右と下の隣もある所に収まる
-      const s00 = sd[k] ?? 0,
-        s10 = sd[k + 1] ?? 0,
-        s01 = sd[k + fw] ?? 0,
-        s11 = sd[k + fw + 1] ?? 0;
-      return (s00 * (1 - u) + s10 * u) * (1 - v) + (s01 * (1 - u) + s11 * u) * v;
-    };
+    const field = caveField(r);
+    const { ox, oz, fw, fh, NF, sdf, samp } = field;
     // contour slicing: emits glyphs along the iso-line of vf at each height
     const slice = (
       sd: Float32Array,
@@ -1061,20 +970,7 @@ export function buildWorld(): void {
     };
     // cavern walls and vault
     if (!r.noShell) {
-      const C = sdf((c) => tile[c] !== TILE_WALL),
-        top =
-          currentLevel().finalVault &&
-          (currentLevel().rooms[nth(currentLevel().roomOf, currentLevel().stairs)] === r ||
-            r.cells.includes(currentLevel().stairs) ||
-            (r.cells0 && r.cells0.includes(currentLevel().stairs)))
-            ? Math.max(th.base ?? NaN, 13)
-            : th.base,
-        dmx = Math.max(1.5, C.mx);
-      const gD = (y: number): number => (y < Y0 ? 0 : dmx * Math.pow((y - Y0) / ((top ?? NaN) - Y0), 1.6));
-      for (const i of r.shell ? must(r.cells0).filter((i) => tile[i] !== TILE_WALL) : r.cells.concat(r.chasm)) {
-        const sdc = samp(C.sd, ((i % MAP_WIDTH) + 0.5) * CELL, (((i / MAP_WIDTH) | 0) + 0.5) * CELL);
-        ceil[i] = Y0 + ((top ?? NaN) - Y0) * Math.pow(clamp(sdc / dmx, 0, 1), 1 / 1.6);
-      }
+      const { surface, top, inward } = archCeiling(currentLevel(), r, field);
       const ys: [number, number, number, number][] = [];
       if (r.shell) {
         for (let y = 0.25; y < CEILING_HEIGHT; y += 0.5) ys.push([y, 0.5, 0.52, 2]);
@@ -1087,12 +983,12 @@ export function buildWorld(): void {
         ? (c: number) => nth(roomOf, c) >= 0 && nth(rooms, nth(roomOf, c)).cave && tile[c] !== TILE_WALL
         : (c: number) => roomOf[c] === ri && tile[c] !== TILE_WALL;
       slice(
-        C.sd,
-        (sv, x, y, z) => sv + rockN(x, y, z) - gD(y),
+        surface,
+        (sv, x, y, z) => sv + rockN(x, y, z) - inward(y),
         ys,
         acc,
         (px, y, pz, nx, ny, nz, ref, size, layers) => rockGlyph(px, y, pz, nx, ny, nz, ref, size, layers, false),
-        gD,
+        inward,
       );
     }
     // chasm throat narrowing into the dark
