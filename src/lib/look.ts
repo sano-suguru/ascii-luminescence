@@ -1,4 +1,5 @@
 import { lookup, must, nth } from './array.ts';
+import { clearLook } from './status.ts';
 import { guardedNow } from './altars.ts';
 import { emberLine, noteLine } from './echo.ts';
 import type { Door, Fixture, Item, Trap } from './generate.ts';
@@ -89,14 +90,8 @@ function stairDescription(): string | null {
 
 /** 見た時の説明：見ている物を調べ、0.5秒見続けたら説明を出す（探索が始まる前と、階を移る途中は消す） */
 export function look(): void {
+  if (!ui.started || currentLocation.transition) return clearLook();
   ui.aimMon = null;
-  if (!ui.started || currentLocation.transition) {
-    if (ui.lookHTML) {
-      ui.lookHTML = '';
-      must(ui.lookEl, '見た時の説明を出す所 lookEl').innerHTML = '';
-    }
-    return;
-  }
   const cp = Math.cos(player.pitch),
     dx = -Math.sin(player.yaw) * cp,
     dy = Math.sin(player.pitch),

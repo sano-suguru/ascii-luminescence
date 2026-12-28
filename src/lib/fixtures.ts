@@ -2,6 +2,7 @@ import { lookup, must, nth } from './array.ts';
 import { drawLanterns } from './lantern-form.ts';
 import { circleSign } from './circles.ts';
 import { webFell } from './acts.ts';
+import type { Color } from './color.ts';
 import { flashK } from './calm.ts';
 import { altarFill, guardedNow, vaultArea } from './altars.ts';
 import { sChime, sCreak, sHiss, sSqueak } from './audio.ts';
@@ -21,6 +22,16 @@ import { currentLevel, blaze, clock, fight, gear, graphics, currentLocation, pla
 import { drawStairSeal } from './omens.ts';
 import { makeNoise } from './status.ts';
 import { CELL, CHASM_DEPTH, LQ_LAVA, MAP_WIDTH, CELL_COUNT, cellCenter } from './world.ts';
+
+// 降り口のすぐ上では、中央の一文字が照準と床を隠す。近寄ると足元へたたみ、
+// 周囲を舞う文字は各々が目をかすめる距離で小さくする。封印と足場の輪は残す。
+function stairGlyph(x: number, y: number, z: number, ch: number, size: number, col: Color, glow: number): void {
+  const dx = x - player.x,
+    dz = z - player.z;
+  const w = sstep(0.005, 1.8, dx * dx + dz * dz);
+  const b = (0.1 + 0.9 * w) * glow;
+  addDynamicGlyph(x, y, z, ch, size * (0.13 + 0.87 * w), col[0] * b, col[1] * b, col[2] * b);
+}
 
 /** 灯りの備品を描く（46 より遠い物は描かない）。備品の種類ごとの姿と、出す粒子。ブラッドワートは近づくと弾け、噴気孔はときどき噴き出す */
 export function drawFixtures(t: number, dt: number, onlyLight = false): void {
@@ -1174,7 +1185,8 @@ export function drawFixtures(t: number, dt: number, onlyLight = false): void {
           rx = -ddz / dl,
           rz = ddx / dl,
           cy = 1.5,
-          cb = near * fl;
+          open = sstep(0.08, 11, d2),
+          cb = near * (0.72 + 0.28 * open) * (1 + (fl - 1) * flashK());
         for (let k = 0; k < 20; k++) {
           const a = (k / 20) * Math.PI * 2 + t * 0.4;
           addDynamicGlyph(
@@ -1182,28 +1194,40 @@ export function drawFixtures(t: number, dt: number, onlyLight = false): void {
             cy + Math.sin(a) * 1.2,
             z + rz * Math.cos(a) * 1.05,
             glyphIndex(k % 2 ? '*' : '+'),
-            0.3,
-            c0 * 2.6 * cb,
-            c1 * 2.6 * cb,
-            c2 * 2.6 * cb,
+            0.23 + 0.07 * open,
+            c0 * 2.17 * cb,
+            c1 * 2.17 * cb,
+            c2 * 2.17 * cb,
           );
         }
         for (let k = 0; k < 26; k++) {
           const q = (t * 0.35 + k / 26) % 1,
             a = k * 2.4 + t * 1.6,
-            rr = (1 - q) * 0.95;
+            // 縁で生まれて、門を表す 0 の手前で消える。中心は通り抜けた先を見られるようにあける。
+            rr = 0.98 - q * 0.51,
+            pulse = cb * (0.6 + 0.99 * Math.sin(Math.PI * q));
           addDynamicGlyph(
             x + rx * Math.cos(a) * rr,
             cy + Math.sin(a) * rr * 1.1,
             z + rz * Math.cos(a) * rr,
             glyphIndex(k % 3 === 0 ? '~' : k % 3 === 1 ? '.' : '*'),
-            0.22,
-            c0 * (1 + q * 2) * cb,
-            c1 * (1 + q * 2) * cb,
-            c2 * (1 + q * 2) * cb,
+            0.07 + 0.12 * open,
+            c0 * pulse,
+            c1 * pulse,
+            c2 * pulse,
           );
         }
-        addDynamicGlyph(x, cy, z, glyphIndex('*'), 0.6, c0 * 3.4 * cb + 0.4, c1 * 3.4 * cb + 0.4, c2 * 3.4 * cb + 0.4);
+        const light = (0.17 + 0.17 * open) * near;
+        addDynamicGlyph(
+          x,
+          cy,
+          z,
+          glyphIndex('0'),
+          0.17 + 0.43 * open,
+          c0 * 2.87 * cb + light,
+          c1 * 2.87 * cb + light,
+          c2 * 2.87 * cb + light,
+        );
         f.acc += dt * 8;
         while (f.acc >= 1) {
           f.acc--;
@@ -1229,22 +1253,29 @@ export function drawFixtures(t: number, dt: number, onlyLight = false): void {
       }
       case 'bstairs':
       case 'upstairs': {
-        const n = 24;
-        for (let k = 0; k < n; k++) {
-          const h = k / n,
-            a = -h * Math.PI * 4 - t * 0.5,
-            b = (1.1 + 1.6 * h) * fl * near;
-          addDynamicGlyph(x + Math.cos(a) * 0.65, 0.15 + h * 2.4, z + Math.sin(a) * 0.65, glyphIndex('<'), 0.26, c0 * b, c1 * b, c2 * b);
+        const branch = f.type === 'bstairs',
+          ch = glyphIndex(branch ? '>' : '<'),
+          open = sstep(0.12, 10, d2),
+          pulse = near * (1 + (fl - 1) * flashK()) * (0.8 + 0.2 * open);
+        // 帰り道は左巻き、支道の口は二つに分かれた角。地図・説明と同じ記号を使う。
+        for (let k = 0; k < 24; k++) {
+          const h = branch ? (k >> 1) / 11 : k / 24,
+            a = branch ? (k % 2) * Math.PI + (1 - h) * 2.9 + t * 0.48 : -h * Math.PI * 4 - t * 0.5,
+            radius = branch ? 0.32 + 0.73 * h * h : 0.65,
+            b = (0.84 + 1.38 * h) * pulse;
+          stairGlyph(x + Math.cos(a) * radius, 0.15 + h * 2.4, z + Math.sin(a) * radius, ch, 0.255, c, b);
         }
+        const cb = 2.94 * pulse,
+          gold = 0.28 * near;
         addDynamicGlyph(
           x,
-          1.2 + Math.sin(t * 1.2) * 0.08,
+          0.54 + open * (0.66 + Math.sin(t * 1.2) * 0.08),
           z,
-          glyphIndex('<'),
-          0.9,
-          c0 * 3 * fl * near + 0.3,
-          c1 * 3 * fl * near + 0.3,
-          c2 * 3 * fl * near + 0.3,
+          ch,
+          0.26 + open * 0.64,
+          c0 * cb + gold,
+          c1 * cb + gold,
+          c2 * cb + gold,
         );
         f.acc += dt * 6;
         while (f.acc >= 1) {
@@ -1329,12 +1360,15 @@ export function drawFixtures(t: number, dt: number, onlyLight = false): void {
         break;
       }
       case 'stairs': {
-        const n = 32;
+        const n = 32,
+          ch = glyphIndex('>'),
+          open = sstep(0.12, 10, d2),
+          pulse = near * (1 + (fl - 1) * flashK()) * (0.75 + 0.25 * open);
         for (let k = 0; k < n; k++) {
           const h = k / n,
             a = h * Math.PI * 4 + t * 0.5,
-            b = (1.1 + 2.0 * h) * fl * near;
-          addDynamicGlyph(x + Math.cos(a) * 0.75, 0.15 + h * 2.7, z + Math.sin(a) * 0.75, glyphIndex('>'), 0.28, c0 * b, c1 * b, c2 * b);
+            b = (0.85 + 1.43 * h) * pulse;
+          stairGlyph(x + Math.cos(a) * 0.75, 0.15 + h * 2.7, z + Math.sin(a) * 0.75, ch, 0.26, c, b);
         }
         for (let k = 0; k < 16; k++) {
           const a = (k / 16) * Math.PI * 2 - t * 0.3;
@@ -1342,7 +1376,7 @@ export function drawFixtures(t: number, dt: number, onlyLight = false): void {
             x + Math.cos(a) * 1.25,
             0.04,
             z + Math.sin(a) * 1.25,
-            glyphIndex('>'),
+            ch,
             0.34,
             c0 * 1.6 * near,
             c1 * 1.6 * near,
@@ -1351,8 +1385,17 @@ export function drawFixtures(t: number, dt: number, onlyLight = false): void {
             a + Math.PI,
           );
         }
-        const cb = 3.6 * fl * near;
-        addDynamicGlyph(x, 1.3 + Math.sin(t * 1.2) * 0.08, z, glyphIndex('>'), 1.05, c0 * cb + 0.4, c1 * cb + 0.35, c2 * cb + 0.2);
+        const cb = 3.1 * pulse;
+        addDynamicGlyph(
+          x,
+          0.58 + open * (0.72 + Math.sin(t * 1.2) * 0.08),
+          z,
+          ch,
+          0.28 + 0.75 * open,
+          c0 * cb + 0.35 * near,
+          c1 * cb + 0.31 * near,
+          c2 * cb + 0.17 * near,
+        );
         f.acc += dt * 9;
         while (f.acc >= 1) {
           f.acc--;

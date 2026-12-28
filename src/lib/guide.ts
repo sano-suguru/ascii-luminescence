@@ -129,7 +129,23 @@ export const LESSONS: Lesson[] = [
 export function updateGuide(dt: number): void {
   const g = guide,
     past = (saved.progress.guide ??= []);
-  if (past.length >= LESSONS.length || !ui.started || ui.gallery || adventure.dead || currentLocation.transition) return;
+  if (past.length >= LESSONS.length || !ui.started || ui.gallery || adventure.dead) return;
+  const dismiss = (gap: number) => {
+    clearHint(g.n);
+    g.id = '';
+    g.gap = gap;
+  };
+  const finish = (id: string) => {
+    past.push(id);
+    saveMeta();
+    if (g.id === id) dismiss(1.5);
+  };
+  // 階を移ったら、その場で必要な案内を選び直す。読み始めた直後なら次の機会を残す。
+  if (currentLocation.transition) {
+    if (g.id === 'stairs' && g.t >= 2) finish(g.id);
+    else if (g.id) dismiss(0.5);
+    return;
+  }
   const c = gear.castSt,
     d = Math.hypot(player.x - g.x, player.z - g.z);
   g.x = player.x;
@@ -142,29 +158,18 @@ export function updateGuide(dt: number): void {
     if (g.cast > 0.25) g.shot = true;
     g.cast = 0;
   }
-  const finish = (l: Lesson): void => {
-    past.push(l.id);
-    saveMeta();
-    if (g.id !== l.id) return;
-    clearHint(g.n);
-    g.id = '';
-    g.gap = 1.5;
-  };
-  for (const l of LESSONS) if (!past.includes(l.id) && l.done(g)) finish(l);
+  for (const l of LESSONS) if (!past.includes(l.id) && l.done(g)) finish(l.id);
   if (isPaused()) return;
   const now = LESSONS.find((l) => l.id === g.id);
-  // 「まだ気づかれていない」は状態の説明。見失った時や戦いに入った時は残さない。
-  if (now?.id === 'hide' && !now.when(g)) {
-    clearHint(g.n);
-    g.id = '';
-    if (g.t >= 2) finish(now);
-    g.gap = 0.5;
+  if ((now?.id === 'hide' || now?.id === 'stairs') && !now.when(g)) {
+    dismiss(0.5);
+    if (g.t >= 2) finish(now.id);
   } else if (now) {
     // ほかの一言（塞がれた・音量など）に替わっていたら、それが消えるのを待って出し直す
     if (!ui.hintHTML) g.n = showHint(now.text());
     if (ui.hintSeq === g.n) g.t += dt;
     if (g.t > now.max) {
-      finish(now);
+      finish(now.id);
       return;
     }
   } else if ((g.gap -= dt) > 0) return;

@@ -62,7 +62,7 @@ import {
   ui,
   vfx,
 } from './state.ts';
-import { isPaused, renderStatus, updateSearch, updateStealth } from './status.ts';
+import { clearLook, isPaused, renderStatus, updateSearch, updateStealth } from './status.ts';
 import { took } from './took.ts';
 
 // iOS は回転時に同じサイズの resize を続けて送る。描画バッファの再確保を避ける。
@@ -307,6 +307,7 @@ function updateTransition(dt: number): void {
     return;
   }
 
+  if (transition.t === 0) clearLook();
   transition.t += dt;
   if (transition.phase === 'in') {
     currentLocation.fade = transition.t / FADE_IN_SECONDS;

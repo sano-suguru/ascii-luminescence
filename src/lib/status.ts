@@ -55,6 +55,16 @@ export function placeLabel(): string {
     return `${sayTitle(lookup(BRANCHES, currentLocation.branch.key).name)} ${currentLocation.branch.lvl}/${currentLocation.branch.len}`;
   return String(currentLocation.depth);
 }
+// 視界の再計算は約0.1秒おき。転移や暗転では次の計算を待つと一度前の場所を説明してしまう。
+export function clearLook(): void {
+  ui.aimMon = null;
+  ui.lookPend = '';
+  ui.lookPendT = 0;
+  if (ui.lookHTML) {
+    ui.lookHTML = '';
+    if (ui.lookEl) ui.lookEl.innerHTML = '';
+  }
+}
 /** 画面の下の一言（同じなら書き直さない）。出した番号を返す（呼ぶたびに増える。clearHint に渡す） */
 export function showHint(h: string): number {
   const n = ++ui.hintSeq;
