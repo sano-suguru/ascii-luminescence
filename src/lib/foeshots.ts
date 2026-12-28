@@ -2,6 +2,7 @@ import { must, nth } from './array.ts';
 import { aimOrigin, doorBlock, hittable, losClear } from './aim.ts';
 import { rockAt } from './camera.ts';
 import { sOut, sTone, sndReady } from './audio.ts';
+import { canIdentify } from './cover.ts';
 import { css } from './color.ts';
 import { applyHit, hurtPlayer, onDodged } from './combat.ts';
 import type { Spec } from './gear.ts';
@@ -152,7 +153,7 @@ function shotSparks(s: FoeShot, col: readonly [number, number, number], n: numbe
   });
 }
 /**
- * 返し刃（小剣の特性 parry）：振った刃（目から向き dir、届く距離 reach、照準からの角度 arc の中）に重なった敵の矢を、撃った者の胸へ斬り返す。
+ * 返し刃（小剣の特性 parry）：振った刃（目から向き dir、届く距離 reach、照準からの角度 arc の中）に重なった矢を斬り返す。撃ち手の姿を見分けられる時は胸を狙い、見失った時は軌道を逆にたどる。
  * 小剣で振った時に meleeCastが呼ぶ。特性が無ければ何もしない。斬り返した数を返す
  */
 export function parryShots(sp: Spec, dir: readonly [number, number, number], reach: number, arc: number): number {
@@ -169,10 +170,12 @@ export function parryShots(sp: Spec, dir: readonly [number, number, number], rea
       d = Math.hypot(ax, ay, az),
       ang = Math.acos(clamp((ax * vx + ay * vy + az * vz) / Math.max(d, 1e-3), -1, 1));
     if (ang > arc + Math.atan2(0.4, Math.max(d, 0.5))) continue;
+    // 矢の飛行中に撃ち手を見失ったら、移動先を追わず、来た軌道をたどる。
     const m = s.src,
-      tx = m.x - s.x,
-      ty = (m.y ?? 0) + 0.9 * m.ty.scale - s.y,
-      tz = m.z - s.z,
+      seen = canIdentify(m),
+      tx = seen ? m.x - s.x : -s.vx,
+      ty = seen ? (m.y ?? 0) + 0.9 * m.ty.scale - s.y : -s.vy,
+      tz = seen ? m.z - s.z : -s.vz,
       td = Math.hypot(tx, ty, tz) || 1,
       v = SHOT_SPEED * BACK_SPEED;
     s.vx = (tx / td) * v;
@@ -191,7 +194,11 @@ export function parryShots(sp: Spec, dir: readonly [number, number, number], rea
   }
   if (clock.gameTimeSeconds - ui.shotParryMsgT > 2) {
     ui.shotParryMsgT = clock.gameTimeSeconds;
-    msg(say`<b style="color:#9fe0ff">/</b>刃で${monsterName(first.src)}の${first.name ?? '光の矢'}を斬り返した！`);
+    msg(
+      canIdentify(first.src)
+        ? say`<b style="color:#9fe0ff">/</b>刃で${monsterName(first.src)}の${first.name ?? '光の矢'}を斬り返した！`
+        : say('<b style="color:#9fe0ff">/</b>飛んできた矢を斬り返した！'),
+    );
   }
   return n;
 }
@@ -249,13 +256,20 @@ export function updateFoeShots(dt: number): void {
     }
     const c = chest();
     if (!s.dodged && Math.hypot(s.x - c[0], s.y - c[1], s.z - c[2]) < SHOT_HIT) {
+      const seen = canIdentify(s.src);
+      // 返しの術と傷の向きにも、矢が飛び立った位置を使える。今いる場所を教えない。
+      const x = s.x - s.vx * s.t,
+        z = s.z - s.vz * s.t;
       if (player.roll) {
-        // 転がっている間は、すり抜ける（かわした）
         s.dodged = true;
-        onDodged(s.src);
+        onDodged(s.src, seen ? undefined : [x, s.y - s.vy * s.t, z]);
         if (clock.gameTimeSeconds - ui.shotDodgeMsgT > 2) {
           ui.shotDodgeMsgT = clock.gameTimeSeconds;
-          msg(say`<b style="color:#9fe0ff">~</b>転がって${monsterName(s.src)}の${s.name ?? '光の矢'}をかわした！`);
+          msg(
+            seen
+              ? say`<b style="color:#9fe0ff">~</b>転がって${monsterName(s.src)}の${s.name ?? '光の矢'}をかわした！`
+              : say('<b style="color:#9fe0ff">~</b>転がって飛び道具をかわした！'),
+          );
         }
       } else {
         if (!ui.godMode && !adventure.dead && !adventure.won && spendLight(currentLocation.level?.lanterns, 'mirror')) {
@@ -264,8 +278,13 @@ export function updateFoeShots(dt: number): void {
           renderStatus();
           continue;
         }
-        hurtPlayer(s.dmg, jp`${s.src.ty.name}の${s.name ?? '光の矢'}`, s.src);
-        if (!s.name && clock.gameTimeSeconds - ui.shotHitMsgT > 4) {
+        hurtPlayer(
+          s.dmg,
+          jp`${s.src.ty.name}の${s.name ?? '光の矢'}`,
+          seen ? s.src : { x, z },
+          seen ? undefined : s.name ? '飛び道具' : '光の矢',
+        );
+        if (seen && !s.name && clock.gameTimeSeconds - ui.shotHitMsgT > 4) {
           ui.shotHitMsgT = clock.gameTimeSeconds;
           msg(
             say`<b style="color:${css(s.src.ty.col)}">${s.src.ty.ch}</b>${monsterName(s.src)}の光の矢が刺さった。撃つ前の光を見て、転がってかわせる。`,

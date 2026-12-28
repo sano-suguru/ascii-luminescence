@@ -264,7 +264,7 @@ export function chooseNext(m: Mob): void {
     m.tx = m.cx + best[0];
     m.tz = m.cz + best[1];
     m.flee = 1.6;
-    if (m.visible && clock.gameTimeSeconds - ui.fleeMsgT > 6) {
+    if (canIdentify(m) && clock.gameTimeSeconds - ui.fleeMsgT > 6) {
       ui.fleeMsgT = clock.gameTimeSeconds;
       msg(say`<b style="color:${css(m.ty.col)}">${m.ty.ch}</b>${monsterName(m)}が炎から逃げ出した。`);
     }
@@ -857,17 +857,17 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
     }
   }
   if (!m.seen) {
-    if (m.visible && dp < 22 && ty.boss) {
+    if (canIdentify(m) && dp < 22 && ty.boss) {
       m.seen = true;
       msg(say`<b style="color:${css(c)}">${ty.ch}</b>${monsterName(m)}がいる。この地の主だ。`);
       if (m.key === 'lord') banner(bannerTop(say('この地の主')), sayTitle(ty.name));
       sRumble(0.25, 1.6);
     } else if (ty.beast && m.woke && canIdentify(m) && dp < 16) {
       beastAwake(m, false);
-    } else if (m.visible && dp < 16 && ty.beast) {
+    } else if (canIdentify(m) && dp < 16 && ty.beast) {
       m.seen = true;
       msg(say`<b style="color:${css(c)}">X</b>${monsterName(m)}が、洞窟の奥で眠っている。`);
-    } else if (m.visible && dp < 13) {
+    } else if (canIdentify(m) && dp < 13) {
       m.seen = true;
       msg(
         say`<b style="color:${css(c)}">${ty.ch}</b>${monsterName(m)}が${m.sleep ? '眠っている。忍び寄って深い一撃を入れるか、そっと通り抜けるか' : ty.verb}。`,
