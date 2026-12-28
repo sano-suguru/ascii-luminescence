@@ -1,3 +1,4 @@
+import { inFormation } from './cave-forms.ts';
 import { lookup, must, nth } from './array.ts';
 import { clearLook } from './status.ts';
 import { guardedNow } from './altars.ts';
@@ -577,12 +578,29 @@ export function look(): void {
         break;
       case 'xtal': {
         const xc = currentLevel().xtalCol.get(must(i, 'マス i')) || [0.6, 0.85, 1.0];
-        h = lookLine('#', xc, say('結晶'), say('透き通った結晶が、内側から淡い光を放っている'));
+        const f = currentLevel().formation;
+        h =
+          inFormation(f, must(i, 'マス i')) && f.kind === 'rift'
+            ? lookLine('#', xc, say('氷河の門'), say('氷の上では急に止まれない。橋の手前で速度を落とそう'))
+            : lookLine('#', xc, say('結晶'), say('透き通った結晶が、内側から淡い光を放っている'));
         break;
       }
-      case 'pillar':
-        h = lookLine('0', [0.8, 0.78, 1.0], say('石柱'), say('縦に連なる石が天井を支えている'));
+      case 'pillar': {
+        const f = currentLevel().formation;
+        const kind = inFormation(f, must(i, 'マス i')) ? f.kind : undefined;
+        if (kind === 'ribs') h = lookLine('Y', [1, 0.81, 0.56], say('巨獣の肋骨'), say('頭上に連なる肋骨。くぐって進むか、外側を回れる'));
+        else if (kind === 'spindle')
+          h = lookLine(
+            'X',
+            [0.88, 0.75, 1],
+            say('糸巻き柱'),
+            f?.shape === 1 ? say('糸は二手に分かれ、左右の橋を支えている') : say('糸をたどると、裂け目の真ん中に一本の橋がある'),
+          );
+        else if (kind === 'meander')
+          h = lookLine('ᛊ', [0.32, 1, 0.69], say('蛇の鱗柱'), say('浅瀬は蛇の通り道だ。柱の間に乾いた足場がある'));
+        else h = lookLine('0', [0.8, 0.78, 1.0], say('石柱'), say('縦に連なる石が天井を支えている'));
         break;
+      }
       case 'deco': {
         const dc = currentLevel().decoCell.get(must(i, 'マス i'));
         if (dc && dc.ch === '+') {

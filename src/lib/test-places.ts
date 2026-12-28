@@ -13,6 +13,17 @@ export function sceneSites(l: Level & LevelExtra, seed: number, journey: Journey
   return {
     landmark: landmarks(l, seed, journey),
     shop: workshops(l, journey.runSeed),
+    formation: l.formation
+      ? [
+          {
+            cell: l.formation.center,
+            yaw: l.formation.along === MAP_WIDTH ? 0 : Math.PI / 2,
+            height: 6.6,
+            kind: l.formation.kind,
+            shape: l.formation.shape,
+          },
+        ]
+      : [],
     crater: (l.erupts ?? []).map(({ src }) => ({ cell: src, at: firstEruption(seed, src), flood: l.erupts.flatMap((e) => e.order) })),
     flag: (l.lanterns?.flags ?? []).map((f) => ({ cell: f.i })),
     gallery: [...galleries(l, seed, region ?? l.stratum.k).values()].flatMap((bay) => {

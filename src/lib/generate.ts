@@ -2,6 +2,7 @@
 import { lookup, must, nth } from './array.ts';
 import { entranceBearing, returnStair, sideStair } from './arrival.ts';
 import { type Arcade, arcadeBays, arcadePlan } from './arcades.ts';
+import { shapeCave } from './cave-forms.ts';
 import { reserveCrater } from './craters.ts';
 import { seatLord } from './lord-floor.ts';
 import { criticalFloor, distances } from './routes.ts';
@@ -1787,6 +1788,19 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
           depth === 1 || branch || realm ? 1 : 2,
         )
       : [];
+  const crossings = new Set(byways.flatMap(({ a, b, cells }) => [a, ...cells, b]));
+  const formation =
+    layout >= 8 && !showroom && stratum.k === 'cavern' && (branch || realm)
+      ? shapeCave(
+          { tile, liquid, bridge, bridgeDir, vaultCell, surface, ceil, flow, xtalCol },
+          startI,
+          crossings,
+          branch?.key ?? realm?.key ?? '',
+          seed,
+          runSeed,
+          branch?.lvl ?? 1,
+        )
+      : undefined;
   for (let i = 0; i < N; i++) {
     const ri = nth(roomOf, i);
     if (ri < 0) continue;
@@ -1860,7 +1874,6 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     }
   });
   // a level of one great cave has no other room: the stairs go to the farthest dry floor from the start
-  const crossings = new Set(byways.flatMap(({ a, b, cells }) => [a, ...cells, b]));
   let stI: number;
   const sroom = rooms[best] && best !== 0 ? nth(rooms, best) : null;
   if (!sroom) {
@@ -4195,6 +4208,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     bakeCellLights();
   }
   const level = {
+    ...(formation ? { formation } : {}),
     ...(dais ? { dais } : {}),
     ...(refuge ? { refuge } : {}),
     ...(byways.length ? { byways } : {}),

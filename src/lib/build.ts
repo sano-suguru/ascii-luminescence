@@ -1,5 +1,6 @@
 import { lookup, must, nth } from './array.ts';
 import { passageStone, vaultPassages } from './ribs.ts';
+import { caveColumn } from './cave-art.ts';
 import { buildScenery } from './scenery.ts';
 import { cellOf, caveField, archCeiling, ROCK_STEP as FR } from './cave-field.ts';
 import { setShafts } from './shafts.ts';
@@ -2926,6 +2927,7 @@ export function buildWorld(): void {
   // pillars (ordinary rooms)
   for (let i = 0; i < CELL_COUNT; i++) {
     if (tile[i] !== TILE_PILLAR) continue;
+    const column = caveColumn(currentLevel().formation, i);
     const x0 = ((i % MAP_WIDTH) + 0.5) * CELL,
       z0 = (((i / MAP_WIDTH) | 0) + 0.5) * CELL,
       SEG = 12,
@@ -2950,6 +2952,9 @@ export function buildWorld(): void {
           nx = Math.cos(a),
           nz = Math.sin(a),
           v = 0.75 + rand() * 0.4;
+        const grain = pick(['|', '|', 'I', '!', 'l', '1', ':', '|']);
+        const ch = column ? (row % 6 === 0 ? column.ring : column.text.charAt((row + k * 3) % column.text.length)) : grain;
+        const ink = column?.ink;
         push(
           x0 + nx * 0.48,
           y,
@@ -2957,11 +2962,11 @@ export function buildWorld(): void {
           0,
           Math.atan2(nx, nz),
           0.36,
-          glyphIndex(pick(['|', '|', 'I', '!', 'l', '1', ':', '|'])),
-          0.66 * v,
-          0.64 * v,
-          0.92 * v,
-          0.035 + rand() * 0.03,
+          glyphIndex(ch),
+          (ink?.[0] ?? 0.66) * v,
+          (ink?.[1] ?? 0.64) * v,
+          (ink?.[2] ?? 0.92) * v,
+          (column && row % 6 === 0 ? 0.24 : 0.035) + rand() * 0.03,
           6,
           i,
           nx,
@@ -2975,7 +2980,24 @@ export function buildWorld(): void {
         const a = (k / 14) * Math.PI * 2,
           nx = Math.cos(a),
           nz = Math.sin(a);
-        push(x0 + nx * 0.62, yy, z0 + nz * 0.62, 0, Math.atan2(nx, nz), 0.34, glyphIndex('='), 0.7, 0.66, 0.95, 0.06, 6, i, nx, 0, nz);
+        push(
+          x0 + nx * 0.62,
+          yy,
+          z0 + nz * 0.62,
+          0,
+          Math.atan2(nx, nz),
+          0.34,
+          glyphIndex(column?.base ?? '='),
+          column?.ink[0] ?? 0.7,
+          column?.ink[1] ?? 0.66,
+          column?.ink[2] ?? 0.95,
+          0.06,
+          6,
+          i,
+          nx,
+          0,
+          nz,
+        );
       }
   }
   lightGlyphs(glyphWork, n);
