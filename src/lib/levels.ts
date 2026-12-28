@@ -1,7 +1,7 @@
 import { lookup, must, nth } from './array.ts';
 import { banner, bannerTop } from './banner.ts';
 import { lanternSites, type Lanterns } from './lanterns.ts';
-import { previousBearing } from './arrival.ts';
+import { previousBearing, returnPoint } from './arrival.ts';
 import { lostEntrance } from './routes.ts';
 import { startDawn } from './dawn.ts';
 import { MONSTER_TYPES } from './creatures.ts';
@@ -290,6 +290,28 @@ function oldLostEntrance(level: Level): number {
   }
   return c;
 }
+const placeOfLostBranch = (level: Level) =>
+  (adventure.runState.layout ?? CURRENT_LAYOUT) >= 4 ? lostEntrance(level) : oldLostEntrance(level);
+
+/** 3つそろえて上りから帰ると、それ以上取りに行く支道はない。
+ * 口を消しても帰る場所は変えない。祭壇やルーンを置く前の、開く時と同じ地形から求める。 */
+export function returnDoor(): number {
+  const l = currentLevel();
+  switch (currentLocation.arrive) {
+    case 'portal':
+      return l.portal?.cell ?? -1;
+    case 'stairs':
+      return l.stairs;
+    case 'bstairs':
+      if (l.bstairs) return l.bstairs.cell;
+      if (currentLocation.depth === FINAL_DEPTH - 1 && !currentLocation.inter && !currentLocation.branch && !currentLocation.realm)
+        return placeOfLostBranch(l);
+      return -1;
+    default:
+      return -1;
+  }
+}
+
 /**
  * 最深部の手前で、伝説の物が足りずに下りが封じられている時、取り残した支道への口を階段のそばに開く（本道は下り一方なので、これが無いと行き止まりになる）。
  * 支道を1つ済ませて戻ると、次に足りない支道の口になる。生成の乱数は引かない
@@ -300,7 +322,7 @@ export function openLostBranch(): void {
   if (!L || !descentSealed() || currentLocation.inter || level.bstairs) return;
   const key = LEGEND_ORDER.filter((k) => !L.have.has(k)).map((k) => lookup(L.items, k).branch)[0];
   if (!key) return;
-  const c = (adventure.runState.layout ?? CURRENT_LAYOUT) >= 4 ? lostEntrance(level) : oldLostEntrance(level);
+  const c = placeOfLostBranch(level);
   if (c < 0) return;
   const col = lookup(BRANCHES, key).col,
     [x, z] = cellCenter(c);
@@ -777,6 +799,7 @@ export function newLevel(seedOverride?: number): void {
     if (l.fixCell.get(l.stairs)?.ch === '>') l.fixCell.delete(l.stairs);
   }
   openLostBranch();
+  const door = returnDoor();
   blaze.frozen = new Map();
   placeRunesForLevel();
   currentLocation.initialItemCount = currentLevel().items.length;
@@ -874,34 +897,14 @@ export function newLevel(seedOverride?: number): void {
   player.yaw = currentLevel().startYaw;
   player.pitch = -0.04;
   currentLocation.lockCell = -1;
-  {
-    const tc =
-      currentLocation.arrive === 'portal' && currentLevel().portal
-        ? must(currentLevel().portal).cell
-        : currentLocation.arrive === 'bstairs' && currentLevel().bstairs
-          ? must(currentLevel().bstairs).cell
-          : currentLocation.arrive === 'stairs'
-            ? currentLevel().stairs
-            : -1;
-    if (tc >= 0) {
-      const nb =
-        [1, -1, MAP_WIDTH, -MAP_WIDTH, MAP_WIDTH + 1, MAP_WIDTH - 1, -MAP_WIDTH + 1, -MAP_WIDTH - 1]
-          .map((o) => tc + o)
-          .find(
-            (j) =>
-              j >= 0 &&
-              j < CELL_COUNT &&
-              currentLevel().tile[j] === TILE_FLOOR &&
-              !currentLevel().liquid[j] &&
-              !currentLevel().solid.has(j),
-          ) ?? tc;
-      player.x = ((nb % MAP_WIDTH) + 0.5) * CELL;
-      player.z = (((nb / MAP_WIDTH) | 0) + 0.5) * CELL;
-      player.yaw = Math.atan2(-((tc % MAP_WIDTH) - (nb % MAP_WIDTH)), -(((tc / MAP_WIDTH) | 0) - ((nb / MAP_WIDTH) | 0))) + Math.PI;
-      currentLocation.lockCell = tc;
-    }
-    currentLocation.arrive = null;
+  if (door >= 0) {
+    const { cell, yaw } = returnPoint(currentLevel(), door, currentLocation.monsters);
+    player.x = ((cell % MAP_WIDTH) + 0.5) * CELL;
+    player.z = (Math.floor(cell / MAP_WIDTH) + 0.5) * CELL;
+    player.yaw = yaw;
+    currentLocation.lockCell = door;
   }
+  currentLocation.arrive = null;
   stealth.sneak = false;
   lantern.r = 8.2;
   lantern.k = 1;
