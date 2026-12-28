@@ -31,6 +31,14 @@ it('今の物が途中で切れていたら、控えを使い、良い控えを�
   writeFileSync(file, 'x');
   expect(readSave(file)).toEqual(A);
 });
+it('保存の返事が届く前にもう一度同じデータが来ても、変更前の控えから戻せる', () => {
+  writeSave(file, A);
+  writeSave(file, B);
+  writeSave(file, { al_meta: B.al_meta, al_run: B.al_run });
+  expect(readSave(file)).toEqual(B);
+  writeFileSync(file, 'x');
+  expect(readSave(file)).toEqual(A);
+});
 it('名前を替える直前に落ちたら、書き終えていた .new を使う', () => {
   writeSave(file, A);
   renameSync(file, `${file}.new`);
