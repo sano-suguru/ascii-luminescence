@@ -1,3 +1,4 @@
+import { trades } from './workshops.ts';
 import { burning, lights, lanternStory, marketSigns } from './lanterns.ts';
 import { carvings, rubbingRows, sigil } from './rubbings.ts';
 import { lookup, nth } from './array.ts';
@@ -163,6 +164,10 @@ export function chronRows(compact = false): string[] {
   const H = adventure.history;
   if (!H) return [];
   const lines = [f(say`+-- 年代記 ── ${H.civ.name}（${H.civ.ep}）`)];
+  for (const kind of adventure.runState.trades ?? []) {
+    const item = trades[kind];
+    lines.push(f('|') + ' ' + item.rune + ' ' + say(item.name) + (compact ? '' : '  ' + say(item.hint)));
+  }
   if (adventure.runState.rubbings?.length) lines.push(...rubbingRows(adventure.runState.rubbings, f('|'), compact), f('|'));
   H.events.forEach((e) => {
     const r = nth(H.rulers, e.ruler);

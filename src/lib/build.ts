@@ -470,6 +470,7 @@ export function buildWorld(): void {
   const occ: number[] = [];
   // 今置いている文字の、遠くで省く段
   let rank = KEEP;
+  const interior = region === 'town' ? currentLevel().vaultCell.map((v) => (v && nth(VAULTS, v - 1).roof ? 1 : 0)) : undefined;
   const push = (
     x: number,
     y: number,
@@ -502,6 +503,12 @@ export function buildWorld(): void {
     RO[n * 4 + 3] = Math.sin(ex);
     SZ[n] = size;
     GL[n] = g;
+    // 店の外は窓の明るさで道を見せ、内側の壁は看板と仕事台の形が浮き立つ暗さに保つ。
+    if (interior?.[ref] && y <= VAULT_WALL_H + 0.1) {
+      r *= 0.29;
+      gg *= 0.35;
+      b *= 0.42;
+    }
     CO[n * 3] = r;
     CO[n * 3 + 1] = gg;
     CO[n * 3 + 2] = b;

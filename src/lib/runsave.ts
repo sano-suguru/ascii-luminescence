@@ -2,6 +2,7 @@
 // RUN_VER を変えると以前の途中保存から再開できなくなる。
 import { returnPrizes } from './spoils.ts';
 import { isLanterns, type Lanterns } from './lanterns.ts';
+import { isTrades, type Trade } from './workshops.ts';
 import { isRubbings, type Rubbing } from './rubbings.ts';
 import { okPid } from './wire.ts';
 import { lookup } from './array.ts';
@@ -37,6 +38,7 @@ export interface RunSave {
     altar1: boolean;
     lanterns?: Record<string, Lanterns>;
     rubbings?: Rubbing[];
+    trades?: Trade[];
     taken: string[];
     lordsDone: string[];
     slain: string[];
@@ -120,6 +122,7 @@ export function snapRun(pid = ''): RunSave {
       startChosen: rs.startChosen,
       altar1: rs.altar1,
       ...(rs.lanterns ? { lanterns: rs.lanterns } : {}),
+      ...(rs.trades?.length ? { trades: rs.trades.slice() } : {}),
       ...(rs.rubbings?.length ? { rubbings: rs.rubbings.slice() } : {}),
       taken: [...rs.taken],
       lordsDone: [...rs.lordsDone],
@@ -167,6 +170,7 @@ export function isRunSave(x: unknown): x is RunSave {
     isObj(rs) &&
     (rs['lanterns'] === undefined ||
       (isObj(rs['lanterns']) && !Array.isArray(rs['lanterns']) && Object.values(rs['lanterns']).every(isLanterns))) &&
+    (rs['trades'] === undefined || isTrades(rs['trades'])) &&
     (rs['rubbings'] === undefined || isRubbings(rs['rubbings'])) &&
     isStrs(rs['taken']) &&
     isStrs(rs['lordsDone']) &&
@@ -251,6 +255,7 @@ export function applyRun(s: RunSave): void {
     startChosen: s.rs.startChosen,
     altar1: s.rs.altar1,
     ...(s.rs.lanterns ? { lanterns: s.rs.lanterns } : {}),
+    ...(s.rs.trades?.length ? { trades: s.rs.trades.slice() } : {}),
     ...(s.rs.rubbings?.length ? { rubbings: s.rs.rubbings.slice() } : {}),
     taken: new Set(s.rs.taken),
     lordsDone: new Set(s.rs.lordsDone),

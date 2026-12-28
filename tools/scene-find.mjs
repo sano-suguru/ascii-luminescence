@@ -1,4 +1,6 @@
 // 描画前の地形で候補を絞る。生き物や灯籠の最終配置は、実際に階に入ってから確認する。
+import { placeRunesForLevel } from '../src/lib/altars.ts';
+import { lanternSites } from '../src/lib/lanterns.ts';
 import { archCeiling, caveField } from '../src/lib/cave-field.ts';
 import { generate, interAt, levelSeed } from '../src/lib/levels.ts';
 import { adventure, currentLocation } from '../src/lib/state.ts';
@@ -57,6 +59,12 @@ export function searchJourney(seed) {
       const { l, floorSeed, shape } = p.branch || p.inter || p.realm ? floor(seed, p, depth) : normal(depth);
       // 洞窟の天井は壁面を組み立てる時に高くなる。目印の選び方にはその高さが要る。
       if (['landmark', 'gallery'].includes(site.split(':')[0])) shape();
+      // 町の工房は灯籠や看板のある間口を使わない。実際に入る時と同じ順で決める。
+      if (p.inter === 'town' && site.split(':')[0] === 'shop') {
+        currentLocation.level = l;
+        placeRunesForLevel();
+        l.lanterns = lanternSites(l, 'town', floorSeed);
+      }
       const hit = siteOf(sceneSites(l, floorSeed, { runSeed: seed, depth }, p.branch ?? p.realm ?? p.inter), site);
       yield { seed, depth, floorSeed, hit };
     }

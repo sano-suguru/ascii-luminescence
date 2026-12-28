@@ -47,6 +47,21 @@ beforeEach(() => {
 });
 
 describe('探索の途中の保存', () => {
+  it('工房でもらった道具だけを持ち越す。まだ町を訪れていない探索と以前の版も読み直せる', () => {
+    const before = snapRun();
+    expect(before.rs.trades).toBeUndefined();
+    adventure.runState.trades = ['book', 'wick'];
+    const a = snapRun();
+    adventure.runState.trades.push('bridge');
+    const b = decode(encode(a));
+    if (!isRunSave(b)) throw Error('工房の記録を読み出せない');
+    applyRun(b);
+    expect(adventure.runState.trades).toEqual(['book', 'wick']);
+    for (const trades of [null, {}, 'bridge', ['stone'], ['constructor'], ['book', 'book'], [12]])
+      expect(isRunSave({ ...a, rs: { ...a.rs, trades } })).toBe(false);
+    applyRun(before);
+    expect(adventure.runState.trades).toBeUndefined();
+  });
   it('拓本は文字列でなく場所の鍵で残し、同じ印を二度数える保存は受け取らない', () => {
     adventure.runState.rubbings = ['pier', 'wreck'];
     const a = snapRun();
