@@ -581,16 +581,24 @@ export function drawFixtures(t: number, dt: number, onlyLight = false): void {
         break;
       }
       case 'fall': {
-        // 宝物庫の光る裂け目から落ちる水の柱
-        const top = Math.max(4, (ceilAt(x, z) ?? NaN) - 0.15);
+        // 裂け目の縁で密だった文字が、落ちるにつれ加速してほどける。
+        // 近くでは水の向こうの足場を残す。水しぶきの粒数と乱数は変えない。
+        const top = Math.max(4, (ceilAt(x, z) ?? 4) - 0.15),
+          flight = (Math.sqrt(4 + 19.6 * top) - 2) / 9.8,
+          count = Math.ceil(top / 0.36),
+          rim = 1.66 * near,
+          stream = 0.78 + 0.22 * clamp((d2 - 16) / 65, 0, 1),
+          glint = 0.17 * flashK();
         for (let s2 = 0; s2 < 5; s2++) {
-          const a = (s2 / 5) * Math.PI * 2 + t * 0.3,
-            ox = Math.cos(a) * 0.22,
-            oz = Math.sin(a) * 0.22;
-          for (let j = 0; j * 0.36 < top; j++) {
-            const y = top - ((t * 7 + j * 0.36 + s2 * 0.07) % top),
-              b = 1.1 + 0.6 * Math.sin(t * 9 + j + s2);
-            addDynamicGlyph(x + ox, y, z + oz, glyphIndex(j % 3 === 0 ? '|' : j % 3 === 1 ? ':' : '!'), 0.32, c0 * b, c1 * b, c2 * b);
+          const a = (s2 / 5) * Math.PI * 2 + t * 0.23,
+            ox = Math.cos(a) * 0.24,
+            oz = Math.sin(a) * 0.24,
+            phase = t / flight + s2 * 0.137;
+          for (let j = 0; j < count; j++) {
+            const age = ((phase + j / count) % 1) * flight,
+              y = top - (2 + 4.9 * age) * age,
+              b = near * (stream + glint * Math.sin(t * 4 + j + s2));
+            addDynamicGlyph(x + ox, y, z + oz, glyphIndex(j % 3 === 0 ? '|' : j % 3 === 1 ? ':' : '!'), 0.3, c0 * b, c1 * b, c2 * b);
           }
         }
         for (let k = 0; k < 12; k++) {
@@ -602,14 +610,14 @@ export function drawFixtures(t: number, dt: number, onlyLight = false): void {
             z + Math.sin(a) * r2,
             glyphIndex(k % 2 ? '*' : '~'),
             0.28,
-            c0 * 2.4,
-            c1 * 2.4,
-            c2 * 2.4,
+            c0 * rim,
+            c1 * rim,
+            c2 * rim,
             1,
             a,
           );
         }
-        addDynamicGlyph(x, top + 0.08, z, glyphIndex('*'), 0.5, c0 * 3.2 * near, c1 * 3.2 * near, c2 * 3.2 * near, 1, 0);
+        addDynamicGlyph(x, top + 0.08, z, glyphIndex('*'), 0.5, c0 * 2.15 * near, c1 * 2.15 * near, c2 * 2.15 * near, 1, 0);
         f.acc += dt * 22;
         while (f.acc >= 1) {
           f.acc--;
