@@ -1,4 +1,5 @@
 // 画面の外からの攻撃も、音を切ったままで気づけるようにする。
+import { drawDuel, lordInView } from './duel.ts';
 import { nextHit, danger } from './tells.ts';
 import { textScale } from './textsize.ts';
 import { must } from './array.ts';
@@ -151,7 +152,7 @@ export function drawArrows(): void {
     c.clearRect(0, 0, W, H);
     ui.arrowsDrawn = false;
   }
-  if (!ui.started || adventure.dead || isPaused() || ui.gallery) return;
+  if (!ui.started || adventure.dead || isPaused() || ui.gallery) return drawDuel();
   const foes = threats();
   if (foes.length) {
     ui.arrowsDrawn = true;
@@ -180,8 +181,9 @@ export function drawArrows(): void {
     c.restore();
   }
   const ts = arrowTargets().filter((t) => !inPlainSight(t));
-  if (!ts.length) return;
-  ui.arrowsDrawn = true;
+  const lord = lordInView();
+  if (!lord) drawDuel();
+  if (!ts.length && !lord) return;
   // 上が正面、下が背後。照準から手元までを空け、足元の罠も予兆も横切らない。
   const k = devicePixelRatio * clamp(Math.min(cssH / 475, cssW / 740) * textScale(), 0.76, 1.55),
     cx = W / 2,
@@ -190,6 +192,12 @@ export function drawArrows(): void {
     ry = 19 * k,
     fx = -Math.sin(player.yaw),
     fz = -Math.cos(player.yaw);
+  if (lord) {
+    const top = currentLocation.finalEncounter && !ts.length ? (ui.touch ? 48 : 12) : (cy + ry + 13 * k) / devicePixelRatio;
+    drawDuel(lord, top);
+  }
+  if (!ts.length) return;
+  ui.arrowsDrawn = true;
   c.save();
   c.textAlign = 'center';
   c.textBaseline = 'middle';
