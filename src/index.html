@@ -140,8 +140,8 @@ body.paused #resume,body.over #resume,body:not(.started) #resume{display:none!im
 #look small{font:inherit;color:#e6c887;}
 #hint{max-width:min(560px*var(--ts,1),86vw);font-size:calc(13px*var(--ts,1));line-height:1.5;text-align:center;color:#ffd9a8;padding:3px 12px;background:rgba(6,4,14,.72);}
 #hint:empty{display:none;}
-#hint:has(.evade){position:absolute;top:calc(-50vh + 72px*var(--ts,1));width:max-content;max-width:46vw;background:rgba(24,5,12,.94);}
-body.touch #hint:has(.evade){top:calc(-50vh + 108px);}
+/* 技名・方位と重ならないよう、回避の案内も照準の下へ。 */
+#hint:has(.evade){width:max-content;background:rgba(24,5,12,.94);}
 /* 案内の一言は、狙っている敵に重ならないように、両手の間まで下げる。左下の伝言が5行あっても届かない高さにする
    （指で遊ぶ時は、下に棒とボタンがあるので、十字のすぐ下のまま） */
 #focus{display:contents;}
@@ -201,6 +201,19 @@ body.inv :is(#log,#hotbar){opacity:0!important;}
 /* 背の低い画面（スマホの横向きなど。指でもマウスでも）では、枠を左に縦に置き、生き物を枠の右の空いた所の真ん中に写す（galSide と同じ境）。
    枠は約 270px あるので、それより低い画面では、画面の高さに収めて中を送る */
 @media (max-height:520px){ #gal{left:calc(8px + env(safe-area-inset-left,0px));top:50%;bottom:auto;transform:translateY(-50%);max-height:calc(100% - 8px);overflow-y:auto;overscroll-behavior:contain;font-size:12px;line-height:1.4;} }
+#duel{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--top) + env(safe-area-inset-top,0px));width:16em;max-width:36vw;z-index:8;font:bold clamp(13px,min(16px*var(--ts,1),2vw),21px)/1.46 "M PLUS 1 Code","BIZ UDGothic",monospace;text-align:center;color:#e1d7fa;white-space:nowrap;padding-bottom:5px;
+  background-image:repeating-linear-gradient(to right,transparent 0 calc(5.5556% - 2px),#080613 calc(5.5556% - 2px) 5.5556%),linear-gradient(to right,currentColor var(--hp),#504564 var(--hp)),linear-gradient(90deg,transparent,rgba(7,5,16,.89) 8% 92%,transparent);background-size:90% 3px,90% 3px,100% 100%;background-position:center bottom 2px,center bottom 2px,center;background-repeat:no-repeat;}
+#duel:empty,body:is(.paused,.over,.win,.inv) #duel{display:none;}
+#duel::before,#duel::after{content:'*';position:absolute;top:0;}
+#duel::before{left:calc(.28em + var(--step));}
+#duel::after{right:calc(.28em + var(--step));}
+#duel.tell{color:#ffad68;}
+#duel.tell::before{content:'>';}
+#duel.tell::after{content:'<';}
+#duel.rest{color:#a1eddf;}
+@media(min-width:736px) and (max-width:1080px){#duel{left:53%;}}
+@media(max-width:735px){#duel{left:55.5%;}#duel:not(.tell)::before,#duel:not(.tell)::after{content:none;}}
+@media(max-width:480px) and (orientation:portrait){#duel{left:50%;max-width:84vw;top:max(164px,27vh);}}
 #arrows{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:9;}
 #altarp{display:none;position:fixed;left:50%;bottom:calc(86px*var(--ts,1));transform:translateX(-50%);z-index:22;margin:0;white-space:pre;font-family:"M PLUS 1 Code","BIZ UDGothic",ui-monospace,monospace;font-size:calc(13px*var(--ts,1));line-height:1.55;color:#e4dcf6;background:rgba(8,6,16,.82);padding:6px 12px;border-radius:4px;pointer-events:none;}
 #altarp.show{display:block;}
@@ -340,6 +353,7 @@ body:not(.started) #hud{opacity:0;}
   <pre id="hotbar" aria-live="polite"></pre>
   <pre id="dbgp" aria-live="polite"></pre>
   <pre id="altarp" aria-live="polite"></pre>
+  <div id="duel" aria-live="off"></div>
   <canvas id="arrows" aria-hidden="true"></canvas>
   <pre id="pack" data-say role="dialog" aria-label="持ち物"></pre>
   <pre id="menu" data-say role="dialog" aria-label="メニュー"></pre>

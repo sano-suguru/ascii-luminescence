@@ -1,5 +1,6 @@
 // 一言を足す時は LESSONS に1行足す（上にある物ほど先に出す。急ぐ物を上に置く）。文は、遊び方（マウス・指・パッド）に合わせて byInput で分ける。
 
+import { canIdentify, mobInView } from './cover.ts';
 import { losClear } from './aim.ts';
 import { say } from './lang.ts';
 import { padKey } from './padset.ts';
@@ -30,10 +31,7 @@ const foeNear = (r: number, ok: (m: (typeof currentLocation.monsters)[number]) =
     (m) =>
       !m.ty.peaceful &&
       !m.ty.critter &&
-      !m.dead &&
-      !m.hidden &&
-      m.down === undefined &&
-      m.visible &&
+      canIdentify(m) &&
       ok(m) &&
       Math.hypot(m.x - player.x, m.z - player.z) < r &&
       losClear(player.x, 1.5, player.z, m.x, 1, m.z),
@@ -66,7 +64,8 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: 'hide',
-    when: (g) => g.walked > 3 && foeNear(16, (m) => m.aware <= 0 && !m.noticed),
+    when: (g) =>
+      g.walked > 3 && foeNear(16, (m) => m.aware <= 0 && !m.noticed && mobInView(m)) && !foeNear(18, (m) => m.aware > 0.5 || !!m.noticed),
     done: () => false,
     text: () => say`まだ気づかれていない。眠っている敵には、一撃が3倍効く。暗い所ほど見つかりにくい`,
     max: 6,
@@ -154,7 +153,13 @@ export function updateGuide(dt: number): void {
   for (const l of LESSONS) if (!past.includes(l.id) && l.done(g)) finish(l);
   if (isPaused()) return;
   const now = LESSONS.find((l) => l.id === g.id);
-  if (now) {
+  // 「まだ気づかれていない」は状態の説明。見失った時や戦いに入った時は残さない。
+  if (now?.id === 'hide' && !now.when(g)) {
+    clearHint(g.n);
+    g.id = '';
+    if (g.t >= 2) finish(now);
+    g.gap = 0.5;
+  } else if (now) {
     // ほかの一言（塞がれた・音量など）に替わっていたら、それが消えるのを待って出し直す
     if (!ui.hintHTML) g.n = showHint(now.text());
     if (ui.hintSeq === g.n) g.t += dt;
