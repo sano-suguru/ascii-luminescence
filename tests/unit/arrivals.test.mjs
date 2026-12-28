@@ -1,11 +1,14 @@
+import { clearAhead, returnPoint } from '../../src/lib/arrival.ts';
+import { getLegend } from '../../src/lib/legend.ts';
+import { randAt } from '../../src/lib/random.ts';
 import { expect, it } from 'vitest';
 import { adventure, currentLocation, saved } from '../../src/lib/state.ts';
-import { generate, levelSeed, openLostBranch } from '../../src/lib/levels.ts';
+import { generate, levelSeed, openLostBranch, returnDoor } from '../../src/lib/levels.ts';
 import { placeRunesForLevel } from '../../src/lib/altars.ts';
 import { lanternSites } from '../../src/lib/lanterns.ts';
 import { solidAt } from '../../src/lib/player.ts';
 import { distances, unsafeFloor } from '../../src/lib/routes.ts';
-import { CELL, MAP_WIDTH as W, PLAYER_RADIUS, LQ_DEEP, cellCenter } from '../../src/lib/world.ts';
+import { CELL, MAP_WIDTH as W, PLAYER_RADIUS, LQ_BOG, LQ_DEEP, cellCenter } from '../../src/lib/world.ts';
 
 function arrive(seed, depth, key, layout = 4, lvl = 2) {
   saved.legend = null;
@@ -124,4 +127,74 @@ it('階段を隠した狼と同じ所に固まった群れだけを動かす', (
   const pack = ruins.spawns.filter((s) => s.key === 'j').map(spawnAt);
   expect(pack.length).toBeGreaterThanOrEqual(4);
   expect(new Set(pack).size).toBe(pack.length);
+});
+
+it.each([
+  [28506, 3, 'bstairs'],
+  [28502, 12, 'portal'],
+  [48719, 11, 'portal'],
+  [202, 8, 'portal'],
+  [641, 6, 'bstairs'],
+  [6, 8, 'stairs', 'sunken'],
+  [202, 4, 'stairs', 'lair'],
+  [28550, 6, 'stairs', 'nest'],
+])('戻る側にも、別の階段・敵・罠を踏まずに立てる（%i）', (seed, depth, key, branch) => {
+  const l = arrive(seed, depth, branch, 4, 1);
+  const target = key === 'stairs' ? l.stairs : l[key].cell;
+  const { cell, yaw } = returnPoint(l, target, l.spawns);
+  expect(firstSteps(l)[cell]).toBeGreaterThanOrEqual(0);
+  expect([l.stairs, l.upstairs, l.bstairs?.cell, l.portal?.cell]).not.toContain(cell);
+  expect(l.spawns.map(spawnAt)).not.toContain(cell);
+  expect(l.traps.map((t) => t.i)).not.toContain(cell);
+  expect(l.liquid[cell]).not.toBe(LQ_BOG);
+  expect(l.teles.flatMap((t) => [t.a, t.b])).not.toContain(cell);
+  expect(l.items.map((t) => t.i)).not.toContain(cell);
+  expect(Math.abs((cell % W) - (target % W)) + Math.abs(Math.floor(cell / W) - Math.floor(target / W))).toBeLessThanOrEqual(3);
+  expect(clearAhead(l, cell, yaw, 4, new Set([target]))).toBeGreaterThanOrEqual(2);
+  if (seed === 28506) expect(l.portal.cell).toBe(target + 1);
+});
+it('帰ってくる時点で空いたマスを使い、選んだ場所や向きで地形と乱数の状態を変えない', () => {
+  const l = arrive(641, 6),
+    c = l.bstairs.cell;
+  const state = randAt(),
+    map = l.tile.slice();
+  const alive = returnPoint(l, c, l.spawns);
+  const free = returnPoint(l, c, []);
+  expect(returnPoint(l, c, l.spawns)).toEqual(alive);
+  expect(l.tile).toEqual(map);
+  expect(randAt()).toBe(state);
+  expect(l.spawns.map(spawnAt)).not.toContain(alive.cell);
+  expect(l.spawns.map(spawnAt)).toContain(free.cell);
+});
+
+it('群れの奥に立つと次の階に押し出される袋小路では、戻った門の上から通路を向く', () => {
+  const deep = arrive(650, 12);
+  const from = deep.bstairs.cell;
+  const gap = returnPoint(deep, from, deep.spawns);
+  expect(gap.cell).toBe(from);
+  expect(clearAhead(deep, gap.cell, gap.yaw, 4, new Set([deep.stairs, deep.portal.cell]))).toBe(4);
+  const lair = arrive(28530, 4, 'lair', 4, 1);
+  const back = returnPoint(lair, lair.stairs, lair.spawns);
+  expect(back.cell).toBe(lair.stairs);
+  expect(clearAhead(lair, back.cell, back.yaw, 8)).toBe(8);
+  expect(lair.spawns.map(spawnAt)).not.toContain(back.cell);
+});
+
+it.each([0, 1, 2, 3, 4])('最後の一つを持って上りから引き返すと、閉じた支道のそばから再開する（版%i）', (layout) => {
+  const l = arrive(9408, 12, null, layout);
+  const at = l.bstairs.cell;
+  const legend = getLegend();
+  for (const key of Object.keys(legend.items)) legend.have.add(key);
+  currentLocation.arrive = 'bstairs';
+  try {
+    currentLocation.level = generate(levelSeed(), 12);
+    openLostBranch();
+    expect(currentLocation.level.bstairs).toBeFalsy();
+    expect(returnDoor()).toBe(at);
+    const { cell } = returnPoint(currentLocation.level, at, currentLocation.level.spawns);
+    expect(Math.abs((cell % W) - (at % W)) + Math.abs(Math.floor(cell / W) - Math.floor(at / W))).toBeLessThanOrEqual(3);
+  } finally {
+    currentLocation.arrive = null;
+    saved.legend = null;
+  }
 });

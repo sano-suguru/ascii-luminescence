@@ -1,6 +1,7 @@
 import { nth } from './array.ts';
-import { criticalFloor, steps, type WalkingFloor } from './routes.ts';
-import { CELL, MAP_WIDTH as W, PLAYER_RADIUS, TILE_FLOOR, blocksWalk } from './world.ts';
+import type { Level } from './generate.ts';
+import { criticalFloor, steps, distances, unsafeFloor, type WalkingFloor } from './routes.ts';
+import { CELL, LQ_BOG, MAP_WIDTH as W, PLAYER_RADIUS, TILE_FLOOR, blocksWalk } from './world.ts';
 
 interface Entrance extends WalkingFloor {
   start: number;
@@ -138,4 +139,72 @@ export function previousBearing(l: Entrance): number {
     }
   }
   return best;
+}
+
+/** 帰路の足場。まず門に隣接するマスと、その隣を調べる。周りを塞がれている時だけもう1歩先を調べる。
+ * 最初の配置は同じでも、その探索で倒した敵の位置はもう空いている。 */
+export function returnPoint(l: Level, at: number, creatures: readonly { cx: number; cz: number }[]): { cell: number; yaw: number } {
+  const blocked = unsafeFloor(l);
+  for (const c of [l.stairs, l.bstairs?.cell, l.portal?.cell, l.upstairs, l.gate?.cell]) if (c !== undefined && c >= 0) blocked.add(c);
+  const reachable = distances(l, l.start, blocked);
+  const tele = new Set(l.teles.flatMap((t) => [t.a, t.b]));
+  const avoid = new Set([...blocked, ...l.traps.map((t) => t.i), ...tele]);
+  const occupied = new Set(creatures.map((m) => m.cx + m.cz * W));
+  const used = new Set(l.items.map((it) => it.i));
+  let best = -Infinity,
+    room = 0,
+    cell = at,
+    yaw = l.startYaw;
+  const visited = new Set([at]);
+  let front = [at];
+  // 門から歩いて行ける側にだけ出る。塞がった斜めの角や、格子を越えない。
+  for (let distance = 1; distance <= 3; distance++) {
+    const next: number[] = [];
+    for (const i of front)
+      for (const offset of steps) {
+        const j = i + offset;
+        if (visited.has(j) || nth(reachable, j) < 0 || tele.has(j)) continue;
+        visited.add(j);
+        next.push(j);
+        // 罠や沼しか隣にない時には、その一歩先の足場も候補にする。
+        if (occupied.has(j) || l.thin[j] || avoid.has(j) || used.has(j) || l.liquid[j] === LQ_BOG) continue;
+        const dx = (j % W) - (at % W),
+          dz = Math.floor(j / W) - Math.floor(at / W);
+        const cost =
+          (distance - 1) * 12 + (l.liquid[j] ? 50 : 0) + (l.fixCell.has(j) ? 6 : 0) + (steps.some((o) => occupied.has(j + o)) ? 18 : 0);
+        for (let k = 0; k < 16; k++) {
+          const angle = ((k > 8 ? k - 16 : k) * Math.PI) / 8;
+          const side = -dx * Math.sin(angle) - dz * Math.cos(angle);
+          // 折れ曲がった行き止まりでは、元の階段を踏まずに脇を通れる方向も調べる。
+          const turn = side < -1e-6;
+          const d = clearAhead(l, j, angle, 12, avoid);
+          if (turn && d < 4) continue;
+          const score = Math.round(
+            (3 * Math.min(d, 6) + d + (2 * side) / Math.hypot(dx, dz) + (k % 4 === 0 ? 1 : 0) - (turn ? 11 : 0) - cost) * 1e5,
+          );
+          if (score > best) {
+            cell = j;
+            room = d;
+            yaw = angle;
+            best = score;
+          }
+        }
+      }
+    if (distance === 2 && cell !== at) break;
+    front = next;
+  }
+  if (cell === at || (room < 2 && !occupied.has(at))) {
+    // 逃げ場がない時は門の上で向きだけを決める。いったん離れるまで同じ門には入れない。
+    avoid.delete(at);
+    for (let k = 0; k < 16; k++) {
+      const angle = (k * Math.PI) / 8;
+      const d = clearAhead(l, at, angle, 12, avoid);
+      if (d > room) {
+        cell = at;
+        yaw = angle;
+        room = d;
+      }
+    }
+  }
+  return { cell, yaw };
 }
