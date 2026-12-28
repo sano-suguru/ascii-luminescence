@@ -1,6 +1,7 @@
 import { burning } from './lanterns.ts';
 import { lampSlow } from './charms.ts';
 import { lookup, must, nth } from './array.ts';
+import { shotPillar } from './occlusion.ts';
 import { doorBlock, hittable, losClear, reflectDir } from './aim.ts';
 import { sBoom } from './audio.ts';
 import { applyElem, applyHit, burstFire, damageMonster, hurtPlayer, landElem, later, learnReact, orbBurst, wallSlam } from './combat.ts';
@@ -186,6 +187,7 @@ export function updateStatuses(dt: number): void {
       if (
         currentLevel().tile[ci] === TILE_WALL ||
         currentLevel().tile[ci] === TILE_CRYSTAL ||
+        shotPillar(m.x - mx, 1, m.z - mz, m.x, 1, m.z) ||
         currentLevel().solid.has(ci) ||
         lavaDepth(m) > deep0 + 1e-9
       ) {
@@ -488,16 +490,18 @@ export function updateProjs(dt: number): void {
       p.dead = true;
       continue;
     }
+    const column = shotPillar(p.x, p.y, p.z, nx, ny, nz);
     let hm: Mob | null = null;
-    for (const m of currentLocation.monsters) {
-      if (!hittable(m) || p.hit.has(m)) continue;
-      if (m.ty.habitat === 'deep' && (m.rise || 0) < 0.3) continue;
-      const cy = m.y + (m.ty.flier ? 0 : 0.6 * m.ty.scale);
-      if (Math.hypot(m.x - nx, cy - ny, m.z - nz) < 0.42 + 0.35 * m.ty.scale + (p.kind === 'bolt' ? 0.14 : 0) + (p.rad || 0)) {
-        hm = m;
-        break;
+    if (!column)
+      for (const m of currentLocation.monsters) {
+        if (!hittable(m) || p.hit.has(m)) continue;
+        if (m.ty.habitat === 'deep' && (m.rise || 0) < 0.3) continue;
+        const cy = m.y + (m.ty.flier ? 0 : 0.6 * m.ty.scale);
+        if (Math.hypot(m.x - nx, cy - ny, m.z - nz) < 0.42 + 0.35 * m.ty.scale + (p.kind === 'bolt' ? 0.14 : 0) + (p.rad || 0)) {
+          hm = m;
+          break;
+        }
       }
-    }
     if (hm) {
       p.hit.add(hm);
       if (bolt) {
@@ -507,7 +511,7 @@ export function updateProjs(dt: number): void {
           const pl = traitLevel(p.sp, 'pierce');
           p.pierce = nth([0, 1, 1, 2, 3, 3], pl);
           p.keep = pl >= 2;
-          if (pl >= 5) p.wallPass = 1;
+          if (pl >= 5 && p.wallPass === undefined) p.wallPass = 1;
         }
         if ((p.pierce ?? NaN) > 0) {
           // @ts-expect-error -- 上の比べ方で数と分かっている（型では言えない）
@@ -525,9 +529,10 @@ export function updateProjs(dt: number): void {
       continue;
     }
     const i = cz * MAP_WIDTH + cx,
-      wall = currentLevel().tile[i] === TILE_WALL || currentLevel().tile[i] === TILE_CRYSTAL || doorBlock(i),
+      wall = !!column || currentLevel().tile[i] === TILE_WALL || currentLevel().tile[i] === TILE_CRYSTAL || doorBlock(i),
       floor = ny < 0.03 && currentLevel().tile[i] !== TILE_CHASM,
       ceil = ny > (currentLevel().ceil[i] ?? NaN);
+    if (!wall && p.passing) p.passing = false;
     if (wall || floor || ceil) {
       if (wall && !floor && !ceil && p.wallPass === undefined && p.kind === 'bolt' && !p.wind && traitLevel(p.sp, 'pierce') >= 5)
         p.wallPass = 1;
@@ -536,8 +541,7 @@ export function updateProjs(dt: number): void {
         p.wallPass--;
         p.passing = true;
       }
-      if (p.passing) {
-        if (!wall) p.passing = false;
+      if (p.passing && !floor && !ceil) {
         p.x = nx;
         p.y = ny;
         p.z = nz;
@@ -551,6 +555,7 @@ export function updateProjs(dt: number): void {
           p.y,
           p.z,
           [p.vx * dt, p.vy * dt, p.vz * dt].map((v) => v / Math.max(1e-4, Math.hypot(p.vx, p.vy, p.vz) * dt)),
+          column,
         );
         const v = Math.hypot(p.vx, p.vy, p.vz);
         p.vx = r[0] * v;

@@ -51,6 +51,8 @@ import {
   SF_OBSIDIAN,
   SF_RUBBLE,
   TILE_CHASM,
+  PILLAR_RADIUS,
+  pillarHeight,
   TILE_PILLAR,
   TILE_WALL,
   TILE_CRYSTAL,
@@ -244,7 +246,11 @@ export function look(): void {
       best = { k: 'xtal', i };
       break;
     }
-    if (tt === TILE_PILLAR && Math.hypot(x - ccx, z - ccz) < 0.5) {
+    if (
+      tt === TILE_PILLAR &&
+      Math.hypot(x - ccx, z - ccz) < PILLAR_RADIUS &&
+      y <= pillarHeight(currentLevel().ceil[i] ?? 0, !!currentLevel().vaultCell[i])
+    ) {
       best = { k: 'pillar', i };
       break;
     }

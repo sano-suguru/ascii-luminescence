@@ -20,6 +20,7 @@ beforeEach(() => {
     solid: new Set(),
     tile: new Uint8Array(CELL_COUNT).fill(TILE_FLOOR),
     ceil: new Float32Array(CELL_COUNT).fill(6),
+    vaultCell: new Uint8Array(CELL_COUNT),
     surface: new Uint8Array(CELL_COUNT),
     liquid: new Uint8Array(CELL_COUNT),
     doorAt: new Int16Array(CELL_COUNT).fill(-1),

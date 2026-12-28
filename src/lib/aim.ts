@@ -1,4 +1,5 @@
-import { doorBlock, losClear } from './occlusion.ts';
+import { canIdentify } from './cover.ts';
+import { doorBlock, losClear, pillarFace, shotPillar } from './occlusion.ts';
 export { doorBlock, losClear } from './occlusion.ts';
 import { must, nth } from './array.ts';
 import { flashK } from './calm.ts';
@@ -55,6 +56,11 @@ export function handUp(): [V3, V3, V3] {
     [ux / l, uy / l, uz / l],
   ];
 }
+// 柱に密着していると手先が柱の奥に出ることがある。照準と同じ側から放つ。
+function clearOrigin(o: V3): V3 {
+  const eye = aimOrigin();
+  return shotPillar(...eye, ...o) ? eye : o;
+}
 /** 照準の先の点：見ている向きに進んで、最初に当たる壁・床・天井・生き物（40 まで。何にも当たらなければ、その先の点） */
 export function aimPoint(): V3 {
   const [ox, oy, oz] = aimOrigin(),
@@ -72,6 +78,7 @@ export function aimPoint(): V3 {
     if (
       currentLevel().tile[ci] === TILE_WALL ||
       currentLevel().tile[ci] === TILE_CRYSTAL ||
+      pillarFace(ci, x - dx * 0.25, y - dy * 0.25, z - dz * 0.25, x, y, z) ||
       y < 0.02 ||
       y > (currentLevel().ceil[ci] ?? NaN)
     )
@@ -165,12 +172,13 @@ export function groundPoint(o: readonly number[], d: readonly number[], maxD?: n
     x += nth(d, 0) * 0.3;
     y += nth(d, 1) * 0.3;
     z += nth(d, 2) * 0.3;
+    const ci = Math.floor(z / CELL) * MAP_WIDTH + Math.floor(x / CELL);
+    if (pillarFace(ci, px, y - nth(d, 1) * 0.3, pz, x, y, z)) return [px, pz];
     for (const m of currentLocation.monsters) {
       if (!seekable(m)) continue;
       const cy = m.y + 0.6 * m.ty.scale;
       if (Math.hypot(m.x - x, cy - y, m.z - z) < 0.6 + 0.35 * m.ty.scale) return [m.x, m.z];
     }
-    const ci = Math.floor(z / CELL) * MAP_WIDTH + Math.floor(x / CELL);
     if (ci < 0 || ci >= CELL_COUNT || currentLevel().tile[ci] === TILE_WALL || currentLevel().tile[ci] === TILE_CRYSTAL || doorBlock(ci))
       return [px, pz];
     if (y <= 0.05) return [x, z];
@@ -182,7 +190,11 @@ export function groundPoint(o: readonly number[], d: readonly number[], maxD?: n
 /** 照準の線が地面に着く所（隕鉄の小杖の光の柱が降る所。castNow と、詠唱の道の見え方 drawCastFx が使う） */
 export const starPoint = (): [number, number] => groundPoint(aimOrigin(), viewDir(), 22);
 /** 跳ね返る向き：少し先が床か天井なら上下を、壁なら当たった向きを反す（角なら両方） */
-export function reflectDir(x: number, y: number, z: number, d: readonly number[]): V3 {
+export function reflectDir(x: number, y: number, z: number, d: readonly number[], face: V3 | null = null): V3 {
+  if (face) {
+    const twice = 2 * (face[0] * nth(d, 0) + face[1] * nth(d, 1) + face[2] * nth(d, 2));
+    return [nth(d, 0) - twice * face[0], nth(d, 1) - twice * face[1], nth(d, 2) - twice * face[2]];
+  }
   const s = 0.25,
     cx = Math.floor((x + nth(d, 0) * s) / CELL),
     cz = Math.floor((z + nth(d, 2) * s) / CELL),
@@ -216,14 +228,21 @@ export function reflectDir(x: number, y: number, z: number, d: readonly number[]
  * 0.1 秒ごとに探し直し、間は前の答えを返す（ui.targetCheckedAtSeconds・ui.crossMon）
  */
 export function aimTarget(): Mob | null {
-  if (clock.gameTimeSeconds - ui.targetCheckedAtSeconds < 0.1) return ui.crossMon;
+  if (clock.gameTimeSeconds - ui.targetCheckedAtSeconds < 0.1) {
+    const m = ui.crossMon;
+    if (!m) return null;
+    const eye = aimOrigin();
+    if (canIdentify(m) && losClear(...eye, m.x, m.y + (m.ty.flier ? 0 : 0.6 * m.ty.scale), m.z)) return m;
+    ui.crossMon = null;
+    return null;
+  }
   ui.targetCheckedAtSeconds = clock.gameTimeSeconds;
   ui.crossMon = null;
   const [ox, oy, oz] = aimOrigin(),
     [vx, vy, vz] = viewDir();
   let ba = 1e9;
   for (const m of currentLocation.monsters) {
-    if (!seekable(m) || !m.visible) continue;
+    if (!seekable(m) || !canIdentify(m)) continue;
     if (m.ty.habitat === 'deep' && (m.rise || 0) < 0.3) continue;
     const cy = m.y + 0.6 * m.ty.scale,
       ax = m.x - ox,
@@ -261,14 +280,21 @@ export function vmScale(): number {
   const level = currentLocation.level;
   if (!level) return 1;
   const [f, r] = handUp(),
-    [ex, , ez] = aimOrigin();
+    [ex, ey, ez] = aimOrigin();
   let dw = 0.62;
   for (const side of [-0.3, 0, 0.3])
     for (let st = 0.05; st <= 0.62; st += 0.04) {
       const x = ex + nth(f, 0) * st + nth(r, 0) * side,
         z = ez + nth(f, 2) * st + nth(r, 2) * side,
         ci = Math.floor(z / CELL) * MAP_WIDTH + Math.floor(x / CELL);
-      if (ci < 0 || ci >= CELL_COUNT || level.tile[ci] === TILE_WALL || level.tile[ci] === TILE_CRYSTAL || doorBlock(ci)) {
+      if (
+        ci < 0 ||
+        ci >= CELL_COUNT ||
+        level.tile[ci] === TILE_WALL ||
+        level.tile[ci] === TILE_CRYSTAL ||
+        pillarFace(ci, x, ey, z, x, ey, z) ||
+        doorBlock(ci)
+      ) {
         dw = Math.min(dw, st - 0.07);
         break;
       }
@@ -335,7 +361,7 @@ export function gauntPoint(h: string, weapon: string | undefined, k: number, at:
  * 狙いを助ける点か照準の先の点へ向ける（近すぎる時は見ている向き）
  */
 export function shotFrame(h: string, chanted: boolean, kind: string | undefined, weapon?: string, n?: number): { o: V3; d: V3 } {
-  const o: V3 =
+  const start: V3 =
       bowShotPoint(weapon) ??
       wandPoint(h, weapon, chanted ? 1 : 0) ??
       xbowPoint(h, weapon, 1, 'shot', n) ??
@@ -346,6 +372,7 @@ export function shotFrame(h: string, chanted: boolean, kind: string | undefined,
             return [c[0] - u[0] * 0.14, c[1] - u[1] * 0.14, c[2] - u[2] * 0.14];
           })()
         : handPoint(h)),
+    o = clearOrigin(start),
     a = assistPoint(o, kind) || aimPoint(),
     dx = a[0] - o[0],
     dy = a[1] - o[1],
@@ -358,7 +385,7 @@ export function shotFrame(h: string, chanted: boolean, kind: string | undefined,
 export function beamFrame(h: string, weapon?: string, k = 0): { o: V3; d: V3 } {
   const br = fight.beamRun,
     own = !!br && !br.auto && br.h === h,
-    o = gauntPoint(h, weapon, k, own || k > 0 ? 'palm' : 'gem') ?? handPoint(h),
+    o = clearOrigin(gauntPoint(h, weapon, k, own || k > 0 ? 'palm' : 'gem') ?? handPoint(h)),
     a = assistPoint(o, 'beam') || aimPoint(),
     dx = a[0] - o[0],
     dy = a[1] - o[1],
