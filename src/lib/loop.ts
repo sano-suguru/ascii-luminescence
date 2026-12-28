@@ -1,3 +1,4 @@
+import { behindTitle } from './skyline.ts';
 import { stepLogo } from './title.ts';
 import { stepDawn } from './dawn.ts';
 import { drawEnding, drawRise, updateEnding } from './ending.ts';
@@ -290,7 +291,8 @@ export function tick(realDeltaSeconds: number, draw: boolean): void {
   inPhase('events', () => updateEvents(dt, t));
   withTestCam(() => {
     cullChunks();
-    if (draw) must(graphics.composer, '後処理をつなぐ部品').render(dt);
+    if (draw && (ui.started || ui.gallery || ui.introMode !== 'main' || !behindTitle()))
+      must(graphics.composer, '後処理をつなぐ部品').render(dt);
   });
   if (!TEST) updateAdaptiveQuality(realDeltaSeconds);
 }
