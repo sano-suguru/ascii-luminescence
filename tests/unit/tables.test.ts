@@ -194,7 +194,7 @@ describe('タイトル・文字の並び・シェーダー・小さな関数：�
       SH.MAX_POINTS,
       SH.PARTICLE_OFFSET,
     ];
-    expect(fingerprint(v)).toEqual(['e05378d7', 25435]);
+    expect(fingerprint(v)).toEqual(['c4d5f625', 25627]);
     expect(fingerprint([SHAFT_VS, SHAFT_FS])).toEqual(['84fe5474', 1044]);
   });
   it('表示の大きさ・名前と説明・音・ルーンの表', () => {

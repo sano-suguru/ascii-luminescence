@@ -2,11 +2,28 @@ import { expect, it } from 'vitest';
 import { frameDoors } from '../../src/lib/architecture.ts';
 import { spans, suspensionSpans } from '../../src/lib/bridges.ts';
 import { RUNE_CHARS } from '../../src/lib/glyphs.ts';
-import { landmarks, throneCell } from '../../src/lib/landmarks.ts';
+import { firstScene, landmarks, throneCell } from '../../src/lib/landmarks.ts';
 import { randAt, withVisualRand } from '../../src/lib/random.ts';
 import { buildScenery } from '../../src/lib/scenery.ts';
 import { CELL_COUNT, MAP_WIDTH, TILE_FLOOR, blocksWalk } from '../../src/lib/world.ts';
 import { PLACES, gen, isFinal, loadEnv } from './gen-places.ts';
+
+it.each([
+  ['maze', 1, 2],
+  ['cavern', 3, 3],
+  ['ruins', 6, 3],
+  ['magma', 9, 3],
+])('%s では同じ旅の各階で最初に出会う形が異なり、順序は六通り', (region, first, length) => {
+  const orders = new Set();
+  const state = randAt();
+  for (let run = 0; run < 128; run++) {
+    const order = Array.from({ length }, (_, i) => firstScene(region, run, first + i).kind);
+    expect(new Set(order).size).toBe(length);
+    orders.add(order.join(','));
+  }
+  expect(orders.size).toBe(6);
+  expect(randAt()).toBe(state);
+});
 
 it('風景の組み立ては全地域で生成・進行の乱数に触れず、通れる場所の上に広さを測って印を置く', async () => {
   const env = await loadEnv();
@@ -14,6 +31,7 @@ it('風景の組み立ては全地域で生成・進行の乱数に触れず、�
   for (const [i, place] of PLACES.entries()) {
     const seed = 3299 + i * 13,
       l = gen(env, seed, place).level,
+      journey = { runSeed: 202, depth: place.depth },
       region = place.branch?.key ?? place.realm?.key ?? place.inter?.key ?? l.stratum.k;
     const before = { tile: l.tile.slice(), liquid: l.liquid.slice(), solid: new Map(l.solid), doors: structuredClone(l.doors) };
     if (isFinal(place)) l.finalVault = true;
@@ -38,11 +56,16 @@ it('風景の組み立ては全地域で生成・進行の乱数に触れず、�
       },
       () => {
         frameDoors(l, write);
-        return { sites: landmarks(l, seed), beams: buildScenery(l, region, seed, write) };
+        return { sites: landmarks(l, seed, journey), beams: buildScenery(l, region, seed, write, journey) };
       },
     );
     expect(randAt()).toBe(at);
-    expect(sites).toEqual(landmarks(l, seed));
+    expect(sites).toEqual(landmarks(l, seed, journey));
+    const geometry = ({ cell, yaw, height, span }) => [cell, yaw, height, span];
+    // 灯籠などの配置に使う場所は、意匠を変えても同じ。
+    expect(sites.map(geometry)).toEqual(landmarks(l, seed).map(geometry));
+    expect(sites.map(geometry)).toEqual(landmarks(l, seed, { ...journey, runSeed: 77 }).map(geometry));
+    if (place.inter || place.branch || place.realm) expect(sites).toEqual(landmarks(l, seed));
     expect(sites.length, region).toBeGreaterThan(0);
     for (const s of sites) {
       const c = s.cell;

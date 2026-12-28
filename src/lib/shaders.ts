@@ -63,9 +63,13 @@ ${GLSL_COMMON}
 void main(){
   float kind=iKind.x, ph=iCol.w, iGlyph=iId.x; vec3 iColor=iCol.rgb*${PACK.color}.0;
   vec3 ctr=position;
+  vec4 cc=projectionMatrix*viewMatrix*vec4(ctr,1.0);
   // 奥の層と細かい文字は、遠いほど縮めて、区切りごと省く所では消えている
   float cd=distance(ctr,cameraPosition), size=iLight.w*${PACK.size}.0;
-  if(kind>13.5) size*=mix(0.27,1.0,smoothstep(0.3,3.4,cd));
+  // 建築をくぐる瞬間も大きな一文字が視野を埋めないように、目からの奥行きに応じて上限を設ける。
+  if(kind>13.5) size=min(size*mix(0.27,1.0,smoothstep(0.3,3.4,cd)),0.115*max(cc.w,0.0));
+  // 茂みを抜ける時、揺れる葉の一文字で照準が消えないようにする。茂みの奥の視界は別に遮る。
+  else if(kind>12.5) size=min(size,0.091*max(cc.w,0.0));
   else if(abs(iRot.z)>0.8 && kind<8.5) size*=mix(0.50,1.0,smoothstep(0.28,2.55,cd));
   if(iKind.y>2.5) size*=mix(${FINE_SIZE},1.0,smoothstep(${FADE_FINE}.0*0.7,${FADE_FINE}.0,cd));
   else if(iKind.y>0.5){ float cut=iKind.y>1.5?${FADE_FINE}.0:${FADE_BACK}.0; size*=1.0-smoothstep(cut*0.7,cut,cd); if(iKind.y>1.5) size*=smoothstep(1.9,3.4,cd); }
@@ -94,7 +98,7 @@ void main(){
   if(evf>40.0&&evf<80.0){ if(kind>4.5&&kind<5.5) wp.xyz=vec3(0.0,-1000.0,0.0); else if(isFloor) wp.y+=0.05+sin(uTime*1.5+ctr.x*1.7)*0.015; }
   if(kind>2.5&&kind<3.5){ wp.y+=(sin(ctr.x*1.7+uTime*1.6)+sin(ctr.z*1.3-uTime*1.1))*0.018; }
   // 消した文字と、画面の外の文字は、ここで終わる（この先の灯りの計算が、頂点の手間のほとんど）。四隅で答えが割れないように、文字の真ん中と大きさで決める。落ちていく床は除く
-  vec4 cc=projectionMatrix*viewMatrix*vec4(ctr,1.0); float rim=size+0.3;
+  float rim=size+0.3;
   bool off=cc.w<-rim||abs(cc.x)>cc.w+rim*(projectionMatrix[0][0]+1.0)||abs(cc.y)>cc.w+rim*(projectionMatrix[1][1]+1.0);
   if(wp.y<-500.0||size<=0.0||(off&&evf<150.0)){ vUv=vec2(0.0); vCol=vec3(0.0); vFog=1.0; vPick=0.0; gl_Position=vec4(2.0,2.0,2.0,1.0); return; }
   // 大きな建築の縁と灯り。離れても文字の明滅で線がちぎれないよう、面でゆっくり明暗を付ける。
