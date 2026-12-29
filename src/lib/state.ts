@@ -717,7 +717,7 @@ export interface Build {
   L: { atk: number; slots: number[] };
   R: { atk: number; slots: number[] };
 }
-/** n は #hint の番号。walked は距離、ran と cast は秒数。 */
+/** n は #hint の番号。walked は距離、ran は秒数。shot は教えていた攻撃を実際に放ったか。 */
 export interface Guide {
   id: string;
   t: number;
@@ -725,12 +725,11 @@ export interface Guide {
   gap: number;
   walked: number;
   ran: number;
-  cast: number;
   shot: boolean;
   x: number;
   z: number;
 }
-export const guide: Guide = { id: '', t: 0, n: 0, gap: 1.2, walked: 0, ran: 0, cast: 0, shot: false, x: 0, z: 0 };
+export const guide: Guide = { id: '', t: 0, n: 0, gap: 1.2, walked: 0, ran: 0, shot: false, x: 0, z: 0 };
 
 export interface Gear {
   /** 両手。探索が始まるまでは null */

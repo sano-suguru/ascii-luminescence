@@ -104,6 +104,17 @@ export const atkType = (h: Side): string | undefined => {
   const d = lookup(RUNE_DEF, H.atk.type);
   return d.two ? d[h] : H.atk.type;
 };
+/** 両手武器は左右で撃ち方が違う。溜められる手があれば、まずそちらを教える。 */
+export function chantHand(): Side | null {
+  if (!gear.hands) return null;
+  for (const h of ['R', 'L'] as const) {
+    if (!gear.hands[h].atk) continue;
+    const type = atkType(h);
+    if (type && (lookup(RUNE_DEF, type).chant ?? 0) > 0) return h;
+  }
+  return null;
+}
+
 /** 両手の、次に放つ性質と発動のルーンを決め直す（両手持ちは左右で同じ） */
 export function syncHands(): void {
   if (!gear.hands) return;

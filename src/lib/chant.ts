@@ -2,14 +2,14 @@ import { lookup, must, nth } from './array.ts';
 import { aimOrigin, castPoint, handPoint, viewDir } from './aim.ts';
 import { chantStart, sSwap, sWhoosh } from './audio.ts';
 import { type CastOpt, castNow, fireBeam } from './combat.ts';
-import { type Side, atkType, equippedCharmCount, heldWeapon, restoreHands, turnElem, weaponTraitLevel } from './gear.ts';
+import { type Side, atkType, chantHand, equippedCharmCount, heldWeapon, restoreHands, turnElem, weaponTraitLevel } from './gear.ts';
 import { glyphIndex } from './glyphs.ts';
 import { renderHotbar } from './hotbar.ts';
 import { blessingLevel } from './monsters.ts';
 import { spawn } from './particles.ts';
 import { keyedRand, pickVisual, visualRandom, withLookRand, withVisualRand } from './random.ts';
 import { RUNE_DEF, TRAIT_VALUES, elementColor } from './runes.ts';
-import { adventure, clock, fight, gear, currentLocation, player, ui } from './state.ts';
+import { adventure, clock, fight, gear, guide, currentLocation, player, ui } from './state.ts';
 import { burning } from './lanterns.ts';
 import { isPaused } from './status.ts';
 import { steer } from './steer.ts';
@@ -27,6 +27,8 @@ function castFromHand(h: Side, opt?: CastOpt): void {
       () => castNow(h, opt),
     ),
   );
+  // 詠唱の時間だけでは、途中で回避して散らした術と区別できない。
+  if (!guide.shot && (opt?.chanted || !chantHand())) guide.shot = true;
 }
 
 /** 手 h で溜め始める（溜めの要らない武器と素手は、すぐ放つ）。詠唱の声を鳴らし始める。始められない時（立ち直り・転がり・反対の手の詠唱の間など）は false */
