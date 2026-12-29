@@ -2,7 +2,7 @@
 // ブロートは袋に穴が開いて見え、リッチは衣の裂け目に丸が残り、光のハウンドは発光がくすむので対象から外す。
 import type { Color } from '../color.ts';
 import { G_DISC } from '../glyphs.ts';
-import type { Body, Glyph, Vec3 } from './kit.ts';
+import type { Body, Glyph } from './kit.ts';
 
 /**
  * 地を敷かない部位：光・細い物・ひとりでに回る物・光の線の羽（王の影の一つ目の姿）と、翼。
@@ -71,42 +71,84 @@ function inLine(qs: readonly P3[]): boolean {
     zx += z * x;
   }
   // 一番大きい向きのちらばりを、掛けては長さをそろえて求める
-  let v: Vec3 = [0.6, 0.5, 0.62],
+  let vx = 0.6,
+    vy = 0.5,
+    vz = 0.62,
     top = 0;
   for (let i = 0; i < 6; i++) {
-    const x = xx * v[0] + xy * v[1] + zx * v[2],
-      y = xy * v[0] + yy * v[1] + yz * v[2],
-      z = zx * v[0] + yz * v[1] + zz * v[2];
+    const x = xx * vx + xy * vy + zx * vz,
+      y = xy * vx + yy * vy + yz * vz,
+      z = zx * vx + yz * vy + zz * vz;
     top = Math.sqrt(x * x + y * y + z * z);
     if (!top) return true;
-    v = [x / top, y / top, z / top];
+    vx = x / top;
+    vy = y / top;
+    vz = z / top;
   }
   return top > (xx + yy + zz) * LINE;
 }
 
 /** 点を幅 w の升目に分けて持つ物。near は、点 o から長さ r 以内の物を返す（文字の多い体で、全部の組を比べないため） */
 function buckets<T extends P3>(w: number, pts: readonly T[] = []): { add: (p: T) => void; near: (o: P3, r: number) => T[] } {
-  const m = new Map<number, T[]>(),
-    at = (v: number): number => Math.floor(v / w) + 512,
-    key = (x: number, y: number, z: number): number => (x * 1024 + y) * 1024 + z,
+  const at = (v: number): number => Math.floor(v / w);
+  let x0 = Infinity,
+    y0 = Infinity,
+    z0 = Infinity,
+    x1 = -Infinity,
+    y1 = -Infinity,
+    z1 = -Infinity;
+  for (const p of pts) {
+    const x = at(p.x),
+      y = at(p.y),
+      z = at(p.z);
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x);
+    y0 = Math.min(y0, y);
+    y1 = Math.max(y1, y);
+    z0 = Math.min(z0, z);
+    z1 = Math.max(z1, z);
+  }
+  // 最初から点が決まる部位は、空の外周を除いて升目を一列に置く。
+  // 後から増える丸と、空きが多く大きな領域を要する部位は、点のある升目だけ持つ。
+  const nz = z1 - z0 + 1,
+    ny = y1 - y0 + 1,
+    size = (x1 - x0 + 1) * ny * nz,
+    grid: (T[] | undefined)[] | null = size > 0 && size <= 32_768 ? [] : null,
+    sparse = new Map<number, T[]>(),
+    key = (x: number, y: number, z: number): number =>
+      grid ? ((x - x0) * ny + y - y0) * nz + z - z0 : ((x + 512) * 1024 + y + 512) * 1024 + z + 512,
     add = (p: T): void => {
       const k = key(at(p.x), at(p.y), at(p.z)),
-        b = m.get(k);
-      if (b) b.push(p);
-      else m.set(k, [p]);
+        a = grid ? grid[k] : sparse.get(k);
+      if (a) a.push(p);
+      else if (grid) grid[k] = [p];
+      else sparse.set(k, [p]);
     };
+  if (grid) grid.length = size;
   for (const p of pts) add(p);
+  if (!grid) {
+    x0 = y0 = z0 = -Infinity;
+    x1 = y1 = z1 = Infinity;
+  }
   return {
     add,
     near: (o, r) => {
-      const out: T[] = [];
-      for (let i = at(o.x - r); i <= at(o.x + r); i++)
-        for (let j = at(o.y - r); j <= at(o.y + r); j++)
-          for (let k = at(o.z - r); k <= at(o.z + r); k++) {
-            const b = m.get(key(i, j, k));
-            if (!b) continue;
-            for (const q of b) if ((q.x - o.x) ** 2 + (q.y - o.y) ** 2 + (q.z - o.z) ** 2 <= r * r) out.push(q);
+      const left = Math.max(x0, at(o.x - r)),
+        right = Math.min(x1, at(o.x + r)),
+        bottom = Math.max(y0, at(o.y - r)),
+        top = Math.min(y1, at(o.y + r)),
+        back = Math.max(z0, at(o.z - r)),
+        front = Math.min(z1, at(o.z + r)),
+        out: T[] = [];
+      for (let i = left; i <= right; i++)
+        for (let j = bottom; j <= top; j++) {
+          let k = key(i, j, back);
+          for (let t = back; t <= front; t++, k++) {
+            const a = grid ? grid[k] : sparse.get(k);
+            if (!a) continue;
+            for (const q of a) if ((q.x - o.x) ** 2 + (q.y - o.y) ** 2 + (q.z - o.z) ** 2 <= r * r) out.push(q);
           }
+        }
       return out;
     },
   };
@@ -119,7 +161,9 @@ function third(p: P3, u: number, near: (o: P3, r: number) => readonly P3[]): num
     let d1 = Infinity,
       d2 = Infinity,
       d3 = Infinity;
-    for (const q of near(p, u * f)) {
+    const qs = near(p, u * f);
+    if (qs.length < 4) continue; // 自分を除くと3点に届かない
+    for (const q of qs) {
       const d = dist(p, q);
       if (d <= u * 0.08 || d >= d3) continue;
       if (d < d1) [d1, d2, d3] = [d, d1, d2];
@@ -173,13 +217,15 @@ function* grow(form: readonly Glyph[], base: Color): Generator<number, Glyph[]> 
         red = 0,
         green = 0,
         blue = 0;
-      const qs = kept.near(p, u * NEAR);
-      for (const q of qs) {
+      const close: Glyph[] = [];
+      for (const q of kept.near(p, u * NEAR)) {
         x += q.x - p.x;
         y += q.y - p.y;
         z += q.z - p.z;
-        const k = 1.001 - dist(p, q) / (u * NEAR),
+        const d = dist(p, q),
+          k = 1.001 - d / (u * NEAR),
           c = q.col ?? base;
+        if (d < depth * 2) close.push(q);
         w += k;
         red += c[0] * k;
         green += c[1] * k;
@@ -191,7 +237,6 @@ function* grow(form: readonly Glyph[], base: Color): Generator<number, Glyph[]> 
       // 寄せる深さ：まわりの文字から一番離れる所（大きな体では上限まで、細い手足では芯まで）。edge はそこから一番近い文字まで
       let to: P3 = p,
         edge = 0;
-      const close = qs.filter((q) => dist(p, q) < depth * 2);
       for (const f of [1, 0.75, 0.5, 0.25]) {
         const k = (depth * f) / l,
           c = { x: p.x + x * k, y: p.y + y * k, z: p.z + z * k };
