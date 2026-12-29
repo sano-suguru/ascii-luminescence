@@ -1,12 +1,12 @@
 import type { Level } from './generate.ts';
 import { distances, unsafeFloor } from './routes.ts';
-import { MAP_WIDTH as W, TILE_WALL, TILE_PILLAR } from './world.ts';
+import { MAP_WIDTH as W, TILE_WALL, TILE_PILLAR, SF_FOLIAGE, SF_FUNGFOR, SF_GRASS, SF_DEAD, type Layout } from './world.ts';
 
 const range2 = (a: number, b: number) => ((a % W) - (b % W)) ** 2 + (Math.floor(a / W) - Math.floor(b / W)) ** 2;
 
 /** 一列の通路では霊の弾や尾を横へかわせない。元の部屋の近くで、
  * 回り込めて、曲がり角や柱を盾にできる床を選ぶ。深みの主は専用の池に残す。 */
-export function seatLord(l: Level, region: string): void {
+export function seatLord(l: Level, region: string, layout: Layout): void {
   const lord = l.spawns.find((m) => m.key === 'lord');
   if (!lord || region === 'sunken') return;
   const home = lord.cx + W * lord.cz;
@@ -17,7 +17,8 @@ export function seatLord(l: Level, region: string): void {
   const fromHome = distances(l, home, forbidden);
   const bad = new Set([...l.traps.map((t) => t.i), ...l.teles.flatMap((t) => [t.a, t.b])]);
   const held = new Set([...l.spawns.filter((m) => m !== lord).map((m) => m.cx + W * m.cz), ...l.items.map((o) => o.i)]);
-  const floor = (i: number) => (reach[i] ?? -1) >= 0 && !bad.has(i) && !l.thin[i] && (l.doorAt[i] ?? -1) < 0;
+  const floor = (i: number) =>
+    (layout < 13 || !l.glyph[i]) && (reach[i] ?? -1) >= 0 && !bad.has(i) && !l.thin[i] && (l.doorAt[i] ?? -1) < 0;
   let best = -Infinity,
     chosen = home;
   for (let i = 0; i < l.tile.length; i++) {
@@ -58,4 +59,14 @@ export function seatLord(l: Level, region: string): void {
   lord.camp = chosen;
   lord.cx = chosen % W;
   lord.cz = Math.floor(chosen / W);
+  if (layout < 13) return;
+  // 主が何度も通った足元だけ、背の高い茂みを低い草や枯れ草に。外周の草に隠れることはできる。
+  for (let z = -2; z <= 2; z++) {
+    for (let x = -2; x <= 2; x++) {
+      const i = chosen + z * W + x;
+      if (x * x + z * z > 5 || !floor(i) || l.liquid[i]) continue;
+      if (l.surface[i] === SF_FOLIAGE) l.surface[i] = SF_GRASS;
+      else if (l.surface[i] === SF_FUNGFOR) l.surface[i] = SF_DEAD;
+    }
+  }
 }

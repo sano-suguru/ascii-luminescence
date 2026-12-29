@@ -27,7 +27,8 @@ export function habitatFloor(l: WalkingFloor, ty: Pick<MonsterType, 'habitat' | 
   const water = nth(l.liquid, i);
   if (ty.habitat === 'bog') return water === LQ_BOG;
   if (ty.habitat === 'deep') return water === LQ_DEEP;
-  if (ty.habitat === 'amph') return !l.solid.has(i) && water !== LQ_LAVA && water !== LQ_BOG;
+  // 女王だけは岸が沼で分かれた蛇の穴でも、持ち場を離れて見回れる。
+  if (ty.habitat === 'amph') return !l.solid.has(i) && water !== LQ_LAVA && (water !== LQ_BOG || ty.form === 'nagaqueen');
   if (ty.habitat === 'lava') return !l.solid.has(i) && water !== LQ_DEEP && water !== LQ_WATER;
   if (ty.aquatic) return water === LQ_WATER || water === LQ_DEEP;
   if (ty.form === 'eel') return water === LQ_DEEP;
