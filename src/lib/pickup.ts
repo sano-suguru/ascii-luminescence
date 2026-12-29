@@ -187,6 +187,7 @@ function visitWorkshop(): void {
     const [x, z] = cellCenter(cell);
     if (Math.hypot(player.x - x, player.z - z) > 1.45) continue;
     (state.trades ??= []).push(kind);
+    if (l.lanterns?.guide === kind) delete l.lanterns.guide;
     const gift = trades[kind];
     sChime(x, z, 0.58);
     msg('<b style="color:' + css(gift.color) + '">' + gift.rune + ' ' + say(gift.name) + '</b>　' + say(gift.hint));

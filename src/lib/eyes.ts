@@ -3,6 +3,8 @@ import { zoneNear } from './acts.ts';
 import { must, nth } from './array.ts';
 import { altarOpts, guardedNow } from './altars.ts';
 import { arrowTargets } from './arrows.ts';
+import { workshops } from './workshops.ts';
+import { shopTrail, underfoot } from './street-guide.ts';
 import { knownAisle } from './dais.ts';
 import { canIdentify } from './cover.ts';
 import { hurtPlayer } from './combat.ts';
@@ -48,6 +50,23 @@ const inFront = (m: Mob): boolean => {
     a = Math.atan2(-(m.x - player.x), -(m.z - player.z)) - player.yaw;
   return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < half;
 };
+// 地図に出た店で、仕事台のある床まで見た物だけ。道案内は足元の灯のうち、現在見える次の一字だけ。
+export function townSigns() {
+  const l = currentLevel(),
+    seen = currentLocation.explored,
+    known = adventure.runState.trades ?? [];
+  const shops = workshops(l, adventure.runSeed)
+    .filter((s) => seen[s.door] && seen[s.cell] && !known.includes(s.kind))
+    .map((s) => s.cell);
+  const step = shopTrail(l, adventure.runSeed, underfoot(player.x, player.z))?.path[1];
+  return {
+    shops,
+    step: step !== undefined && seen[step] && currentLocation.visibleCellStamps[step] === currentLocation.fovStamp ? step : -1,
+    guide: l.lanterns?.guide,
+    gifts: known.length,
+    read: !!l.lanterns?.read,
+  };
+}
 /** 今、画面と音から分かる事（毎フレーム、遊ぶ役が読む） */
 export function eyesNow() {
   const level = currentLevel(),
@@ -179,6 +198,7 @@ export function eyesNow() {
     arrows: arrowTargets().map((a) => ({ x: a.x, z: a.z, ch: a.ch })),
     // 下り階段の向きは矢印でいつも分かる。ほかの出入口は、見てから
     // 目にした道と固定の王座だけ。敵が動いても追わない。
+    ...(level.stratum.k === 'town' ? { market: townSigns() } : {}),
     ...(level.dais ? { aisle: knownAisle(level.dais, currentLocation.explored) } : {}),
     stairs: level.finalVault ? -1 : level.stairs,
     stairsSeen: level.stairs >= 0 && know(level.stairs),

@@ -191,6 +191,7 @@ export function initTestApi(): void {
           trans: currentLocation.transition ? currentLocation.transition.phase : null,
           rubbings: adventure.runState.rubbings?.slice() ?? [],
           trades: adventure.runState.trades?.slice() ?? [],
+          ...(currentLocation.level?.lanterns?.guide ? { guide: currentLocation.level.lanterns.guide } : {}),
           maxDepth: adventure.runStats && adventure.runStats.maxDepth !== undefined ? adventure.runStats.maxDepth : null,
           cast: gear.castSt ? { h: gear.castSt.h, t: f(gear.castSt.t), need: f(gear.castSt.need), full: gear.castSt.full } : null,
           want: gear.want.join(''),
