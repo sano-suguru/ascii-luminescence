@@ -1,5 +1,5 @@
 import { stationGuards } from './formation.ts';
-import { unsafeFloor } from './routes.ts';
+import { clearTrapRoutes, unsafeFloor } from './routes.ts';
 import { lookup, must, nth } from './array.ts';
 import { css, cssOf } from './color.ts';
 import { MONSTER_TYPES } from './creatures.ts';
@@ -774,6 +774,7 @@ export function placeRunesForLevel(): void {
   moveOffHazards(first, free, tile);
   const layout = rs.layout ?? CURRENT_LAYOUT;
   if (layout >= 4 && !ui.gallery) stationGuards(archive ? { ...level, tile } : level, layout);
+  if (layout >= 14 && !ui.gallery) clearTrapRoutes(level);
   level.items.forEach((it, k) => {
     if (rs.taken.has(seed + ':' + k + ':' + it.kind)) it.taken = true;
   });

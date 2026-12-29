@@ -54,6 +54,30 @@ export function distances(l: WalkingFloor, from: number, blocked: ReadonlySet<nu
   return dist;
 }
 
+/** 踏んで使う物と罠を重ねない。道を断つ落とし戸は網にする。罠の抽選や品の番号は変えず、すべて置いた後に調べる。 */
+export function clearTrapRoutes(l: Level): void {
+  if (!l.traps.length) return;
+  const exits = new Set([l.stairs, l.upstairs, l.bstairs?.cell ?? -1, l.portal?.cell ?? -1].filter((i) => i >= 0)),
+    goals = new Set([...exits, ...l.items.map((it) => it.i)]);
+  if (l.gate) goals.add(l.gate.lever);
+  l.traps = l.traps.filter((t) => !goals.has(t.i));
+  if (!l.traps.some((t) => t.type === 'trapdoor')) return;
+  const blocked = unsafeFloor(l);
+  if (l.gate) blocked.add(l.gate.cell);
+  const before = distances(l, l.start, blocked, exits),
+    reachable = [...goals].filter((i) => nth(before, i) >= 0);
+  for (const t of l.traps) {
+    if (t.type !== 'trapdoor' || nth(before, t.i) < 0) continue;
+    // 一つずつなら回り込めても、二つ目が最後の道を塞ぐことがある。
+    blocked.add(t.i);
+    const after = distances(l, l.start, blocked, exits);
+    if (reachable.some((i) => nth(after, i) < 0)) {
+      t.type = 'net';
+      blocked.delete(t.i);
+    }
+  }
+}
+
 /** 火口や支道の候補では、同じ地形から1マスだけ除いた時にどこが分かれるかを見る。深さ優先探索で関節点を一度だけ列挙する。
  * 一筆書きに近い迷宮でも呼び出しの深さに依存しないよう、親をたどって戻る。出発点は候補に含めない。 */
 export function criticalFloor(start: number, walk: (i: number) => boolean): Uint8Array {
