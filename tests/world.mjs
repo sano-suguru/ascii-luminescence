@@ -1296,6 +1296,15 @@ async function measureChecks(pg, base) {
   await setView(pg, setup);
   await frames(pg, 1);
   const blocked = await measureAll();
+  // 体の大きさを調べるために描いた文字で、同じフレームをもう一度測るときの文字を上書きしない。
+  const again = await pg.evaluate(() => {
+    const view = __test.monsterView('T');
+    const cells = [...Array(__test.size().w * __test.size().h).keys()];
+    const { cover, hidden } = __test.measure({ cells, parts: ['dyn'] });
+    return { glyphs: view?.glyphs, cover, hidden };
+  });
+  if (!again.glyphs || again.cover !== blocked.dyn.cover || again.hidden !== blocked.dyn.hidden)
+    errs.push('23：トロルの大きさを調べた後、同じ場所で動く文字の測定が変わった ' + JSON.stringify([blocked.dyn, again]));
   if (!(open.water.cover > 0.001) || !(open.water.hidden < 0.1))
     errs.push(`23：岸から見た湖が写らないか、隠されている（${JSON.stringify(open.water)}）`);
   if (!(blocked.water.hidden > open.water.hidden + 0.15))

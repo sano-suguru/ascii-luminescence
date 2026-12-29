@@ -3,7 +3,7 @@ import type { Chunk } from './state.ts';
 import { ATLAS_RUNES, G_DISC, glyphIndex, RAMP_CH } from './glyphs.ts';
 import { say } from './lang.ts';
 import {
-  glyphPositions,
+  packedGlyphPositions,
   packDynamicGlyphs,
   packedGlyphColors,
   packedGlyphParams,
@@ -85,17 +85,17 @@ export function noBounds(geo: BufferGeometry): void {
 }
 
 // ---------------------------------------------------------------- dynamic glyph billboards
-/** 置いた文字の数（renderCounts.dynamicGlyphCount）と、縮めた値を、描く形と属性に渡す */
+/** cullChunks で決めた視野にある文字の数と縮めた値を、描く形と属性に渡す */
 export function flushDyn(): void {
-  packDynamicGlyphs(renderCounts.dynamicGlyphCount);
-  must(graphics.dynamicGlyphGeometry, '置いた文字の形').instanceCount = renderCounts.dynamicGlyphCount;
+  const count = packDynamicGlyphs(renderCounts.dynamicGlyphCount, _frus.planes);
+  must(graphics.dynamicGlyphGeometry, '置いた文字の形').instanceCount = count;
   for (const [a, s] of [
     [must(graphics.glyphPositionAttribute, '置いた文字の位置'), 3],
     [must(graphics.glyphColorAttribute, '置いた文字の色と大きさ'), 4],
     [must(graphics.glyphParamsAttribute, '置いた文字の文字と向き'), 2],
   ] as const) {
     a.clearUpdateRanges();
-    a.addUpdateRange(0, Math.max(1, renderCounts.dynamicGlyphCount * s)); // 0 を渡すと、配列の全部を送ってしまう
+    a.addUpdateRange(0, Math.max(1, count * s)); // 0 を渡すと、配列の全部を送ってしまう
     a.needsUpdate = true;
   }
 }
@@ -434,7 +434,7 @@ export function initRenderer(): boolean {
     graphics.dynamicGlyphGeometry.setAttribute('position', must(pg.attributes['position'], '板の形'));
     graphics.dynamicGlyphGeometry.setAttribute('uv', must(pg.attributes['uv'], '板の形'));
   }
-  graphics.glyphPositionAttribute = new THREE.InstancedBufferAttribute(glyphPositions, 3).setUsage(THREE.DynamicDrawUsage);
+  graphics.glyphPositionAttribute = new THREE.InstancedBufferAttribute(packedGlyphPositions, 3).setUsage(THREE.DynamicDrawUsage);
   graphics.glyphColorAttribute = new THREE.InstancedBufferAttribute(packedGlyphColors, 4, true).setUsage(THREE.DynamicDrawUsage);
   graphics.glyphParamsAttribute = new THREE.InstancedBufferAttribute(packedGlyphParams, 2).setUsage(THREE.DynamicDrawUsage);
   graphics.dynamicGlyphGeometry.setAttribute('iPos', graphics.glyphPositionAttribute);

@@ -1,3 +1,4 @@
+import type { Plane } from 'three';
 import { nth } from './array.ts';
 import { glyphIndex } from './glyphs.ts';
 import { lookRandom, pickVisual, visualRandom } from './random.ts';
@@ -11,32 +12,58 @@ export const glyphPositions = new Float32Array(MAX_DYNAMIC_GLYPHS * 3),
   glyphParams = new Float32Array(MAX_DYNAMIC_GLYPHS * 4);
 
 // 色と大きさ、文字と向きは圧縮する。手元の武器が震えないよう位置は元の精度を保つ。
-export const packedGlyphColors = new Uint16Array(MAX_DYNAMIC_GLYPHS * 4),
+export const packedGlyphPositions = new Float32Array(MAX_DYNAMIC_GLYPHS * 3),
+  packedGlyphColors = new Uint16Array(MAX_DYNAMIC_GLYPHS * 4),
   packedGlyphParams = new Uint16Array(MAX_DYNAMIC_GLYPHS * 2);
 const GLOW = 65535 / PACK.glow,
   SPAN = 65535 / PACK.span,
   TURN = 1 / PACK.turn;
 /** 0 から 65535 に収める（NaN は 0） */
 const u16 = (v: number): number => (v > 0 ? (v < 65535 ? v : 65535) : 0);
-/** 置いた文字の初めの n 個を、送る形に縮める（文字 128 通りの上に、描き方と傾きを重ねる。戻すのは DYN_VS） */
-export function packDynamicGlyphs(n: number): void {
+// 板は一辺 size の正方形で、寝かせても四隅は中心から size / Math.SQRT2 以内。境界には丸め誤差の分も残す。
+function inView(planes: readonly Plane[], x: number, y: number, z: number, size: number): boolean {
+  const limit = -0.71 * size - 0.002;
+  for (const p of planes) {
+    const n = p.normal;
+    if (n.x * x + n.y * y + n.z * z + p.constant < limit) return false;
+  }
+  return true;
+}
+
+/** 見えうる文字だけを描く順に詰める。別の視点で同じフレームを測れるよう、元の文字は動かさない。 */
+export function packDynamicGlyphs(n: number, planes: readonly Plane[]): number {
+  let count = 0;
   // 毎フレーム何千回も通るので、中では nth を使わない（範囲は n で決まる）
-  for (let i = 0, i2 = 0, i3 = 0, i4 = 0; i < n; i++, i2 += 2, i3 += 3, i4 += 4) {
-    packedGlyphColors[i4] = u16((glyphColors[i3] ?? 0) * GLOW);
-    packedGlyphColors[i4 + 1] = u16((glyphColors[i3 + 1] ?? 0) * GLOW);
-    packedGlyphColors[i4 + 2] = u16((glyphColors[i3 + 2] ?? 0) * GLOW);
-    packedGlyphColors[i4 + 3] = u16((glyphParams[i4 + 1] ?? 0) * SPAN);
+  for (let i = 0, i3 = 0, i4 = 0; i < n; i++, i3 += 3, i4 += 4) {
+    const x = glyphPositions[i3] ?? 0,
+      y = glyphPositions[i3 + 1] ?? 0,
+      z = glyphPositions[i3 + 2] ?? 0,
+      size = glyphParams[i4 + 1] ?? 0;
+    if (!inView(planes, x, y, z, size)) continue;
+    const pos = count * 3,
+      col = count * 4,
+      par = count * 2;
+    count++;
+    packedGlyphPositions[pos] = x;
+    packedGlyphPositions[pos + 1] = y;
+    packedGlyphPositions[pos + 2] = z;
+    packedGlyphColors[col] = u16((glyphColors[i3] ?? 0) * GLOW);
+    packedGlyphColors[col + 1] = u16((glyphColors[i3 + 1] ?? 0) * GLOW);
+    packedGlyphColors[col + 2] = u16((glyphColors[i3 + 2] ?? 0) * GLOW);
+    packedGlyphColors[col + 3] = u16(size * SPAN);
     const mode = glyphParams[i4 + 2] ?? 0,
       g = glyphParams[i4] ?? 0;
     if (mode === 0) {
-      packedGlyphParams[i2] = g;
-      packedGlyphParams[i2 + 1] = 0;
+      packedGlyphParams[par] = g;
+      packedGlyphParams[par + 1] = 0;
       continue;
     }
     const yaw = (glyphParams[i4 + 3] ?? 0) * TURN;
-    packedGlyphParams[i2] = g + 128 * (mode < 0.5 ? 0 : mode < 1.5 ? 1 + Math.round((mode - 1) * 256) : 511);
-    packedGlyphParams[i2 + 1] = (yaw - Math.floor(yaw)) * 65535;
+    // 文字の上に、描き方と傾きを重ねる（戻すのは DYN_VS）。
+    packedGlyphParams[par] = g + 128 * (mode < 0.5 ? 0 : mode < 1.5 ? 1 + Math.round((mode - 1) * 256) : 511);
+    packedGlyphParams[par + 1] = (yaw - Math.floor(yaw)) * 65535;
   }
+  return count;
 }
 
 /**

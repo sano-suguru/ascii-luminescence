@@ -4,7 +4,7 @@
 // 見たい物は、描く部品（迷宮の動かない文字・水面・置いた文字）とマスで決める。粒子（塵・火の粉）は透けた小さな光なので、どちらの絵にも描かない。
 // 新しい描く部品を場面に足した時は、そのシェーダーも uPick に応える（GLSL_COMMON の pickOf を使う）ようにする。応えない部品は測る時に描かず、結果の unknown に名前が出る
 import { must } from './array.ts';
-import { cullChunks } from './render.ts';
+import { cullChunks, flushDyn } from './render.ts';
 import { withTestCam } from './loop.ts';
 import { PICK_DYN, PICK_STATIC, PICK_WATER } from './shaders.ts';
 import { currentLevel, graphics } from './state.ts';
@@ -102,6 +102,7 @@ export function measure(cells: number[], parts: PickPart[], w = 192): Measured {
     renderer.setClearColor(0x000000, 1);
     [a, b] = withTestCam(() => {
       cullChunks();
+      flushDyn();
       const a = count(1);
       for (const [o, v] of saved.reverse()) o.visible = v;
       saved.length = 0;
