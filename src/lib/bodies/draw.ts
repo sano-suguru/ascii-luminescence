@@ -32,7 +32,7 @@ import {
 import { KRAKEN, KRAKEN_SINK, KRAKEN_WATER, dragonSleepForm, krakenHead, tailSwish } from './beasts.ts';
 import { withBacking } from './backing.ts';
 import type { Body, Glyph } from './kit.ts';
-import { royalLight } from './royal-light.ts';
+import { fineInk, royalLight } from './royal-light.ts';
 import { nearInk } from './near-ink.ts';
 import { HIDDEN, RIM, gapeAt, lastPose, mawGlow, poseAt, stained, toward } from './lastking.ts';
 import { beastSleep } from './lords.ts';
@@ -441,7 +441,8 @@ export function drawMonster0(m: Mon, t: number): void {
     yaw = m.yaw + (pose?.spin ?? 0),
     cy = Math.cos(yaw),
     sy = Math.sin(yaw),
-    dp = Math.sqrt(d2);
+    dp = Math.sqrt(d2),
+    inkBoost = pose && graphics.bloom?.enabled === false ? fineInk(graphics.uniforms?.uScale.value ?? 600, sc, dp) : 0;
   const near = clamp(dp / 3.5, 0.45, 1);
   // 照準と体が重なる近さでは、発光が白い面になる前に陰を戻す。目と刃の縁は残す。
   const close = m.galShow || graphics.drawBodyOnly ? 0 : clamp((sc / Math.max(dp, 0.2) - 0.12) * 3.6, 0, 1),
@@ -793,7 +794,7 @@ export function drawMonster0(m: Mon, t: number): void {
     if (!isCore && wave(t * 0.8 + p.ph * 11.3) > 0.986) g = glyphIndex(nth(SWAPSET, Math.floor(t * 3 + p.ph * 7) % SWAPSET.length));
     let k = (rim ? (p.eb ?? p.b) : p.b) * shim * m.glow * 0.62 * (isCore ? near : 1) * (sc < 0.9 ? 1.4 : 1);
     if (pose) k *= p.part === 'maw' ? Math.min(1, gapeAt(p, pose) * 2.5) : mawGlow(p, pose);
-    k *= side;
+    k *= side * (1 + inkBoost * 0.65);
     if (!rim && p.part !== 'eye') k *= shade;
     if (p.part === 'pulse') k *= 0.5 + 0.9 * Math.max(0, Math.sin(t * 2.5 + p.ph * 0.3));
     if (p.part === 'eye')
@@ -843,7 +844,7 @@ export function drawMonster0(m: Mon, t: number): void {
       green *= power;
       blue *= power;
     }
-    let size = p.s * sc * sb;
+    let size = p.s * sc * sb * (1 + inkBoost * 0.32);
     if (close) {
       const { x, y, z } = graphics.camera.position;
       const ink = nearInk(size, (wx - x) ** 2 + (wy - y) ** 2 + (wz - z) ** 2, accent || p.part === 'eye');

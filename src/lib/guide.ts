@@ -156,6 +156,12 @@ export function updateGuide(dt: number): void {
     else if (g.id) dismiss(0.5);
     return;
   }
+  // 手を離れる光と対決が済むまで、まだ読んでいない案内を後へ送る。
+  const last = currentLocation.finalEncounter;
+  if (last && (last.bossT > 0 || (last.boss && !last.boss.dead))) {
+    if (g.id) dismiss(0.5);
+    return;
+  }
   const d = Math.hypot(player.x - g.x, player.z - g.z);
   g.x = player.x;
   g.z = player.z;

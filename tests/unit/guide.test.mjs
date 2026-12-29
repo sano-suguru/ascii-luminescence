@@ -249,3 +249,23 @@ test('全部済むと、もう何もしない', () => {
   run(5);
   expect(el.innerHTML).toBe('');
 });
+
+test('最深部で三つの光が集まる時と戦っている間は、案内を既読にせず取り下げる', () => {
+  const prev = currentLocation.finalEncounter;
+  try {
+    run(1.5);
+    expect(el.innerHTML).toContain('WASD');
+    currentLocation.finalEncounter = { bossT: 3, boss: null };
+    run(0.2);
+    expect(el.innerHTML).toBe('');
+    currentLocation.finalEncounter = { bossT: 0, boss: { dead: false } };
+    run(6);
+    expect(el.innerHTML).toBe('');
+    expect(saved.progress.guide).not.toContain('move');
+    currentLocation.finalEncounter = null;
+    run(2);
+    expect(el.innerHTML).toContain('WASD');
+  } finally {
+    currentLocation.finalEncounter = prev;
+  }
+});

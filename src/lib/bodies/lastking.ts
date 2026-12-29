@@ -358,6 +358,71 @@ const PLUMES: readonly {
   },
 ];
 
+/** 闇から立ち上がる前の輪郭。燭台、鐘、鏡の順に下から左右一対ずつ伸ばす。
+ * 羽の芯・向き・長さは出現後と同じ。実体のない間は、先端と羽軸の線だけにしておく。 */
+export const UNFURL = 1.62;
+export function lightWings(
+  left: number,
+  put: (x: number, y: number, z: number, ch: string, pair: number, b: number, size: number) => void,
+): void {
+  const t = UNFURL - left;
+  if (t <= 0) return;
+  const body = smooth(t / 1.24),
+    dy = FLOAT - (1 - body) * 1.22;
+  for (let j = 0; j < 3; j++) {
+    const w = nth(PLUMES, 2 - j),
+      phase = (t - 0.24 * j) / 1.05;
+    if (phase <= 0) continue;
+    const b = smooth(phase * 3) * w.b,
+      spread = smooth(phase);
+    for (const sd of [-1, 1]) {
+      for (let i = 0; i <= 18; i++) {
+        const f = i / 18,
+          v = smooth(phase * 1.65 - f * 0.65);
+        if (v <= 0) break;
+        const p = path(w.P, f * spread);
+        put(sd * p[0], p[1] + dy, p[2], i % 3 === 0 ? '+' : '.', j, b * v, 0.085);
+      }
+      for (let i = 0; i < w.n; i++) {
+        const f = (i + 0.5) / w.n,
+          v = smooth((phase - 0.09 - 0.34 * f) * 1.85);
+        if (v <= 0) break;
+        const a = w.a[0] + (w.a[1] - w.a[0]) * Math.pow(f, 1.2),
+          p = path(w.P, (0.12 + 0.88 * f) * spread),
+          dx = Math.cos(a),
+          dy1 = Math.sin(a),
+          length = (w.l[0] + (w.l[1] - w.l[0]) * Math.sin(f * 1.75)) * v;
+        for (let q = 1; q <= 6; q++) {
+          const r = q / 6,
+            tip = q === 6;
+          put(
+            sd * (p[0] + dx * length * r),
+            p[1] + dy + dy1 * length * r,
+            p[2] - 0.15 * r,
+            tip ? '*' : slant(dx * sd, dy1),
+            j,
+            b * v * (tip ? 1.8 : 0.26 + r * 0.48),
+            tip ? 0.093 : 0.074,
+          );
+        }
+      }
+    }
+  }
+  // 暗い空白を顔に残し、そこへ冠の輪が閉じる。
+  const halo = smooth((t - 0.59) / 0.9);
+  for (let i = 0; i < 48 * halo; i++) {
+    const a = (i * Math.PI) / 24;
+    put(0.36 * Math.sin(a), 2.42 + dy + 0.36 * Math.cos(a), -0.14, i % 3 ? '.' : '+', 0, halo * 1.7, 0.09);
+    if (i % 3 === 0) put(0.54 * Math.sin(a), 2.42 + dy + 0.54 * Math.cos(a), -0.14, '*', 0, halo * 1.35, 0.081);
+  }
+  const blade = smooth((t - 0.43) / 0.94);
+  for (let i = 0; i < 24 * blade; i++) {
+    const f = i / 24;
+    put(0, GRIP[1] + dy - 1.8 * f, GRIP[2], i % 4 ? '|' : '+', 2, 1.55 * blade, 0.11);
+    if (i < 8) for (const sd of [-1, 1]) put(sd * (0.34 - 0.02 * i), 2.01 + dy - 0.069 * i, 0.16, slant(sd, -1), 1, 0.89 * blade, 0.09);
+  }
+}
+
 /** 王の影の一つ目の姿：六枚の羽を広げて宙に浮き、長い剣を下へ向けて両手で持つ、冠と光の輪の王 */
 export function shadowKingForm(): Body {
   const B = brush(),
