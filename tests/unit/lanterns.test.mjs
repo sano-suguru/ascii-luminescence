@@ -173,6 +173,30 @@ it('道案内の灯は壁越しの直線でなく、町の道を曲がって目�
   }
 });
 
+it.each(['town', 'oracle'])('階段の反対側に出ても、道案内の灯は降りずに道しるべへ回る（%s）', (kind) => {
+  adventure.runSeed = 6;
+  const { l, seed } = setup(PLACES.find((p) => p.inter?.key === kind));
+  const sign = lanternSites(l, kind, seed).sign;
+  const from = l.stairs + (kind === 'town' ? 1 : W);
+  const avoid = unsafeFloor(l);
+  avoid.add(l.stairs);
+  const length = distances(l, from, avoid)[sign];
+  expect(length).toBeGreaterThan(1);
+  let at = from;
+  for (let k = 0; k < length; k++) {
+    const route = trail(l, at, [sign]);
+    expect(route).not.toContain(l.stairs);
+    expect(route[0]).toBe(at);
+    at = route[1];
+  }
+  expect(at).toBe(sign);
+  expect(trail(l, from, [])).toEqual([from, l.stairs]);
+  expect(trail(l, from, [l.stairs])).toEqual([from, l.stairs]);
+  // 以前のセーブなどで対象が塞がれていても、勝手に次の階へ誘わない。
+  l.solid.set(sign, 1);
+  expect(trail(l, from, [sign])).toEqual([]);
+});
+
 function equip(light) {
   const { l } = setup();
   const [x, z] = cellCenter(l.start);

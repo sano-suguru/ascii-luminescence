@@ -276,8 +276,10 @@ export const burning = (lamps: Lanterns | undefined): Light | undefined => (lamp
 export function trail(l: Level, from: number, targets: readonly number[]): number[] {
   const blocked = unsafeFloor(l);
   if (l.gate) blocked.add(l.gate.cell);
+  // 階段脇から見て最短でも、踏み越えた時点でこの階を出てしまう。
+  if (targets.length && !targets.includes(l.stairs)) blocked.add(l.stairs);
   const dist = distances(l, from, blocked);
-  let goal = l.stairs,
+  let goal = targets.length ? -1 : l.stairs,
     best = Infinity;
   for (const c of targets)
     if (nth(dist, c) >= 0 && nth(dist, c) < best) {

@@ -4,7 +4,7 @@ import { bone, ice, amber } from './landscape.ts';
 import { burning, lights, trail, type WindFlag } from './lanterns.ts';
 import { glyphIndex } from './glyphs.ts';
 import { addDynamicGlyph } from './particles.ts';
-import { currentLocation, player, ui } from './state.ts';
+import { currentLocation, graphics, player, ui } from './state.ts';
 import { CELL, MAP_WIDTH, LQ_WATER, cellCenter } from './world.ts';
 import { nth } from './array.ts';
 import { clamp } from './rng.ts';
@@ -34,7 +34,10 @@ function drawTrail(t: number): void {
     previous = { from, to, path: trail(l, from, [to]) };
     paths.set(l, previous);
   }
-  const path = previous.path;
+  // 小さい描画面では、点が1画素を下回ると「+」同士のつながりが消えてしまう。
+  const path = previous.path,
+    small = clamp((430 - (graphics.uniforms?.uScale.value ?? 600)) / 230, 0, 1),
+    pulse = 0.52 * flashK();
   for (let k = 1; k < path.length; k++) {
     const i = nth(path, k);
     if (currentLocation.visibleCellStamps[i] !== currentLocation.fovStamp) break;
@@ -43,13 +46,13 @@ function drawTrail(t: number): void {
     for (let j = 0; j < 4; j++) {
       const f = 1 - j / 4;
       const n = k - 1 + f,
-        m = (1 - 0.055 * n) * (1.1 + 0.52 * cos(3 * t - n * 1.6));
+        m = (1 - 0.055 * n) * (1.1 + pulse * cos(3 * t - n * 1.6));
       addDynamicGlyph(
         ox + (x - ox) * f,
         0.16,
         oz + (z - oz) * f,
         glyphIndex(j === 0 ? '+' : '.'),
-        j === 0 ? 0.32 : 0.23,
+        j === 0 ? 0.32 + 0.08 * small : 0.23 + 0.13 * small,
         0.37 * m,
         1.38 * m,
         1.18 * m,
