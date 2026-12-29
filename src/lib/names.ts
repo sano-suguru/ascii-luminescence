@@ -1,13 +1,17 @@
 import { type Color, cssOf } from './color.ts';
 import { say, sayTitle } from './lang.ts';
 
+/** 忙しい時にも拾える印と名前。 */
+export const lookName = (ch: string | undefined, col: readonly number[] | undefined, name: string | undefined): string =>
+  `<b style="color:${cssOf(col)}">${ch}</b>${sayTitle(name)}`;
+
 /** 見た時の説明の1行（文字 ch を色 col で、名前 name と説明 desc。色は3つの数。無い・足りない時は止まる。文字・名前・説明が無い時は undefined と書く） */
 export const lookLine = (
   ch: string | undefined,
   col: readonly number[] | undefined,
   name: string | undefined,
   desc: string | undefined,
-): string => `<b style="color:${cssOf(col)}">${ch}</b>${sayTitle(name)}<span>${say(String(desc))}</span>`;
+): string => `${lookName(ch, col, name)}<span>${say(String(desc))}</span>`;
 /** 生き物の名前（色付き、文字を添えて） */
 export const monsterName = (m: { ty: { col: readonly number[]; name: string; ch: string } }): string =>
   say`<span style="color:${cssOf(m.ty.col)}">${m.ty.name}（${m.ty.ch}）</span>`;
