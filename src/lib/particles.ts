@@ -167,11 +167,12 @@ export function spawn(
   g: number,
   b: number,
   ty: number,
+  visible = true,
 ): void {
   // 揺れの位相は、tick の段の見た目用の並びから引く（粒子を1つ足すだけで、段の遊びの乱数が進まないように）。
-  // 粒子の上限に達しても、後の乱数列をずらさない。
+  // 姿が見えない時や粒子の上限に達した時も、後の乱数列をずらさない。
   const ph = lookRandom() * 100;
-  if (renderCounts.particleCount >= MAX_PARTICLES) return;
+  if (!visible || renderCounts.particleCount >= MAX_PARTICLES) return;
   const i = renderCounts.particleCount++;
   particles.x[i] = x;
   particles.y[i] = y;

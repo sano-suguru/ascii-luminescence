@@ -17,7 +17,7 @@ describe('指紋', () => {
       body = stepText(all),
       calls = all.flatMap((c) => c.calls);
     caseOut('step', body);
-    expect([fnv(body), body.length]).toEqual(['f1b13cc8', 2472993]);
+    expect([fnv(body), body.length]).toEqual(['a5d659e8', 2395559]);
     // 場合が中身を通っているか：23の関数が全部呼ばれ、どれも止まらない。見た目の乱数・音の乱数・伝言・setTimeout・音の部品を使う呼び出しもある
     expect(new Set(calls.map((c) => c.name))).toEqual(new Set(NAMES));
     for (const row of all) expect(row.calls.filter((c) => c.name === 'moonBurst')).toHaveLength(4);

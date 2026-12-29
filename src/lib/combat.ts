@@ -2,6 +2,7 @@ import { eelBite, meleeReach, MELEE_TELL, LUNGE_REACH } from './moves.ts';
 import { burning, spendLight } from './lanterns.ts';
 import { lookup, must, nth } from './array.ts';
 import {
+  aimable,
   surfaced,
   traceBeam,
   bowShotPoint,
@@ -40,7 +41,7 @@ import {
   sCrackleBurst,
 } from './audio.ts';
 import { css } from './color.ts';
-import { canIdentify } from './cover.ts';
+import { canIdentify, visibleAtHit } from './cover.ts';
 import { RIPPLE_SPEED, WATER_ZAP_Y, addBolt, addBurst, addRipple, shockRise, sparkCrown } from './fx.ts';
 import { parryShots } from './foeshots.ts';
 import { type Spec, equippedCharmCount, type Side, atkType, heldWeapon, isTwo, specOf, turnElem } from './gear.ts';
@@ -50,7 +51,7 @@ import { chillArea, chillMob, ignite } from './ground.ts';
 import { say } from './lang.ts';
 import { getLegend, legendOfBranch } from './legend.ts';
 import { msg } from './log.ts';
-import { foe, blessingLevel, canStep, hostile, seekable, shapeShift, statOf, summon } from './monsters.ts';
+import { foe, blessingLevel, canStep, hostile, shapeShift, statOf, summon } from './monsters.ts';
 import { mCenter, turnDir } from './math.ts';
 import { LEGEND_KINDS, monsterName } from './names.ts';
 import { charmMult, passAilment, wardTake } from './charms.ts';
@@ -375,14 +376,14 @@ export const inWater = (m: Mob): boolean => {
 };
 /** 2つの生き物の体の間に、稲妻の線を引く（style の既定は雷） */
 export function zapLine(a: Mob, b: Mob, c: readonly number[], style?: string): void {
-  addBolt([a.x, a.y + 0.6 * a.ty.scale, a.z], [b.x, b.y + 0.6 * b.ty.scale, b.z], c, style || 'thunder');
+  addBolt([a.x, a.y + 0.6 * a.ty.scale, a.z], [b.x, b.y + 0.6 * b.ty.scale, b.z], c, style || 'thunder', aimable(a) && aimable(b));
 }
-/** 一番近い敵（r より近く、skip に無い物。fy を渡せば、その高さから体の真ん中を見通せる物だけ） */
+/** 姿が分かる一番近い敵（r より近く、skip に無い物。fy を渡せば、その高さから体の真ん中を見通せる物だけ） */
 export function nearestFoe(x: number, z: number, r: number, skip: Set<Mob>, fy?: number): Mob | null {
   let b = null,
     bd = r;
   for (const o of currentLocation.monsters) {
-    if (!seekable(o) || skip.has(o)) continue;
+    if (!aimable(o) || skip.has(o)) continue;
     const d = Math.hypot(o.x - x, o.z - z);
     if (d < bd && (fy === undefined || losClear(x, fy, z, ...mCenter(o)))) {
       bd = d;
@@ -1701,15 +1702,25 @@ export function chainLightning(m: Mob, jumps: number, dmg: number, areaK: number
     order.push([from, nx]);
     from = nx;
   }
+  let broken = false;
   order.forEach(([a, b], k) =>
     fight.zapQueue.push({
       t: CHAIN_STEP * (k + 1),
       fn: () => {
-        if (b.dead) return;
+        if (broken) return;
         const ay = a.y + 0.6 * a.ty.scale,
           by = b.y + 0.6 * b.ty.scale;
-        // 選んでから跳ぶまでに、跳ぶ先が届かない所（跳ぶ距離の 1.5 倍より遠く、または壁の向こう）へ動いていれば、跳ばない
-        if (Math.hypot(b.x - a.x, b.z - a.z) > 6 * areaK || !losClear(a.x, ay, a.z, ...mCenter(b))) return;
+        // 0.15秒の間に隠れたり、射程の外や壁の向こうへ出たりしたら、そこから先も切れる。
+        // 直前の一撃で倒した相手の足元からは次へ跳べる。
+        if (
+          !aimable(b) ||
+          (!a.dead && !aimable(a)) ||
+          Math.hypot(b.x - a.x, b.z - a.z) > 6 * areaK ||
+          !losClear(a.x, ay, a.z, ...mCenter(b))
+        ) {
+          broken = true;
+          return;
+        }
         addBolt([a.x, ay, a.z], [b.x, by, b.z], must(lookup(RUNE_DEF, 'thunder').col), 'thunder');
         let mult = (ELEMENT_MULTIPLIERS[b.key] || {})['thunder'];
         if (mult === undefined) mult = 1;
@@ -1753,14 +1764,21 @@ function waterShock(x: number, z: number, r: number, skip: Mob | null, dmgOf: (o
     .slice(0, 6);
   // 輪と光は、伝わる敵がいる時だけ（水辺で雷の剣を振るたびに光らないように）。直に当たった稲妻の光（このフレームに点けた物）は上書きしない
   if (!near.length) return;
-  addRipple(x, z, r, col);
-  if (!(vfx.zapFlash && vfx.zapFlash.t >= 0.16)) vfx.zapFlash = { x, y: 0.4, z, col, t: 0.16, r: 6 };
-  near.forEach(({ o, d }, k) =>
+  // 伝わる先が全て隠れていれば、同じ一撃の二重判定を防ぐ印だけ残す。
+  // 致命傷で倒れた相手の足元からも水に伝わる。隠れていた時は線を逆にたどれないようにする。
+  const origin = !skip || (visibleAtHit(skip) && surfaced(skip)),
+    visible = origin && near.some(({ o }) => aimable(o));
+  addRipple(x, z, visible ? r : 0, col);
+  if (visible && !(vfx.zapFlash && vfx.zapFlash.t >= 0.16)) vfx.zapFlash = { x, y: 0.4, z, col, t: 0.16, r: 6 };
+  let voices = 0;
+  near.forEach(({ o, d }) =>
     fight.zapQueue.push({
       t: Math.max(0.04, d / RIPPLE_SPEED),
       fn: () => {
         if (o.dead || !inWater(o)) return;
-        addBolt([x, WATER_ZAP_Y, z], [o.x, WATER_ZAP_Y, o.z], col, 'water');
+        // 水の輪が到着するまでの間に、浮かび上がったり茂みに潜ったりする。
+        const seen = aimable(o);
+        addBolt([x, WATER_ZAP_Y, z], [o.x, WATER_ZAP_Y, o.z], col, 'water', origin && seen);
         const n = dmgOf(o);
         if (n > 0) damageMonster(o, n, 'thunder');
         if (!o.dead) {
@@ -1768,9 +1786,10 @@ function waterShock(x: number, z: number, r: number, skip: Mob | null, dmgOf: (o
           s2.shock = Math.max(s2.shock || 0, 0.3);
           o.wind = 0;
         }
-        shockRise(o, col);
-        if (sndReady()) {
-          const t = must(soundState.ctx).currentTime,
+        shockRise(o, col, seen);
+        if (seen && sndReady()) {
+          const k = voices++,
+            t = must(soundState.ctx).currentTime,
             out = sOut(o.x, o.z, 0.25);
           sEnv(sNoise(t, 0.2, 'bandpass', 2200 + k * 300, 0.5, out), t, 0.003, 0.18);
         }
@@ -1810,7 +1829,7 @@ export function onKilledBy(m: Mob): void {
     let t = null,
       bd = 15;
     for (const o of currentLocation.monsters) {
-      if (o === m || !seekable(o)) continue;
+      if (o === m || !aimable(o)) continue;
       const dd = Math.hypot(o.x - player.x, o.z - player.z);
       if (dd >= bd) continue;
       if (!losClear(ox, oy, oz, ...mCenter(o))) continue;
@@ -1887,6 +1906,7 @@ export function damageMonster(m: Mob, n: number, how: string): void {
     onNoticed(m);
   }
   look(() => {
+    const seen = canIdentify(m) && surfaced(m);
     for (let q = 0; q < 10; q++) {
       const a = visualRandom() * 6.28;
       spawn(
@@ -1903,6 +1923,7 @@ export function damageMonster(m: Mob, n: number, how: string): void {
         1.9,
         1.6,
         0,
+        seen,
       );
     }
   });

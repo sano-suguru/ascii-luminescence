@@ -43,7 +43,7 @@ export function surfaced(m: Mob): boolean {
   return m.ty.habitat !== 'deep' || m.ty.form === 'deepkraken' || (m.rise ?? 0) >= 0.3;
 }
 
-/** 直接撃った物は見えなくても当たる。照準補助と着弾の予告は見えている間だけ。 */
+/** 直接撃った物は見えなくても当たる。照準補助・着弾の予告・自動追尾は姿が分かる間だけ。 */
 export function aimable(m: Mob): boolean {
   return canIdentify(m) && seekable(m) && surfaced(m);
 }
