@@ -6,7 +6,7 @@ import { glyphIndex } from '../glyphs.ts';
 import { pickVisual, visualRandom } from '../random.ts';
 import { clamp } from '../rng.ts';
 import type { Mob } from '../state.ts';
-import type { Body, Extra, Glyph, Vec3 } from './kit.ts';
+import type { Body, Glyph, Vec3 } from './kit.ts';
 
 /** 首になる羽（左右 sd と、上から何枚目か ti）。首 NECKS の番号の順。最後の一番大きい首は、王の体 */
 const WING_OF: readonly (readonly [number, number])[] = [
@@ -91,33 +91,15 @@ interface Skin {
   eb: number;
   k: number;
 }
-/**
- * どの点にも、使わない欄まで同じ順で持たせる（値は undefined）。欄のそろわない点が混じると、点を読む所（poseAt と drawMonster0）が、
- * 毎フレーム1万を越える点で遅くなる
- */
-const BLANK = {
-  n: undefined,
-  eg: undefined,
-  ec: undefined,
-  eb: undefined,
-  sd: undefined,
-  ti: undefined,
-  fh: undefined,
-  cx: undefined,
-  cy: undefined,
-  cz: undefined,
-  hx: undefined,
-  hy: undefined,
-  hz: undefined,
-  gl: undefined,
-} satisfies { [K in keyof Glyph]?: undefined };
+type Motion = Pick<Glyph, 'sd' | 'ti' | 'fh' | 'cx' | 'cy' | 'cz' | 'hx' | 'hy' | 'hz' | 'gl'>;
+type Surface = Pick<Glyph, 'n' | 'eg' | 'ec' | 'eb' | 'fh'>;
 /** 形を描く筆。on で部位（と動きの値）を、facing で面の向き（その向きの側からだけ見える）を決めてから、点・線・管・玉を置く */
 function brush() {
   const pts: Body = [];
   let part = 'body',
-    tag: Extra = {},
+    tag: Motion = {},
     front: Vec3 | null = null;
-  const on = (name: string, extra: Extra, f: () => void): void => {
+  const on = (name: string, extra: Motion, f: () => void): void => {
     const [p0, t0] = [part, tag];
     part = name;
     tag = { ...tag, ...extra };
@@ -131,7 +113,8 @@ function brush() {
     f();
     front = f0;
   };
-  const pt = (p: Vec3, ch: string, col: Color, b: number, s = S, more: Partial<Glyph> = {}): void => {
+  const pt = (p: Vec3, ch: string, col: Color, b: number, s = S, surface?: Surface): void => {
+    // 1万点以上ある。使わない欄も同じ順で持たせると、毎フレームの poseAt と drawMonster0 が速い。
     pts.push({
       x: p[0],
       y: p[1],
@@ -144,14 +127,24 @@ function brush() {
       piv: 0,
       pz: 0,
       col,
-      ...BLANK,
-      n: front ?? undefined,
-      ...tag,
-      ...more,
+      n: surface?.n ?? front ?? undefined,
+      eg: surface?.eg,
+      ec: surface?.ec,
+      eb: surface?.eb,
+      sd: tag.sd,
+      ti: tag.ti,
+      fh: surface?.fh ?? tag.fh,
+      cx: tag.cx,
+      cy: tag.cy,
+      cz: tag.cz,
+      hx: tag.hx,
+      hy: tag.hy,
+      hz: tag.hz,
+      gl: tag.gl,
     });
   };
   /** 面の点（向き n。縁に見える時は、向き (dx, dy) の線の文字） */
-  const face = (p: Vec3, n: Vec3, k: Skin, dx: number, dy: number, more: Partial<Glyph> = {}): void => {
+  const face = (p: Vec3, n: Vec3, k: Skin, dx: number, dy: number, fh?: number): void => {
     if (visualRandom() < 0.12) return;
     const l = shade(n);
     pt(p, nth(RAMP, Math.min(4, Math.floor(l * 5))), k.col, (0.22 + 1.05 * l * l) * k.k, S * 0.95, {
@@ -159,7 +152,7 @@ function brush() {
       eg: glyphIndex(slant(dx, dy)),
       ec: k.edge,
       eb: k.eb * GAIN,
-      ...more,
+      fh,
     });
   };
   const line = (a: Vec3, b: Vec3, col: Color, br: number, step = 0.045, s = S, ch?: string): void => {
@@ -186,11 +179,11 @@ function brush() {
         q = cross(p, d),
         rr = r(f),
         m = Math.max(5, Math.round((2 * Math.PI * rr) / 0.06)),
-        more = along ? { fh: along[0] + (along[1] - along[0]) * f } : {};
+        fh = along ? along[0] + (along[1] - along[0]) * f : undefined;
       for (let j = 0; j < m; j++) {
         const a = ((j + (i % 2) / 2) / m) * Math.PI * 2,
           nn = add(mul(p, Math.cos(a)), mul(q, Math.sin(a)));
-        face(add(c, mul(nn, rr)), nn, k, Math.abs(d[0]) > Math.abs(d[2]) ? d[0] : d[2], d[1], more);
+        face(add(c, mul(nn, rr)), nn, k, Math.abs(d[0]) > Math.abs(d[2]) ? d[0] : d[2], d[1], fh);
       }
     }
   };
@@ -303,7 +296,7 @@ function maw(B: Brush, o0: Vec3, d0: Vec3, sd: number): void {
     L = 0.62,
     P = (x: number, y: number): Vec3 => add(o, add(mul(d, x * L), mul(u, y * L)));
   for (const s of [1, -1]) {
-    const open = (x: number): Extra => ({ hx: u[0] * s * x * L * 0.42, hy: u[1] * s * x * L * 0.42, hz: u[2] * s * x * L * 0.42 });
+    const open = (x: number): Motion => ({ hx: u[0] * s * x * L * 0.42, hy: u[1] * s * x * L * 0.42, hz: u[2] * s * x * L * 0.42 });
     for (let i = 0; i <= 12; i++) {
       const x = i / 12,
         p = P(x, s * (0.2 - 0.16 * x));
@@ -665,7 +658,7 @@ function wyrm(B: Brush, o: Vec3, f0: Vec3, k: number, jaw: number, horns: 1 | 2,
     P = (x: number, y: number, z = 0): Vec3 => add(o, add(mul(f, x * k), add(mul(u, y * k), mul(r, z * k)))),
     J = (x: number, y: number, z = 0): Vec3 => P(x * Math.cos(jaw) + y * Math.sin(jaw), -0.05 - x * Math.sin(jaw) + y * Math.cos(jaw), z);
   // 下あごの、付け根から x の所を、口の開き 1 で動かす向き
-  const drop = (x: number): Extra => {
+  const drop = (x: number): Motion => {
     const d = mul(add(mul(u, -Math.cos(jaw)), mul(f, -Math.sin(jaw))), Math.max(0, x) * k * 0.55);
     return { hx: d[0], hy: d[1], hz: d[2] };
   };
@@ -1384,49 +1377,41 @@ export const HIDDEN = 0.02,
  * ほかは -1（海から上がる）。1つの元の点から何本も出る時、2つ目からは -2 - 番号（動き出すまで描かない）
  */
 export function morphPairs(king: Body, beast: Body): Int32Array {
+  // 変身が始まる一歩で両方の姿を扱う。各点は一度だけ見て、対応する部位の中で付け根から順に並べる。
+  type Point = [distance: number, index: number];
   const out = new Int32Array(beast.length).fill(-1);
-  const pair = (from: number[], to: number[]): void => {
-    let last = -1;
-    if (from.length)
-      to.forEach((i, n) => {
-        const j = nth(from, Math.floor((n / to.length) * from.length));
-        out[i] = j === last ? -2 - j : j;
-        last = j;
-      });
-  };
-  const pickOut = (body: Body, ok: (p: Glyph) => boolean, by: (p: Glyph) => number): number[] =>
-    body
-      .map((p, i) => [ok(p) ? by(p) : NaN, i] as const)
-      .filter(([v]) => !Number.isNaN(v))
-      .sort((a, b) => a[0] - b[0] || a[1] - b[1])
-      .map(([, i]) => i);
-  WING_OF.forEach(([sd, ti], k) => {
-    const o = nth(nth(NECKS, k).P, 4);
-    pair(
-      pickOut(
-        king,
-        (p) => p.part === 'feather' && p.sd === sd && p.ti === ti,
-        (p) => Math.hypot(p.x - (p.cx ?? 0), p.y - (p.cy ?? 0)),
-      ),
-      pickOut(
-        beast,
-        (p) => p.part === 'hydra' && p.ti === k,
-        (p) => (p.fh === 1 ? 1 + Math.hypot(p.x - o[0], p.y - o[1], p.z - o[2]) : (p.fh ?? 0)),
-      ),
-    );
+  const wings = WING_OF.map((): Point[] => []),
+    necks = WING_OF.map((): Point[] => []),
+    sword: Point[] = [],
+    blade: Point[] = [];
+  king.forEach((p, i) => {
+    if (p.part === 'sword') sword.push([p.y, i]);
+    if (p.part !== 'feather') return;
+    const k = WING_OF.findIndex(([sd, ti]) => p.sd === sd && p.ti === ti);
+    wings[k]?.push([Math.hypot(p.x - (p.cx ?? 0), p.y - (p.cy ?? 0)), i]);
   });
-  pair(
-    pickOut(
-      king,
-      (p) => p.part === 'sword',
-      (p) => p.y,
-    ),
-    pickOut(
-      beast,
-      (p) => p.part === 'blade',
-      (p) => p.z,
-    ),
-  );
+  beast.forEach((p, i) => {
+    if (p.part === 'blade') blade.push([p.z, i]);
+    if (p.part !== 'hydra' || p.ti === undefined) return;
+    const neck = necks[p.ti];
+    if (!neck) return; // 中央の首は海から出る
+    const o = nth(nth(NECKS, p.ti).P, 4);
+    neck.push([p.fh === 1 ? 1 + Math.hypot(p.x - o[0], p.y - o[1], p.z - o[2]) : (p.fh ?? 0), i]);
+  });
+  const order = (a: Point, b: Point): number => a[0] - b[0] || a[1] - b[1];
+  const pair = (from: Point[], to: Point[]): void => {
+    if (!from.length) return;
+    from.sort(order);
+    let last = -1;
+    to.sort(order).forEach(([, i], n) => {
+      const [, j] = nth(from, Math.floor((n / to.length) * from.length));
+      out[i] = j === last ? -2 - j : j;
+      last = j;
+    });
+  };
+  wings.forEach((wing, k) => pair(wing, nth(necks, k)));
+  pair(sword, blade);
+
   return out;
 }
 /** 変身の間の、点の動き方の決まり（f は変身の進み 0 から 1）：動き終わった度合いを返す */

@@ -93,6 +93,18 @@ describe('王の影の二つの姿のつながり', () => {
   const king = shadowKingForm(),
     beast = shadowBeastForm(),
     pairs = morphPairs(king, beast);
+  it('付け根から同じ距離なら元の順を保ち、同じ羽の点から増えた文字だけを遅らせる', () => {
+    const wing = { ...nth(king, 0), part: 'feather', sd: -1, ti: 0, y: 0, cx: 0, cy: 0 },
+      neck = { ...nth(beast, 0), part: 'hydra', ti: 0 };
+    const from = [
+      { ...wing, x: 2 },
+      { ...wing, x: 1 },
+      { ...wing, x: -1 },
+    ];
+    const to = [0.75, 0.25, 0.5, 0.25, 0.75, 0.5].map((fh) => ({ ...neck, fh }));
+    to.push({ ...neck, fh: 0, ti: 1 }, { ...neck, fh: 0, ti: 6 });
+    expect([...morphPairs(from, to)]).toEqual([0, 1, 2, -3, -2, -4, -1, -1]);
+  });
   it('六本の首は、どれも別の1枚の羽から、左の首は左の羽、右の首は右の羽から伸びる。胸の剣は、王の剣から来る', () => {
     const from = new Map<number, Set<string>>();
     beast.forEach((p, i) => {
