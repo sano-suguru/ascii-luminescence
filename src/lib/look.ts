@@ -639,7 +639,7 @@ export function look(): void {
         if (!shut(best.d)) break;
         h =
           currentLocation.realm?.key === 'lab' && libraryIndex(currentLevel()).doors.has(best.d)
-            ? lookLine('+', [1, 0.77, 0.38], '本の印の扉', '近づけば開く。紙片は階段の近くに落ちている')
+            ? lookLine('+', [1, 0.77, 0.38], '本の印の扉', '近づけば開く。紙片から浮かぶ字は階段の方へ流れる')
             : lookLine('+', [0.95, 0.66, 0.38], say('木の扉'), say('閉ざされている。近づけば開く'));
         break;
       case 'dg':

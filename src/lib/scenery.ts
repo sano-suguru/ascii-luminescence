@@ -2,7 +2,7 @@ import { shopCords } from './clock-streets.ts';
 import { starWell } from './star-well.ts';
 import { caveArt } from './cave-art.ts';
 import { foundryGates } from './ironworks.ts';
-import { archiveShelf, leaves } from './library.ts';
+import { archiveShelf, leaves, openBook } from './library.ts';
 import { crystalEdges } from './facets.ts';
 import { arcadeArt } from './arcade-art.ts';
 import { refugeArt } from './refuge-art.ts';
@@ -361,7 +361,7 @@ export function buildScenery(l: Level & LevelExtra, region: string, seed: number
   }
   courtArt(l, seed, put, shafts);
   refugeArt(l, seed, put, shafts);
-  for (const site of landmarks(l, seed, journey)) {
+  for (const [index, site] of landmarks(l, seed, journey).entries()) {
     const f = landscapeFrame(l, site, seed, put, shafts);
     // 下端が目より約1m上にある。正面の背の高い輪や錨、鐘は、上端が仰角32度に収まる大きさを目安にする。
     // 入った後は歩いても振り向いても、同じ場所に同じ大きさで残る。
@@ -391,7 +391,11 @@ export function buildScenery(l: Level & LevelExtra, region: string, seed: number
     }
     if (site.kind === 'sundial') sundial(f);
     else if (region === 'ruins') armillary(f);
-    if (!site.kind || !branchRelic(f, site.kind)) relics(region, f);
+    if (region === 'lab' && index === 0) {
+      const [x, z] = cellCenter(site.cell),
+        [sx, sz] = cellCenter(l.start);
+      openBook(f, Math.hypot(x - sx, z - sz));
+    } else if (!site.kind || !branchRelic(f, site.kind)) relics(region, f);
     if (site.kind === 'lotus') lotus(f);
     else if (region === 'cavern') canopy(f);
     if (site.kind === 'keel') keel(f, ahead, overhead(l, site.cell));
