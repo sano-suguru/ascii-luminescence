@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import * as combat from '../../src/lib/combat.ts';
+import { beginCast, releaseCast } from '../../src/lib/chant.ts';
 import { gen, loadEnv } from './gen-places.ts';
 import { LESSONS, updateGuide } from '../../src/lib/guide.ts';
 import { adventure, gear, guide, graphics, currentLocation, player, saved, ui } from '../../src/lib/state.ts';
@@ -25,8 +27,8 @@ beforeEach(() => {
   currentLocation.monsters = [];
   currentLocation.explored.fill(0);
   saved.progress = { ...saved.progress, guide: [] };
-  Object.assign(guide, { id: '', t: 0, n: 0, gap: 1.2, walked: 0, ran: 0, cast: 0, shot: false });
-  Object.assign(ui, { started: true, hintHTML: '', touch: false });
+  Object.assign(guide, { id: '', t: 0, n: 0, gap: 1.2, walked: 0, ran: 0, shot: false });
+  Object.assign(ui, { started: true, hintHTML: '', touch: false, pad: false });
   adventure.dead = null;
   gear.bag = [];
   gear.castSt = null;
@@ -46,6 +48,7 @@ afterEach(() => {
   player.pitch = old.pitch;
   graphics.camera = old.camera;
   ui.started = false;
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 const run = (sec) => {
@@ -149,17 +152,84 @@ test('見ている敵が眠っていても、ほかの敵が気づいたら説�
   expect(el.innerHTML).toContain('Space');
   expect(saved.progress.guide).toContain('hide');
 });
-test('気づいた敵には放ち方が出て、溜めて放つと済む。持っている手の操作を言う', () => {
-  gear.hands = { L: { atk: { t: 'blade' }, slots: [] }, R: { atk: null, slots: [] } };
+test('溜められる手を案内し、詠唱を中断しても放ったことにしない。照準が満ちたら離し方に切り替わる', () => {
+  gear.hands = { L: { atk: { type: 'orb' }, slots: [] }, R: { atk: { type: 'blade' }, slots: [] } };
   currentLocation.monsters = [foe({})];
   run(1.5);
   expect(el.innerHTML).toContain('左クリック');
-  gear.castSt = { h: 'L', t: 0.6 };
+  expect(el.innerHTML).toContain('長押し');
+  const seq = ui.hintSeq;
+  run(0.3);
+  expect(ui.hintSeq).toBe(seq);
+  gear.castSt = { h: 'L', t: 0.6, need: 0.8 };
   run(0.1);
+  expect(el.innerHTML).toContain('押したまま');
   gear.castSt = null;
+  const attack = vi.spyOn(combat, 'castNow').mockImplementation(() => {});
+  expect(beginCast('R')).toBe(true);
+  expect(attack).toHaveBeenCalledTimes(1);
+  run(0.1);
+  expect(saved.progress.guide).not.toContain('cast');
+  expect(el.innerHTML).toContain('長押し');
+  gear.castSt = { h: 'L', t: 0.8, need: 0.8, full: true };
+  run(0.1);
+  expect(el.innerHTML).toContain('離して');
+  gear.castSt = null; // 溜めきってから回避しても、放ったことにはならない
+  run(0.1);
+  expect(saved.progress.guide).not.toContain('cast');
+  gear.castSt = { h: 'L', t: 0.8, need: 0.8, full: true, hold: 0.1 };
+  releaseCast('L');
+  expect(attack).toHaveBeenLastCalledWith('L', { chanted: true, hold: 0.1 });
+  run(0.1);
+  expect(saved.progress.guide).toContain('cast');
+  expect(el.innerHTML).toBe('');
+});
+
+test('実際に押した側を案内し、ほかの一言や敵の予兆を押しのけない', () => {
+  gear.hands = { L: { atk: { type: 'bolt' } }, R: { atk: { type: 'orb' } } };
+  ui.touch = true;
+  currentLocation.monsters = [foe({})];
+  run(1.5);
+  expect(el.innerHTML).toContain('[右手]');
+  gear.castSt = { h: 'L', t: 0.2 };
+  run(0.1);
+  expect(el.innerHTML).toContain('[左手]');
+  const n = showHint('別の表示');
+  gear.castSt.full = true;
+  run(0.1);
+  expect(el.innerHTML).toBe('別の表示');
+  clearHint(n);
+  run(0.1);
+  expect(el.innerHTML).toContain('離して');
+  currentLocation.monsters.push(foe({ wind: 0.4 }));
+  run(0.1);
+  expect(el.innerHTML).toContain('回避');
+  ui.touch = false;
+});
+
+test('両手剣では詠唱する側、パッドならその手のトリガーを示す', () => {
+  gear.hands = { L: { atk: { type: 'gsword' } }, R: { atk: { type: 'gsword' } } };
+  currentLocation.monsters = [foe({})];
+  ui.pad = true;
+  run(1.5);
+  expect(el.innerHTML).toContain('長押し');
+  expect(el.innerHTML).toContain('RT');
+  ui.pad = false;
+});
+
+test('溜めのない武器を持っている時は、持っている手で攻撃することだけを教える', () => {
+  gear.hands = { L: { atk: { type: 'blade' }, slots: [] }, R: { atk: null, slots: [] } };
+  currentLocation.monsters = [foe({})];
+  run(1.5);
+  expect(el.innerHTML).toContain('左クリック');
+  expect(el.innerHTML).toContain('攻撃');
+  expect(el.innerHTML).not.toContain('長押し');
+  vi.spyOn(combat, 'castNow').mockImplementation(() => {});
+  expect(beginCast('L')).toBe(true);
   run(0.1);
   expect(saved.progress.guide).toContain('cast');
 });
+
 test('しばらく出し続けたら、できなくても済む', () => {
   run(40);
   expect(saved.progress.guide).toContain('move');

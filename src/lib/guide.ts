@@ -2,6 +2,7 @@
 
 import { canIdentify, mobInView } from './cover.ts';
 import { losClear } from './aim.ts';
+import { chantHand } from './gear.ts';
 import { say } from './lang.ts';
 import { padKey } from './padset.ts';
 import { saveMeta } from './save.ts';
@@ -36,8 +37,18 @@ const foeNear = (r: number, ok: (m: (typeof currentLocation.monsters)[number]) =
       Math.hypot(m.x - player.x, m.z - player.z) < r &&
       losClear(player.x, 1.5, player.z, m.x, 1, m.z),
   );
-/** 武器を持っている手（右手が先。どちらも空なら右手） */
-const armed = (): 'L' | 'R' => (!gear.hands?.R.atk && gear.hands?.L.atk ? 'L' : 'R');
+function castHint(): string {
+  const c = gear.castSt,
+    h = c?.h ?? chantHand(),
+    hand = h ?? (!gear.hands?.R.atk && gear.hands?.L.atk ? 'L' : 'R'),
+    key =
+      hand === 'R'
+        ? byInput(say('<b>右クリック</b>'), say('<b>[右手]</b>'), `<b>${padKey('RT')}</b>`)
+        : byInput(say('<b>左クリック</b>'), say('<b>[左手]</b>'), `<b>${padKey('LT')}</b>`);
+  if (!h) return say`${key}で攻撃`;
+  if (!c) return say`${key}を長押しして詠唱`;
+  return c.full ? say`${key}を離して放つ` : say`照準が満ちるまで${key}を押したまま`;
+}
 /** マス i までの m */
 const far = (i: number): number => {
   const [x, z] = cellCenter(i);
@@ -58,8 +69,7 @@ export const LESSONS: Lesson[] = [
     // 眠っている敵のそばでも出す（初めの一撃を、眠っている相手で試せる）
     when: (g) => foeNear(14, (m) => m.aware > 0.5) || (g.walked > 3 && foeNear(8, (m) => !!m.sleep)),
     done: (g) => g.shot,
-    text: () =>
-      say`${armed() === 'R' ? byInput(say('<b>右クリック</b>'), say('<b>[右手]</b>'), `<b>${padKey('RT')}</b>`) : byInput(say('<b>左クリック</b>'), say('<b>[左手]</b>'), `<b>${padKey('LT')}</b>`)} を押し続けて溜め、照準が満ちたら離して放つ`,
+    text: castHint,
     max: 14,
   },
   {
@@ -146,18 +156,12 @@ export function updateGuide(dt: number): void {
     else if (g.id) dismiss(0.5);
     return;
   }
-  const c = gear.castSt,
-    d = Math.hypot(player.x - g.x, player.z - g.z);
+  const d = Math.hypot(player.x - g.x, player.z - g.z);
   g.x = player.x;
   g.z = player.z;
   // 1コマで大きく動いた時（階に入った・飛ばされた）は、歩いた分に数えない
   if (d < 1) g.walked += d;
   if (d > 0 && d < 1 && (keys['ShiftLeft'] || keys['ShiftRight'])) g.ran += dt;
-  if (c) g.cast = c.t;
-  else if (g.cast > 0) {
-    if (g.cast > 0.25) g.shot = true;
-    g.cast = 0;
-  }
   for (const l of LESSONS) if (!past.includes(l.id) && l.done(g)) finish(l.id);
   if (isPaused()) return;
   const now = LESSONS.find((l) => l.id === g.id);
@@ -167,6 +171,10 @@ export function updateGuide(dt: number): void {
   } else if (now) {
     // ほかの一言（塞がれた・音量など）に替わっていたら、それが消えるのを待って出し直す
     if (!ui.hintHTML) g.n = showHint(now.text());
+    else if (now.id === 'cast' && ui.hintSeq === g.n) {
+      const nextText = now.text();
+      if (ui.hintHTML !== nextText) g.n = showHint(nextText);
+    }
     if (ui.hintSeq === g.n) g.t += dt;
     if (g.t > now.max) {
       finish(now.id);

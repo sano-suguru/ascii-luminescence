@@ -447,7 +447,10 @@ export const EN: Readonly<Record<string, string>> = {
   // 初回の案内
   '左右の印が閉じる直前に {0} で回避': 'Roll with {0} before the marks close',
   '<b>[回避]</b>': '<b>[Dodge]</b>',
-  'を押し続けて溜め、照準が満ちたら離して放つ': ': hold to charge, then release when the reticle is full',
+  '{0}で攻撃': 'Press {0} to attack',
+  '{0}を長押しして詠唱': 'Hold {0} to charge',
+  '照準が満ちるまで{0}を押したまま': 'Hold {0} until the reticle fills',
+  '{0}を離して放つ': 'Release {0} to fire',
   '<b>右クリック</b>': '<b>Right mouse</b>',
   '<b>[右手]</b>': '<b>[Right hand]</b>',
   '<b>左クリック</b>': '<b>Left mouse</b>',
