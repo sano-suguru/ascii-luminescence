@@ -78,6 +78,29 @@ export const legendOfBranch = (bk: string): string | null => {
   if (!L) return null;
   return LEGEND_ORDER.find((k) => lookup(L.items, k).branch === bk) || null;
 };
+// 聞いた神託は、同じ探索の灯籠と一緒に覚えている。見える入口だけに、まだ手元にない品の印を添える。
+const heard = () => Object.values(adventure.runState.lanterns ?? {}).some((l) => l.region === 'oracle' && l.read);
+
+export function foretold(key: string) {
+  if (!heard()) return;
+  const item = legendOfBranch(key);
+  return item && !getLegend()?.have.has(item) ? lookup(LEGEND_KINDS, item) : undefined;
+}
+
+export function oracleRows(border: string): string[] {
+  if (!heard()) return [];
+  const L = getLegend();
+  if (!L) return [];
+  const list = [border + ' <b>' + say('神託の巻物') + '</b>'];
+  for (const k of LEGEND_ORDER) {
+    const kd = lookup(LEGEND_KINDS, k),
+      branch = lookup(L.items, k).branch;
+    if (!branch) continue;
+    list.push(border + '   ' + kd.ch + ' ' + say(kd.name) + '  ' + (L.have.has(k) ? say('入手済み') : say(lookup(BRANCHES, branch).name)));
+  }
+  return list;
+}
+
 /** 伝説の物が3つそろったか */
 export const legendAll = (): boolean => {
   const L = getLegend();

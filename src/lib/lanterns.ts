@@ -10,7 +10,7 @@ import { say } from './lang.ts';
 import { landmarks } from './landmarks.ts';
 import { beforePorticos } from './workshops.ts';
 import { distances, steps, unsafeFloor } from './routes.ts';
-import { CELL_COUNT, MAP_WIDTH as W, SF_BRIM } from './world.ts';
+import { CELL_COUNT, MAP_WIDTH as W, LQ_WATER, SF_BRIM } from './world.ts';
 
 export const lights = {
   way: { rune: '+', name: '道案内の灯', hint: '道しるべや神託の座、階段に導く', color: leaf, shape: 'boat' },
@@ -93,13 +93,16 @@ export function lanternSites(l: Level & LevelExtra, region: string, seed: number
   const rnd = keyedRand('lamps', seed);
   const approach = new Set(l.dais?.path);
   const candidates = [];
+  let mooring: number | undefined,
+    cost = Infinity;
   for (let c = 0; c < CELL_COUNT; c++) {
     const a = nth(start, c),
       b = nth(end, c);
+    const water = region === 'sunken' && layout >= 10 && l.liquid[c] === LQ_WATER;
     if (
       a < 5 ||
       (b >= 0 && b < 4) ||
-      l.liquid[c] ||
+      (l.liquid[c] && !water) ||
       l.bridge[c] ||
       l.thin[c] ||
       l.surface[c] === SF_BRIM ||
@@ -114,6 +117,16 @@ export function lanternSites(l: Level & LevelExtra, region: string, seed: number
     for (const s of steps) if (nth(start, c + s) >= 0) exits++;
     if (exits < 2) continue;
     const extra = len > 0 && b >= 0 ? a + b - len : 0;
+    // 増水で全ての岸が塞がる時だけ、入口から少し脇に逸れた浅瀬に舟を浮かべる。
+    // 陸の灯の抽選には混ぜず、岸が一つでも空くなら、位置も灯の種類も従来通りに保つ。
+    if (water) {
+      const score = Math.abs(a - 8) + 2 * Math.abs(extra - 4);
+      if (b >= 4 && score < cost) {
+        mooring = c;
+        cost = score;
+      }
+      continue;
+    }
     const d = points.reduce((d, i) => Math.min(d, near(i, c)), 50);
     const feature = Math.max(0, 7 - Math.abs(2 - d)) + (ends.some((i) => near(i, c) <= 2) ? 4 : 0);
     const space = steps.every((s) => !occupied.has(c + s)) ? 3 : 0;
@@ -156,6 +169,7 @@ export function lanternSites(l: Level & LevelExtra, region: string, seed: number
     }
     if (best) stands.push({ i: best.i, light });
   }
+  if (!stands.length && mooring !== undefined) stands.push({ i: mooring, light: 'current' });
   if (!stands.length) return;
   const lamps: Lanterns = { stands, region, spent: false };
   if (region === 'bigroom') {

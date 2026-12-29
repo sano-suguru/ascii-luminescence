@@ -91,6 +91,7 @@ import { glyphIndex } from './glyphs.ts';
 import { standStill } from './acts.ts';
 import { MORPH_SEC, transformShadow } from './bodies/auras.ts';
 import { shadowKingScale } from './bodies/lastking.ts';
+import { reflection, lightReflection } from './reflection.ts';
 import { keepRubbings } from './save.ts';
 import { dropRun } from './runsave.ts';
 import { enterEchoes, leaveEmber, shapeOf } from './echo.ts';
@@ -532,7 +533,7 @@ export function initEvents(): void {
   currentLevel().pit = new Uint8Array(CELL_COUNT);
   currentLevel().rooms.forEach((r, ri) => {
     if (r.vault && r.vault.k === 'oracle' && r.valtar && r.valtar.length)
-      currentLocation.events.push({ type: 'oracle', cell: nth(r.valtar, 0), done: false });
+      currentLocation.events.push({ type: 'oracle', cell: nth(r.valtar, 0), done: adventure.runState.lanterns?.[memKey()]?.read ?? false });
     if (ri === 0) {
       for (const tp of currentLevel().teles || []) currentLocation.events.push({ type: 'tele', a: tp.a, b: tp.b, lock: -1 });
       // 初回は毎フレームの乱数の外で決める。描画用の識別子の数や、ほかの火口の有無で時刻をずらさない。
@@ -752,6 +753,12 @@ function planLanterns(): void {
   const key = memKey(),
     lamps = adventure.runState.lanterns?.[key] ?? lanternSites(currentLevel(), region, levelSeed(), adventure.runState.layout);
   if (!lamps) return;
+  if (region === 'oracle') {
+    const level = currentLevel();
+    const pair = reflection(level, lamps);
+    if (pair) level.reflection = pair;
+    if (lamps.read) lightReflection(level);
+  }
   plans.set(currentLevel(), { key, lamps });
   if (ui.started) placeLanterns();
 }

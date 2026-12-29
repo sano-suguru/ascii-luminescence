@@ -126,7 +126,10 @@ describe('たくさんの場合', () => {
     const webs = calls.filter((c) => c.look && lookName(c.look[2]) === '糸巻き柱');
     expect(webs.some((c) => c.look[2].includes('左右の橋'))).toBe(true);
     expect(webs.some((c) => c.look[2].includes('一本の橋'))).toBe(true);
-    expect(want.length).toBe(54);
+    const seats = calls.filter((c) => c.look && lookName(c.look[2]) === '神託の座');
+    expect(seats.some((c) => c.look[2].includes('水の縁'))).toBe(true);
+    expect(seats.some((c) => c.look[2].includes('年代記'))).toBe(true);
+    expect(want.length).toBe(55);
     expect(want.filter((w) => !seen.has(w))).toEqual([]);
     expect(calls.filter((c) => c.look && c.look[1] && c.look[1] !== 'old').length).toBeGreaterThan(300);
     // 生き物の形の部位：drawMonster0 が動かし方を分ける部位が全部描かれる

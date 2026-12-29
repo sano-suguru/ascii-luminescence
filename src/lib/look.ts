@@ -9,6 +9,7 @@ import { say } from './lang.ts';
 import { ceilAt } from './lightmap.ts';
 import { trades, type Trade, workshops } from './workshops.ts';
 import { lights, type Light } from './lanterns.ts';
+import { foretold } from './legend.ts';
 import { libraryIndex } from './library.ts';
 import { CROSSING_SECONDS } from './circles.ts';
 import { DECO_K, DECO_NAMES, FIX_NAMES, TRAP_INFO, lookLine } from './names.ts';
@@ -79,6 +80,18 @@ type Hit = (
 ) & { i?: number };
 /** まだ何も見ていない（型を Hit | null にするため。球に当てる処理の中で入れ替わる） */
 const noHit = (): Hit | null => null;
+
+function oracleSeat(i: number | undefined): string | undefined {
+  if (currentLocation.inter?.key !== 'oracle' || i === undefined) return;
+  const seat = currentLocation.events.find((e) => e.type === 'oracle' && e.cell === i);
+  if (seat?.type !== 'oracle') return;
+  return lookLine(
+    '?',
+    [0.78, 0.9, 1],
+    say('神託の座'),
+    seat.done ? say('伝説の品の行方は年代記に。脇道の入口にはその印が灯る。') : say('水の縁まで近づくと、巻物が伝説の品の行方を告げる。'),
+  );
+}
 
 function stairDescription(): string | null {
   const stop = bypassedStop();
@@ -467,6 +480,13 @@ export function look(): void {
         break;
       }
       case 'f': {
+        if (best.f.type === 'relic') {
+          const seat = oracleSeat(Math.floor(best.f.x / CELL) + Math.floor(best.f.z / CELL) * MAP_WIDTH);
+          if (seat) {
+            h = seat;
+            break;
+          }
+        }
         if (
           best.f.type === 'relic' &&
           currentLevel().gate &&
@@ -489,11 +509,15 @@ export function look(): void {
           }
         }
         if (best.f.type === 'bstairs') {
+          const { key } = must(currentLevel().bstairs, '支道の階段 bstairs');
+          const relic = foretold(key);
           h = lookLine(
             '>',
             best.f.col,
-            say`${lookup(BRANCHES, must(currentLevel().bstairs, '支道の階段 bstairs').key).name}への階段`,
-            say`本道を外れて、脇道へと続く下り階段。${lookup(BRANCH_OMEN, must(currentLevel().bstairs, '支道の階段 bstairs').key).look}`,
+            say`${lookup(BRANCHES, key).name}への階段`,
+            relic
+              ? relic.ch + ' ' + say`神託の示した${relic.name}が、この道の先にある。`
+              : say`本道を外れて、脇道へと続く下り階段。${lookup(BRANCH_OMEN, key).look}`,
           );
           break;
         }
@@ -521,6 +545,16 @@ export function look(): void {
             h = lookLine('>', best.f.col, say('下り階段'), look);
             break;
           }
+        }
+        if (best.f.type === 'tele' && currentLevel().reflection) {
+          const i = Math.floor(best.f.z / CELL) * MAP_WIDTH + Math.floor(best.f.x / CELL);
+          h = lookLine(
+            'ᛞ',
+            best.f.col,
+            '星渡りの陣',
+            i === currentLevel().reflection?.a ? '立ち止まると、星の道の分かれ目へ戻る' : '立ち止まると、神託の泉へ渡る',
+          );
+          break;
         }
         if (best.f.type === 'tele' && currentLocation.realm?.key === 'lab') {
           const i = Math.floor(best.f.z / CELL) * MAP_WIDTH + Math.floor(best.f.x / CELL);
@@ -608,6 +642,11 @@ export function look(): void {
         break;
       }
       case 'deco': {
+        const seat = oracleSeat(i);
+        if (seat) {
+          h = seat;
+          break;
+        }
         const dc = currentLevel().decoCell.get(must(i, 'マス i'));
         if (dc && dc.ch === '+') {
           if (must(i, 'マス i') % 3 === 0) {

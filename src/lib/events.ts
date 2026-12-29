@@ -3,6 +3,7 @@ import { sAlarm, sBoom, sBubble, sChime, sFall, sGate, sHiss, sLever, sRumble, s
 import { css } from './color.ts';
 import { burning } from './lanterns.ts';
 import { VENT_WARNING } from './eruptions.ts';
+import { lightReflection } from './reflection.ts';
 import { stepCircle } from './circles.ts';
 import { boom } from './combat.ts';
 import type { Trap } from './generate.ts';
@@ -273,6 +274,15 @@ export function updateEvents(dt: number, t: number): void {
         msg(say('<b style="color:#bfe4ff">?</b>巻物の文字がひとりでに光り、声なき声が告げる──'));
         msg(say`<b style="color:#bfe4ff">「</b>${nth(a, 0)}」`);
         msg(say`<b style="color:#bfe4ff">「</b>${nth(a, 1)}」`);
+        const lamps = currentLevel().lanterns;
+        if (lamps?.region === 'oracle') {
+          lamps.read = true;
+          const pair = lightReflection(currentLevel());
+          if (pair) {
+            currentLocation.events.push({ type: 'tele', ...pair, lock: -1 });
+            msg(say('<b style="color:#ffcf80">ᛞ</b>泉のそばに金の陣が灯った。中で立ち止まると、分かれ道に戻れる。'));
+          }
+        }
         oracleLegendHints();
         look(() => {
           for (let q = 0; q < 50; q++) {

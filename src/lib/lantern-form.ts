@@ -5,7 +5,7 @@ import { burning, lights, trail, type WindFlag } from './lanterns.ts';
 import { glyphIndex } from './glyphs.ts';
 import { addDynamicGlyph } from './particles.ts';
 import { currentLocation, player, ui } from './state.ts';
-import { CELL, MAP_WIDTH, cellCenter } from './world.ts';
+import { CELL, MAP_WIDTH, LQ_WATER, cellCenter } from './world.ts';
 import { nth } from './array.ts';
 import { clamp } from './rng.ts';
 import { sstep } from './math.ts';
@@ -117,12 +117,14 @@ export function drawLanterns(t: number): void {
       alive = !lamps.chosen || (chosen && !lamps.spent);
     // 床を通り抜けるとき、目の前の一字で画面を覆わない。火を足元に収める。
     const rise = sstep(0.64, 1.95, d);
+    const afloat = light === 'current' && currentLocation.level?.liquid[i] === LQ_WATER;
+    const swell = afloat ? 0.11 + 0.046 * sin(1.7 * t + i) : 0;
     const glow = clamp(d / 3.5, 0.26, 1) * Math.min(1, (28 - d) * 0.28) * (alive ? 1 : 0.3);
     const add = (dx: number, y: number, dz: number, ch: string, size: number, lum: number) => {
       const v = glow * lum * (0.65 + 0.35 * rise);
       addDynamicGlyph(
         x + dx,
-        0.11 + (y - 0.11) * (0.14 + 0.86 * rise),
+        0.11 + (y - 0.11) * (0.14 + 0.86 * rise) + swell,
         z + dz,
         glyphIndex(ch),
         size * (0.56 + 0.44 * rise),
@@ -135,7 +137,10 @@ export function drawLanterns(t: number): void {
     };
     for (let k = 0; k < 12; k++) {
       const a = (k * PI) / 6;
-      add(0.5 * cos(a), 0.11, 0.5 * sin(a), k % 3 ? '=' : '+', 0.26, 1.15);
+      if (afloat) {
+        add(0.76 * cos(a), 0.11 + 0.18 * cos(a) ** 2, 0.36 * sin(a), k % 3 ? '=' : '+', 0.29, 1.25);
+        add(0.9 * cos(a), 0.09 - swell, 0.57 * sin(a), '~', 0.25, 0.82);
+      } else add(0.5 * cos(a), 0.11, 0.5 * sin(a), k % 3 ? '=' : '+', 0.26, 1.15);
       if (data.shape === 'ring' || data.shape === 'vane') {
         const v = data.shape === 'ring' ? a : a + t * 0.6,
           rad = data.shape === 'ring' ? 0.53 : 0.35 + 0.14 * sin(2 * a + t);

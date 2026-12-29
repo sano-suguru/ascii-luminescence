@@ -1022,6 +1022,7 @@ export interface LevelTransition {
 }
 /** 今の階に、生成の後から足す欄 */
 export interface LevelExtra {
+  reflection?: { a: number; b: number };
   rubbing?: { key: import('./rubbings.ts').Rubbing; paired: boolean; until: number };
   lanterns?: import('./lanterns.ts').Lanterns;
   finalVault?: boolean;

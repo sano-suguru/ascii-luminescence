@@ -25,8 +25,8 @@ export const CELL_ROWS = MAP_HEIGHT + 1 + MAX_DYNAMIC_LIGHTS;
 export const PLAYER_RADIUS = 0.3;
 export const FINAL_DEPTH = 13;
 /** 階の生成手順。新しい探索で変える時も、古いセーブは保存時の地形を復元する。 */
-export type Layout = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
-export const CURRENT_LAYOUT = 9;
+export type Layout = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+export const CURRENT_LAYOUT = 10;
 export const CARDINAL_DIRECTIONS = [
   [1, 0],
   [-1, 0],

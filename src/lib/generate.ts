@@ -188,6 +188,8 @@ export interface Room {
   vaultPref?: boolean;
   forceVault?: Vault;
   vault?: Vault;
+  /** 後から天球を架けた部屋で、灯や目印を置く時の元の高さ。 */
+  flatCeiling?: number;
   shell?: boolean;
   noShell?: boolean;
   vfx?: [string, number][];
@@ -4211,6 +4213,20 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     for (const { a, b } of porticos) {
       dfield[a] = dfield[b] = 1;
       nth(rooms, 1).cells.push(a, b);
+    }
+  }
+  // 低い回廊から泉の間だけが開ける。生き物、祭壇、入口の抽選は従来の高さのまま済ませる。
+  if (layout >= 10 && !showroom && stratum.k === 'oracle') {
+    const r = rooms.find((room) => room.vault?.k === 'oracle');
+    const seat = r?.valtar?.[0];
+    if (r && seat !== undefined) {
+      r.flatCeiling = nth(ceil, seat);
+      for (let z = r.y; z < r.y + r.h; z++)
+        for (let x = r.x; x < r.x + r.w; x++) {
+          const i = x + z * W;
+          const band = Math.floor(Math.hypot((x - (seat % W)) * 0.68, z - Math.floor(seat / W)) * 0.5);
+          ceil[i] = Math.max(nth(ceil, i), 11.6 - 1.6 * band);
+        }
     }
   }
   // lights placed with the inhabitants (campfires) still need their visibility, and the light map must include them
