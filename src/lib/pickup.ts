@@ -14,7 +14,8 @@ import { jp, say } from './lang.ts';
 import { getLegend } from './legend.ts';
 import { levelSeed, settleSlotPick } from './levels.ts';
 import { msg } from './log.ts';
-import { makeMonster } from './monsters.ts';
+import { hostile, makeMonster, walkSteps } from './monsters.ts';
+import { tallAt } from './occlusion.ts';
 import { LEGEND_KINDS } from './names.ts';
 import { addDynamicGlyph, spawn } from './particles.ts';
 import { keyedRand, pickVisual, visualRandom } from './random.ts';
@@ -22,8 +23,36 @@ import { RUNE_DEF, SLOT_MAX, thingLabel, runeTraits, traitName } from './runes.t
 import { saveMeta } from './save.ts';
 import { currentLevel, adventure, clock, fight, gear, currentLocation, player, saved, ui, vfx } from './state.ts';
 import { renderStatus } from './status.ts';
-import { MAP_WIDTH, TILE_FLOOR, cellCenter } from './world.ts';
+import { LQ_WATER, MAP_WIDTH, TILE_FLOOR, cellCenter } from './world.ts';
 import type { Item } from './generate.ts';
+
+// 番人の力はこの階に残る敵に合わせる。水から出られない種類を陸に呼ぶと、動けずに茂みで明滅する。
+function guardPosts(it: Item): { key: string; cells: number[] } | undefined {
+  const l = currentLevel();
+  const occupied = new Set([l.stairs, l.upstairs, l.bstairs?.cell, l.portal?.cell, l.gate?.cell]);
+  for (const m of currentLocation.monsters) if (!m.dead) occupied.add(m.cx + m.cz * MAP_WIDTH);
+  const pool = currentLocation.monsters.filter(
+    (m) => hostile(m) && !m.ty.boss && !m.ty.invisible && m.key !== 'lord' && MONSTER_TYPES[m.key],
+  );
+  const available = (i: number): boolean => {
+    const [x, z] = cellCenter(i);
+    return !occupied.has(i) && !tallAt(i) && Math.hypot(x - player.x, z - player.z) > 2;
+  };
+  const dry = vaultArea(it, 5).filter(available);
+  const keys = new Set(pool.sort((a, b) => (b.maxHp ?? 0) - (a.maxHp ?? 0)).map((m) => m.key));
+  keys.add('O');
+  for (const key of keys) {
+    // 宝と壁を隔てた袋小路には置かない。半径5マスに対して回り込みは10歩まで。
+    const distance = walkSteps({ ty: lookup(MONSTER_TYPES, key) }, [it.i], 10);
+    const cells = dry.filter((i) => nth(distance, i) > 0);
+    // 水辺や茸に囲まれた蔵では、8歩までの浅瀬とその岸も探す。
+    if (key === 'O' && !cells.length)
+      for (const [i, steps] of distance.entries())
+        if (steps > 0 && steps <= 8 && (!l.liquid[i] || l.liquid[i] === LQ_WATER) && available(i)) cells.push(i);
+    if (cells.length) return { key, cells };
+  }
+  return;
+}
 
 /** 宝物庫の褒美を取った時：番人が目を覚ます（ev が 'guard'）か、天井が崩れ始める（落石。それ以外） */
 export function vaultSprung(it: Item): void {
@@ -33,19 +62,13 @@ export function vaultSprung(it: Item): void {
         ? nth(currentLevel().rooms, ri)
         : { cells: vaultArea(it, 4) };
   if (it.ev === 'guard') {
-    const pool = currentLocation.monsters.filter(
-      (m) => !m.dead && !m.ty.critter && !m.ty.peaceful && !m.ty.boss && m.key !== 'lord' && MONSTER_TYPES[m.key],
-    );
-    const key = pool.length
-      ? nth(
-          pool.sort((a, b) => (b.maxHp || 0) - (a.maxHp || 0)),
-          0,
-        ).key
-      : 'O';
-    const cells = vaultArea(it, 5).filter((c) => {
-      const [x, z] = cellCenter(c);
-      return Math.hypot(x - player.x, z - player.z) > 2.0;
-    });
+    const posts = guardPosts(it);
+    if (!posts) {
+      msg(say('石像の目から光が消えた。'));
+      return;
+    }
+    const { key, cells } = posts;
+    const single = cells.length === 1;
     const r = keyedRand('vault', levelSeed(), it.i); // where the guardians stand: its own random, not the look random (visualRandom)
     for (let k = 0; k < 2 && cells.length; k++) {
       const c = nth(cells.splice(Math.floor(r() * cells.length), 1), 0);
@@ -75,7 +98,11 @@ export function vaultSprung(it: Item): void {
       }
     }
     sRumble(0.4, 1.2);
-    msg(say('<b style="color:#ffb0a0">!</b>石像の目に光が灯った。宝の番人たちが、目を覚ます。'));
+    msg(
+      single
+        ? say('<b style="color:#ffb0a0">!</b>石像の目に光が灯った。宝の番人が目を覚ます。')
+        : say('<b style="color:#ffb0a0">!</b>石像の目に光が灯った。宝の番人たちが、目を覚ます。'),
+    );
   } else if (room.cells.length) {
     fight.rockfall = { t: 0, dur: 9, cells: room.cells.filter((c) => currentLevel().tile[c] === TILE_FLOOR), rocks: [], next: 0.2 };
     sRumble(0.5, 2.0);
