@@ -2,6 +2,7 @@ import { trades, workshops } from './workshops.ts';
 import { lights } from './lanterns.ts';
 import { lookup, must, nth } from './array.ts';
 import { css } from './color.ts';
+import { knownAisle, type Dais } from './dais.ts';
 import { MINIMAP_CELL_HEIGHT, MINIMAP_CELL_WIDTH, MINIMAP_COLUMNS, MINIMAP_ROWS, MINIMAP_PADDING, tone } from './hud.ts';
 import { LANTERN } from './light.ts';
 import { cellLight } from './lightmap.ts';
@@ -86,6 +87,37 @@ export const BARS: Readonly<Record<string, readonly (readonly [number, number, n
     [-3.35, 0.65, 6.7, 1.5],
   ],
 };
+// 光の跡はマスの境で進行方向を示す。炎や足場の字を塗りつぶさず、敵などは後から重ねる。
+function markAisle(context: CanvasRenderingContext2D, dais: Dais, ox: number, oy: number) {
+  const { arrows, crown } = knownAisle(dais, currentLocation.explored);
+  if (!arrows.length && crown < 0) return;
+  const onMap = (i: number) =>
+    i >= 0 &&
+    i % MAP_WIDTH >= ox &&
+    i % MAP_WIDTH < ox + MINIMAP_COLUMNS &&
+    Math.floor(i / MAP_WIDTH) >= oy &&
+    Math.floor(i / MAP_WIDTH) < oy + MINIMAP_ROWS;
+  const x = (i: number) => MINIMAP_PADDING + ((i % MAP_WIDTH) - ox + 0.5) * MINIMAP_CELL_WIDTH,
+    y = (i: number) => MINIMAP_PADDING + (Math.floor(i / MAP_WIDTH) - oy + 0.5) * MINIMAP_CELL_HEIGHT;
+  context.fillStyle = '#ffcb76';
+  for (const [a, b] of arrows) {
+    if (!onMap(a) || !onMap(b)) continue;
+    const dx = Math.sign(x(b) - x(a)),
+      dy = Math.sign(y(b) - y(a));
+    const u = Math.floor((x(a) + x(b)) / 2) - 1,
+      v = Math.floor((y(a) + y(b)) / 2) - 1;
+    context.fillRect(u + dx, v + dy, 2, 2);
+    for (const side of [-1, 1]) context.fillRect(u - dx + dy * 2 * side, v - dy + dx * 2 * side, 2, 2);
+  }
+  if (!onMap(crown)) return;
+  const cx = x(crown),
+    cy = y(crown);
+  context.fillStyle = '#fff1bd';
+  context.fillRect(cx - 4, cy + 2, 8, 2);
+  context.fillRect(cx - 1, cy - 4, 2, 6);
+  for (const u of [-4, 2]) context.fillRect(cx + u, cy - 2, 2, 4);
+}
+
 /** ミニマップを描く（プレイヤーを真ん中に、マップの端では寄せる） */
 export function drawMap(): void {
   const context = must(ui.minimapContext, 'ミニマップの描き手'),
@@ -322,6 +354,7 @@ export function drawMap(): void {
       if (bars) for (const [bx, by, bw, bh] of bars) context.fillRect(mx + bx, my + by, bw, bh);
       else context.fillText(ch, mx, my);
     }
+  if (level.dais) markAisle(context, level.dais, ox, oy);
   context.shadowBlur = 8;
   if (level.lanterns)
     for (const { i, light } of level.lanterns.stands) {

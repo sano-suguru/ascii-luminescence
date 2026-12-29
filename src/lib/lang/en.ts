@@ -1810,6 +1810,7 @@ export const EN: Readonly<Record<string, string>> = {
   '{0}{1}の影が、ほどけていく': 'The shadow of {0} {1} comes undone',
   光は戻った: 'The light has returned',
   'さらに深い闇には、タイトルの［試練］をつけて挑める。': 'For a deeper dark, take on a Trial from the title screen.',
+  '三つの光が手を離れた。足元の光の跡をたどり、王座へ。': 'The three lights leave your hands. Follow their trail to the throne.',
   '三つの光が手を離れ、闇の奥へ飛んでいった。': 'The three lights leave your hands and fly off into the dark.',
   闇の底: 'The bottom of the dark',
   '{0}{1}の影': 'The Shadow of {0} {1}',

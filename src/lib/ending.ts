@@ -1,4 +1,5 @@
 // 演出中に閉じても報酬を失わないように、勝利の確定と演出の終了を分ける。
+import { aisleLights } from './aisle-lights.ts';
 import { must, nth, lookup } from './array.ts';
 import { sChime, sHeal } from './audio.ts';
 import { lightWings, UNFURL, shadowKingScale } from './bodies/lastking.ts';
@@ -124,10 +125,35 @@ export function drawEnding(t: number): void {
     light(k, j, clamp((w.t - 0.3 - j * 0.2) / 1.3, 0, 1), w.x, w.z, 1.3, Math.min(top - 2, up * 0.7), t, 1);
   });
 }
+// 三つの光が飛び去った後も、橋の低い位置を同じ文字が伝う。角の先の王や敵は探さない。
+function drawAisle(t: number, seat: number, power: number): void {
+  const road = currentLevel().dais;
+  if (!road || !(power > 0)) return;
+  const [sx, sz] = cellCenter(seat);
+  power *= clamp((Math.hypot(sx - player.x, sz - player.z) - 6) / 5, 0, 1);
+  if (!power) return;
+  aisleLights(road.path, t, (x, y, z, j, tail, fade) => {
+    const cell = Math.floor(z / CELL) * MAP_WIDTH + Math.floor(x / CELL);
+    if (currentLocation.visibleCellStamps[cell] !== currentLocation.fovStamp) return;
+    const d = Math.hypot(x - player.x, z - player.z);
+    if (d < 1.75 || d > 26) return;
+    const light = lookup(LEGEND_KINDS, nth(LEGEND_ORDER, j)),
+      a = fade * power * clamp(Math.min((d - 1.75) / 3.2, (26 - d) / 6), 0, 1) * (tail ? 1.26 - tail * 0.31 : 1.69),
+      size = (tail ? 0.18 : 0.45) * clamp(d / 9, 0.59, 1.8);
+    addDynamicGlyph(x, y, z, glyphIndex(tail ? '.' : light.ch), size, a * nth(light.col, 0), a * nth(light.col, 1), a * nth(light.col, 2));
+  });
+}
+
 /** 王の影が立ち上がる前：三つの光が手を離れて影の立つ所へ飛び、輪を縮めながら闇に飲まれていく（目を、立ち上がる所へ導く） */
 export function drawRise(t: number): void {
   const st = currentLocation.finalEncounter;
-  if (!st || st.boss || !(st.bossT > 0) || st.bossT > LIGHTS_GO || !ui.started) return;
+  if (!st || !ui.started || adventure.won || st.boss?.dead) return;
+  if (st.boss) {
+    drawAisle(t, st.c0, 1);
+    return;
+  }
+  if (!(st.bossT > 0) || st.bossT > LIGHTS_GO) return;
+  drawAisle(t, st.c0, clamp((LIGHTS_GO - st.bossT - 0.7) / 1.3, 0, 1));
   const [x, z] = cellCenter(st.c0),
     u = LIGHTS_GO - st.bossT,
     gone = clamp((u - 2.7) / 1, 0, 1);

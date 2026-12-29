@@ -24,6 +24,17 @@ export interface Dais {
   built: number[];
 }
 
+/** 探索済みの床同士だけを、橋に沿ってつなぐ。冠は王座の場所を示す。戦う相手の座標は使わない。 */
+export function knownAisle(dais: Dais, explored: Uint8Array) {
+  const arrows: [number, number][] = [];
+  for (let k = 1; k < dais.path.length; k++) {
+    const prev = nth(dais.path, k - 1),
+      next = nth(dais.path, k);
+    if (explored[prev] && explored[next]) arrows.push([prev, next]);
+  }
+  return { arrows, crown: explored[dais.center] ? dais.center : -1 };
+}
+
 // 王冠が目に入る向きから探す。視線だけが通って足元のない斜めの角は、体の幅で落とす。
 function approachYaw(g: Floor, path: number[], avoid: ReadonlySet<number>) {
   const start = nth(path, 0);

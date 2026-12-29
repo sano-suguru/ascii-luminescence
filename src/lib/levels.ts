@@ -381,7 +381,11 @@ export function updateFinal(dt: number): void {
     currentLocation.finalEncounter.bossT -= dt;
     if (was > LIGHTS_GO && currentLocation.finalEncounter.bossT <= LIGHTS_GO) {
       sHeal(player.x, player.z);
-      msg(say('<b style="color:#ffd98a">*</b>三つの光が手を離れ、闇の奥へ飛んでいった。'));
+      msg(
+        currentLevel().dais
+          ? say('<b style="color:#ffd98a">*</b>三つの光が手を離れた。足元の光の跡をたどり、王座へ。')
+          : say('<b style="color:#ffd98a">*</b>三つの光が手を離れ、闇の奥へ飛んでいった。'),
+      );
     }
     if (currentLocation.finalEncounter.bossT <= 0) spawnFinalBoss();
   }

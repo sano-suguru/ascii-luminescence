@@ -859,6 +859,17 @@ export function installBrain(opt) {
       add(li, 'レバー', 6, true);
     }
     if (cand.length) return cand.reduce((a, b) => (b.s < a.s ? b : a));
+    if (e.aisle) {
+      // 地図の冠を目指す。まだ見ていなければ、既知の矢印の先端のうち一番近い所へ。
+      // 行けない場所や今いるマスは飛ばす。光の跡の切れ目ではふつうの探索に戻る。
+      const { crown, arrows } = e.aisle;
+      const leads = (i) => ok(i) && cost(i) > 0 && cost(i) < 1e8;
+      if (leads(crown)) return { i: crown, j: crown, why: '王座' };
+      const from = new Set(arrows.map(([a]) => a));
+      let end = -1;
+      for (const [, b] of arrows) if (!from.has(b) && leads(b) && (end < 0 || cost(b) < cost(end))) end = b;
+      if (end >= 0) return { i: end, j: end, why: '光の跡' };
+    }
     const spent = now() - place.in;
     // 体力が少ない時は、見つけた泉へ（近くに無ければ、そのまま）
     // 見て回る：近い、まだ見ていない所の境
@@ -934,6 +945,8 @@ export function installBrain(opt) {
       ban.set(goal.i, now() + 60);
       goal = null;
     }
+    // 歩くうちに道の続きが見えたら、前の矢印の先で立ち止まらない。
+    if (goal?.why === '光の跡' && e.aisle?.arrows.some(([a]) => a === goal.i)) goal = null;
     if (goal && goal.why === '見て回る' && !frontier(goal.i)) goal = null;
     if (goal && ['祭壇', '拾う', '泉', '伝説の物'].includes(goal.why) && !e.items.some((o) => o.i === goal.i)) goal = null;
     if (!goal) {

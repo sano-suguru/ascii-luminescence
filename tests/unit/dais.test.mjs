@@ -4,8 +4,9 @@ import { generate, levelSeed, setupFinal } from '../../src/lib/levels.ts';
 import { placeRunesForLevel } from '../../src/lib/altars.ts';
 import { lanternSites } from '../../src/lib/lanterns.ts';
 import { throneCell } from '../../src/lib/landmarks.ts';
+import { aisleLights } from '../../src/lib/aisle-lights.ts';
 import { distances, unsafeFloor } from '../../src/lib/routes.ts';
-import { MAP_WIDTH as W, TILE_FLOOR, FINAL_DEPTH } from '../../src/lib/world.ts';
+import { MAP_WIDTH as W, TILE_FLOOR, FINAL_DEPTH, CURRENT_LAYOUT } from '../../src/lib/world.ts';
 
 function arrive(seed, layout, depth = FINAL_DEPTH) {
   adventure.runSeed = seed;
@@ -74,4 +75,41 @@ it('古い旅の王座は元の場所に保つ。深淵の手前には現れな�
     expect(throneCell(old)).toBe(old.start);
   }
   expect(arrive(12227, 4, FINAL_DEPTH - 1).dais).toBeUndefined();
+});
+
+// 三つの灯は戦闘中も足元を通り、見通せない王自身を指すことはない。
+it.each([6, 202, 1426384483, 3374441622])('曲がり角で光が足場を外れず、途切れずに流れる　%i', (seed) => {
+  const l = arrive(seed, CURRENT_LAYOUT);
+  const { path } = l.dais;
+  const tiles = new Set(path);
+  const found = [new Set(), new Set(), new Set()];
+  let last = new Map(),
+    peak = 0,
+    high = 0,
+    off = 0,
+    jumps = 0;
+  for (let f = 0; f <= 135; f++) {
+    const now = new Map();
+    let count = 0;
+    aisleLights(path, f / 30, (x, y, z, j, tail, fade) => {
+      const i = Math.floor(x / 2) + W * Math.floor(z / 2);
+      if (!tiles.has(i) || l.tile[i] !== TILE_FLOOR || !(fade >= 0 && fade <= 1)) off++;
+      high = Math.max(high, y);
+      if (!tail) {
+        found[j].add(i);
+        const key = j + ':' + Math.round((path.indexOf(i) - (f / 30) * 1.7 + j * 0.69) / 7);
+        const prior = last.get(key);
+        if (prior && Math.hypot(x - prior.x, z - prior.z) > 0.25) jumps++;
+        now.set(key, { x, z });
+      }
+      count++;
+    });
+    last = now;
+    peak = Math.max(peak, count);
+  }
+  expect(off).toBe(0);
+  expect(jumps).toBe(0);
+  expect(high).toBeLessThan(0.7);
+  expect(peak).toBeLessThanOrEqual(72);
+  for (const seen of found) expect(path.slice(1, -2).every((i) => seen.has(i))).toBe(true);
 });
