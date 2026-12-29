@@ -15,7 +15,7 @@ import { jp, lang, say, sayTitle } from './lang.ts';
 import { descentSealed, getLegend, legendAll } from './legend.ts';
 import { computeVis } from './light.ts';
 import { msg } from './log.ts';
-import { visualRandom, pickVisual, keyedRand, roll } from './random.ts';
+import { visualRandom, pickVisual, keyedRand } from './random.ts';
 import { took } from './took.ts';
 import { rollTraits } from './runes.ts';
 import {
@@ -943,8 +943,11 @@ export function newLevel(seedOverride?: number): void {
   checkEvents(true);
   if (player.fall) {
     player.fall = false;
+    // 着地音までの描画で傷が変わらないよう、ここで決める。再開や転移で離れた階の傷も持ち越さない。
+    const landing = currentLevel(),
+      damage = 2 + Math.floor(keyedRand('fall', levelSeed())() * 3);
     setTimeout(() => {
-      hurtPlayer(roll(2, 4), '落下の衝撃');
+      if (currentLocation.level === landing) hurtPlayer(damage, '落下の衝撃');
     }, 300);
   }
   if (currentLevel().stratum !== currentLocation.lastStratum) {
