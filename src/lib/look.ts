@@ -20,7 +20,7 @@ import {
   currentLevel,
   type HereEmber,
   type HereNote,
-  type Monster,
+  type Mob,
   adventure,
   blaze,
   clock,
@@ -65,7 +65,7 @@ import {
 /** 見ている物（k が種類。壁などはマス i、壁は手前のマス prev も） */
 type Hit = (
   | { k: 'ph' | 'web' | 'gate' | 'lever' | 'gas' }
-  | { k: 'm'; m: Monster }
+  | { k: 'm'; m: Mob }
   | { k: 'f'; f: Fixture }
   | { k: 'd' | 'dg'; d: Door }
   | { k: 'trap'; tr: Trap }
@@ -105,10 +105,50 @@ function stairDescription(): string | null {
   return st.kind === 'special' ? lookup(SPECIAL_OMEN, st.key).look : lookup(STRATUM_OMEN, st.key).look;
 }
 
+// 視界の計算は 0.1 秒おき。攻撃や足音、扉の動きはその間にも起きる。
+// 新しい説明は次に視線を確かめてから出す。ここでは見えていた内容を消すだけにする。
+export function expireLook(): void {
+  const m = ui.aimMon;
+  if (m && (!subjectInView(m) || m.hidden)) ui.aimMon = null;
+  if (!ui.lookChanged?.()) return;
+  if (ui.lookHTML && ui.lookHTML !== ui.lookPend) return; // 同じ欄に転移の進み具合が出ている
+  const aimed = ui.aimMon;
+  clearLook();
+  ui.aimMon = aimed; // まだ正面にいる敵の光は保つ
+}
+
+function subjectInView(m: Mob): boolean {
+  return !!m.visible && !m.dead && !m.drawHide && m.down === undefined;
+}
+
+function shownHP(m: Mob): number | null {
+  if (m.hidden || m.ty.critter || !((m.hp ?? NaN) < (m.maxHp ?? NaN))) return null;
+  return Math.max(0, Math.ceil(m.hp ?? 0));
+}
+
+function mood(m: Mob, hp: number | null) {
+  if (m.hidden) return 'scroll';
+  if (m.ty.critter) return (m.flee ?? 0) > 0 ? 'flee' : 'quiet';
+  if (hp === null && m.ty.beast) return m.sleep ? 'sleep' : 'watch';
+  if (hp === null && m.ty.peaceful) return 'peaceful';
+  if (m.sleep) return 'sleep';
+  if (m.noticed) return 'alert';
+  return hp === null && (m.aware ?? 0) > 0.35 ? 'wary' : 'quiet';
+}
+
+function watchMonster(m: Mob) {
+  const { ty, maxHp } = m,
+    hp = shownHP(m),
+    state = mood(m, hp);
+  return () => !subjectInView(m) || m.ty !== ty || hp !== shownHP(m) || (hp !== null && m.maxHp !== maxHp) || state !== mood(m, hp);
+}
+const shut = (d: Door) => !d.gone && d.o < 0.05;
+
 /** 見た時の説明：見ている物を調べ、0.5秒見続けたら説明を出す（探索が始まる前と、階を移る途中は消す） */
 export function look(): void {
   if (!ui.started || currentLocation.transition) return clearLook();
   ui.aimMon = null;
+  ui.lookChanged = null;
   const cp = Math.cos(player.pitch),
     dx = -Math.sin(player.yaw) * cp,
     dy = Math.sin(player.pitch),
@@ -298,7 +338,14 @@ export function look(): void {
   let h = '';
   if (best) {
     const i = best.i;
-    if (best.k === 'm' && !best.m.hidden) ui.aimMon = best.m;
+    if (best.k === 'm') {
+      if (!best.m.hidden) ui.aimMon = best.m;
+      ui.lookChanged = watchMonster(best.m);
+    }
+    if (best.k === 'd') {
+      const door = best.d;
+      ui.lookChanged = () => !shut(door);
+    }
     switch (best.k) {
       case 'shop': {
         const t = trades[best.trade];
@@ -444,38 +491,37 @@ export function look(): void {
         h = lookLine('?', [0.7, 0.8, 1.0], say('空気の揺らぎ'), say('人の形をした何かが、見えないままそこにいる'));
         break;
       case 'm': {
-        const m = best.m;
-        if (m.hidden) {
+        const m = best.m,
+          hp = shownHP(m),
+          state = mood(m, hp);
+        if (state === 'scroll') {
           h = lookLine('?', [1.0, 0.82, 0.42], say('浮遊する巻物'), say('ゆっくりと宙に浮かんでいる……よく見ると、わずかに震えている'));
           break;
         }
         if (m.ty.critter) {
-          h = lookLine(m.ty.ch, m.ty.col, say`${m.ty.name}（${m.ty.ch}）`, (m.flee ?? NaN) > 0 ? say('驚いて逃げている') : m.ty.verb);
+          h = lookLine(m.ty.ch, m.ty.col, say`${m.ty.name}（${m.ty.ch}）`, state === 'flee' ? say('驚いて逃げている') : m.ty.verb);
           break;
         }
-        if ((m.hp ?? NaN) < (m.maxHp ?? NaN) && !m.ty.critter) {
-          const st2 = m.sleep ? say('眠っている') : m.noticed ? say('こちらに気づいている') : say('こちらに気づいていない');
-          h = lookLine(
-            m.ty.ch,
-            m.ty.col,
-            say`${m.ty.name}（${m.ty.ch}）`,
-            say`${st2}　体力 ${Math.max(0, Math.ceil(m.hp ?? NaN))}/${m.maxHp}`,
-          );
+        if (hp !== null) {
+          const st2 =
+            state === 'sleep' ? say('眠っている') : state === 'alert' ? say('こちらに気づいている') : say('こちらに気づいていない');
+          h = lookLine(m.ty.ch, m.ty.col, say`${m.ty.name}（${m.ty.ch}）`, say`${st2}　体力 ${hp}/${m.maxHp}`);
           break;
         }
         if (m.ty.beast) {
-          h = lookLine('X', m.ty.col, m.ty.name, m.sleep ? say`眠っている。${m.ty.lore}` : say`こちらを見ている。${m.ty.lore}`);
+          h = lookLine('X', m.ty.col, m.ty.name, state === 'sleep' ? say`眠っている。${m.ty.lore}` : say`こちらを見ている。${m.ty.lore}`);
           break;
         }
-        const st = m.ty.peaceful
-          ? say('穏やかにこちらを見ている')
-          : m.sleep
-            ? say('眠っている')
-            : m.noticed
-              ? say('こちらに気づいている')
-              : (m.aware ?? NaN) > 0.35
-                ? say('辺りを警戒している')
-                : say('こちらに気づいていない');
+        const st =
+          state === 'peaceful'
+            ? say('穏やかにこちらを見ている')
+            : state === 'sleep'
+              ? say('眠っている')
+              : state === 'alert'
+                ? say('こちらに気づいている')
+                : state === 'wary'
+                  ? say('辺りを警戒している')
+                  : say('こちらに気づいていない');
         h = lookLine(m.ty.ch, m.ty.col, say`${m.ty.name}（${m.ty.ch}）`, `${st}`);
         break;
       }
@@ -568,6 +614,7 @@ export function look(): void {
         break;
       }
       case 'd':
+        if (!shut(best.d)) break;
         h =
           currentLocation.realm?.key === 'lab' && libraryIndex(currentLevel()).doors.has(best.d)
             ? lookLine('+', [1, 0.77, 0.38], '本の印の扉', '近づけば開く。紙片は階段の近くに落ちている')
