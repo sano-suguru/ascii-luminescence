@@ -1307,6 +1307,8 @@ export interface LocationState {
   /** 最初の階を生成するまでは null。 */
   level: (Level & LevelExtra) | null;
   explored: Uint8Array;
+  /** 吊り橋の板に最初に足を置いた時刻。別の階から帰ってきても、地図と一緒に覚えている。 */
+  bridgeSteps: Map<number, number>;
   /** マスごとの覚えた色（マスの数×3） */
   mem: Float32Array;
   /** fovStamp と一致するマスだけが現在の視界に入っている。 */
@@ -1392,6 +1394,7 @@ export const currentLocation: LocationState = {
   showroomGen: false,
   level: null,
   explored: new Uint8Array(CELL_COUNT),
+  bridgeSteps: new Map(),
   mem: new Float32Array(CELL_COUNT * 3),
   visibleCellStamps: new Uint32Array(CELL_COUNT),
   fovStamp: 1,
@@ -1415,7 +1418,7 @@ export function currentLevel(): Level & LevelExtra {
 }
 
 /** 場所ごとに、見えた範囲とその時の色を覚えておく。 */
-export const explorationByPlace = new Map<string, { explored: Uint8Array; mem: Float32Array }>();
+export const explorationByPlace = new Map<string, Pick<LocationState, 'explored' | 'mem' | 'bridgeSteps'>>();
 
 export interface LegendItem {
   name: string;

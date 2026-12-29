@@ -686,7 +686,9 @@ export function look(): void {
         else if (blaze.burnt[must(i, 'マス i')] && !currentLevel().liquid[must(i, 'マス i')])
           h = lookLine(',', [0.6, 0.55, 0.55], say('灰'), say('燃え尽きた草の名残'));
         else if (currentLevel().bridge[must(i, 'マス i')] === 1)
-          h = lookLine('=', [0.75, 0.55, 0.35], say('吊り橋'), say('板の隙間から、足元の深淵が覗いている'));
+          h = currentLocation.bridgeSteps.has(must(i, 'マス i'))
+            ? lookLine('=', [0.4, 0.93, 1.0], say('吊り橋'), say('踏んだ板に文字の灯が残る。地図の三本線が来た道だ'))
+            : lookLine('=', [0.75, 0.55, 0.35], say('吊り橋'), say('板の隙間から、足元の深淵が覗いている'));
         else if (currentLevel().bridge[must(i, 'マス i')] === 2)
           h = lookLine('=', [0.7, 0.7, 0.85], say('石橋'), say('深い水の上に架けられた、古い石の道'));
         else if (lq === LQ_DEEP)

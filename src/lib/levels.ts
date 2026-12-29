@@ -144,7 +144,11 @@ const memKey = (): string => (currentLocation.branch ? `${placeKey()}:${currentL
  */
 export function advance(go?: string): void {
   if (currentLocation.level && currentLocation.explored)
-    explorationByPlace.set(memKey(), { explored: currentLocation.explored.slice(), mem: currentLocation.mem.slice() });
+    explorationByPlace.set(memKey(), {
+      explored: currentLocation.explored.slice(),
+      mem: currentLocation.mem.slice(),
+      bridgeSteps: new Map(currentLocation.bridgeSteps),
+    });
   stashExtra();
   currentLocation.arrive = null;
   if (go === 'up') {
@@ -869,6 +873,7 @@ export function newLevel(seedOverride?: number): void {
   currentLocation.fovStamp = 1;
   {
     const pm = explorationByPlace.get(memKey());
+    currentLocation.bridgeSteps = new Map(pm?.bridgeSteps);
     if (pm) {
       currentLocation.explored.set(pm.explored);
       currentLocation.mem.set(pm.mem);

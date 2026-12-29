@@ -75,6 +75,11 @@ export const BARS: Readonly<Record<string, readonly (readonly [number, number, n
     [-2.45, -5.45, 1.65, 3.5],
     [0.8, -5.45, 1.65, 3.5],
   ],
+  三: [
+    [-3.35, -3.7, 6.7, 1.5],
+    [-3.35, -0.8, 6.7, 1.5],
+    [-3.35, 2.1, 6.7, 1.5],
+  ],
   '=': [
     [-3.35, -2.25, 6.7, 1.5],
     [-3.35, 0.65, 6.7, 1.5],
@@ -159,6 +164,11 @@ export function drawMap(): void {
         b0 = (xc[0] ?? NaN) * 1.2;
         b1 = (xc[1] ?? NaN) * 1.2;
         b2 = (xc[2] ?? NaN) * 1.2;
+      } else if (level.bridge[i] === 1 && currentLocation.bridgeSteps.has(i)) {
+        ch = '三';
+        b0 = 0.68;
+        b1 = 1.68;
+        b2 = 1.94;
       } else if (level.bridge[i]) {
         ch = '=';
         b0 = 0.85;

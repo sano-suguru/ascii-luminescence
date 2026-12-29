@@ -98,7 +98,16 @@ function footsteps(pci: number, walking: boolean, moved: number, run: boolean): 
   player.step -= stride;
   player.stepR = !player.stepR;
   const sf = currentLevel().surface[pci],
-    kind = sf === SF_ICE ? 'ice' : sf === SF_MUD ? 'mud' : sf === SF_GRASS || sf === SF_FOLIAGE || sf === SF_FUNGFOR ? 'grass' : 'stone';
+    kind =
+      currentLevel().bridge[pci] === 1
+        ? 'plank'
+        : sf === SF_ICE
+          ? 'ice'
+          : sf === SF_MUD
+            ? 'mud'
+            : sf === SF_GRASS || sf === SF_FOLIAGE || sf === SF_FUNGFOR
+              ? 'grass'
+              : 'stone';
   sStep(kind, player.stepR, stealth.sneak ? 0.06 : run ? 0.16 : 0.12);
 }
 /**
@@ -140,6 +149,8 @@ export function updatePlayer(dt: number): void {
     if ((player.numbT ?? 0) > 0) player.numbT = (player.numbT ?? 0) - dt;
     if (pci !== player.lastCell) {
       player.lastCell = pci;
+      if (currentLevel().bridge[pci] === 1 && !currentLocation.bridgeSteps.has(pci))
+        currentLocation.bridgeSteps.set(pci, clock.gameTimeSeconds);
       brimFlare(pci);
       if (tallAt(pci)) {
         if (!ui.tallMsg) {
