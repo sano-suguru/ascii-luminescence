@@ -33,6 +33,7 @@ import { KRAKEN, KRAKEN_SINK, KRAKEN_WATER, dragonSleepForm, krakenHead, tailSwi
 import { withBacking } from './backing.ts';
 import type { Body, Glyph } from './kit.ts';
 import { royalLight } from './royal-light.ts';
+import { nearInk } from './near-ink.ts';
 import { HIDDEN, RIM, gapeAt, lastPose, mawGlow, poseAt, stained, toward } from './lastking.ts';
 import { beastSleep } from './lords.ts';
 
@@ -835,14 +836,20 @@ export function drawMonster0(m: Mon, t: number): void {
         blue *= 1 - 0.44 * fire;
       }
     }
+    const accent = !!p.gl || p.part === 'sword' || p.part === 'maw' || p.part === 'blade';
     if (pose || m.key === 'lord' || ty.form === 'wraith') {
-      const accent = !!p.gl || p.part === 'sword' || p.part === 'maw' || p.part === 'blade';
       const power = royalLight(Math.max(red, green, blue), dp, accent);
       red *= power;
       green *= power;
       blue *= power;
     }
-    addDynamicGlyph(wx + jx + lurchX * lk, wy + jy, wz + jz + lurchZ * lk, g, p.s * sc * sb, red, green, blue, 0, 0);
+    let size = p.s * sc * sb;
+    if (close) {
+      const { x, y, z } = graphics.camera.position;
+      const ink = nearInk(size, (wx - x) ** 2 + (wy - y) ** 2 + (wz - z) ** 2, accent || p.part === 'eye');
+      size *= 1 - close * (1 - ink);
+    }
+    addDynamicGlyph(wx + jx + lurchX * lk, wy + jy, wz + jz + lurchZ * lk, g, size, red, green, blue, 0, 0);
   }
   if (!graphics.drawBodyOnly) drawMark(m, t, dp);
   // 霊剣：切っ先を上にした小さな剣（刃・鍔・柄・柄頭）。鍔は、剣が回る向きに張る
