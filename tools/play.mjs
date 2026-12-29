@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { playRecord, playVersion } from './play/record.mjs';
 import { ROOT, OUT, arg, newPage, openTest, withBrowser } from '../tests/lib.mjs';
 import { installBrain } from './play/brain.mjs';
+import { installSoundExpiry } from './play/sound-expiry.mjs';
 import { installPace, playScreen } from './play/pace.mjs';
 import { installTrace, shotFrames } from './play/trace.mjs';
 
@@ -74,7 +75,7 @@ async function play(browser, base, opt, repeat = false) {
   const errs = [],
     ctx = await browser.newContext({ locale, viewport }),
     pg = await newPage({ newPage: () => ctx.newPage() }, errs, { still: shots.length > 0 });
-  // 音は作らせない：テスト用モードでは音の時計が止まっていて、鳴り終わらない音が溜まり、長い周でメモリが足りなくなる（遊びの中身は変わらない）
+  // 速く測る周では音も省く。--draw の時だけ音を作り、仮想時計で鳴り終えた音を片付ける。
   if (!draw)
     await ctx.addInitScript(() => {
       window.AudioContext = undefined;
@@ -83,6 +84,7 @@ async function play(browser, base, opt, repeat = false) {
   try {
     const L = opt.lord ? LORDS[opt.lord] : null;
     await openTest(pg, base, `seed=${opt.seed}${L ? `&${L.q}&to=lord` : ''}`);
+    if (draw) await pg.evaluate(installSoundExpiry);
     await pg.evaluate(
       ({ opt, skip, L }) => {
         window.__test.unlockAll(!opt.fresh && opt.skill === 'expert');
