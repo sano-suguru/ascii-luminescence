@@ -1066,7 +1066,12 @@ export function installBrain(opt) {
         }
       if (foes.length && e.hands) {
         goal = path = null;
-        if (now() - fightT > 3) killT = now();
+        // 主は戦いを離れても覚えている。再会前の移動や見送りの時間を、
+        // 当てられなかった時間に足すと、戻るたびに一発も撃たずにまた離れてしまう。
+        if (now() - fightT > 3) {
+          killT = now();
+          hitT = now();
+        }
         fightT = now();
         fight(foes);
       } else {
