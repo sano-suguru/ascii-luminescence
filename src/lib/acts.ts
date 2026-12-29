@@ -18,7 +18,7 @@ import { look, pickVisual, visualRandom, roll } from './random.ts';
 import { clamp } from './rng.ts';
 import { sEnv } from './sound.ts';
 import { currentLevel, type Mob, soundState, adventure, blaze, clock, fight, currentLocation, player, vfx } from './state.ts';
-import { CELL, LQ_DEEP, LQ_WATER, MAP_WIDTH, CELL_COUNT, TILE_FLOOR, cellCenter } from './world.ts';
+import { CELL, LQ_DEEP, LQ_WATER, MAP_WIDTH, MAP_HEIGHT, CELL_COUNT, TILE_FLOOR, cellCenter } from './world.ts';
 
 /** 当たる所1つ（元の点と向き、放つまでの残りの秒 left。負の delay は、まだ出ていない） */
 export interface Zone {
@@ -82,12 +82,11 @@ function behind(m: Mob): [number, number] | null {
   }
   return null;
 }
-/** プレイヤーが水に入っているか（橋の上は除く） */
-const playerWet = (): boolean => {
-  const i = Math.floor(player.z / CELL) * MAP_WIDTH + Math.floor(player.x / CELL),
-    lq = currentLevel().liquid[i];
+const wetAt = (i: number): boolean => {
+  const lq = currentLevel().liquid[i];
   return !currentLevel().bridge[i] && (lq === LQ_WATER || lq === LQ_DEEP);
 };
+const playerWet = (): boolean => wetAt(Math.floor(player.z / CELL) * MAP_WIDTH + Math.floor(player.x / CELL));
 /** 照準の両脇の合図にも、技そのものと同じ境界・水深・遮蔽の判定を使う。 */
 export const insideZone = (mv: Move, zn: Zone): boolean =>
   !!mv.shape &&
@@ -538,6 +537,29 @@ export function drawActs(t: number): void {
           const c = k * clamp((Math.hypot(x - ex, z - ez) + 0.5) / 3, 0.3, 1);
           addDynamicGlyph(x, y, z, glyphIndex(g), sz, nth(a.mv.col, 0) * c, nth(a.mv.col, 1) * c, nth(a.mv.col, 2) * c);
         };
+      if (s.t === 'wet') {
+        // 大きな円を描くと岸まで危険に見え、内側にいると画面外になる。
+        // 波の届く水面だけに字を残し、放つ時に外縁に着くように波頭を送る。
+        const x0 = Math.max(0, Math.floor((zn.x - s.r) / CELL)),
+          x1 = Math.min(MAP_WIDTH - 1, Math.floor((zn.x + s.r) / CELL)),
+          z0 = Math.max(0, Math.floor((zn.z - s.r) / CELL)),
+          z1 = Math.min(MAP_HEIGHT - 1, Math.floor((zn.z + s.r) / CELL));
+        for (let z = z0; z <= z1; z++) {
+          for (let x = x0; x <= x1; x++) {
+            const i = z * MAP_WIDTH + x;
+            if (!wetAt(i) || currentLevel().tile[i] !== TILE_FLOOR) continue;
+            const [cx, cz] = cellCenter(i),
+              dx = cx - zn.x,
+              dz = cz - zn.z,
+              d = Math.hypot(dx, dz);
+            if (d >= s.r || !losClear(zn.x, 1, zn.z, cx, 1, cz)) continue;
+            const crest = Math.max(0, 1 - Math.abs(d - s.r * f) / CELL);
+            put(dx, dz, b * (0.72 + 0.42 * crest), hot ? '*' : a.mv.ch, 0.55, 0.18 + 0.44 * crest);
+            put(dx, dz, b * 0.7, a.mv.ch, 0.39, 0.04 + 0.24 * crest);
+          }
+        }
+        continue;
+      }
       for (const [dx, dz] of outline(s, zn.yaw, 0.42)) put(dx, dz, b, a.mv.ch, thin ? 0.44 : 0.3);
       // 足元の小さい円は、敵を見上げていると画面の外になるので、中にいる間は、縁の字を目の高さの近くにも立てる
       if (s.t === 'disc' && s.r < 2.6 && !hot && Math.hypot(zn.x - player.x, zn.z - player.z) < s.r)
@@ -547,13 +569,11 @@ export function drawActs(t: number): void {
         inner =
           s.t === 'disc'
             ? outline({ t: 'disc', r: s.r * g }, zn.yaw, 0.5)
-            : s.t === 'wet'
-              ? outline({ t: 'disc', r: s.r * g }, zn.yaw, 0.7)
-              : s.t === 'ring'
-                ? outline({ t: 'disc', r: s.r0 + (s.r1 - s.r0) * g }, zn.yaw, 0.6)
-                : s.t === 'cone'
-                  ? outline({ t: 'cone', r: s.r * g, a: s.a }, zn.yaw, 0.5)
-                  : outline({ t: 'line', l: s.l * g, w: s.w * 0.45 }, zn.yaw, 0.6);
+            : s.t === 'ring'
+              ? outline({ t: 'disc', r: s.r0 + (s.r1 - s.r0) * g }, zn.yaw, 0.6)
+              : s.t === 'cone'
+                ? outline({ t: 'cone', r: s.r * g, a: s.a }, zn.yaw, 0.5)
+                : outline({ t: 'line', l: s.l * g, w: s.w * 0.45 }, zn.yaw, 0.6);
       for (const [dx, dz] of inner) put(dx, dz, b * 0.6, hot ? '*' : a.mv.ch, thin ? 0.28 : 0.18);
     }
   }

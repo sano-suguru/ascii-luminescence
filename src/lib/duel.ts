@@ -1,7 +1,8 @@
+import { insideZone } from './acts.ts';
 import { mobInView } from './cover.ts';
 import { sayTitle } from './lang.ts';
 import { clamp } from './rng.ts';
-import { currentLocation, graphics, type Mob } from './state.ts';
+import { currentLocation, graphics, type Mob, ui } from './state.ts';
 import { nextHit } from './tells.ts';
 
 // 頭が画面からはみ出しても、向き合っている間は名と次の技を読める。
@@ -20,7 +21,9 @@ export function lordInView(): Mob | undefined {
 export function duelText(m: Mob) {
   const act = m.act;
   const casting = act && act.phase !== 'rest';
-  const action = casting ? sayTitle(act.mv.name) : sayTitle(m.ty.name);
+  const ashore =
+    act?.phase === 'tell' && act.mv.shape?.t === 'wet' && act.zones.some((z) => z.delay <= 0 && z.left > 0 && insideZone(act.mv, z));
+  const action = sayTitle(ashore ? '大波　岸へ' : casting ? act.mv.name : m.ty.name);
   const left = nextHit(m);
   const pressure = casting ? clamp(1 - left / Math.max(0.05, act.mv.tell), 0, 1) : 0;
   return { action, pressure, casting: !!casting, rest: act?.phase === 'rest', ratio: clamp((m.hp ?? 0) / (m.maxHp || 1), 0, 1) };
@@ -35,16 +38,22 @@ export function drawDuel(m?: Mob, top = 0): void {
   const tag = document.getElementById('duel');
   if (!tag) return;
   if (!m) {
+    if (ui.lookEl?.hidden) ui.lookEl.hidden = false;
     if (tag.textContent) tag.textContent = '';
     tag.className = '';
     return;
   }
   const { action, pressure, casting, rest, ratio } = duelText(m);
   const style = casting ? 'tell' : rest ? 'rest' : '';
-  if (tag.className !== style) {
-    tag.className = style;
-    // 技が始まったら、登場時の大きな名前を退けて体と予兆に譲る。
-    if (casting) document.getElementById('stratum')?.classList.remove('show');
+  if (tag.className !== style) tag.className = style;
+  // 体を狙ったまま予兆を読めるようにする。別の敵や足元の説明には触れない。
+  // 転移中は同じ場所を進行表示に使うため、実際に出ているのが照準の説明かも見る。
+  const hide = casting && ui.aimMon === m && ui.lookHTML === ui.lookPend;
+  if (ui.lookEl && ui.lookEl.hidden !== hide) ui.lookEl.hidden = hide;
+  if (casting) {
+    // 先に技が始まり、主の姿に気づいてから大きな名前が出る場合もある。
+    const title = document.getElementById('stratum');
+    if (title?.classList.contains('show')) title.classList.remove('show');
   }
   if (tag.textContent !== action) tag.textContent = action;
   const set = (key: string, value: string) => {

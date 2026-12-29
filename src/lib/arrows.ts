@@ -164,11 +164,19 @@ export function drawArrows(): void {
     arrowCanvas().width = W;
     arrowCanvas().height = H;
   }
-  if (ui.arrowsDrawn) {
+  const wasDrawn = ui.arrowsDrawn;
+  if (wasDrawn) {
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, W, H);
     ui.arrowsDrawn = false;
   }
+  paintArrows(c, W, H);
+  // 空になったフレームの合成が遅れても、直前の階の方位が王の技名に重ならないようにする。
+  // 表示を戻す時に寸法を測り直さずに済むよう、レイアウトには残す。
+  if (wasDrawn !== ui.arrowsDrawn) arrowCanvas().style.visibility = ui.arrowsDrawn ? '' : 'hidden';
+}
+
+function paintArrows(c: CanvasRenderingContext2D, W: number, H: number): void {
   if (!ui.started || adventure.dead || isPaused() || ui.gallery) return drawDuel();
   const foes = threats();
   if (foes.length) {

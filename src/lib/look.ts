@@ -698,7 +698,7 @@ export function look(): void {
               : lookLine('~', [0.2, 0.35, 0.9], say('深い水'), say('暗い水底は見通せない。何かが潜んでいるかもしれない'));
         else if (lq === LQ_BOG) h = lookLine('~', [0.55, 0.6, 0.25], say('沼'), say('泥の泡がはじけ、ガスが立ち昇っている'));
         else if (lq === LQ_LAVA) h = lookLine('~', [1.0, 0.45, 0.12], say('溶岩'), say('灼熱の岩がゆっくりと流れ、空気が揺らいでいる'));
-        else if (lq === LQ_WATER) h = lookLine('~', [0.35, 0.68, 1.0], say('浅い水'), say('波紋が静かに揺れている'));
+        else if (lq === LQ_WATER) h = lookLine('~', [0.35, 0.68, 1.0], say('浅い水'), say('水に足を取られて歩みが鈍る'));
         else if (dc && dc.k && DECO_K[dc.k])
           h = lookLine(lookup(DECO_K, dc.k)[0], dc.col, lookup(DECO_K, dc.k)[1], lookup(DECO_K, dc.k)[2]);
         else if ((currentLevel().darkMul[must(i, 'マス i')] ?? NaN) < 0.4)
