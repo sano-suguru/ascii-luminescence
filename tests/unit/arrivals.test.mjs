@@ -29,6 +29,24 @@ function firstSteps(l) {
   return distances(l, l.start, closed);
 }
 
+it('支道と異界をどちらも踏まずに泉へ渡れる。以前の中断は同じ門と支道を復元する', () => {
+  const old = arrive(90586, 9, null, 10);
+  const spring = old.items.find((t) => t.kind === 'spring').i;
+  expect(old.bstairs.cell).toBe(1213);
+  expect(old.portal.cell).toBe(1143);
+  expect(firstSteps(old)[spring]).toBe(-1);
+
+  const l = arrive(90586, 9, null, 11);
+  expect(l.bstairs).toEqual(old.bstairs);
+  expect(l.portal.key).toBe(old.portal.key);
+  const d = firstSteps(l);
+  expect(l.items.find((t) => t.kind === 'spring').i).toBe(spring);
+  expect(d[spring]).toBeGreaterThan(0);
+  for (const exit of [l.bstairs.cell, l.portal.cell, l.stairs]) {
+    expect([-1, 1, -W, W].some((step) => d[exit + step] >= 0)).toBe(true);
+  }
+});
+
 it.each([
   [24506, 8, 'snake'],
   [24582, 9, 'snake'],
