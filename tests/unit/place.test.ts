@@ -118,6 +118,6 @@ describe('指紋', () => {
     ];
     expect.soft(counts).toEqual([300, 232, 21, 27, 158, 46, 52, 6, 4, 139, 33, 60]);
     caseOut('place-2', all);
-    expect([fnv(all), all.length]).toEqual(['5b6bdc80', 765726]);
+    expect([fnv(all), all.length]).toEqual(['b105e09a', 765725]);
   }, 60000);
 });

@@ -15,23 +15,10 @@ import { msg } from './log.ts';
 import { monsterName } from './names.ts';
 import { keyedRand, look, visualRandom, pickVisual, soundRandom, withVisualRand } from './random.ts';
 import { currentLevel, type Mob, adventure, blaze, clock, currentLocation, player, stealth, ui, vfx } from './state.ts';
+import { EEL_LEAP, eelAbove, eelLift } from './moves.ts';
+import { habitatFloor } from './routes.ts';
 import { trialOn } from './unlocks.ts';
-import {
-  CELL,
-  CARDINAL_DIRECTIONS,
-  LQ_BOG,
-  LQ_DEEP,
-  LQ_LAVA,
-  LQ_WATER,
-  MAP_WIDTH,
-  CELL_COUNT,
-  SF_LUMEN,
-  TILE_FLOOR,
-  blocksWalk,
-  cellCenter,
-  SF_BRIM,
-  TILE_WALL,
-} from './world.ts';
+import { CELL, CARDINAL_DIRECTIONS, MAP_WIDTH, CELL_COUNT, SF_LUMEN, TILE_FLOOR, cellCenter, SF_BRIM, TILE_WALL } from './world.ts';
 import { glyphIndex } from './glyphs.ts';
 import { brimFlare, ignite, splash, tallAt, trample, updateCritter } from './ground.ts';
 import { ceilAt } from './lightmap.ts';
@@ -182,27 +169,7 @@ export const canStep = (m: Stepper, i: number): boolean =>
   !(currentLevel().glyph && currentLevel().glyph[i] && !m.ty.critter) &&
   !(currentLevel().gate && must(currentLevel().gate, '鉄格子 gate').o < 0.7 && i === must(currentLevel().gate, '鉄格子 gate').cell) &&
   (m.home === undefined || currentLevel().roomOf[i] === m.home) &&
-  (m.ty.habitat === 'bog'
-    ? currentLevel().tile[i] === TILE_FLOOR && currentLevel().liquid[i] === LQ_BOG
-    : m.ty.habitat === 'deep'
-      ? currentLevel().tile[i] === TILE_FLOOR && currentLevel().liquid[i] === LQ_DEEP
-      : m.ty.habitat === 'amph'
-        ? currentLevel().tile[i] === TILE_FLOOR &&
-          !currentLevel().solid.has(i) &&
-          currentLevel().liquid[i] !== LQ_LAVA &&
-          currentLevel().liquid[i] !== LQ_BOG
-        : m.ty.habitat === 'lava'
-          ? currentLevel().tile[i] === TILE_FLOOR &&
-            !currentLevel().solid.has(i) &&
-            currentLevel().liquid[i] !== LQ_DEEP &&
-            currentLevel().liquid[i] !== LQ_WATER
-          : m.ty.aquatic
-            ? currentLevel().tile[i] === TILE_FLOOR && (currentLevel().liquid[i] === LQ_WATER || currentLevel().liquid[i] === LQ_DEEP)
-            : m.ty.form === 'eel'
-              ? currentLevel().tile[i] === TILE_FLOOR && currentLevel().liquid[i] === LQ_DEEP
-              : currentLevel().tile[i] === TILE_FLOOR &&
-                !blocksWalk(must(currentLevel().liquid[i], '液体')) &&
-                !currentLevel().solid.has(i));
+  habitatFloor(currentLevel(), m.ty, i);
 /**
  * 生き物 m が、マス starts のどれかから上下左右に（canStep のマスを）歩いて、各マスへ何歩で行けるか（行けないマスと limit 歩より先は -1）。
  * 始めのマスは 0 歩（歩けるかは見ない）。掃除機と修復機が、行ける仕事を選び、仕事の所への道を選ぶのに使う
@@ -521,13 +488,13 @@ export function summon(key: string, cell: number): Mob {
   return m;
 }
 /**
- * 視界の中にいても、体が描かれない生き物か（プレイヤーまでの距離 dp）：見えない種類（襲う時と傷を受けた時は、姿が現れる。m.showT まで）・水に潜ったうなぎ（顔を出して 0.08 を越えるまで）・
+ * 視界の中にいても、体が描かれない生き物か（プレイヤーまでの距離 dp）：見えない種類（襲う時と傷を受けた時は、姿が現れる。m.showT まで）・水に潜ったうなぎ（ひれも水の中）・
  * 沼に沈んだ生き物（浮かび上がって 0.25 を越えるまで）・3 より遠い茂みの中の生き物。updateMonster の m.visible と、
  * 目の慣れが、近くの生き物を明るさに数えるかに使う
  */
 export const bodyUnseen = (m: Mob, dp: number): boolean =>
   (!!m.ty.invisible && !(clock.gameTimeSeconds < (m.showT ?? 0))) ||
-  (m.ty.form === 'eel' && !(m.surf > 0.08)) ||
+  (m.ty.form === 'eel' && !eelAbove(m.surf)) ||
   (m.ty.habitat === 'bog' && !((m.rise || 0) > 0.25)) ||
   (tallAt(m.cz * MAP_WIDTH + m.cx) && dp > 3);
 /**
@@ -690,7 +657,7 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
         say`<b style="color:${css(ty.col)}">G</b><span style="color:${css(ty.col)}">ノーム</span>「${nth(L, Math.floor(visualRandom() * L.length))}」`,
       );
     }
-  } else if (ty.form !== 'eel' || m.surf > 0) {
+  } else if (ty.form !== 'eel' || eelAbove(m.surf)) {
     const sr = ui.started ? stealth.range * (m.sleep ? 0.5 : 1) : 0;
     if (inView && dp < sr) {
       const rate = (1 - dp / sr) * 2.2 + 0.35;
@@ -811,12 +778,15 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
       splash(m.x, m.z, c);
     }
     if (m.surf > 0) {
-      m.surf += dt / 2.6;
+      m.surf += dt / EEL_LEAP;
       if (m.surf >= 1) {
         m.surf = 0;
         splash(m.x, m.z, c);
       }
     }
+    // 照準と弾が狙う高さは y + 0.6。頭の中心（水面下 0.54）から、浮いた分だけ上げる。
+    m.y = -0.6 + Math.max(0, eelLift(m.surf) - 0.54);
+    m.visible = inView && !bodyUnseen(m, dp);
     m.acc += dt * (m.surf > 0 ? 0 : 3.5);
     while (m.acc >= 1) {
       m.acc--;

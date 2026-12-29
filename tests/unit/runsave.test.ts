@@ -77,7 +77,11 @@ describe('探索の途中の保存', () => {
   });
   it('以前の保存は、再開後にもう一度保存しても以前の地形のまま。新しい探索は新しい道を含む', () => {
     const current = snapRun();
-    expect(current.layout).toBe(11);
+    expect(current.layout).toBe(12);
+    const bridge = { ...current, layout: 11 as const };
+    expect(isRunSave(bridge)).toBe(true);
+    applyRun(bridge);
+    expect(snapRun()).toEqual(bridge);
     const well = { ...current, layout: 10 as const };
     expect(isRunSave(well)).toBe(true);
     applyRun(well);
@@ -110,7 +114,7 @@ describe('探索の途中の保存', () => {
     expect(isRunSave(refuge)).toBe(true);
     applyRun(refuge);
     expect(snapRun()).toEqual(refuge);
-    expect(isRunSave({ ...current, layout: 12 })).toBe(false);
+    expect(isRunSave({ ...current, layout: 13 })).toBe(false);
     const courts = { ...current, layout: 2 as const };
     expect(isRunSave(courts)).toBe(true);
     applyRun(courts);
@@ -131,7 +135,7 @@ describe('探索の途中の保存', () => {
       expect(snapRun()).toEqual(old);
     }
     applyRun(current);
-    expect(adventure.runState.layout).toBe(11);
+    expect(adventure.runState.layout).toBe(12);
     expect(snapRun()).toEqual(current);
   });
   it('作って、化かして、読んで、戻して、もう一度作ると、同じ形になる', () => {

@@ -110,6 +110,8 @@ describe('描かれない生き物（bodyUnseen。m.visible と目の慣れが�
       expect(bodyUnseen(at(MONSTER_TYPES['P']), 1)).toBe(true);
       expect(bodyUnseen(at(eel, { surf: 0.08 }), 1)).toBe(true);
       expect(bodyUnseen(at(eel, { surf: 0.0801 }), 1)).toBe(false);
+      expect(bodyUnseen(at(eel, { surf: 0.6599 }), 1)).toBe(false);
+      expect(bodyUnseen(at(eel, { surf: 0.66 }), 1)).toBe(true);
       expect(bodyUnseen(at(MONSTER_TYPES['B'], { rise: 0.25 }), 1)).toBe(true);
       expect(bodyUnseen(at(MONSTER_TYPES['B'], { rise: 0.2501 }), 1)).toBe(false);
       expect(bodyUnseen(at(MONSTER_TYPES['B']), 1)).toBe(true);

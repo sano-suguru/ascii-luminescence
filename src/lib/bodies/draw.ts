@@ -1,3 +1,4 @@
+import { eelLift } from '../moves.ts';
 import { screened } from '../cover.ts';
 import { lurchOf } from '../feel.ts';
 import { lookup, must, nth } from '../array.ts';
@@ -313,6 +314,7 @@ export function drawAilMarks(m: Mob, t: number): number {
 }
 /** 頭の上の印の、足もとからの高さ（クラーケンは外套の上・深みの主は 2.2・王の影は MARK_HEIGHTS・主と忘れられた獣は 1.9 に体の大きさを掛けた物・ほかは markHeight） */
 function markY(m: Mob): number {
+  if (m.ty.form === 'eel') return 0.88;
   const sc = m.ty.scale;
   return m.ty.habitat === 'deep'
     ? m.ty.form === 'kraken'
@@ -448,7 +450,8 @@ export function drawMonster0(m: Mon, t: number): void {
   const lit = cellLight(m.x, m.z),
     // 体に足すまわりの明かりは、強い所で頭打ちにする
     litK = (pose ? 0.066 : 0.12) * litScale(lit) * shade;
-  const eelArc = ty.form === 'eel' ? Math.sin(Math.PI * (m.surf ?? NaN)) : 0;
+  // 水面に達するまでの分。そこから先は当たり判定と一緒に m.y が上がる。
+  const eelArc = ty.form === 'eel' ? Math.min(0.54, eelLift(m.surf)) : 0;
   // 状態異常の体の色の強さ（燃える・毒は、点ごとに揺らす）
   const tChill = ailK(m, 'chill'),
     tPoison = ailK(m, 'poison'),
@@ -710,10 +713,7 @@ export function drawMonster0(m: Mon, t: number): void {
         break;
       }
     }
-    if (ty.form === 'eel') {
-      const seg = p.part === 'shead' ? 0 : p.piv;
-      ly += 1.3 * Math.max(0, Math.sin(Math.PI * clamp((m.surf ?? NaN) * 1.35 - seg * 0.03, 0, 1))) - 0.1 * seg * eelArc;
-    }
+    if (ty.form === 'eel') ly += eelArc;
     lx *= sc;
     ly *= sc;
     lz *= sc;

@@ -1,5 +1,5 @@
 import { pillarFace } from './occlusion.ts';
-import { meleeReach, MELEE_TELL, LUNGE_REACH } from './moves.ts';
+import { eelBite, meleeReach, MELEE_TELL, LUNGE_REACH } from './moves.ts';
 import { burning, spendLight } from './lanterns.ts';
 import { lookup, must, nth } from './array.ts';
 import {
@@ -2149,12 +2149,23 @@ export function onDodged(m: Mob, origin?: [number, number, number]): void {
 }
 /** 生き物の近接の攻撃：届く所で溜め（0.55 秒）、溜め終わりに届けば当てる（転がっていればかわす） */
 export function monsterStrike(m: Mob, dt: number, dp: number): void {
+  const eel = m.ty.form === 'eel';
+  if (eel) {
+    // 水中でも攻撃の間隔は進む。潜る直前には構えず、見失った時も次の浮上へ持ち越さない。
+    m.atkCd = Math.max(0, (m.atkCd ?? 0) - dt);
+    if (!m.visible || !m.noticed || m.sleep || !eelBite(m.surf, (m.wind ?? 0) > 0 ? 0 : MELEE_TELL + dt)) {
+      if ((m.wind ?? 0) > 0) {
+        sWindupCut(m);
+        m.wind = 0;
+      }
+      return;
+    }
+  }
   if (!hostile(m) || !m.noticed || m.sleep || adventure.dead) return;
-  if (m.ty.form === 'eel' && !(m.surf > 0)) return;
   if ((m.ty.habitat === 'deep' || m.ty.habitat === 'bog') && (m.rise || 0) < 0.5) return;
   const st = statOf(m),
     reach = meleeReach(m);
-  m.atkCd = (m.atkCd ?? NaN) - dt;
+  if (!eel) m.atkCd = (m.atkCd ?? NaN) - dt;
   if (!((m.wind ?? 0) > 0)) sWindupCut(m);
   if ((m.wind ?? NaN) > 0) {
     m.wind = (m.wind ?? NaN) - dt;
@@ -2174,7 +2185,7 @@ export function monsterStrike(m: Mob, dt: number, dp: number): void {
         } else hurtPlayer(roll(nth(st, 1), nth(st, 2)), m.ty.name, m, canIdentify(m) ? m.ty.name : '不意の一撃');
       }
     }
-  } else if (dp < reach && m.atkCd <= 0 && nth(st, 2) > 0) {
+  } else if (dp < reach && (m.atkCd ?? NaN) <= 0 && nth(st, 2) > 0) {
     m.wind = MELEE_TELL;
     if (m.ty.invisible) m.showT = clock.gameTimeSeconds + 1.6;
     sWindup(m);
