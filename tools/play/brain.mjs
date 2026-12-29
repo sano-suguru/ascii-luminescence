@@ -402,7 +402,9 @@ export function installBrain(opt) {
       }
       rec.picks.push(`装備:${r.type}`);
     }
-    tick += Math.round((S.think * 1.5) / stepSeconds); // 装備の画面を見ている時間
+    const thinking = Math.round((S.think * 1.5) / stepSeconds); // 装備の画面を見ている時間
+    tick += thinking;
+    if (place.pace) place.pace.pack += thinking * stepSeconds;
     tap('Tab');
     return true;
   };
@@ -1027,6 +1029,7 @@ export function installBrain(opt) {
     if (e.branch) doneBranch.add(e.branch.key);
     if (e.realm) doneBranch.add(e.realm);
     note();
+    window.__play.countStep?.(place, cellOf(e.x, e.z), e.x, e.z, stepSeconds, now() - lastEvent, CELL);
     if (lord && !lord.win && (!e.mobs.some((m) => m.boss) || e.won)) {
       // 主が見えない：倒したか（倒した数が増えていて、その階の主がもういない）
       // 王を倒すとその歩で勝利画面になるので、姿が消えてから1.5秒は待てない。
