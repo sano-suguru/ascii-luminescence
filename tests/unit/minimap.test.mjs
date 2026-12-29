@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
+import { knownAisle } from '../../src/lib/dais.ts';
 import * as MM from '../../src/lib/minimap.ts';
 import { MINIMAP_CELL_HEIGHT, MINIMAP_CELL_WIDTH, MINIMAP_COLUMNS, MINIMAP_ROWS, MINIMAP_PADDING } from '../../src/lib/hud.ts';
 import { clamp } from '../../src/lib/rng.ts';
@@ -209,4 +210,61 @@ describe('見えていない所の明るさ', () => {
       Object.assign(player, keep.player);
     }
   });
+});
+
+it('最深部の床を見つけた分だけつなぎ、道が途切れた先や移動した王を先に描かない', async () => {
+  const before = { ...currentLocation },
+    pos = { ...player };
+  const canvas = { minimapCanvas: ui.minimapCanvas, minimapContext: ui.minimapContext };
+  try {
+    const level = gen(await loadEnv(), 1234, PLACES[0]).level;
+    const start = 10 * MAP_WIDTH + 10,
+      end = start + 2 + MAP_WIDTH;
+    const path = [start, start + 1, start + 2, end];
+    const explored = new Uint8Array(CELL_COUNT);
+    Object.assign(currentLocation, {
+      level,
+      monsters: [],
+      explored,
+      mem: new Float32Array(CELL_COUNT * 3),
+      visibleCellStamps: new Uint32Array(CELL_COUNT).fill(1),
+      fovStamp: 2,
+    });
+    Object.assign(player, { x: 21, z: 21, yaw: 0 });
+    const draw = () => {
+      const fake = fakeCanvas();
+      Object.assign(ui, { minimapCanvas: fake.canvas, minimapContext: fake.ctx });
+      MM.drawMap();
+      return fake.log.join('\n');
+    };
+    explored[start] = 1;
+    const empty = draw();
+    level.dais = { path, center: end };
+    expect(draw()).toEqual(empty);
+    explored[start + 2] = 1;
+    expect(knownAisle(level.dais, explored)).toEqual({ arrows: [], crown: -1 });
+    explored[start + 1] = 1;
+    expect(knownAisle(level.dais, explored)).toEqual({
+      arrows: [
+        [start, start + 1],
+        [start + 1, start + 2],
+      ],
+      crown: -1,
+    });
+    expect(draw()).toContain('#ffcb76');
+    expect(draw()).not.toContain('#fff1bd');
+    explored[end] = 1;
+    const found = draw();
+    expect(knownAisle(level.dais, explored).crown).toBe(end);
+    expect(found).toContain('#fff1bd');
+    currentLocation.monsters.push({ key: 'final', cx: 11, cz: 10, x: 23, z: 21, ty: { ch: 'K', col: [1, 0, 0] }, visible: false });
+    expect(draw()).toEqual(found);
+    currentLocation.monsters[0].x = 21;
+    currentLocation.monsters[0].cx = 10;
+    expect(draw()).toEqual(found);
+  } finally {
+    Object.assign(currentLocation, before);
+    Object.assign(player, pos);
+    Object.assign(ui, canvas);
+  }
 });

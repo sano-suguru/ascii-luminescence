@@ -130,6 +130,25 @@ function aisle(l: Level, seed: number, put: Inscribe, shafts: Shaft[]) {
       mark(x, 0.14, 0, '.', 0.27, violet, 0.98);
       mark(x, 0.19, 0.22, ':', 0.23, ice, 1.55);
       mark(x, 0.24, 0.45, tip, turn ? 0.38 : 0.27, bone, 1.83);
+      if (!turn) continue;
+      // 曲がる所では両脇の短い柱から、次の足場に向かって明るい縁が伸びる。
+      mark(x, 0.44, 0.12, '|', 0.42, violet, 1.1);
+      mark(x, 0.73, 0.12, tip, 0.32, amber, 1.9);
+      const came = cell - nth(path, k - 1),
+        out = next - cell;
+      const outer = Math.trunc(came / W) * (out % W) - (came % W) * Math.trunc(out / W);
+      if (side === outer) {
+        // 角の外側では、来た方を向く文字の手すりを高くし、行き先に向けて下げる。
+        // 曲がった先を向く字は、正面から近づくと薄い線しか見えない。
+        const face = (-outer * Math.PI) / 2;
+        mark(x, 0.69, -0.3, '|', 0.58, amber, 1.21, face);
+        mark(x, 1.13, -0.3, tip, 0.35, bone, 1.48, face);
+        for (let j = 0; j < 5; j++) {
+          const u = j / 4;
+          mark(x, 1.02 - u * u * 0.48, 0.02 + u * 1.25, j % 2 === 0 ? ':' : '.', 0.24, amber, 1.6 - u * 0.34, face);
+        }
+      }
+      for (let j = 0; j < 3; j++) mark(x, 0.16, 0.64 + j * 0.23, '.', 0.19, amber, 1.6 - j * 0.28);
     }
   }
 }

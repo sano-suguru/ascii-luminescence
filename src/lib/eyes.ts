@@ -3,6 +3,7 @@ import { zoneNear } from './acts.ts';
 import { must, nth } from './array.ts';
 import { altarOpts, guardedNow } from './altars.ts';
 import { arrowTargets } from './arrows.ts';
+import { knownAisle } from './dais.ts';
 import { hurtPlayer } from './combat.ts';
 import { atkType, isTwo } from './gear.ts';
 import { descentSealed, legendAll } from './legend.ts';
@@ -176,6 +177,8 @@ export function eyesNow() {
     items,
     arrows: arrowTargets().map((a) => ({ x: a.x, z: a.z, ch: a.ch })),
     // 下り階段の向きは矢印でいつも分かる。ほかの出入口は、見てから
+    // 目にした道と固定の王座だけ。敵が動いても追わない。
+    ...(level.dais ? { aisle: knownAisle(level.dais, currentLocation.explored) } : {}),
     stairs: level.finalVault ? -1 : level.stairs,
     stairsSeen: level.stairs >= 0 && know(level.stairs),
     up: level.upstairs >= 0 && know(level.upstairs) ? level.upstairs : -1,
