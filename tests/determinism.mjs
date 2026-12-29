@@ -124,8 +124,36 @@ const noisy = async (browser, base, noise, extra, skip = []) => {
   await frames(pg, 1);
   const shot = PNG.sync.read(await pg.screenshot({ timeout: 90000 }));
   const log = await pg.evaluate(() => document.getElementById('log').innerText);
+  // 入力直前の見た目の乱数を両極端に振る。剣が当たって、傷の量も同じか。
+  const strike = await pg.evaluate(
+    (bias) => {
+      dbg.go(2);
+      dbg.god(false);
+      __test.advance(1.5);
+      __test.clearAll();
+      __test.equip('L', 'blade');
+      const [x, z] = __test.state().pos,
+        { w } = __test.size(),
+        i = Math.floor(z / 2) * w + Math.floor(x / 2);
+      const near = [1, -1, w, -w].map((d) => i + d).find((c) => __test.cell(c).floor);
+      if (near === undefined) return 0;
+      const p = __test.cell(near);
+      __test.summon('O', near);
+      dbg.look(p.x, 1, p.z);
+      const hp = __test.state().monsters[0][3];
+      const old = Math.random;
+      try {
+        Math.random = () => bias;
+        __test.press('L');
+      } finally {
+        Math.random = old;
+      }
+      return hp - __test.state().monsters[0][3];
+    },
+    extra ? 0.99 : 0.01,
+  );
   await pg.close();
-  return { state, log, shot };
+  return { state, log, shot, strike };
 };
 const errs = [];
 const [runs, looks, noise] = await withBrowser(async ({ browser, base }) => {
@@ -169,6 +197,40 @@ const [runs, looks, noise] = await withBrowser(async ({ browser, base }) => {
   if (starts[1].title === starts[2].title) errs.push('seed= を変えても、タイトルの裏の階が同じ');
   // 3つは別のページで、互いに頼らないので、同時に走らせる
   const noise = await Promise.all([noisy(browser, base, 0, 0), noisy(browser, base, 3, 37), noisy(browser, base, 0, 0, SKIP)]);
+  const hits = noise.map((n) => n.strike);
+  if (!(hits[0] > 0) || new Set(hits).size !== 1) errs.push('手で振った剣の傷が違うか、当たっていない：' + hits);
+  else console.log('✓ 剣の傷は同じ：' + hits);
+  // 地下の町へ落ちる。画面が切り替わってから着地までの間だけ乱数を変える。
+  const falls = [];
+  for (const bias of [0.01, 0.99]) {
+    const pg = await newPage(browser, errs, { width: 320, height: 180 });
+    await openTest(pg, base, 'seed=641&depth=4&god=1');
+    falls.push(
+      await pg.evaluate((bias) => {
+        dbg.go(2);
+        dbg.god(false);
+        __test.advance(1.5);
+        dbg.step(61, 9);
+        for (let n = 0; n < 180; n++) {
+          __test.advance(__test.step);
+          const before = __test.state();
+          if (before.place !== '地下の町') continue;
+          const old = Math.random;
+          try {
+            Math.random = () => bias;
+            __test.advance(0.45);
+          } finally {
+            Math.random = old;
+          }
+          return before.hp - __test.state().hp;
+        }
+        return null;
+      }, bias),
+    );
+    await pg.close();
+  }
+  if (![2, 3, 4].includes(falls[0]) || falls[0] !== falls[1]) errs.push('着地の傷が違うか、落ちていない：' + falls);
+  else console.log('✓ 着地の傷は同じ：' + falls);
   return [out, looks, noise];
 });
 const [a, b, c] = runs.map((s) => JSON.stringify(s));

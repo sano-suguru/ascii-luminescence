@@ -1,13 +1,13 @@
 import { lookup, must, nth } from './array.ts';
 import { aimOrigin, castPoint, handPoint, viewDir } from './aim.ts';
 import { chantStart, sSwap, sWhoosh } from './audio.ts';
-import { castNow, fireBeam } from './combat.ts';
+import { type CastOpt, castNow, fireBeam } from './combat.ts';
 import { type Side, atkType, equippedCharmCount, heldWeapon, restoreHands, turnElem, weaponTraitLevel } from './gear.ts';
 import { glyphIndex } from './glyphs.ts';
 import { renderHotbar } from './hotbar.ts';
 import { blessingLevel } from './monsters.ts';
 import { spawn } from './particles.ts';
-import { pickVisual, visualRandom } from './random.ts';
+import { keyedRand, pickVisual, visualRandom, withLookRand, withVisualRand } from './random.ts';
 import { RUNE_DEF, TRAIT_VALUES, elementColor } from './runes.ts';
 import { adventure, clock, fight, gear, currentLocation, player, ui } from './state.ts';
 import { burning } from './lanterns.ts';
@@ -16,6 +16,19 @@ import { steer } from './steer.ts';
 
 /** ゲームの時間の速さ（ヒットストップ中は 1/20、溜めている間は半分） */
 export const timeScale = (): number => (performance.now() < fight.hitStopUntil ? 0.05 : gear.castSt ? 0.5 : 1);
+
+// ボタンの操作はフレームの更新外からも届く。手を放つまでの描画や、放った時の火花の数で傷を変えない。
+function castFromHand(h: Side, opt?: CastOpt): void {
+  const seed = adventure.runSeed,
+    tick = clock.tickCount;
+  withVisualRand(keyedRand('hand ' + h, seed, tick), () =>
+    withLookRand(
+      () => keyedRand('hand look ' + h, seed, tick),
+      () => castNow(h, opt),
+    ),
+  );
+}
+
 /** 手 h で溜め始める（溜めの要らない武器と素手は、すぐ放つ）。詠唱の声を鳴らし始める。始められない時（立ち直り・転がり・反対の手の詠唱の間など）は false */
 export function beginCast(h: Side): boolean {
   if (
@@ -33,13 +46,13 @@ export function beginCast(h: Side): boolean {
   if ((player.recover || 0) > 0) return false;
   const H = must(gear.hands)[h];
   if (!H.atk) {
-    castNow(h);
+    castFromHand(h);
     return true;
   }
   const at = atkType(h),
     def = lookup(RUNE_DEF, must(at));
   if ((def.chant ?? NaN) <= 0) {
-    castNow(h);
+    castFromHand(h);
     return true;
   }
   let needK = 1;
@@ -111,7 +124,7 @@ export function releaseCast(h: Side): void {
   if (!gear.castSt || gear.castSt.h !== h) return;
   const c = gear.castSt;
   gear.castSt = null;
-  if (c.full && !isPaused()) castNow(h, { chanted: true, hold: c.hold });
+  if (c.full && !isPaused()) castFromHand(h, { chanted: true, hold: c.hold });
   else fizzle();
 }
 /**
@@ -192,7 +205,7 @@ export function updateCast(dt: number): void {
     if (gear.castSt.hold > 2) {
       const hh = gear.castSt.h;
       gear.castSt = null;
-      castNow(hh, { chanted: true, hold: 2 });
+      castFromHand(hh, { chanted: true, hold: 2 });
     }
   }
   if (((clock.gameTimeSeconds * 10) | 0) !== updateCast.last) {
