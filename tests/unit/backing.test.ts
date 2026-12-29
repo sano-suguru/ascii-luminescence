@@ -66,6 +66,29 @@ describe('体の地', () => {
       form.filter((p) => p.part === trunk).length * 0.1,
     );
   });
+  it('薄い部位の折れ目も、遠くに孤立した文字が加わる前と同じ色と奥行きで埋める', () => {
+    const body = Array.from({ length: 25 }, (_, i) => ({
+      x: ((i % 5) - 2) * 0.07,
+      y: 1 + Math.floor(i / 5) * 0.07,
+      z: i % 5 === 2 ? -0.025 : 0.025,
+      part: 'body',
+      g: 1,
+      b: 1,
+      s: 0.1,
+      ph: 0,
+      piv: 0,
+      pz: 0,
+      col: [0.4 + i * 0.01, 1 - i * 0.01, 0.7] as const,
+    }));
+    const col = lookup(MONSTER_TYPES, 'T').col;
+    const near = makeBacking(body, col);
+    expect(near.length).toBeGreaterThan(1);
+    expect(near.some((q) => q.x < 0)).toBe(true);
+    // これだけ離すと、3軸の範囲を掛けた升目の数は配列の上限を超える。
+    const lone = { ...must(body[0]), x: 12, y: 13, z: -12 };
+    expect(makeBacking([...body, lone], col)).toEqual(near);
+    expect(makeBacking([lone, ...body], col)).toEqual(near);
+  });
   it('翼には敷かない（薄い面なので、地が手前の文字を隠して裂けて見える）', () => {
     for (const ty of [lookup(MONSTER_TYPES, 'D'), lookup(MONSTER_TYPES, 'v'), lookup(MONSTER_TYPES, 'A')])
       expect(makeBacking(buildForm(ty), ty.col).some((b) => b.part === 'wing')).toBe(false);

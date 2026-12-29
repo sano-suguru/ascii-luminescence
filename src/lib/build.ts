@@ -1023,19 +1023,23 @@ export function buildWorld(): void {
     // chasm throat narrowing into the dark
     if (r.chasm.length && currentLevel().stratum.k !== 'abyss') {
       const Cc = sdf((c) => tile[c] === TILE_CHASM || currentLevel().bridge[c] === 1),
-        dmc = Math.max(1, Cc.mx);
+        dmc = Math.max(1, Cc.mx),
+        throat = (y: number) => dmc * 0.55 * Math.pow(-y / CHASM_DEPTH, 1.3);
       const ysc: [number, number, number, number][] = [];
       for (let y = -0.3; y > -CHASM_DEPTH + 0.3; y -= 0.55) ysc.push([y, 0.52, 0.58, 2]);
+      // ノイズでずれるのは最大 0.65。隣の格子点との距離の差は 0.5 までなので、
+      // 等高線を切る辺の両端は必ず slice が凹凸まで求める範囲（±1.4）の中に入る。
       slice(
         Cc.sd,
         (sv, x, y, z) => {
           const nn = 0.65 * vnoise(x * 0.5, y * 0.5, z * 0.5) + 0.35 * vnoise(x * 1.25, y * 1.25 + 11, z * 1.25);
           const t = clamp(-y / 2, 0, 1);
-          return sv - ((1 - t) * nn * 0.4 + t * (nn - 0.5) * 1.3) - dmc * 0.55 * Math.pow(-y / CHASM_DEPTH, 1.3);
+          return sv - ((1 - t) * nn * 0.4 + t * (nn - 0.5) * 1.3) - throat(y);
         },
         ysc,
         (c) => (tile[c] === TILE_CHASM || currentLevel().bridge[c] === 1) && roomOf[c] === ri,
         (px, y, pz, nx, ny, nz, ref, size, layers) => rockGlyph(px, y, pz, nx, ny, nz, ref, size, layers, true),
+        throat,
       );
     }
   });
