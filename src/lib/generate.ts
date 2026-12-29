@@ -2576,9 +2576,12 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
       const at = Math.floor(rand() * cand.length);
       for (let k = 0; k < cand.length; k++) {
         const i = nth(cand, (at + k) % cand.length);
+        // 門と支道が隣り合うと、それぞれを迂回できても、両方を踏まずに奥へ渡れなくなる。
+        if (layout >= 11 && bstairs && cd(i, bstairs.cell) <= 4) continue;
         if (!blocksWay(i)) return i;
       }
-      return nth(cand, at);
+      // 二つ目の出口は任意。狭い床に逃げ道がなければ置かない。
+      return layout >= 11 && bstairs ? -1 : nth(cand, at);
     };
     const bk = branchAtDepth(depth, runSeed, layout);
     if (bk) {
