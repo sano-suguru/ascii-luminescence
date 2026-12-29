@@ -7,7 +7,7 @@ import { addZone, damageMonster, gainExp, later } from './combat.ts';
 import { MONSTER_TYPES } from './creatures.ts';
 import { crumble, debrisInfo } from './debris.ts';
 import { drawMonster, drawMonster0, drawTentacles } from './bodies/draw.ts';
-import { buildWorld } from './build.ts';
+import { buildWorld, rebuildWorld } from './build.ts';
 import { EYES_GRID, eyesMap, eyesNow, eyesTurn } from './eyes.ts';
 import { LESSONS } from './guide.ts';
 import { lang } from './lang.ts';
@@ -166,9 +166,11 @@ export function initTestApi(): void {
       },
       // 止めた段を返す。空の配列で全て再開。知らない名前は返さないので、指定し間違えた時に分かる。
       skipPhase(names?: string[]) {
-        const known = tickPhases();
+        const known = tickPhases(),
+          deferred = skipPhases.has('static art') && !graphics.occlusionMesh && currentLocation.level;
         skipPhases.clear();
         for (const n of names || []) if (known.has(n)) skipPhases.add(n);
+        if (deferred && !skipPhases.has('static art')) rebuildWorld();
         return [...skipPhases];
       },
       state() {

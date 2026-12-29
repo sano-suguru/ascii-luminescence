@@ -52,7 +52,7 @@ const runs = Number(arg('--runs', '20')),
 const SKIP = 'traps|swing|hands|omens|gallery|frozen|castfx|mob draw|debris|foeshots draw|particles|map|sound|seen|arrows|shades'.split(
   '|',
 );
-if (!shots.length) SKIP.push('fixture art');
+if (!shots.length) SKIP.push('fixture art', 'static art');
 const skills = skillArg === 'both' ? ['expert', 'novice'] : [skillArg],
   weapons = weaponArg === 'all' ? WEAPONS : [weaponArg || null];
 if (skills.some((s) => !['expert', 'novice'].includes(s)) || weapons.some((w) => w && !WEAPONS.includes(w))) {

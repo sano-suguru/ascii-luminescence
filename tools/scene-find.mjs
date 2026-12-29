@@ -1,7 +1,7 @@
 // 描画前の地形で候補を絞る。生き物や灯籠の最終配置は、実際に階に入ってから確認する。
 import { placeRunesForLevel } from '../src/lib/altars.ts';
 import { lanternSites } from '../src/lib/lanterns.ts';
-import { archCeiling, caveField } from '../src/lib/cave-field.ts';
+import { shapeCeilings } from '../src/lib/cave-field.ts';
 import { generate, interAt, levelSeed } from '../src/lib/levels.ts';
 import { adventure, currentLocation } from '../src/lib/state.ts';
 import { branchAtDepth } from '../src/lib/strata.ts';
@@ -26,7 +26,7 @@ function floor(seed, { branch, inter, lvl, realm }, depth) {
     shape() {
       if (shaped) return;
       if (!branch && !realm && !inter && depth === FINAL_DEPTH) l.finalVault = true;
-      for (const room of l.rooms) if (room.cave && !room.noShell) archCeiling(l, room, caveField(room));
+      shapeCeilings(l);
       shaped = true;
     },
   };

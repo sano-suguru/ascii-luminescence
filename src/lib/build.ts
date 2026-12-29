@@ -2,7 +2,7 @@ import { lookup, must, nth } from './array.ts';
 import { passageStone, vaultPassages } from './ribs.ts';
 import { caveColumn } from './cave-art.ts';
 import { buildScenery } from './scenery.ts';
-import { cellOf, caveField, archCeiling, ROCK_STEP as FR } from './cave-field.ts';
+import { cellOf, caveField, archCeiling, shapeCeilings, ROCK_STEP as FR } from './cave-field.ts';
 import { setShafts } from './shafts.ts';
 import { WALL_FACES as FACES, type Bay, aperture, galleries, buildGallery } from './galleries.ts';
 import { backWall, carving, panelAt, striae } from './relief.ts';
@@ -20,7 +20,7 @@ import { randomRange, randomInt, keyedRand, pick, rand, randAt, withRandAt, with
 import { GLYPHS_PER_SECTION, GLYPH_SPARE, noBounds } from './render.ts';
 import { clamp } from './rng.ts';
 import { FINE_SIZE, PACK } from './shaders.ts';
-import { adventure, currentLevel, graphics, currentLocation, hudInfo, staticLightPositions } from './state.ts';
+import { adventure, currentLevel, graphics, currentLocation, hudInfo, skipPhases, staticLightPositions } from './state.ts';
 import { THREE, fogCol } from './three.ts';
 import { ARTS, VAULTS } from './vaults.ts';
 import {
@@ -467,10 +467,17 @@ export function buildWorld(): void {
   if (graphics.occlusionMesh) {
     must(graphics.scene).remove(graphics.occlusionMesh);
     graphics.occlusionMesh.geometry.dispose();
+    graphics.occlusionMesh = null;
   }
   const { tile, liquid, surface, roomOf, rooms, ceil } = currentLevel();
   const region = currentLocation.branch?.key ?? currentLocation.realm?.key ?? currentLocation.inter?.key ?? currentLevel().stratum.k;
   setNoiseSeed(currentLevel().noiseSeed);
+  if (skipPhases.has('static art')) {
+    shapeCeilings(currentLevel());
+    setShafts([]);
+    hudInfo.glyphCount = 0;
+    return;
+  }
   let { cap, PO, RO, SZ, GL, CO, EM, LI, LW, NN, CK, RF, RK } = glyphWork;
   let n = 0;
   const occ: number[] = [];
