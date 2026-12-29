@@ -1054,6 +1054,8 @@ export function installBrain(opt) {
       map = game.eyesMap();
       mapT = now() + 0.4;
     }
+    // 主の試合だけは一つの階で終える。移動後に別の主を倒しても元の試合の勝ちにはできない。
+    if (opt.lord && place && e.place !== place.key) return finish('離脱', place.name + 'で決着する前に階を移った');
     enter();
     if (e.branch) doneBranch.add(e.branch.key);
     if (e.realm) doneBranch.add(e.realm);
@@ -1062,7 +1064,8 @@ export function installBrain(opt) {
     if (lord && !lord.win && (!e.mobs.some((m) => m.boss) || e.won)) {
       // 主が見えない：倒したか（倒した数が増えていて、その階の主がもういない）
       // 王を倒すとその歩で勝利画面になるので、姿が消えてから1.5秒は待てない。
-      if (e.won || (e.rec.kills > lord.kills && now() - lord.seen > 1.5 && e.rec.lordGone)) {
+      const leaving = opt.lord && e.moving;
+      if (e.won || (e.rec.kills > lord.kills && (leaving || now() - lord.seen > 1.5) && e.rec.lordGone)) {
         lord.win = true;
         lord.sec = Math.round(now() - lord.t0);
         lord.hurt = Math.round(lord.hurt);

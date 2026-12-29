@@ -254,14 +254,15 @@ for (const skill of skills) {
   const mine = all.filter((r) => r.skill === skill);
   console.log(`\n■ ${SKILL_NAME[skill]}\n${summary(mine)}`);
   if (lords[0]) {
-    console.log('  主と武器ごとの、勝った数／戦った数（倒すまでの秒の真ん中・受けた傷の真ん中）');
+    console.log('  主と武器ごとの、勝った数／試した数（勝った時の秒数と受けた傷の真ん中）');
     for (const lord of lords)
       for (const w of weapons) {
         const l = mine.filter((r) => r.lord === lord && r.weapon === w),
           win = l.filter((r) => r.result === '勝ち'),
-          f = l.map((r) => r.lords[0]).filter(Boolean);
+          left = l.filter((r) => r.result === '離脱').length,
+          f = win.flatMap((r) => r.lords.filter((o) => o.win));
         console.log(
-          `    ${lord} ${w ?? 'おまかせ'}：${win.length}/${l.length}（${median(f.map((o) => o.sec))}秒・傷 ${Math.round(median(f.map((o) => o.hurt)))}）`,
+          `    ${lord} ${w ?? 'おまかせ'}：${win.length}/${l.length}（離脱 ${left}・${f.length ? median(f.map((o) => o.sec)) + '秒・傷 ' + Math.round(median(f.map((o) => o.hurt))) : '勝ちなし'}）`,
         );
       }
   } else if (weapons.length > 1) {
