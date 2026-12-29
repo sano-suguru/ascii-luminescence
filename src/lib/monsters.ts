@@ -1,7 +1,7 @@
 import { lookup, must, nth } from './array.ts';
 import { banner, bannerTop } from './banner.ts';
 import { actStep } from './acts.ts';
-import { hittable, losClear } from './aim.ts';
+import { hittable, losClear, surfaced } from './aim.ts';
 import { sHowl, sBubble, sChime, sRumble, sSplash } from './audio.ts';
 import { buildForm } from './bodies/build.ts';
 import { css } from './color.ts';
@@ -539,11 +539,13 @@ export function summon(key: string, cell: number): Mob {
 }
 /**
  * 視界の中にいても、体が描かれない生き物か（プレイヤーまでの距離 dp）：見えない種類（襲う時と傷を受けた時は、姿が現れる。m.showT まで）・水に潜ったうなぎ（ひれも水の中）・
+ * 深い水の中でまだ頭を出していない物（深みの主は頭だけはいつも見える）、
  * 沼に沈んだ生き物（浮かび上がって 0.25 を越えるまで）・3 より遠い茂みの中の生き物。updateMonster の m.visible と、
  * 目の慣れが、近くの生き物を明るさに数えるかに使う
  */
 export const bodyUnseen = (m: Mob, dp: number): boolean =>
   (!!m.ty.invisible && !(clock.gameTimeSeconds < (m.showT ?? 0))) ||
+  !surfaced(m) ||
   (m.ty.form === 'eel' && !eelAbove(m.surf)) ||
   (m.ty.habitat === 'bog' && !((m.rise || 0) > 0.25)) ||
   (tallAt(m.cz * MAP_WIDTH + m.cx) && dp > 3);

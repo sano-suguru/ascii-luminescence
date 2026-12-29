@@ -115,6 +115,11 @@ describe('描かれない生き物（bodyUnseen。m.visible と目の慣れが�
       expect(bodyUnseen(at(MONSTER_TYPES['B'], { rise: 0.25 }), 1)).toBe(true);
       expect(bodyUnseen(at(MONSTER_TYPES['B'], { rise: 0.2501 }), 1)).toBe(false);
       expect(bodyUnseen(at(MONSTER_TYPES['B']), 1)).toBe(true);
+      const deep = MONSTER_TYPES['K'];
+      expect(bodyUnseen(at(deep), 6)).toBe(true);
+      expect(bodyUnseen(at(deep, { rise: 0.2999 }), 6)).toBe(true);
+      expect(bodyUnseen(at(deep, { rise: 0.3 }), 6)).toBe(false);
+      expect(bodyUnseen(at({ ...deep, form: 'deepkraken' }, { rise: 0 }), 6)).toBe(false);
       D.surface[5 * MAP_WIDTH + 5] = SF_FOLIAGE;
       expect(bodyUnseen(at(MONSTER_TYPES['r']), 3)).toBe(false);
       expect(bodyUnseen(at(MONSTER_TYPES['r']), 3.01)).toBe(true);
