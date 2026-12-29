@@ -2,6 +2,7 @@ import { lookup, must, nth } from './array.ts';
 import { cssOf } from './color.ts';
 import { glyphIndex } from './glyphs.ts';
 import { jp, say } from './lang.ts';
+import { chronicleLine } from './chronicle.ts';
 import { verses } from './oracle.ts';
 import { BRANCH_HINT, LEGEND_KINDS, LEGEND_ORDER } from './names.ts';
 import { addDynamicGlyph } from './particles.ts';
@@ -87,19 +88,19 @@ export function foretold(key: string) {
   return item && !getLegend()?.have.has(item) ? lookup(LEGEND_KINDS, item) : undefined;
 }
 
-export function oracleRows(border: string): string[] {
+export function oracleRows(border: string, width = Infinity): string[] {
   const oracle = heard();
   if (!oracle) return [];
   const L = getLegend();
   if (!L) return [];
-  const list = [border + ' <b>' + say('神託の巻物') + '</b>'];
-  if (oracle.reading && adventure.history)
-    for (const line of verses(adventure.history, oracle.reading)) list.push(border + '   ' + say(line));
+  const row = chronicleLine(border, width);
+  const list = row(say('神託の巻物'), 1, 'bold');
+  if (oracle.reading && adventure.history) for (const line of verses(adventure.history, oracle.reading)) list.push(...row(say(line), 3));
   for (const k of LEGEND_ORDER) {
     const kd = lookup(LEGEND_KINDS, k),
       branch = lookup(L.items, k).branch;
     if (!branch) continue;
-    list.push(border + '   ' + kd.ch + ' ' + say(kd.name) + '  ' + (L.have.has(k) ? say('入手済み') : say(lookup(BRANCHES, branch).name)));
+    list.push(...row(kd.ch + ' ' + say(kd.name) + '  ' + (L.have.has(k) ? say('入手済み') : say(lookup(BRANCHES, branch).name)), 3));
   }
   return list;
 }

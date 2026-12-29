@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { chronicleLine } from '../../src/lib/chronicle.ts';
 import { makeHistory } from '../../src/lib/history.ts';
 import { lang, setLang, say } from '../../src/lib/lang.ts';
 import { oracleRows, oracleLegendHints } from '../../src/lib/legend.ts';
@@ -50,14 +51,29 @@ it('神託は同じ三回の演出乱数で選び、表示を英語に変えた�
   for (const width of [320, 390, 568, 800]) {
     const lines = boxText(chronRows(false, width)).split('\n');
     expect(Math.max(...lines.map(visW)) * 6.4 + 46).toBeLessThanOrEqual(width);
+    const frame = '<span class="f">|</span>';
     const flat = lines
-      .join(' ')
-      .replace(/<[^>]*>/g, '')
-      .replace(/[|\s]/g, '');
+      .slice(1, -1)
+      .map((line) => {
+        expect(line.startsWith(frame) && line.endsWith(frame)).toBe(true);
+        return line.slice(frame.length, -frame.length);
+      })
+      .join('')
+      .replace(/\s/g, '');
     for (const line of verses(h, reading)) expect(flat).toContain(say(line).replace(/\s/g, ''));
   }
   expect([...lang.missing]).toEqual([]);
   expect(heard.reading).toEqual(reading);
+});
+
+it('年代記では本文の記号を枠や強調と混ぜず、折った後も元の字を保つ', () => {
+  const row = chronicleLine('|', 32);
+  expect(row('<刻印> & 灯', 1, 'bold')).toEqual(['| <b>&lt;刻印&gt; &amp; 灯</b>']);
+  const text = 'この町の話をする人はもういない。<遠い灯> & 裏道';
+  const wrapped = row(text);
+  expect(wrapped.length).toBeGreaterThan(1);
+  expect(wrapped.every((line) => visW(line) <= 32)).toBe(true);
+  expect(wrapped.map((line) => line.slice(3)).join('')).toBe('この町の話をする人はもういない。&lt;遠い灯&gt; &amp; 裏道');
 });
 
 it('伝言が新しい間や時を止めた時は、巻物を先へ送らない。再開しても一度に一行ずつ', () => {
