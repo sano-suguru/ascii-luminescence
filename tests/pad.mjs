@@ -349,6 +349,10 @@ await withBrowser(async ({ browser, base }) => {
   is(!(await open('menu')), 'つなぎ直した後、B でメニューが閉じない');
 
   // ---- 死んだ時の結果：開いた直後の A では進まず、少し後の A で新しい探索へ
+  // 走って視点を下げたまま倒れても、遺品の間で選択が回ったり死因が隠れたりしない。
+  await stick('L', 0, -1);
+  await stick('R', 0, 1);
+  await advance(pg, 0.08);
   await E(() => (dbg.god(false), dbg.hurt(9999)));
   await advance(pg, 0.2);
   is(await open('death'), '結果の画面が出ない（テストの前提が崩れた）');
@@ -356,6 +360,16 @@ await withBrowser(async ({ browser, base }) => {
   await press('A');
   await advance(pg, 0.8);
   is(await open('death'), '結果：出た直後の A で、読む前に閉じてしまう');
+  is(await E(() => document.querySelector('#death .padsel')?.id === 'newRunB'), '結果：走る入力だけで遺品へ移る');
+  is(await E(() => document.getElementById('death').scrollTop === 0), '結果：視点を動かしていると死因が隠れる');
+  await stick('R', 0, 0);
+  await stick('L', 0, 0);
+  await advance(pg, 0.07);
+  await stick('L', 1, 0);
+  await advance(pg, 0.07);
+  is(await E(() => document.querySelector('#death .padsel')?.id === 'toTitleB'), '結果：中央に戻した後もスティックが効かない');
+  await stick('L', 0, 0);
+  await press('LEFT');
   await press('A');
   await advance(pg, 2.5);
   is(!(await open('death')) && !(await st()).dead, '結果：A で新しい探索が始まらない');

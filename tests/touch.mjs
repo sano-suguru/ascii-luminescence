@@ -569,6 +569,30 @@ async function panelChecks(browser, base) {
     // タイトル（指で触れてから。指の遊び方になる）
     await pg.touchscreen.tap(5, 5);
     await reaches(pg, '#intropanel', 'タイトル');
+    // フォントを一部だけ読めた時、下の行の字幅が変わっても押す場所がずれない。
+    await E(() => document.fonts.ready);
+    const shift = await E(() => {
+      const buttons = [...document.querySelectorAll('#intropanel button[data-d]')];
+      const width = buttons.map((b) => b.getBoundingClientRect().width);
+      for (const b of buttons) b.style.letterSpacing = '-0.16em';
+      const delta = buttons.map((b, i) => width[i] - b.getBoundingClientRect().width);
+      for (const b of buttons) b.style.removeProperty('letter-spacing');
+      return delta;
+    });
+    if (!shift.length || shift.some((w) => w > 1)) errs.push(`タイトル：開始する層のボタンが狭くなる（${shift.join('/')}）`);
+    // 英語で伝承が1桁の時の並び。試練の真ん中から右に半角1字の位置に解放の左端がある。
+    const trial = await E(() => {
+      const top = [...document.querySelectorAll('#intropanel button[data-trial]')].at(-1);
+      const below = document.getElementById('unlockB');
+      const r = top.getBoundingClientRect(),
+        x = r.left + r.width / 2;
+      const zoom = r.width / top.offsetWidth;
+      below.style.left = `calc(${(x - below.getBoundingClientRect().left) / zoom}px + 1ch)`;
+      const hit = document.elementFromPoint(x, r.bottom + 3)?.closest('button');
+      below.style.removeProperty('left');
+      return hit === top;
+    });
+    if (!trial) errs.push('タイトル：試練の下を押すと解放になる');
     await tapEnter(pg);
     await advance(pg, 2);
     if (!(await text('#hint')).includes('左半分を押して倒すと歩く')) errs.push('狭い画面：初めて指で入った時の一言が出ない');

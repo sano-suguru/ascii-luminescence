@@ -73,6 +73,16 @@ body.touch #pack .pdetbox{position:sticky;bottom:-16px;padding-bottom:16px;margi
 body.touch :is(#pack,#altarp,#death,#gal,#intropanel) button{position:relative;}
 body.touch :is(#pack,#altarp,#death,#gal,#intropanel) button::after{content:'';position:absolute;inset:-.45em -1ch;z-index:1;}
 body.touch :is(#pack,#altarp,#death,#gal,#intropanel) button::before{content:'';position:absolute;inset:0;z-index:2;}
+/* タイトルの半角1字の間は両側で等分し、2字の間は下の層で補う。
+   行の角で試練と解放が重なる時は、横の広がりを上下の端からの距離までにして、近い方で受ける。 */
+body.touch #intropanel button::before{--l:.5ch;--t:0px;inset:0 calc(-1 * var(--l));}
+body.touch #intropanel button::after{--l:1ch;--t:.45em;}
+body.touch #intropanel button::before,body.touch #intropanel button::after{
+  --r:calc(100% - var(--l));--b:calc(100% - var(--t));
+  clip-path:polygon(var(--l) 0,var(--r) 0,var(--r) var(--t),100% calc(var(--t) + var(--l)),
+    100% calc(var(--b) - var(--l)),var(--r) var(--b),var(--r) 100%,var(--l) 100%,
+    var(--l) var(--b),0 calc(var(--b) - var(--l)),0 calc(var(--t) + var(--l)),var(--l) var(--t));
+}
 /* メニューの行は、::before を選んだ印（>）に使い、行が隙間なく並ぶので、右へだけ広げる（後の行は上に重なるので、隣の行を覆わない。広げすぎると、一番長い行でパネルが横に送れるようになる） */
 body.touch #menu button.row{position:relative;}
 body.touch #menu button.row::after{content:'';position:absolute;top:0;bottom:0;left:0;right:-4ch;}
