@@ -1,3 +1,4 @@
+import { shopCords } from './clock-streets.ts';
 import { starWell } from './star-well.ts';
 import { caveArt } from './cave-art.ts';
 import { foundryGates } from './ironworks.ts';
@@ -415,6 +416,7 @@ export function buildScenery(l: Level & LevelExtra, region: string, seed: number
     windBanner(landscapeFrame(l, { cell, variant, yaw: -Math.PI / 2, span: 3, height: nth(l.ceil, cell) }, seed, put, shafts));
   }
   if (region === 'town' || region === 'bigroom') hall(l, region === 'town', seed, put, shafts);
+  if (region === 'town' && journey) shopCords(l, journey.runSeed, put);
   chasms(l, seed, put, shafts, seat);
   waterways(l, region, seed, put, shafts);
   return shafts;
