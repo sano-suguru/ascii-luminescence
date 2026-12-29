@@ -6,6 +6,7 @@
 //   --size 幅x高さ 画面の大きさ（既定 1280x800）  --device 名前  指で遊ぶ端末（Playwright の端末の名前）
 //   --lang 言語   ブラウザの言語（既定 ja-JP）     --out フォルダ 写真の置き場（既定 tests/out/drive）
 //   --url URL     組み立てずに、動いている版を開く（手元の API を付けた wrangler dev など）
+//   --still       比較用に CSS の動きを止める。ゲームの時計と入力はそのまま
 //   --time        手順ごとにかかった時間を出す
 //   --keep        組み立て直さずに、前の dist/ を使う   --init JS  ページを開く前に動かす JS（保存を入れておく時など）
 // 手順：
@@ -19,7 +20,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium, devices } from 'playwright';
 import { build } from 'vite';
-import { annotate, arg, GL_ARGS, ROOT } from '../tests/lib.mjs';
+import { annotate, arg, GL_ARGS, ROOT, stillPage } from '../tests/lib.mjs';
 import { PAD, padInit } from './pad.mjs';
 import { serve } from './serve.mjs';
 
@@ -79,6 +80,7 @@ await pg.addInitScript(() => {
     true,
   );
 });
+if (has('--still')) await stillPage(pg);
 if (arg('--init', '')) await pg.addInitScript(arg('--init', ''));
 const ready = async () => {
   if (real) await pg.waitForSelector('#enter', { timeout: 90000 });
