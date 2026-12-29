@@ -483,10 +483,14 @@ export function sWindupCut(m: object): void {
   soundState.winds.delete(m);
   if (soundState.ctx) o.gain.setTargetAtTime(0, soundState.ctx.currentTime, 0.02);
 }
-/** 時刻 t の足音1つ（kind は足元：stone・ice・grass・mud。k は高さの倍率、vol は大きさ） */
+/** 時刻 t の足音1つ（kind は足元：stone・plank・ice・grass・mud。k は高さの倍率、vol は大きさ） */
 function stepAt(t: number, kind: string, k: number, vol: number): void {
   const o = sOut(player.x, player.z, vol);
-  if (kind === 'ice') {
+  if (kind === 'plank') {
+    sEnv(sNoise(t, 0.043, 'bandpass', 740 * k, 1.3, o), t, 0.002, 0.041, 1.25);
+    sEnv(sTone(t, 'sine', 196 * k, 136 * k, 0.1, o), t, 0.002, 0.095, 0.67);
+    sEnv(sTone(t + 0.025, 'sine', 384 * k, 334 * k, 0.13, o), t + 0.025, 0.006, 0.12, 0.16);
+  } else if (kind === 'ice') {
     sEnv(sNoise(t, 0.03, 'highpass', 3200 * k, 0.8, o), t, 0.001, 0.03);
     sEnv(sTone(t, 'sine', 2300 * k, 2100 * k, 0.05, o), t, 0.002, 0.05, 0.25);
   } else if (kind === 'grass') {

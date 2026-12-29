@@ -898,6 +898,14 @@ export async function viewCases(F, seeds) {
         graphics.camera.position = { x, y: 1.2, z };
         player.pitch = -1.55;
         run('look', [], 2);
+        D.bridge[i] = 1;
+        const { bridgeSteps } = currentLocation;
+        for (const crossed of [false, true]) {
+          currentLocation.bridgeSteps = new Set(crossed ? [i] : []);
+          ui.lookPend = '';
+          run('look', [], 2);
+        }
+        currentLocation.bridgeSteps = bridgeSteps;
       } else if (scene === 'start') {
         // 探索が始まる前（タイトルの画面）と、階を移る途中は、出している説明を消す
         ui.started = chance(0.5);

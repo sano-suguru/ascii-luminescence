@@ -770,6 +770,7 @@ export const EN: Readonly<Record<string, string>> = {
   灰: 'Ash',
   燃え尽きた草の名残: 'All that is left of burned grass',
   吊り橋: 'Rope bridge',
+  '踏んだ板に文字の灯が残る。地図の三本線が来た道だ': 'Your steps light the planks. Triple lines on the map mark your trail.',
   '板の隙間から、足元の深淵が覗いている': 'The abyss shows between the planks',
   石橋: 'Stone bridge',
   '深い水の上に架けられた、古い石の道': 'An old stone way across deep water',

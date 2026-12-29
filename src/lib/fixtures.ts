@@ -35,11 +35,36 @@ function stairGlyph(x: number, y: number, z: number, ch: number, size: number, c
   addDynamicGlyph(x, y, z, ch, size * (0.13 + 0.87 * w), col[0] * b, col[1] * b, col[2] * b);
 }
 
+// 一歩目から左右の縫い目に火が移る。実際の光源にはしない。柱も中央の道しるべも足さず、板の縁だけをなぞる。
+export function drawBridgeSteps(t: number): void {
+  const { bridge, bridgeDir } = currentLevel();
+  for (const [cell, first] of currentLocation.bridgeSteps) {
+    if (bridge[cell] !== 1) continue;
+    const [x, z] = cellCenter(cell),
+      d2 = (x - player.x) ** 2 + (z - player.z) ** 2;
+    if (d2 >= 26 * 26) continue;
+    const alongX = bridgeDir[cell] === 0;
+    const glow = sstep(0, 0.4, t - first) * (1 - sstep(17 * 17, 26 * 26, d2));
+    for (const side of [-1, 1]) {
+      const X = alongX ? x : x + side * 0.65,
+        Z = alongX ? z + side * 0.65 : z;
+      const yaw = alongX ? Math.PI / 2 : 0;
+      addDynamicGlyph(X, 0.07, Z, glyphIndex('ᛜ'), 0.39, 0.36 * glow, 1.28 * glow, 1.48 * glow, 1, yaw);
+      for (const u of [-0.59, 0.59]) {
+        addDynamicGlyph(alongX ? X + u : X, 0.065, alongX ? Z : Z + u, glyphIndex(':'), 0.4, 0.23 * glow, 0.85 * glow, 1.06 * glow, 1, yaw);
+      }
+    }
+  }
+}
+
 /** 灯りの備品を描く（46 より遠い物は描かない）。備品の種類ごとの姿と、出す粒子。ブラッドワートは近づくと弾け、噴気孔はときどき噴き出す */
 export function drawFixtures(t: number, dt: number, onlyLight = false): void {
   // 撮影しない通しの計測でも、ブラッドワートの明滅で発見判定が変わる。
   // 噴気孔は同じ段の乱数で時刻を決めるので、ある階では他の備品も順番どおりに進める。
-  if (!onlyLight) drawEruptions(t);
+  if (!onlyLight) {
+    drawEruptions(t);
+    if (currentLocation.bridgeSteps.size) drawBridgeSteps(t);
+  }
   const lightOnly = onlyLight && !currentLocation.fixtures.some((f) => f.type === 'vent');
   for (const f of currentLocation.fixtures) {
     if (lightOnly && f.type !== 'bloodwort') continue;
