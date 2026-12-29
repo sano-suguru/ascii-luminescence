@@ -527,7 +527,7 @@ export const hostile = (m: Mob): boolean => !m.ty.critter && !m.ty.peaceful && !
 /** 生き物 m を攻撃の的にしてよいか（敵と、監視の機械・膨れた物・茸・正体を現した幻影） */
 export const foe = (m: Mob): boolean =>
   hittable(m) && (hostile(m) || m.ty.watcher || m.ty.form === 'bloat' || m.ty.form === 'shroom' || (m.ty.critter === 'mimic' && !m.hidden));
-/** 攻撃が自分から向かってよい的（狙いの手助け・照準・連鎖・追う雨・誘導・自動で撃つ）：攻撃の的のうち、骨の山（骸骨兵が崩れている間。体を描かない）を除く。骨の山も、直に当たる攻撃と範囲の攻撃では打てる */
+/** 攻撃の的のうち、骨の山（骸骨兵が崩れている間）を除く。姿を確認して自動で狙う時は aimable を使う。骨の山も直撃と範囲の攻撃では打てる */
 export const seekable = (m: Mob): boolean => foe(m) && m.down === undefined;
 /** 種類 key の生き物を、マス cell に呼び出す（警戒していて、見た物として。階の生き物に足して返す） */
 export function summon(key: string, cell: number): Mob {

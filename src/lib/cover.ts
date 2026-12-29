@@ -3,9 +3,14 @@ import { clamp } from './rng.ts';
 import { currentLevel, currentLocation, graphics, player, type Mob } from './state.ts';
 import { CELL, MAP_WIDTH } from './world.ts';
 
+/** 当たった瞬間に体が見えていたか。致命傷を与えた直後の効果にも使う。 */
+export function visibleAtHit(m: Mob): boolean {
+  return m.visible && !m.hidden && !m.drawHide && m.down === undefined;
+}
+
 /** 名前・位置つきの合図を出せる相手。巻物に化けた姿は visible でも正体が分からない。 */
 export function canIdentify(m: Mob): boolean {
-  return m.visible && !m.hidden && !m.dead && !m.drawHide && m.down === undefined;
+  return !m.dead && visibleAtHit(m);
 }
 
 // 視界は茂みで止まるが、草の文字の隙間は大きい。向こうの体や影が透けるのを防ぐ。

@@ -107,7 +107,10 @@ export function addBolt(
   b: readonly [number, number, number],
   col: readonly number[],
   style?: string,
+  seen = true,
 ): void {
+  // 線の形や火花を決める古い乱数は、一撃の中で次の相手の傷を決める時にも使う。
+  // 見えない時も同じ順に計算し、線と粒を画面に出す直前で止める。新たな演出は look の中で足す。
   style = style || 'thunder';
   const amp = style === 'thunder' ? 0.35 : style === 'water' ? 0.3 : 0.14,
     f: Bolt = {
@@ -142,10 +145,11 @@ export function addBolt(
         (col[1] ?? 0) * 2.4,
         (col[2] ?? 0) * 2.4,
         0,
+        seen,
       );
     }
   }
-  fight.boltFx.push(f);
+  if (seen) fight.boltFx.push(f);
 }
 /** 水面を這う雷の線を水面の高さに揃え、枝を作り直す */
 function flatten(f: Bolt): void {
@@ -286,7 +290,7 @@ export function sparkCrown(m: Monster, col: readonly number[]): void {
 }
 
 /** 水を伝わった雷が当たった生き物の、足元から体へ上る細い火花（当たって光る時間も 0.18 秒は残す。頭の火花の輪より細く暗くして、群れの上を白くにじませない） */
-export function shockRise(m: Monster, col: readonly number[]): void {
+export function shockRise(m: Monster, col: readonly number[], seen: boolean): void {
   const s = m.ty.scale,
     y0 = (m.y ?? 0) + 0.05;
   m.hitT = Math.max(m.hitT || 0, 0.18);
@@ -307,6 +311,7 @@ export function shockRise(m: Monster, col: readonly number[]): void {
       (col[1] ?? NaN) * 2.2,
       (col[2] ?? NaN) * 2.2,
       0,
+      seen,
     );
   }
 }
@@ -373,6 +378,7 @@ function drawWaterLine(pts: readonly (readonly [number, number, number])[], c: r
 
 /** 水面の輪（今の半径に、水のマスの上だけ、輪に沿う向きの文字を並べる。1つの輪に160字まで。少し内側に、薄いもう1つの輪。真ん中が 34 より遠い輪は描かない。歩く輪 'wake' は暗く、文字の間を空ける） */
 function drawRipple(f: Bolt): void {
+  if (!f.amp) return; // 伝わる相手の姿が見えない時は重複を防ぐ印だけ
   const level = currentLocation.level;
   if (!level) return;
   // 遠い輪は描かない（火の 34 と同じ）

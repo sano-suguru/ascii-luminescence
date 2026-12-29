@@ -1,13 +1,14 @@
 import { burning } from './lanterns.ts';
 import { lampSlow } from './charms.ts';
+import { canIdentify } from './cover.ts';
 import { lookup, must, nth } from './array.ts';
 import { shotPillar } from './occlusion.ts';
-import { surfaced, doorBlock, hittable, losClear, reflectDir, shotHeight } from './aim.ts';
+import { aimable, surfaced, doorBlock, hittable, losClear, reflectDir, shotHeight } from './aim.ts';
 import { sBoom } from './audio.ts';
 import { applyElem, applyHit, burstFire, damageMonster, hurtPlayer, landElem, later, learnReact, orbBurst, wallSlam } from './combat.ts';
 import { glyphIndex } from './glyphs.ts';
 import { mCenter } from './math.ts';
-import { foe, blessingLevel, seekable } from './monsters.ts';
+import { foe, blessingLevel } from './monsters.ts';
 import { spawn } from './particles.ts';
 import { keyedRand, look, pickVisual, visualRandom, roll, withVisualRand } from './random.ts';
 import { clamp } from './rng.ts';
@@ -23,7 +24,7 @@ export function updateRains(dt: number): void {
       let best: Mob | null = null,
         bd = 4;
       for (const m of currentLocation.monsters) {
-        if (!seekable(m)) continue;
+        if (!aimable(m)) continue;
         const dd = Math.hypot(m.x - rn.x, m.z - rn.z);
         if (dd < bd) {
           bd = dd;
@@ -167,7 +168,7 @@ export function updateStatuses(dt: number): void {
   for (const m of currentLocation.monsters) {
     const st = m.st;
     if (!st || m.dead) continue;
-    const vis = m.visible && Math.hypot(m.x - player.x, m.z - player.z) < 26,
+    const vis = canIdentify(m) && surfaced(m) && Math.hypot(m.x - player.x, m.z - player.z) < 26,
       cy = m.y + 0.6 * m.ty.scale;
     if (m.kx || m.kz) {
       const mx = (m.kx ?? NaN) * dt,
@@ -443,7 +444,7 @@ export function updateProjs(dt: number): void {
         bs = 0.5;
       const v = Math.hypot(p.vx, p.vy, p.vz) || 1;
       for (const m of currentLocation.monsters) {
-        if (!seekable(m)) continue;
+        if (!aimable(m)) continue;
         const cy = m.y + 0.6 * m.ty.scale,
           ax = m.x - p.x,
           ay = cy - p.y,
