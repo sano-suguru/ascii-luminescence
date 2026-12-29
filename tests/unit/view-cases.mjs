@@ -821,6 +821,14 @@ export async function viewCases(F, seeds) {
         );
         aimAt(x, 1, z, 2);
         run('look', [], 2);
+        const { inter, events } = currentLocation;
+        currentLocation.inter = { key: 'oracle', after: place.depth };
+        for (const done of [false, true]) {
+          currentLocation.events = [{ type: 'oracle', cell: i, done }];
+          ui.lookPend = '';
+          run('look', [], 2);
+        }
+        Object.assign(currentLocation, { inter, events });
         // 同じ柱でも、大岩の種類と形で案内が変わる。氷の門は結晶に当てる。
         D.solid.delete(i);
         D.decoCell.delete(i);

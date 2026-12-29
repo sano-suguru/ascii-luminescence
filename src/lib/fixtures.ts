@@ -18,6 +18,7 @@ import { addDynamicGlyph, spawn } from './particles.ts';
 import { clamp, mulberry32 } from './rng.ts';
 import { pickVisual, visualRandom } from './random.ts';
 import { RUNE_DEF, TIER_COL, elementColor, runeColor } from './runes.ts';
+import { foretold } from './legend.ts';
 import { TRAP_INFO } from './names.ts';
 import { currentLevel, blaze, clock, fight, gear, graphics, currentLocation, player } from './state.ts';
 import { drawStairSeal } from './omens.ts';
@@ -1266,6 +1267,11 @@ export function drawFixtures(t: number, dt: number, onlyLight = false): void {
             radius = branch ? 0.32 + 0.73 * h * h : 0.65,
             b = (0.84 + 1.38 * h) * pulse;
           stairGlyph(x + Math.cos(a) * radius, 0.15 + h * 2.4, z + Math.sin(a) * radius, ch, 0.255, c, b);
+        }
+        const door = branch ? currentLevel().bstairs : undefined;
+        if (door && currentLocation.visibleCellStamps[door.cell] === currentLocation.fovStamp) {
+          const item = foretold(door.key);
+          if (item) stairGlyph(x, 2.31, z, glyphIndex(item.ch), 0.62, item.col, 2.16 * pulse);
         }
         const cb = 2.94 * pulse,
           gold = 0.28 * near;

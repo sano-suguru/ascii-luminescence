@@ -102,6 +102,7 @@ export function landmarks(l: Level, seed: number, journey?: Journey): Landmark[]
     fx = -Math.sin(view),
     fz = -Math.cos(view),
     sites: Landmark[] = [];
+  const height = (i: number) => l.rooms[nth(l.roomOf, i)]?.flatCeiling ?? nth(l.ceil, i);
   const wideX = new Uint8Array(CELL_COUNT),
     wideZ = new Uint8Array(CELL_COUNT);
   const candidates: number[] = [];
@@ -166,10 +167,10 @@ export function landmarks(l: Level, seed: number, journey?: Journey): Landmark[]
       const angle = Math.abs(dx * b - dz * a) / (ahead * Math.max(1, Math.hypot(a, b)));
       penalty = Math.max(penalty, Math.max(0, 0.35 - angle) * 12);
     }
-    return 13 - Math.abs(ahead - 14) * 0.65 - across * 0.46 + Math.min(9, nth(l.ceil, c)) * 0.75 + Math.min(6, radius) * 0.55 - penalty;
+    return 13 - Math.abs(ahead - 14) * 0.65 - across * 0.46 + Math.min(9, height(c)) * 0.75 + Math.min(6, radius) * 0.55 - penalty;
   }, true);
   const scale = (c: number) =>
-    Math.min(10, nth(l.ceil, c)) + Math.max(nth(wideX, c), nth(wideZ, c)) * 0.8 + Math.min(nth(wideX, c), nth(wideZ, c)) * 0.35;
+    Math.min(10, height(c)) + Math.max(nth(wideX, c), nth(wideZ, c)) * 0.8 + Math.min(nth(wideX, c), nth(wideZ, c)) * 0.35;
   for (const anchor of [l.stairs, -1, -1]) {
     choose((c) => {
       const near = sites.reduce((d, s) => Math.min(d, distance(s.cell, c)), 45);

@@ -10,7 +10,7 @@ import { glyphIndex } from './glyphs.ts';
 import { equippedCharmCount } from './gear.ts';
 import { LIGHT_COLS, LIGHT_NAMES, markHeight } from './hud.ts';
 import { say, sayTitle } from './lang.ts';
-import { legendLine } from './legend.ts';
+import { legendLine, oracleRows } from './legend.ts';
 import { cellLight } from './lightmap.ts';
 import { msg } from './log.ts';
 import { monsterName } from './names.ts';
@@ -181,6 +181,7 @@ export function chronRows(compact = false): string[] {
     const item = trades[kind];
     lines.push(f('|') + ' ' + item.rune + ' ' + say(item.name) + (compact ? '' : '  ' + say(item.hint)));
   }
+  lines.push(...oracleRows(f('|')));
   if (adventure.runState.rubbings?.length) lines.push(...rubbingRows(adventure.runState.rubbings, f('|'), compact), f('|'));
   H.events.forEach((e) => {
     const r = nth(H.rulers, e.ruler);

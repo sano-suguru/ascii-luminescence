@@ -87,6 +87,28 @@ it('30地点で安全な床に実物の灯籠があり、既存の品・乱数�
   expect(kinds).toEqual(new Set(Object.keys(lights)));
 });
 
+it('陸が埋まる水没神殿では、降り口を通らず行き来できる浅瀬に渡し守の舟が出る', () => {
+  adventure.runSeed = 90433;
+  adventure.runState.layout = 10;
+  const { l, seed, region } = setup({ depth: 8, branch: { key: 'sunken', lvl: 2, len: 2, ret: 9 } });
+  const at = randAt();
+  expect(lanternSites(l, region, seed, 9)).toBeUndefined();
+  const lamps = lanternSites(l, region, seed, 10);
+  expect(lamps).toEqual(lanternSites(l, region, seed, 10));
+  expect(randAt()).toBe(at);
+  expect(lamps.stands).toHaveLength(1);
+  const i = lamps.stands[0].i;
+  expect(l.liquid[i]).toBe(LQ_WATER);
+  const start = distances(l, l.start, unsafeFloor(l), new Set([l.stairs, l.upstairs]));
+  expect(start[i]).toBe(8);
+  expect(start[i] + distances(l, l.stairs, unsafeFloor(l))[i] - start[l.stairs]).toBe(4);
+  expect(l.thin[i] || l.bridge[i] || l.fixCell.has(i) || l.decoCell.has(i) || l.vaultCell[i]).toBeFalsy();
+  expect(l.spawns.some((s) => s.cx + s.cz * W === i) || l.traps.some((t) => t.i === i) || l.items.some((o) => o.i === i)).toBe(false);
+  expect(chooseLight(lamps, i)).toBe('current');
+  expect(burning(lamps)).toBe('current');
+  expect(isLanterns(JSON.parse(JSON.stringify(lamps)))).toBe(true);
+});
+
 it('灯を選ぶと対の火は消え、復帰後も同じ位置と使った印を保つ。余分な座標や存在しない種類を受け入れない', () => {
   const { l, seed, region } = setup(PLACES[5]);
   const lamps = lanternSites(l, region, seed);

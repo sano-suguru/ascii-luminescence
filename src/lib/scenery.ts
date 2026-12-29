@@ -1,3 +1,4 @@
+import { starWell } from './star-well.ts';
 import { caveArt } from './cave-art.ts';
 import { foundryGates } from './ironworks.ts';
 import { archiveShelf, leaves } from './library.ts';
@@ -399,9 +400,10 @@ export function buildScenery(l: Level & LevelExtra, region: string, seed: number
     if (site.kind === 'bell') foundryBell(f);
     if (region === 'volcano') crucible(f);
     if (region === 'bigroom') pavilion(f);
-    if (region === 'oracle') astrolabe(f);
+    if (region === 'oracle' && !l.rooms[nth(l.roomOf, site.cell)]?.flatCeiling) astrolabe(f);
     if (region === 'fortress') forge(f);
   }
+  if (region === 'oracle') starWell(l, seed, put, shafts);
   if (region === 'lab') {
     stacks(l, seed, put, shafts);
     leaves(l, put);

@@ -1476,6 +1476,17 @@ export const EN: Readonly<Record<string, string>> = {
   '視界が一気に開けた。どこまでも続く、ひとつきりの巨大な広間だ。':
     'The view opens all at once. One single, gigantic hall, stretching on and on.',
   神託所: 'The Oracle',
+  神託の巻物: 'Oracle scroll',
+  入手済み: 'In hand',
+  神託の座: 'Seat of the Oracle',
+  '泉のそばに金の陣が灯った。中で立ち止まると、分かれ道に戻れる。':
+    'A golden circle glows by the spring. Stand still inside to return to the fork.',
+  星渡りの陣: 'Star crossing',
+  '立ち止まると、星の道の分かれ目へ戻る': 'Stand still to return to the fork in the star path.',
+  '立ち止まると、神託の泉へ渡る': 'Stand still to cross to the oracle’s spring.',
+  '伝説の品の行方は年代記に。脇道の入口にはその印が灯る。': 'See the chronicle. At a side stair, look for the sign of a relic.',
+  '水の縁まで近づくと、巻物が伝説の品の行方を告げる。': 'Approach the water to learn where the relics lie.',
+  '神託の示した{0}が、この道の先にある。': 'The oracle saw the {0} down these stairs.',
   '静かな水音が聞こえる。この階のどこかに、神託を告げる座があるらしい。':
     'You hear quiet water. Somewhere on this level, they say, is a seat where oracles are spoken.',
   放棄された砦: 'Abandoned Fortress',
