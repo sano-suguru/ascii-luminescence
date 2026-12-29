@@ -33,10 +33,13 @@ import {
   SF_MUD,
   TILE_CHASM,
   TILE_PILLAR,
+  TILE_FLOOR,
   TILE_WALL,
   TILE_CRYSTAL,
   overlapsCell,
 } from './world.ts';
+
+const PILLAR_BASE_RADIUS = 0.55;
 
 /** 半径 r の丸が、(x, z) で通れない所に重なるか（壁・裂け目・結晶・溶岩・閉じた鉄格子・柱・置物。重なった物を player.blockType に入れる） */
 export function solidAt(x: number, z: number, r: number): boolean {
@@ -69,7 +72,7 @@ export function solidAt(x: number, z: number, r: number): boolean {
           return true;
         }
       } else if (tt === TILE_PILLAR) {
-        if (Math.hypot(x - (cx + 0.5) * CELL, z - (cz + 0.5) * CELL) < 0.55 + r) {
+        if (Math.hypot(x - (cx + 0.5) * CELL, z - (cz + 0.5) * CELL) < PILLAR_BASE_RADIUS + r) {
           player.blockType = 'wall';
           return true;
         }
@@ -83,6 +86,44 @@ export function solidAt(x: number, z: number, r: number): boolean {
     }
   return false;
 }
+// 隣のマスに立っていても、体の縁が祭壇などに届く。歩いて進む先と重なるマスを solidAt と同じ範囲で試す。
+function slidePastPost(dt: number): boolean {
+  const level = currentLevel(),
+    x = player.x + player.vx * dt,
+    z = player.z + player.vz * dt,
+    x0 = Math.max(0, Math.floor((x - PLAYER_RADIUS) / CELL)),
+    x1 = Math.min(MAP_WIDTH - 1, Math.floor((x + PLAYER_RADIUS) / CELL)),
+    z0 = Math.max(0, Math.floor((z - PLAYER_RADIUS) / CELL)),
+    z1 = Math.min(MAP_HEIGHT - 1, Math.floor((z + PLAYER_RADIUS) / CELL));
+  for (let cz = z0; cz <= z1; cz++)
+    for (let cx = x0; cx <= x1; cx++) {
+      const cell = cz * MAP_WIDTH + cx,
+        tile = level.tile[cell],
+        radius = tile === TILE_PILLAR ? PILLAR_BASE_RADIUS : tile === TILE_FLOOR && level.solid.get(cell);
+      if (radius && slideAround(cx, cz, radius, dt)) return true;
+    }
+  return false;
+}
+// 軸ごとに止めると斜めに触れた柱や墓石から離れにくい。歩く速度のうち接線方向だけを残す。
+function slideAround(cx: number, cz: number, radius: number, dt: number): boolean {
+  const { x, z, vx, vz } = player;
+  const dx = x - (cx + 0.5) * CELL,
+    dz = z - (cz + 0.5) * CELL;
+  if (dx * vx + dz * vz >= 0 || Math.hypot(dx + vx * dt, dz + vz * dt) >= radius + PLAYER_RADIUS) return false;
+
+  const cross = dx * vz - dz * vx;
+  if (Math.abs(cross) < 1e-8) return false;
+  const t = cross / (dx * dx + dz * dz),
+    nextX = x - dz * t * dt,
+    nextZ = z + dx * t * dt;
+  if (solidAt(nextX, nextZ, PLAYER_RADIUS)) return false;
+  player.vx = -dz * t;
+  player.vz = dx * t;
+  player.x = nextX;
+  player.z = nextZ;
+  return true;
+}
+
 /**
  * 足音：地面（水の中でない所）を歩いた道のり moved を貯め、歩幅を越えるたびに、足元に合った足音を左右交互に鳴らす。
  * 歩こうとしていない時（walking が偽：氷で滑っているだけ・水の中）と、転がる・突進の間は鳴らさない。忍び足は小さく、走ると大きく歩幅も広い
@@ -222,6 +263,7 @@ export function updatePlayer(dt: number): void {
       a = 1 - Math.exp(-dt * (onIce ? 1.3 : 9));
     player.vx += (tx - player.vx) * a;
     player.vz += (tz - player.vz) * a;
+    const walking = len > 0 && !player.roll && !player.lunge;
     if (player.lunge) {
       player.lunge.t += dt;
       player.vx = player.lunge.dx * player.lunge.sp;
@@ -242,17 +284,19 @@ export function updatePlayer(dt: number): void {
     const ox = player.x,
       oz = player.z;
     let blocked = '';
-    const nx = player.x + player.vx * dt;
-    if (!solidAt(nx, player.z, PLAYER_RADIUS)) player.x = nx;
-    else {
-      player.vx = 0;
-      blocked = player.blockType;
-    }
-    const nz = player.z + player.vz * dt;
-    if (!solidAt(player.x, nz, PLAYER_RADIUS)) player.z = nz;
-    else {
-      player.vz = 0;
-      blocked = blocked || player.blockType;
+    if (!walking || !slidePastPost(dt)) {
+      const nx = player.x + player.vx * dt;
+      if (!solidAt(nx, player.z, PLAYER_RADIUS)) player.x = nx;
+      else {
+        player.vx = 0;
+        blocked = player.blockType;
+      }
+      const nz = player.z + player.vz * dt;
+      if (!solidAt(player.x, nz, PLAYER_RADIUS)) player.z = nz;
+      else {
+        player.vz = 0;
+        blocked = blocked || player.blockType;
+      }
     }
     footsteps(
       pci,
