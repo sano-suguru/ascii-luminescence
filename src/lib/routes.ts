@@ -1,6 +1,7 @@
 import { nth } from './array.ts';
+import type { MonsterType } from './creatures.ts';
 import type { Level } from './generate.ts';
-import { CELL_COUNT, MAP_WIDTH as W, TILE_FLOOR, blocksWalk } from './world.ts';
+import { CELL_COUNT, LQ_WATER, LQ_DEEP, LQ_BOG, LQ_LAVA, MAP_WIDTH as W, TILE_FLOOR, blocksWalk } from './world.ts';
 
 /** 今は通れても、噴火や崩落で足場を失う場所。 */
 export function unsafeFloor(l: Level): Set<number> {
@@ -18,6 +19,19 @@ export interface WalkingFloor {
   liquid: Uint8Array;
   bridge: Uint8Array;
   solid: ReadonlyMap<number, unknown>;
+}
+
+/** その種類が住める地面か。生成と移動で使う。火や鉄格子、守りの印は別に調べる。 */
+export function habitatFloor(l: WalkingFloor, ty: Pick<MonsterType, 'habitat' | 'aquatic' | 'form'>, i: number): boolean {
+  if (l.tile[i] !== TILE_FLOOR) return false;
+  const water = nth(l.liquid, i);
+  if (ty.habitat === 'bog') return water === LQ_BOG;
+  if (ty.habitat === 'deep') return water === LQ_DEEP;
+  if (ty.habitat === 'amph') return !l.solid.has(i) && water !== LQ_LAVA && water !== LQ_BOG;
+  if (ty.habitat === 'lava') return !l.solid.has(i) && water !== LQ_DEEP && water !== LQ_WATER;
+  if (ty.aquatic) return water === LQ_WATER || water === LQ_DEEP;
+  if (ty.form === 'eel') return water === LQ_DEEP;
+  return !blocksWalk(water) && !l.solid.has(i);
 }
 
 export function distances(l: WalkingFloor, from: number, blocked: ReadonlySet<number>, stops?: ReadonlySet<number>): Int16Array {

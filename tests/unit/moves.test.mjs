@@ -23,7 +23,7 @@ import {
   player,
   ui,
 } from '../../src/lib/state.ts';
-import { CELL, FINAL_DEPTH, LQ_WATER, MAP_WIDTH, CELL_COUNT, TILE_FLOOR, TILE_WALL } from '../../src/lib/world.ts';
+import { CELL, FINAL_DEPTH, LQ_DEEP, LQ_WATER, MAP_WIDTH, CELL_COUNT, TILE_FLOOR, TILE_WALL } from '../../src/lib/world.ts';
 import { fakeDom } from './fight-cases.mjs';
 import { PLACES, gen, loadEnv } from './gen-places.ts';
 import { swapGlobals } from './ui-cases.mjs';
@@ -328,6 +328,50 @@ describe('敵ごとの持ち味', () => {
     // いくら打っても、6体より多くはならない
     for (let q = 0; q < 30; q++) for (const o of currentLocation.monsters.slice()) if (!o.dead && o.hp > 2) damageMonster(o, 1, 'blade');
     expect(currentLocation.monsters.filter((o) => !o.dead).length).toBeLessThanOrEqual(6);
+  });
+  it('ウナギは頭を水に出してから構え、噛み終わるまで見える。退けばかわせる', () => {
+    floor(LQ_DEEP);
+    for (const retreat of [false, true]) {
+      currentLocation.monsters = [];
+      const m = put('e', 1.25);
+      Object.assign(m, { wait: 5, surfT: 0 });
+      let warned = 0,
+        bites = 0;
+      const hp = player.hp;
+      for (let j = 0; j < 90; j++) {
+        const was = m.wind;
+        step(m, retreat && warned ? [0, 1] : [0, 0]);
+        if (m.wind > 0 || was > 0) {
+          expect(m.visible).toBe(true);
+          expect(m.y + 0.6).toBeGreaterThan(0.18);
+        }
+        if (m.wind > 0) warned++;
+        else if (was > 0) bites++;
+        if (!m.visible) expect(m.wind).toBeLessThanOrEqual(0);
+      }
+      expect(warned * DT).toBeGreaterThanOrEqual(0.55);
+      expect(bites).toBe(1);
+      expect(m.visible).toBe(false);
+      expect(player.hp < hp).toBe(!retreat);
+    }
+  });
+  it('ウナギは潜る直前には構えず、見えなくなったら攻撃を次の浮上に持ち越さない', () => {
+    const m = put('e', 1);
+    Object.assign(m, { surf: 0.54, visible: true });
+    monsterStrike(m, DT, 1);
+    expect(m.wind).toBe(0);
+    m.surf = 0.23;
+    monsterStrike(m, DT, 1);
+    expect(m.wind).toBe(0.55);
+    m.visible = false;
+    monsterStrike(m, DT, 1);
+    expect(m.wind).toBe(0);
+    m.visible = true;
+    monsterStrike(m, DT, 1);
+    expect(m.wind).toBe(0.55);
+    m.noticed = false;
+    monsterStrike(m, DT, 1);
+    expect(m.wind).toBe(0);
   });
   it('ファントム：近づく間は見えず、襲う溜めの間と、傷を受けた後は、姿が現れる', () => {
     const m = put('P', 1.2);

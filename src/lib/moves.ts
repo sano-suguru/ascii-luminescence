@@ -1,6 +1,12 @@
 import type { Color } from './color.ts';
 import type { Mob } from './state.ts';
 
+/** 水面を跳ねるウナギ。phase は飛び出しから潜るまでの割合。ひれの先が見える間と、頭が水の上にある間を分ける。 */
+export const EEL_LEAP = 2.6;
+export const eelAbove = (phase = 0): boolean => phase > 0.08 && phase < 0.66;
+export const eelLift = (phase = 0): number => 1.3 * Math.sin(Math.PI * Math.min(1, phase * 1.35));
+export const eelBite = (phase: number, seconds: number): boolean => phase >= 0.16 && phase + seconds / EEL_LEAP <= 0.6;
+
 /** ふつうの攻撃では、この間合いで構え、一歩踏み込んで放つ。 */
 export const meleeReach = (m: Mob) => (m.ty.habitat === 'deep' ? 3.2 : 0.95 + 0.45 * m.ty.scale);
 export const LUNGE_REACH = 0.35,

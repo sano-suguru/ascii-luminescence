@@ -1,7 +1,7 @@
-import { nth } from './array.ts';
+import { lookup, nth } from './array.ts';
 import { MONSTER_TYPES } from './creatures.ts';
 import type { Level, Spawn } from './generate.ts';
-import { distances, steps, unsafeFloor } from './routes.ts';
+import { distances, habitatFloor, steps, unsafeFloor } from './routes.ts';
 import type { LevelExtra } from './state.ts';
 import { LQ_DEEP, MAP_WIDTH as W, TILE_FLOOR, type Layout } from './world.ts';
 
@@ -11,6 +11,7 @@ const cell = (s: Spawn): number => s.cz * W + s.cx;
  * 階段は踏むと移動する。先に階段を使わないと倒せない番人がいてはならない。 */
 export function stationGuards(l: Level & LevelExtra, layout: Layout): void {
   const exits = new Set([l.start, l.upstairs, l.stairs, l.bstairs?.cell ?? -1, l.portal?.cell ?? -1]);
+  if (layout >= 12 && l.gate) exits.add(l.gate.cell);
   const guarded = new Set(l.items.flatMap((it) => (it.guardG === undefined ? [] : [it.guardG])));
   const occupied = new Set(l.spawns.map(cell)),
     group = new Set<number>();
@@ -28,6 +29,7 @@ export function stationGuards(l: Level & LevelExtra, layout: Layout): void {
     !occupied.has(i) &&
     !exits.has(i) &&
     !blocked.has(i) &&
+    (layout < 12 || (!l.glyph[i] && !l.solid.has(i))) &&
     !l.liquid[i] &&
     !l.bridge[i] &&
     !l.fixCell.has(i) &&
@@ -74,7 +76,8 @@ export function stationGuards(l: Level & LevelExtra, layout: Layout): void {
     const ty = MONSTER_TYPES[m.key],
       enemy = !ty?.peaceful && !ty?.critter;
     const close = Math.abs(m.cx - (l.start % W)) + Math.abs(m.cz - Math.floor(l.start / W)) < 4;
-    if (!exits.has(c) && !(guard && !safe(c)) && !(enemy && (group.has(c) || (close && !safe(c))))) {
+    const unsuitable = layout >= 12 && (l.glyph[c] || l.solid.has(c));
+    if (!exits.has(c) && !(guard && !safe(c)) && !(enemy && (group.has(c) || unsuitable || (close && !safe(c))))) {
       if (enemy) group.add(c);
       continue;
     }
@@ -93,6 +96,45 @@ export function stationGuards(l: Level & LevelExtra, layout: Layout): void {
       }
     }
     if (enemy) group.add(cell(m));
+  }
+  if (layout >= 12) {
+    // 陸の群れと、沼や深みから動けない相手を先に置く。ウナギは深みだけ、ナーガは岸にも移せる。
+    for (const s of l.spawns) if (MONSTER_TYPES[s.key]?.habitat && s.key !== 'N') group.add(cell(s));
+    for (const key of ['e', 'N']) {
+      const ty = lookup(MONSTER_TYPES, key);
+      for (const m of l.spawns) {
+        if (m.key !== key) continue;
+        const c = cell(m);
+        if (group.has(c) || exits.has(c) || l.glyph[c] || l.solid.has(c) || !habitatFloor(l, ty, c)) {
+          let nearest = Infinity,
+            target = c;
+          for (let i = 0; i < l.tile.length; i++) {
+            if (
+              !habitatFloor(l, ty, i) ||
+              occupied.has(i) ||
+              blocked.has(i) ||
+              exits.has(i) ||
+              l.bridge[i] ||
+              l.glyph[i] ||
+              l.solid.has(i) ||
+              l.fixCell.has(i)
+            )
+              continue;
+            const dx = (i % W) - m.cx,
+              dz = Math.floor(i / W) - m.cz;
+            const d = dx * dx + dz * dz;
+            if (d < nearest) {
+              nearest = d;
+              target = i;
+            }
+          }
+          m.cx = target % W;
+          m.cz = Math.floor(target / W);
+          occupied.add(target);
+        }
+        group.add(cell(m));
+      }
+    }
   }
   if (layout < 5) return;
   // 祭壇ごと崩落や戸を避けて別の部屋へ出た番人は、元の部屋だけ歩けるままだと
