@@ -1,8 +1,9 @@
-import { pillarFace } from './occlusion.ts';
 import { eelBite, meleeReach, MELEE_TELL, LUNGE_REACH } from './moves.ts';
 import { burning, spendLight } from './lanterns.ts';
 import { lookup, must, nth } from './array.ts';
 import {
+  surfaced,
+  traceBeam,
   bowShotPoint,
   wandPoint,
   xbowPoint,
@@ -15,7 +16,6 @@ import {
   doorBlock,
   groundPoint,
   hittable,
-  reflectDir,
   viewDir,
 } from './aim.ts';
 import { placeAltar } from './altars.ts';
@@ -1113,7 +1113,7 @@ export function meleeCast(sp: Spec, dir: V3): void {
     cands: [number, Mob][] = [];
   for (const m of currentLocation.monsters) {
     if (!hittable(m)) continue;
-    if (m.ty.habitat === 'deep' && (m.rise || 0) < 0.3) continue;
+    if (!surfaced(m)) continue;
     if (m.ty.habitat === 'bog' && (m.rise || 0) < 0.3) continue;
     const sc = m.ty.scale,
       cy = m.hidden ? m.y + 1.3 : m.y + (m.ty.flier ? 0 : 0.6 * sc),
@@ -1157,72 +1157,24 @@ export function fireBeam(h: Side, dirIn: V3 | null, orgIn: readonly number[] | n
     fMax = nth(TRAIT_VALUES.focus, fL),
     fK = 1 + Math.min(fMax, fb.hold * 0.35);
   for (let k = 0; k < n; k++) {
-    let d: V3 = turnDir(base, (k - (n - 1) / 2) * 0.12),
-      x = must(ox),
-      y = must(oy),
-      z = must(oz),
-      left = 12 * (traitValue(sp, 'length') ?? NaN),
-      bounces = sp.aff.bounce || 0;
-    const seg: [number, number, number][] = [[x, y, z]],
-      hitSet = new Set<Mob>();
-    while (left > 0) {
-      const nx = x + d[0] * 0.25,
-        ny = y + d[1] * 0.25,
-        nz = z + d[2] * 0.25;
-      left -= 0.25;
-      const ci = Math.floor(nz / CELL) * MAP_WIDTH + Math.floor(nx / CELL),
-        column = pillarFace(ci, x, y, z, nx, ny, nz);
-      let hitM = null;
-      if (!column)
-        for (const m of currentLocation.monsters) {
-          if (!hittable(m) || hitSet.has(m)) continue;
-          if (m.ty.habitat === 'deep' && (m.rise || 0) < 0.3) continue;
-          const cy = m.y + (m.ty.flier ? 0 : 0.6 * m.ty.scale);
-          if (Math.hypot(m.x - nx, cy - ny, m.z - nz) < 0.57 + 0.35 * m.ty.scale) {
-            hitM = m;
-            break;
-          }
-        }
-      if (hitM) {
-        seg.push([nx, ny, nz]);
-        hitSet.add(hitM);
-        applyHit(
-          hitM,
-          Math.max(1, Math.round(roll(nth(must(lookup(RUNE_DEF, 'beam').dmg), 0), nth(must(lookup(RUNE_DEF, 'beam').dmg), 1)) * fK)),
-          sp,
-          true,
-        );
-        break;
+    const {
+      pts: seg,
+      end: e,
+      hitM,
+    } = traceBeam(sp, [must(ox), must(oy), must(oz)], turnDir(base, (k - (n - 1) / 2) * 0.12), (x, y, z, cell) => {
+      if (clock.gameTimeSeconds - fight.beamIgT >= 0.5) {
+        fight.beamIgT = clock.gameTimeSeconds;
+        landElem(sp, x, y, z, cell);
       }
-      const wall =
-        !!column ||
-        nx < 0 ||
-        nz < 0 ||
-        nx >= MAP_WIDTH * CELL ||
-        nz >= MAP_HEIGHT * CELL ||
-        currentLevel().tile[ci] === TILE_WALL ||
-        currentLevel().tile[ci] === TILE_CRYSTAL ||
-        doorBlock(ci) ||
-        ny < 0.02 ||
-        ny > (currentLevel().ceil[ci] ?? NaN);
-      if (wall) {
-        seg.push([x, y, z]);
-        if (clock.gameTimeSeconds - fight.beamIgT >= 0.5) {
-          fight.beamIgT = clock.gameTimeSeconds;
-          landElem(sp, x, y, z, doorBlock(ci) ? ci : Math.floor(z / CELL) * MAP_WIDTH + Math.floor(x / CELL));
-        }
-        if (bounces <= 0) break;
-        bounces--;
-        const r = reflectDir(x, y, z, d, column);
-        d = r;
-        continue;
-      }
-      x = nx;
-      y = ny;
-      z = nz;
+    });
+    if (hitM) {
+      applyHit(
+        hitM,
+        Math.max(1, Math.round(roll(nth(must(lookup(RUNE_DEF, 'beam').dmg), 0), nth(must(lookup(RUNE_DEF, 'beam').dmg), 1)) * fK)),
+        sp,
+        true,
+      );
     }
-    if (seg.length < 2) seg.push([x, y, z]);
-    const e = nth(seg, seg.length - 1);
     look(() => {
       for (let q = 0; q < 3; q++) {
         const a = visualRandom() * 6.28;

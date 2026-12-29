@@ -1,12 +1,23 @@
 import { lookup, must, nth } from './array.ts';
 import { doorBlock, pillarFace } from './occlusion.ts';
-import { aimOrigin, aimTarget, beamFrame, castPoint, handUp, reflectDir, shotFrame, starPoint } from './aim.ts';
+import {
+  traceBeam,
+  aimable,
+  shotHeight,
+  aimOrigin,
+  aimTarget,
+  beamFrame,
+  castPoint,
+  handUp,
+  reflectDir,
+  shotFrame,
+  starPoint,
+} from './aim.ts';
 import { flashK } from './calm.ts';
 import { cssOf } from './color.ts';
 import { canIdentify } from './cover.ts';
 import { type Spec, heldWeapon, specOf } from './gear.ts';
 import { glyphIndex } from './glyphs.ts';
-import { seekable } from './monsters.ts';
 import { addDynamicGlyph, spawn } from './particles.ts';
 import { pickVisual, visualRandom } from './random.ts';
 import { RUNE_DEF, elementColor, traitValue, traitLevel } from './runes.ts';
@@ -20,7 +31,7 @@ const hands = () => must(gear.hands, '両手 gear.hands');
 /** 後処理（画面の明るさなどの uniform） */
 const finalPass = () => must(graphics.finalPass, '後処理');
 
-/** 術が飛ぶ道：通る点 pts（玉は弧の3歩ごと、ほかは0.3ごと）、行き着く所 end、道の先の生き物 hitM、玉か orb */
+/** 術が飛ぶ道：通る点 pts（玉は弧の3歩ごと、光線は0.25ごと、ほかは0.3ごと）、行き着く所 end、道の先の生き物 hitM、玉か orb */
 export interface CastPath {
   pts: V3[];
   end: V3;
@@ -41,6 +52,7 @@ export function simPath(sp: Spec): CastPath {
     [ox, oy, oz] = fr.o,
     d0 = fr.d,
     pts: V3[] = [];
+  if (sp.atk === 'beam') return traceBeam(sp, fr.o, fr.d, 'preview');
   let hitM: Mob | null = null;
   if (sp.atk === 'orb') {
     let x = ox,
@@ -62,8 +74,8 @@ export function simPath(sp: Spec): CastPath {
       const column = pillarFace(ci, x, y, z, nx, ny, nz);
       if (!column)
         for (const m of currentLocation.monsters) {
-          if (!seekable(m) || !canIdentify(m)) continue;
-          if (Math.hypot(m.x - nx, m.y + 0.6 * m.ty.scale - ny, m.z - nz) < 0.42 + 0.35 * m.ty.scale) {
+          if (!aimable(m)) continue;
+          if (Math.hypot(m.x - nx, shotHeight(m, ny) - ny, m.z - nz) < 0.42 + 0.35 * m.ty.scale) {
             hitM = m;
             break;
           }
@@ -101,7 +113,7 @@ export function simPath(sp: Spec): CastPath {
     z = oz,
     d: number[] = d0.slice(),
     b = sp.aff.bounce || 0,
-    left = sp.atk === 'beam' ? 12 : 26;
+    left = 26;
   while (left > 0) {
     const nx = x + nth(d, 0) * 0.3,
       ny = y + nth(d, 1) * 0.3,
@@ -112,8 +124,11 @@ export function simPath(sp: Spec): CastPath {
     const column = pillarFace(ci, x, y, z, nx, ny, nz);
     if (!column)
       for (const m of currentLocation.monsters) {
-        if (!seekable(m) || !canIdentify(m)) continue;
-        if (Math.hypot(m.x - nx, m.y + 0.6 * m.ty.scale - ny, m.z - nz) < 0.42 + 0.35 * m.ty.scale) {
+        if (!aimable(m)) continue;
+        if (
+          Math.hypot(m.x - nx, shotHeight(m, ny) - ny, m.z - nz) <
+          0.42 + 0.35 * m.ty.scale + (sp.atk === 'bolt' || sp.atk === 'bpower' ? 0.14 : 0)
+        ) {
           hitM = m;
           break;
         }
@@ -289,7 +304,7 @@ export function drawCastFx(t: number): void {
     );
   }
   if (m) {
-    const cy = m.y + 0.6 * m.ty.scale,
+    const cy = shotHeight(m, e[1]),
       size = Math.min(0.42 * Math.max(0.8, m.ty.scale), 0.098 * Math.hypot(m.x - aox, m.z - aoz)),
       w = 0.35 * m.ty.scale + 0.25;
     addDynamicGlyph(m.x - r[0] * w, cy, m.z - r[2] * w, glyphIndex('['), size, nth(c, 0) * 1.95, nth(c, 1) * 1.95, nth(c, 2) * 1.95);

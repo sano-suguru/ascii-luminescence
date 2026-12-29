@@ -1,7 +1,9 @@
+import type { Spec } from './gear.ts';
+import { traitValue } from './runes.ts';
 import { canIdentify } from './cover.ts';
 import { doorBlock, losClear, pillarFace, shotPillar } from './occlusion.ts';
 export { doorBlock, losClear } from './occlusion.ts';
-import { must, nth } from './array.ts';
+import { nth } from './array.ts';
 import { flashK } from './calm.ts';
 import { glyphIndex } from './glyphs.ts';
 import { addDynamicGlyph } from './particles.ts';
@@ -36,6 +38,31 @@ export function viewDir(): V3 {
   return [-Math.sin(player.yaw) * cp, Math.sin(player.pitch), -Math.cos(player.yaw) * cp];
 }
 export const hittable = (m: Monster): boolean => !m.dead && !m.ty.peaceful;
+/** 普通のクラーケンは頭も沈む。深みの主は触手を引っ込めても頭は水面に出ている。 */
+export function surfaced(m: Mob): boolean {
+  return m.ty.habitat !== 'deep' || m.ty.form === 'deepkraken' || (m.rise ?? 0) >= 0.3;
+}
+
+/** 直接撃った物は見えなくても当たる。照準補助と着弾の予告は見えている間だけ。 */
+export function aimable(m: Mob): boolean {
+  return canIdentify(m) && seekable(m) && surfaced(m);
+}
+
+/** 深みの主は水際から額の目まで一続き。弾の高さにいちばん近い軸上の点を当たり判定に使う。
+ *  水面に並ぶ飾りの触手や、頭より高い所は的に含めない。 */
+export function shotHeight(m: Mob, y: number): number {
+  const center = m.y + (m.ty.flier ? 0 : 0.6 * m.ty.scale);
+  return m.ty.form === 'deepkraken' ? clamp(y, center, m.y + 1.62 * m.ty.scale) : center;
+}
+
+/** 顔を狙っているのに水際へ向けない。照準の広さは頭の上まで広げすぎない。 */
+function sightHeight(m: Mob, eye: V3, dir: V3): number {
+  if (m.ty.form !== 'deepkraken') return shotHeight(m, eye[1]);
+  const d = Math.hypot(m.x - eye[0], m.z - eye[2]),
+    y = eye[1] + (dir[1] * d) / Math.max(0.001, Math.hypot(dir[0], dir[2]));
+  return Math.min(m.y + 1.34 * m.ty.scale, shotHeight(m, y));
+}
+
 /** 見ている向きの、前・右・上（どれも長さ1。上は、向きと右に直交して上を向く物） */
 export function handUp(): [V3, V3, V3] {
   const [fx, fy, fz] = viewDir(),
@@ -68,7 +95,7 @@ export function aimPoint(): V3 {
   let x = ox,
     y = oy,
     z = oz;
-  const near = currentLocation.monsters.filter((m) => hittable(m) && Math.hypot(m.x - ox, m.z - oz) < 42);
+  const near = currentLocation.monsters.filter((m) => aimable(m) && Math.hypot(m.x - ox, m.z - oz) < 42);
   for (let s = 0; s < 160; s++) {
     x += dx * 0.25;
     y += dy * 0.25;
@@ -78,14 +105,14 @@ export function aimPoint(): V3 {
     if (
       currentLevel().tile[ci] === TILE_WALL ||
       currentLevel().tile[ci] === TILE_CRYSTAL ||
+      doorBlock(ci) ||
       pillarFace(ci, x - dx * 0.25, y - dy * 0.25, z - dz * 0.25, x, y, z) ||
       y < 0.02 ||
       y > (currentLevel().ceil[ci] ?? NaN)
     )
       return [x, y, z];
     for (const m of near) {
-      if (m.ty.habitat === 'deep' && (m.rise || 0) < 0.3) continue;
-      const cy = m.hidden ? (m.y ?? NaN) + 1.3 : must(m.y, '足もとの高さ y') + (m.ty.flier ? 0 : 0.6 * m.ty.scale);
+      const cy = shotHeight(m, y);
       if (Math.hypot(m.x - x, cy - y, m.z - z) < 0.42 + 0.35 * m.ty.scale) return [x, y, z];
     }
   }
@@ -175,8 +202,8 @@ export function groundPoint(o: readonly number[], d: readonly number[], maxD?: n
     const ci = Math.floor(z / CELL) * MAP_WIDTH + Math.floor(x / CELL);
     if (pillarFace(ci, px, y - nth(d, 1) * 0.3, pz, x, y, z)) return [px, pz];
     for (const m of currentLocation.monsters) {
-      if (!seekable(m)) continue;
-      const cy = m.y + 0.6 * m.ty.scale;
+      if (!aimable(m)) continue;
+      const cy = shotHeight(m, y);
       if (Math.hypot(m.x - x, cy - y, m.z - z) < 0.6 + 0.35 * m.ty.scale) return [m.x, m.z];
     }
     if (ci < 0 || ci >= CELL_COUNT || currentLevel().tile[ci] === TILE_WALL || currentLevel().tile[ci] === TILE_CRYSTAL || doorBlock(ci))
@@ -232,19 +259,20 @@ export function aimTarget(): Mob | null {
     const m = ui.crossMon;
     if (!m) return null;
     const eye = aimOrigin();
-    if (canIdentify(m) && losClear(...eye, m.x, m.y + (m.ty.flier ? 0 : 0.6 * m.ty.scale), m.z)) return m;
+    if (aimable(m) && losClear(...eye, m.x, sightHeight(m, eye, viewDir()), m.z)) return m;
     ui.crossMon = null;
     return null;
   }
   ui.targetCheckedAtSeconds = clock.gameTimeSeconds;
   ui.crossMon = null;
-  const [ox, oy, oz] = aimOrigin(),
-    [vx, vy, vz] = viewDir();
+  const eye = aimOrigin(),
+    dir = viewDir(),
+    [ox, oy, oz] = eye,
+    [vx, vy, vz] = dir;
   let ba = 1e9;
   for (const m of currentLocation.monsters) {
-    if (!seekable(m) || !canIdentify(m)) continue;
-    if (m.ty.habitat === 'deep' && (m.rise || 0) < 0.3) continue;
-    const cy = m.y + 0.6 * m.ty.scale,
+    if (!aimable(m)) continue;
+    const cy = sightHeight(m, eye, dir),
       ax = m.x - ox,
       ay = cy - oy,
       az = m.z - oz,
@@ -267,7 +295,7 @@ export function assistPoint(o: readonly number[], kind: string | undefined): V3 
   if (kind !== 'bolt' && kind !== 'beam') return null;
   const m = aimTarget();
   if (!m || m.dead) return null;
-  const c: V3 = [m.x, m.y + (m.ty.flier ? 0 : 0.6 * m.ty.scale), m.z];
+  const c: V3 = [m.x, sightHeight(m, aimOrigin(), viewDir()), m.z];
   if (kind === 'beam') return c;
   const t = Math.hypot(c[0] - nth(o, 0), c[1] - nth(o, 1), c[2] - nth(o, 2)) / 20;
   return [c[0] + (m.vlx || 0) * t, c[1], c[2] + (m.vlz || 0) * t];
@@ -392,4 +420,62 @@ export function beamFrame(h: string, weapon?: string, k = 0): { o: V3; d: V3 } {
     dz = a[2] - o[2],
     l = Math.hypot(dx, dy, dz);
   return { o, d: l > 1 ? [dx / l, dy / l, dz / l] : viewDir() };
+}
+
+/** 詠唱の道と発射後の光線を同じ刻みでたどる。予告の点線は見分けられる相手まで。
+ * 発射後は折れ目だけを残し、本当に壁を打った時だけ、反射の前にそのマスへ属性を置く。 */
+export function traceBeam(
+  sp: Spec,
+  origin: V3,
+  dir: V3,
+  wall: 'preview' | ((x: number, y: number, z: number, cell: number) => void),
+): { pts: V3[]; end: V3; hitM: Mob | null } {
+  const preview = wall === 'preview',
+    pts: V3[] = preview ? [] : [origin];
+  let [x, y, z] = origin,
+    d = dir,
+    bounces = sp.aff.bounce || 0;
+  for (let left = 12 * (traitValue(sp, 'length') ?? 1); left > 0; left -= 0.25) {
+    const nx = x + d[0] * 0.25,
+      ny = y + d[1] * 0.25,
+      nz = z + d[2] * 0.25,
+      ci = Math.floor(nz / CELL) * MAP_WIDTH + Math.floor(nx / CELL),
+      column = pillarFace(ci, x, y, z, nx, ny, nz);
+    if (!column) {
+      for (const m of currentLocation.monsters) {
+        if (preview ? !aimable(m) : !hittable(m) || !surfaced(m)) continue;
+        if (Math.hypot(m.x - nx, shotHeight(m, ny) - ny, m.z - nz) < 0.57 + 0.35 * m.ty.scale) {
+          const end: V3 = [nx, ny, nz];
+          if (!preview) pts.push(end);
+          return { pts, end, hitM: m };
+        }
+      }
+    }
+    if (
+      column ||
+      nx < 0 ||
+      nz < 0 ||
+      nx >= MAP_WIDTH * CELL ||
+      nz >= MAP_HEIGHT * CELL ||
+      currentLevel().tile[ci] === TILE_WALL ||
+      currentLevel().tile[ci] === TILE_CRYSTAL ||
+      doorBlock(ci) ||
+      ny < 0.02 ||
+      ny > (currentLevel().ceil[ci] ?? NaN)
+    ) {
+      if (!preview) wall(x, y, z, doorBlock(ci) ? ci : Math.floor(z / CELL) * MAP_WIDTH + Math.floor(x / CELL));
+      if (bounces <= 0) break;
+      bounces--;
+      pts.push([x, y, z]);
+      d = reflectDir(x, y, z, d, column);
+      continue;
+    }
+    x = nx;
+    y = ny;
+    z = nz;
+    if (preview) pts.push([x, y, z]);
+  }
+  const end: V3 = [x, y, z];
+  if (!preview) pts.push(end);
+  return { pts, end, hitM: null };
 }

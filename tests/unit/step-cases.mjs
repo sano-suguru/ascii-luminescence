@@ -677,7 +677,8 @@ export async function stepCases(F, seeds, page) {
       // 直に：月が弾ける（状態異常の残り・引き寄せた生き物）
       for (let k = 0; k < 4; k++) {
         const fs = foes();
-        if (!fs.length) break;
+        // 一つ前の射撃で全滅していても、引き寄せと状態異常の4通りを必ず通す。
+        if (!fs.length) fs.push(fresh(player.x + 0.6, player.z));
         const m = pick(fs);
         if (k === 3) delete m.st;
         if (chance(0.5)) m.st = { burn: 1, chill: 1, shock: 1, poison: 1, pinCd: chance(0.5) ? clock.gameTimeSeconds + 1 : 0 };

@@ -183,6 +183,8 @@ export function look(): void {
       continue;
     }
     if (!m.visible) continue;
+    // 水際だけでなく、水面から高く出ている額に合わせた時にも同じ主を読む。
+    if (m.ty.form === 'deepkraken') sph(m.x, m.y + 1.52 * s, m.z, 0.55 * s, { k: 'm', m });
     // 飛ぶ物（吸血コウモリ）は、体の真ん中（m.y）を中心に、攻撃が当たる球と同じ大きさにする（広げた翼の先まで、当たる所なら説明も出る）
     if (m.ty.flier) sph(m.x, must(m.y, '足もとの高さ y'), m.z, 0.42 + 0.35 * s, { k: 'm', m });
     else sph(m.x, must(m.y, '足もとの高さ y') + (m.ty.form === 'eel' ? 0.6 : m.ty.fl ? 0.3 : 0.9 * s), m.z, 0.6 * s, { k: 'm', m });

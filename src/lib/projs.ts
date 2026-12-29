@@ -2,7 +2,7 @@ import { burning } from './lanterns.ts';
 import { lampSlow } from './charms.ts';
 import { lookup, must, nth } from './array.ts';
 import { shotPillar } from './occlusion.ts';
-import { doorBlock, hittable, losClear, reflectDir } from './aim.ts';
+import { surfaced, doorBlock, hittable, losClear, reflectDir, shotHeight } from './aim.ts';
 import { sBoom } from './audio.ts';
 import { applyElem, applyHit, burstFire, damageMonster, hurtPlayer, landElem, later, learnReact, orbBurst, wallSlam } from './combat.ts';
 import { glyphIndex } from './glyphs.ts';
@@ -495,8 +495,8 @@ export function updateProjs(dt: number): void {
     if (!column)
       for (const m of currentLocation.monsters) {
         if (!hittable(m) || p.hit.has(m)) continue;
-        if (m.ty.habitat === 'deep' && (m.rise || 0) < 0.3) continue;
-        const cy = m.y + (m.ty.flier ? 0 : 0.6 * m.ty.scale);
+        if (!surfaced(m)) continue;
+        const cy = shotHeight(m, ny);
         if (Math.hypot(m.x - nx, cy - ny, m.z - nz) < 0.42 + 0.35 * m.ty.scale + (p.kind === 'bolt' ? 0.14 : 0) + (p.rad || 0)) {
           hm = m;
           break;
