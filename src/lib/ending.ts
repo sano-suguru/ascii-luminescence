@@ -1,6 +1,9 @@
 // 演出中に閉じても報酬を失わないように、勝利の確定と演出の終了を分ける。
 import { must, nth, lookup } from './array.ts';
 import { sChime, sHeal } from './audio.ts';
+import { lightWings, UNFURL, shadowKingScale } from './bodies/lastking.ts';
+import { fineInk } from './bodies/royal-light.ts';
+import { losClear } from './occlusion.ts';
 import { banner } from './banner.ts';
 import { showReturn } from './skyline.ts';
 import { flashK } from './calm.ts';
@@ -13,7 +16,7 @@ import { addDynamicGlyph, spawn } from './particles.ts';
 import { visualRandom } from './random.ts';
 import { victory } from './results.ts';
 import { clamp } from './rng.ts';
-import { adventure, graphics, currentLocation, player, ui } from './state.ts';
+import { currentLevel, adventure, graphics, currentLocation, player, ui } from './state.ts';
 import { CELL, MAP_WIDTH, cellCenter } from './world.ts';
 
 /** 波が広がり始める秒・題を出す秒・結果の画面を出す秒 */
@@ -132,9 +135,31 @@ export function drawRise(t: number): void {
   if (u > 1.9)
     for (let y = 0.2; y < 9 * clamp((u - 1.9) / 0.6, 0, 1) * (1 - gone); y += 0.6)
       addDynamicGlyph(x, y, z, glyphIndex('|'), 0.4, GOLD[0] * 1.4, GOLD[1] * 1.4, GOLD[2] * 1.4);
+  const left = st.bossT,
+    sc = shadowKingScale(currentLevel().ceil[st.c0] || 6),
+    lift = (sc * 2.05 - 1.1) * gone;
   LEGEND_ORDER.forEach((k, j) =>
-    light(k, j, clamp((u - j * 0.25) / 1.9, 0, 1), x, z, 1.6 * (1 - gone), 1.4 * (1 - gone), t, 1 - gone * 0.8),
+    light(k, j, clamp((u - j * 0.25) / 1.9, 0, 1), x, z, 1.6 * (1 - gone), 1.4 * (1 - gone) + lift, t, 1 - gone * 0.8),
   );
+  if (left >= UNFURL) return;
+  const dx = player.x - x,
+    dz = player.z - z,
+    d = Math.hypot(dx, dz);
+  if (d < 1.1 || !losClear(player.x, player.eye, player.z, x, 1.6, z)) return;
+  const cy = dz / d,
+    sy = dx / d,
+    near = clamp((d - 1.1) / 3, 0, 1),
+    inkBoost = graphics.bloom?.enabled === false ? fineInk(graphics.uniforms?.uScale.value ?? 600, sc, d) : 0,
+    colors = LEGEND_ORDER.map((key) => lookup(LEGEND_KINDS, key).col);
+  lightWings(left, (px, py, pz, ch, j, b, s) => {
+    const [r, g, blue] = nth(colors, j),
+      wx = x + sc * (px * cy + pz * sy),
+      wz = z + sc * (pz * cy - px * sy),
+      wy = sc * py;
+    if (wy <= 0.05) return;
+    const a = near * b * (1 + 0.4 * inkBoost);
+    addDynamicGlyph(wx, wy, wz, glyphIndex(ch), s * sc * clamp(d / 12, 1, 1.65) * (1 + inkBoost * 0.24), a * r, a * g, a * blue);
+  });
 }
 /** 飛んでいく光を1つ描く：伝説の物 k（並びの番号 j）が、手元から（x・z）のまわりの輪（半径 ring）へ、割合 fly だけ飛んだ所。up は輪の高さ、b は明るさ */
 function light(k: string, j: number, fly: number, x: number, z: number, ring: number, up: number, t: number, b: number): void {

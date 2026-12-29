@@ -8,3 +8,10 @@ export function royalLight(peak: number, distance: number, accent: boolean): num
   const extra = peak - knee;
   return (knee + (head * extra) / (head + extra)) / peak;
 }
+
+/** にじみなしで王の羽軸や獣の首の字が数画素を下回る所だけ、途切れを補う。
+ *  距離だけで決めると小画面で早く消え、大きな画面では羽が一枚の色面になる。 */
+export function fineInk(px: number, scale: number, distance: number): number {
+  const size = (px * 0.062 * scale) / Math.max(1, distance);
+  return Math.max(0, Math.min(1, (4.8 - size) / 2.6)) * Math.max(0, Math.min(1, (distance - 2) / 3.5));
+}

@@ -4,6 +4,8 @@ import {
   type Posed,
   beastShade,
   gapeAt,
+  lightWings,
+  UNFURL,
   lastPose,
   morphEase,
   morphPairs,
@@ -13,6 +15,7 @@ import {
   stained,
   taintOf,
 } from '../../src/lib/bodies/lastking.ts';
+import { withVisualRand } from '../../src/lib/random.ts';
 import type { Body } from '../../src/lib/bodies/kit.ts';
 import { MONSTER_TYPES } from '../../src/lib/creatures.ts';
 import { lookup, nth } from '../../src/lib/array.ts';
@@ -160,4 +163,39 @@ describe('王の影の二つの姿のつながり', () => {
     expect(pts.length).toBeLessThan(1000);
     expect(pts.reduce((s, p) => s + p.z, 0) / pts.length).toBeGreaterThan(0.6);
   });
+});
+
+it('三つの光が下から一対ずつ開き、王の姿を作る前に乱数を引かない', () => {
+  const spread = (t: number) => {
+    const arms = new Set<number>();
+    let n = 0,
+      top = 0;
+    withVisualRand(
+      () => {
+        throw new Error('乱数');
+      },
+      () =>
+        lightWings(UNFURL - t, (x, y, z, ch, j, b, size) => {
+          if (!Number.isFinite(x + y + z + b + size) || b < 0 || size <= 0 || ch.length !== 1) throw new Error('輪郭');
+          if (x !== 0) arms.add(Math.sign(x) * (j + 1));
+          n++;
+          top = Math.max(top, y);
+        }),
+    );
+    return { arms: [...arms].sort((a, b) => a - b), n, top };
+  };
+  expect(spread(0).n).toBe(0);
+  expect(spread(0.2).arms).toEqual([-1, 1]);
+  expect(spread(0.44).arms).toEqual([-2, -1, 1, 2]);
+  expect(spread(0.57).arms).toEqual([-3, -2, -1, 1, 2, 3]);
+  let n = 0;
+  for (let i = 1; i <= 48; i++) {
+    const pose = spread(i / 30);
+    expect(pose.n).toBeGreaterThanOrEqual(n);
+    n = pose.n;
+  }
+  const end = spread(UNFURL);
+  expect(end.n).toBeLessThan(1000);
+  expect(end.top).toBeGreaterThan(4);
+  expect(end.top).toBeLessThan(4.4);
 });

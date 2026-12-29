@@ -443,11 +443,13 @@ export function spawnFinalBoss(): void {
   b.sleep = false;
   b.aware = 1.25;
   b.noticed = true;
+  // 六枚の羽が立ち上がった時と同じ向きで姿を現す。最初の一瞬だけ横を向かない。
+  b.yaw = b.dirYaw = Math.atan2(player.x - b.x, player.z - b.z);
   currentLocation.monsters.push(b);
   must(currentLocation.finalEncounter).boss = b;
   sRumble(0.9, 3);
-  vfx.shake = Math.max(vfx.shake, 0.6);
-  vfx.flash = Math.max(vfx.flash, 0.3);
+  vfx.shake = Math.max(vfx.shake, 0.34);
+  vfx.flash = Math.max(vfx.flash, 0.12);
   for (let q = 0; q < 90; q++) {
     const a = visualRandom() * 6.28,
       e = visualRandom();
