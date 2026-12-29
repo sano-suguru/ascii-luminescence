@@ -107,6 +107,15 @@ export async function withBrowser(fn, { prod = false, root = ROOT } = {}) {
   }
 }
 
+export const stillPage = (pg) =>
+  pg.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      const st = document.createElement('style');
+      st.textContent = '*,*::before,*::after{transition:none!important;animation:none!important;}';
+      document.head.appendChild(st);
+    });
+  });
+
 // ページを作る。ページのエラーは errs に集める（ページの中の iframe のエラーも）。ポインタロックは止める。
 // still: CSS のアニメーションとトランジションを止める（実際の時間で進むので、撮るたびに画面写真が変わる。いつも終わった後の姿にする）
 // 実際のポインタロックを試す場合だけ realLock を指定する。端末指定は幅と高さに優先する。
@@ -126,14 +135,7 @@ export async function newPage(
     await pg.addInitScript(() => {
       HTMLCanvasElement.prototype.requestPointerLock = () => Promise.reject(new Error('no'));
     });
-  if (still)
-    await pg.addInitScript(() => {
-      document.addEventListener('DOMContentLoaded', () => {
-        const st = document.createElement('style');
-        st.textContent = '*,*::before,*::after{transition:none!important;animation:none!important;}';
-        document.head.appendChild(st);
-      });
-    });
+  if (still) await stillPage(pg);
   if (!hud)
     await pg.addInitScript(() => {
       document.addEventListener('DOMContentLoaded', () => {
