@@ -113,6 +113,11 @@ export function caveField(r: Room) {
   return { ox, oz, fw, fh, NF, sdf, samp };
 }
 
+// 絵を組み立てない時も、照準や飛び道具、目印の判定には同じ高さが要る。
+export function shapeCeilings(l: Level & { finalVault?: boolean }): void {
+  for (const r of l.rooms) if (r.cave && !r.noShell) archCeiling(l, r, caveField(r));
+}
+
 const Y0 = 2.2;
 export function archCeiling(l: Level & { finalVault?: boolean }, r: Room, field: ReturnType<typeof caveField>) {
   const { tile, ceil } = l,
