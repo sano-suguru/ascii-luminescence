@@ -225,6 +225,8 @@ body.inv :is(#log,#hotbar){opacity:0!important;}
 #duel.rest{color:#a1eddf;}
 @media(min-width:736px) and (max-width:1080px){#duel{left:53%;}}
 @media(max-width:735px){#duel{left:55.5%;}#duel:not(.tell)::before,#duel:not(.tell)::after{content:none;}}
+#duel[data-health]::before{content:none;}
+#duel[data-health]::after{content:attr(data-health);top:100%;right:50%;transform:translateX(50%);font-size:max(12px,.85em);line-height:1.2;background:rgba(7,5,16,.82);padding:1px 6px;letter-spacing:.07em;}
 @media(max-width:480px) and (orientation:portrait){#duel{left:50%;max-width:84vw;top:max(164px,27vh);}}
 #arrows{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:9;}
 #altarp{display:none;position:fixed;left:50%;bottom:calc(86px*var(--ts,1));transform:translateX(-50%);z-index:22;margin:0;white-space:pre;font-family:"M PLUS 1 Code","BIZ UDGothic",ui-monospace,monospace;font-size:calc(13px*var(--ts,1));line-height:1.55;color:#e4dcf6;background:rgba(8,6,16,.82);padding:6px 12px;border-radius:4px;pointer-events:none;}

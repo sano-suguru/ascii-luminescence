@@ -40,8 +40,8 @@ afterEach(() => {
   for (const [o, v] of old) Object.assign(o, v);
 });
 
-it('見えている主が技を出す時は、同じ主の照準の説明と遅れて出た登場の大見出しだけを退ける', () => {
-  const tag = { textContent: '', className: '', style: { getPropertyValue: () => '', setProperty() {} } };
+it('照準と同じ主の名と残り体力をまとめ、技の間は数字と大見出しを退ける', () => {
+  const tag = { textContent: '', className: '', dataset: {}, style: { getPropertyValue: () => '', setProperty() {} } };
   const look = { hidden: false, innerHTML: 'こちらに気づいている' };
   const classList = new Set(['show']);
   const title = { classList: { contains: (key) => classList.has(key), remove: (key) => classList.delete(key) } };
@@ -52,7 +52,8 @@ it('見えている主が技を出す時は、同じ主の照準の説明と遅�
     ui.lookHTML = ui.lookPend = look.innerHTML;
     ui.aimMon = lord;
     drawDuel(lordInView());
-    expect(look.hidden).toBe(false);
+    expect(look.hidden).toBe(true);
+    expect(tag.dataset.health).toBe('75/100');
     expect(classList.has('show')).toBe(true);
     lord.act = { phase: 'tell', mv: MOVES['lord:K'].find((m) => m.shape?.t === 'wet'), zones: [] };
     lord.wind = 1;
@@ -74,12 +75,25 @@ it('見えている主が技を出す時は、同じ主の照準の説明と遅�
     expect(look.hidden).toBe(true);
     lord.act.phase = 'rest';
     drawDuel(lordInView());
+    expect(look.hidden).toBe(true);
+    expect(tag.dataset.health).toBe('75/100');
+    lord.hp = 68.1;
+    drawDuel(lordInView());
+    expect(tag.dataset.health).toBe('69/100');
+    ui.aimMon = currentLocation.monsters[0];
+    drawDuel(lordInView());
     expect(look.hidden).toBe(false);
+    ui.aimMon = lord;
     lord.act.phase = 'tell';
     drawDuel(lordInView());
     expect(look.hidden).toBe(true);
+    expect(tag.dataset.health).toBeUndefined();
+    lord.act.phase = 'rest';
+    drawDuel(lordInView());
+    expect(tag.dataset.health).toBe('69/100');
     floor.tile[mid] = TILE_PILLAR;
     drawDuel(lordInView());
+    expect(tag.dataset.health).toBeUndefined();
     expect(look.hidden).toBe(false);
     expect(tag.textContent).toBe('');
   } finally {
