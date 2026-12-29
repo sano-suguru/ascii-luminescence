@@ -62,6 +62,31 @@ describe('探索の途中の保存', () => {
     applyRun(before);
     expect(adventure.runState.trades).toBeUndefined();
   });
+  it('神託の二つの言葉を番号で残す。巻物のない時の保存も読める', () => {
+    const lamp = { region: 'oracle', stands: [{ i: 41, light: 'way' as const }], spent: false, read: true };
+    const reading = { ruler: 1, past: 0, future: 3 };
+    adventure.runState.lanterns = { o: { ...lamp, reading } };
+    const a = snapRun(),
+      b = decode(encode(a));
+    if (!isRunSave(b)) throw Error('神託を復元できない');
+    applyRun(b);
+    expect(adventure.runState.lanterns?.['o']?.reading).toEqual(reading);
+    const canRead = (o: unknown) => isRunSave({ ...a, rs: { ...a.rs, lanterns: { o } } });
+    expect(canRead(lamp)).toBe(true);
+    expect(canRead({ ...lamp, reading, read: false })).toBe(false);
+    expect(canRead({ ...lamp, reading, region: 'town' })).toBe(false);
+    for (const bad of [
+      null,
+      '',
+      {},
+      0,
+      { ...reading, past: 3 },
+      { ...reading, ruler: -1 },
+      { ...reading, future: 30 },
+      { ...reading, future: 1.1 },
+    ])
+      expect(canRead({ ...lamp, reading: bad })).toBe(false);
+  });
   it('拓本は文字列でなく場所の鍵で残し、同じ印を二度数える保存は受け取らない', () => {
     adventure.runState.rubbings = ['pier', 'wreck'];
     const a = snapRun();

@@ -2,7 +2,8 @@ import { lookup, must, nth } from './array.ts';
 import { cssOf } from './color.ts';
 import { glyphIndex } from './glyphs.ts';
 import { jp, say } from './lang.ts';
-import { msg } from './log.ts';
+import { chronicleLine } from './chronicle.ts';
+import { verses } from './oracle.ts';
 import { BRANCH_HINT, LEGEND_KINDS, LEGEND_ORDER } from './names.ts';
 import { addDynamicGlyph } from './particles.ts';
 import { mulberry32 } from './rng.ts';
@@ -79,7 +80,7 @@ export const legendOfBranch = (bk: string): string | null => {
   return LEGEND_ORDER.find((k) => lookup(L.items, k).branch === bk) || null;
 };
 // 聞いた神託は、同じ探索の灯籠と一緒に覚えている。見える入口だけに、まだ手元にない品の印を添える。
-const heard = () => Object.values(adventure.runState.lanterns ?? {}).some((l) => l.region === 'oracle' && l.read);
+const heard = () => Object.values(adventure.runState.lanterns ?? {}).find((l) => l.region === 'oracle' && l.read);
 
 export function foretold(key: string) {
   if (!heard()) return;
@@ -87,16 +88,19 @@ export function foretold(key: string) {
   return item && !getLegend()?.have.has(item) ? lookup(LEGEND_KINDS, item) : undefined;
 }
 
-export function oracleRows(border: string): string[] {
-  if (!heard()) return [];
+export function oracleRows(border: string, width = Infinity): string[] {
+  const oracle = heard();
+  if (!oracle) return [];
   const L = getLegend();
   if (!L) return [];
-  const list = [border + ' <b>' + say('神託の巻物') + '</b>'];
+  const row = chronicleLine(border, width);
+  const list = row(say('神託の巻物'), 1, 'bold');
+  if (oracle.reading && adventure.history) for (const line of verses(adventure.history, oracle.reading)) list.push(...row(say(line), 3));
   for (const k of LEGEND_ORDER) {
     const kd = lookup(LEGEND_KINDS, k),
       branch = lookup(L.items, k).branch;
     if (!branch) continue;
-    list.push(border + '   ' + kd.ch + ' ' + say(kd.name) + '  ' + (L.have.has(k) ? say('入手済み') : say(lookup(BRANCHES, branch).name)));
+    list.push(...row(kd.ch + ' ' + say(kd.name) + '  ' + (L.have.has(k) ? say('入手済み') : say(lookup(BRANCHES, branch).name)), 3));
   }
   return list;
 }
@@ -172,19 +176,17 @@ export function drawLegendWorld(t: number): void {
       });
   }
 }
-/** 神託所が、まだ手にしていない伝説の物の在りかを、それとなく告げる（0.9秒から0.7秒おきに1つずつ伝言を出す） */
-export function oracleLegendHints(): void {
+/** まだ手にしていない物の手掛かり。声を出す間隔は、巻物のほかの行と同じにする。 */
+export function oracleLegendHints(): string[] {
   const L = getLegend();
-  if (!L) return;
-  LEGEND_ORDER.forEach((k, j) => {
-    if (L.have.has(k)) return;
+  const lines: string[] = [];
+  if (!L) return lines;
+  for (const k of LEGEND_ORDER) {
+    if (L.have.has(k)) continue;
     const it = lookup(L.items, k);
-    setTimeout(
-      () =>
-        msg(
-          say`<b style="color:#bfe4ff">「</b>${lookup(LEGEND_KINDS, k).name}は、${lookup(BRANCH_HINT, must(it.branch, '伝説の物がある支道'))}で、主に抱かれている」`,
-        ),
-      900 + j * 700,
+    lines.push(
+      jp`<b style="color:#bfe4ff">「</b>${lookup(LEGEND_KINDS, k).name}は、${lookup(BRANCH_HINT, must(it.branch, '伝説の物がある支道'))}で、主に抱かれている」`,
     );
-  });
+  }
+  return lines;
 }

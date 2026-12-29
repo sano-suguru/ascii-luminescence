@@ -1488,6 +1488,7 @@ export const EN: Readonly<Record<string, string>> = {
     'The view opens all at once. One single, gigantic hall, stretching on and on.',
   神託所: 'The Oracle',
   神託の巻物: 'Oracle scroll',
+  '巻物が光り、年代記に神託が浮かび上がった。': 'The scroll glows. Its words appear in the chronicle.',
   入手済み: 'In hand',
   神託の座: 'Seat of the Oracle',
   '泉のそばに金の陣が灯った。中で立ち止まると、分かれ道に戻れる。':

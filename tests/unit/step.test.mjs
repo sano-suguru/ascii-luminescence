@@ -17,7 +17,7 @@ describe('指紋', () => {
       body = stepText(all),
       calls = all.flatMap((c) => c.calls);
     caseOut('step', body);
-    expect([fnv(body), body.length]).toEqual(['a5d659e8', 2395559]);
+    expect([fnv(body), body.length]).toEqual(['fb4cddae', 2406664]);
     // 場合が中身を通っているか：23の関数が全部呼ばれ、どれも止まらない。見た目の乱数・音の乱数・伝言・setTimeout・音の部品を使う呼び出しもある
     expect(new Set(calls.map((c) => c.name))).toEqual(new Set(NAMES));
     for (const row of all) expect(row.calls.filter((c) => c.name === 'moonBurst')).toHaveLength(4);
@@ -48,7 +48,14 @@ describe('指紋', () => {
     for (const name of ['updateProjs', 'updateStatuses', 'stepFire', 'updateEvents', 'startRoll'])
       expect(by(name, (c) => c.mr > 0)).toBeGreaterThan(0);
     for (const name of ['updateEvents', 'triggerTrap', 'updateTraps']) expect(by(name, (c) => c.msg > 0)).toBeGreaterThan(0);
-    for (const name of ['updateEvents', 'oracleLegendHints']) expect(by(name, (c) => c.timers > 0)).toBeGreaterThan(0);
+    expect(by('updateEvents', (c) => c.timers > 0)).toBeGreaterThan(0);
+    // 手掛かりはその場の出来事が一行ずつ読む。独立したタイマーは次の階に持ち越される。
+    const readings = calls.filter((c) => c.name === 'oracleLegendHints');
+    expect(readings.map((c) => JSON.parse(c.ret).length)).toEqual(Array.from({ length: 7 }, () => [3, 0]).flat());
+    for (const c of readings) {
+      expect(c.timers).toBe(0);
+      expect(c.msg).toBe(0);
+    }
     for (const name of ['chantStart', 'updateEvents', 'stepFire'])
       expect(by(name, (c) => c.snd > 0 || c.audio !== fnv('[]'))).toBeGreaterThan(0);
   });

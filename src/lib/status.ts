@@ -5,6 +5,7 @@ import { burning, lights, lanternStory, marketSigns } from './lanterns.ts';
 import { carvings, rubbingRows, sigil } from './rubbings.ts';
 import { lookup, nth } from './array.ts';
 import { sAlarm, sAlert, sChime, sHowl, sRoar, soundStats } from './audio.ts';
+import { chronText, chronicleLine } from './chronicle.ts';
 import { cssOf } from './color.ts';
 import { canIdentify } from './cover.ts';
 import { glyphIndex } from './glyphs.ts';
@@ -175,29 +176,36 @@ function sndLine(): string {
 }
 const f = (t: string): string => `<span class="f">${t}</span>`;
 /** 年代記の枠の行（この探索の文明と、王たちの出来事。年代記が無ければ空）。案内の欄 #help と、メニューの中に出す */
-export function chronRows(compact = false): string[] {
+export function chronRows(compact = false, screenWidth = globalThis.innerWidth): string[] {
   const H = adventure.history;
   if (!H) return [];
-  const lines = [f(say`+-- 年代記 ── ${H.civ.name}（${H.civ.ep}）`)];
+  // メニューの文字を縮められる下限でも、左右の枠と余白を残す。長い時は縦に送る。
+  const width = screenWidth ? Math.max(32, Math.floor((screenWidth - 64) / 7) - 4) : Infinity;
+  const title = chronText(say`+-- 年代記 ── ${H.civ.name}（${H.civ.ep}）`);
+  const narrow = visW(title) + 4 > width;
+  const lines = [f(narrow ? '+-- ' + say('年代記') : title)];
+  const edge = f('|'),
+    row = chronicleLine(edge, width);
+  if (narrow) lines.push(...row(say`${H.civ.name}（${H.civ.ep}）`));
   for (const kind of adventure.runState.trades ?? []) {
     const item = trades[kind];
-    lines.push(f('|') + ' ' + item.rune + ' ' + say(item.name) + (compact ? '' : '  ' + say(item.hint)));
+    lines.push(...row(item.rune + ' ' + say(item.name) + (compact ? '' : '  ' + say(item.hint))));
   }
-  lines.push(...oracleRows(f('|')));
-  if (adventure.runState.rubbings?.length) lines.push(...rubbingRows(adventure.runState.rubbings, f('|'), compact), f('|'));
+  lines.push(...oracleRows(edge, width));
+  if (adventure.runState.rubbings?.length) lines.push(...rubbingRows(adventure.runState.rubbings, edge, compact, width), edge);
   H.events.forEach((e) => {
     const r = nth(H.rulers, e.ruler);
-    lines.push(`${f('|')} <b>${say`${r.title} ${r.name}`}</b>`);
-    lines.push(`${f('|')}   ${say(e.text)}`);
+    lines.push(...row(say`${r.title} ${r.name}`, 1, 'bold'));
+    lines.push(...row(say(e.text), 3));
   });
   const count = Object.values(adventure.runState.lanterns ?? {}).filter((v) => v.chosen).length;
-  if (count) lines.push(f('|') + ' ' + say('火を宿した灯籠') + '  ' + count);
+  if (count) lines.push(...row(say('火を宿した灯籠') + '  ' + count));
   const lamps = currentLocation.level?.lanterns;
-  if (lamps?.chosen) lines.push(f('|') + ' ' + say(lanternStory(lamps.region)));
+  if (lamps?.chosen) lines.push(...row(say(lanternStory(lamps.region))));
   if (Object.values(adventure.runState.lanterns ?? {}).some((s) => s.region === 'town' && s.read))
-    for (const s of marketSigns(adventure.runSeed, adventure.runState.layout)) lines.push(f('|') + ' ' + s);
+    for (const s of marketSigns(adventure.runSeed, adventure.runState.layout)) lines.push(...row(s));
   const light = burning(lamps);
-  if (light) lines.push(f('|') + ' ' + say(lights[light].name) + '  ' + say(lights[light].hint));
+  if (light) lines.push(...row(say(lights[light].name) + '  ' + say(lights[light].hint)));
   lines.push(f('+------------------------------'));
   return lines;
 }

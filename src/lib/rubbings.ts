@@ -2,6 +2,7 @@ import type { Court } from './courts.ts';
 import type { RefugeKind } from './refuges.ts';
 import type { Level } from './generate.ts';
 import { say } from './lang.ts';
+import { chronicleLine } from './chronicle.ts';
 import { wrapPlain } from './text.ts';
 import { MAP_WIDTH as W } from './world.ts';
 import { must } from './array.ts';
@@ -73,10 +74,11 @@ export function reveal(k: Rubbing, seen: readonly Rubbing[]): string | undefined
 }
 
 /** 年代記では見つけた順の逆に並べ、対はそろった所へまとめる。歩きながら開く時は最新の一枚だけ。 */
-export function rubbingRows(seen: readonly Rubbing[], border: string, compact: boolean): string[] {
+export function rubbingRows(seen: readonly Rubbing[], border: string, compact: boolean, width = Infinity): string[] {
   if (!seen.length) return [];
-  const lines = [border + ' <b>' + say('刻印の拓本') + '</b> ' + seen.length + '   ' + say('対になった拓本') + ' ' + matched(seen)];
-  if (!compact) lines.push(border + '   ' + say('同じ印を二つ写すと、伝承が一つ増える。'));
+  const row = chronicleLine(border, width);
+  const lines = row(say('刻印の拓本'), 1, 'bold', ' ' + seen.length + '   ' + say('対になった拓本') + ' ' + matched(seen));
+  if (!compact) lines.push(...row(say('同じ印を二つ写すと、伝承が一つ増える。'), 3));
   const done = new Set<string>();
   for (const k of seen.toReversed()) {
     const p = pairFor(k);
@@ -85,10 +87,10 @@ export function rubbingRows(seen: readonly Rubbing[], border: string, compact: b
     const end = reveal(k, seen);
     const entries = end && !compact ? [k, k === p.left ? p.right : p.left] : [k];
     for (const key of entries) {
-      lines.push(border + '  <b>[' + p.mark + '] ' + say(carvings[key].name) + '</b>');
-      if (!compact || !end) for (const text of wrapPlain(say(carvings[key].note), 44)) lines.push(border + '    ' + text);
+      lines.push(...row('[' + p.mark + '] ' + say(carvings[key].name), 2, 'bold'));
+      if (!compact || !end) for (const text of wrapPlain(say(carvings[key].note), 44)) lines.push(...row(text, 4));
     }
-    if (end) for (const text of wrapPlain(end, 44)) lines.push(border + '  <span style="color:#ffcf7a">+ ' + text + '</span>');
+    if (end) for (const text of wrapPlain(end, 44)) lines.push(...row('+ ' + text, 2, 'gold'));
     if (compact) break;
   }
   return lines;

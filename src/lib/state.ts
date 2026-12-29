@@ -12,6 +12,7 @@ import {
   type Web,
 } from './generate.ts';
 import { META_DEF, type Meta } from './progress.ts';
+import type { Recital } from './oracle.ts';
 import { type History } from './history.ts';
 import type { HandsSnap, Spec } from './gear.ts';
 import type { LoreResult } from './results.ts';
@@ -1344,7 +1345,7 @@ export interface LocationState {
 export type RoomEvent =
   | { type: 'statue'; cell: number; done: boolean; active: boolean; t: number; chimed?: boolean }
   | { type: 'collapse'; cells: number[] | undefined; ri: number; state: number; t: number }
-  | { type: 'oracle'; cell: number; done: boolean }
+  | { type: 'oracle'; cell: number; done: boolean; recital?: Recital }
   | {
       type: 'flood' | 'lavaflow';
       ri: number;

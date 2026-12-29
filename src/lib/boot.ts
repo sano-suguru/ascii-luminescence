@@ -16,6 +16,8 @@ import { weekOf } from './wire.ts';
 import { loadPadset } from './padset.ts';
 import { applySize, frame } from './loop.ts';
 import { initLost } from './lost.ts';
+import { renderMenu } from './menu.ts';
+import { renderChron } from './status.ts';
 import { sizeMap } from './minimap.ts';
 import { loadLang } from './lang.ts';
 import { applyText, loadText } from './textsize.ts';
@@ -258,6 +260,8 @@ export function boot(): void {
   window.addEventListener('resize', () => {
     applySize('resize');
     applyText();
+    if (ui.chronOn) renderChron();
+    if (ui.menuPage === 'chron') renderMenu();
     sizeMap();
   });
   initTestApi();
