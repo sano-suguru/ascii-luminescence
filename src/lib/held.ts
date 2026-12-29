@@ -164,10 +164,11 @@ export function drawViewWeapons(): void {
               M.orb[2],
               ph < 0.45 ? ')' : ph < 0.8 ? 'D' : 'O',
               'moon',
-              M.moon * (0.75 + 0.25 * ph) * (1 + 0.45 * grow) * (1 + 0.08 * beat),
+              M.moon * (0.75 + 0.25 * ph) * (1 + 0.31 * grow) * (1 + 0.065 * beat),
             ],
           ];
-        glow = 1 + 0.25 * chant + 0.3 * kick + 0.2 * beat;
+        // 月の満ち欠けと大きさで溜まりを伝える。月と受けの縁が白い塊にならないよう、光は少しだけ足す。
+        glow = 0.86 + 0.09 * chant + flashK() * (0.14 * kick + 0.06 * beat);
       } else if (M.cracks) {
         // 隕鉄の小杖：溜まるほど、光る割れ目を増やす（明るさはほとんど上げない）。放った瞬間は全部光り、突き下ろして戻る間に消える
         const back = ago >= 0 && ago < M.tHit + M.tBack ? 1 - ago / (M.tHit + M.tBack) : 0,
