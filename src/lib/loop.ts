@@ -28,7 +28,7 @@ import { advance, checkEvents, computeFOV, levelSeed, newLevel, newRun, updateFi
 import { flushRun } from './runsave.ts';
 import { updateLights } from './lightmap.ts';
 import { updateShades } from './shades.ts';
-import { look } from './look.ts';
+import { expireLook, look } from './look.ts';
 import { renderLog } from './log.ts';
 import { drawMap } from './minimap.ts';
 import { updateMonster } from './monsters.ts';
@@ -288,6 +288,7 @@ export function tick(realDeltaSeconds: number, draw: boolean): void {
     musicUpdate();
   });
   inPhase('events', () => updateEvents(dt, t));
+  expireLook();
   withTestCam(() => {
     cullChunks();
     if (draw && (ui.started || ui.gallery || ui.introMode !== 'main' || !behindTitle())) {

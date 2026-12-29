@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { hurtPlayer } from '../../src/lib/combat.ts';
 import { updateFoeShots, parryShots, SHOT_SPEED } from '../../src/lib/foeshots.ts';
 import { adventure, currentLocation, ui, graphics, player, blaze, fight, clock, logMessages, vfx } from '../../src/lib/state.ts';
-import { look } from '../../src/lib/look.ts';
+import { expireLook, look } from '../../src/lib/look.ts';
 import { generate, levelSeed } from '../../src/lib/levels.ts';
 import { CELL_COUNT, cellCenter } from '../../src/lib/world.ts';
 import { fakeCamera, fakeDom, fakeUniforms } from './fight-cases.mjs';
@@ -45,6 +45,128 @@ it('見えていた顔を見失うと、照準と読んでいた説明も消え�
     expect(ui.aimMon).toBeNull();
     if (patch.hidden) expect(read()).toContain('浮遊する巻物');
   }
+});
+
+it('敵が気づいた歩で、次の視界の計算を待たずに古い説明を消す。見失った相手の体力や姿は更新しない', () => {
+  Object.assign(graphics.camera.position, { x: player.x, y: player.eye, z: player.z });
+  const m = {
+    x: player.x,
+    y: 0.72,
+    z: player.z - 0.86,
+    ty: { ch: 'A', name: '天使', col: [1, 0.8, 0.2], scale: 1 },
+    visible: true,
+    hp: 9,
+    maxHp: 12,
+  };
+  for (const patch of [
+    { noticed: true },
+    { sleep: true },
+    { maxHp: 15 },
+    { hp: 8 },
+    { visible: false },
+    { drawHide: true },
+    { down: 0 },
+    { dead: true },
+    { hidden: true },
+  ]) {
+    Object.assign(ui, { lookEl: { innerHTML: '' }, lookHTML: '', lookPend: '' });
+    const mob = { ...m };
+    currentLocation.monsters = [mob];
+    look();
+    clock.gameTimeSeconds += 0.6;
+    look();
+    expireLook();
+    expect(ui.lookEl.innerHTML).toContain('こちらに気づいていない');
+    Object.assign(mob, patch);
+    expireLook();
+    expect([ui.lookEl.innerHTML, ui.lookPend, ui.lookChanged]).toEqual(['', '', null]);
+    const stays = mob.visible && !mob.drawHide && mob.down === undefined && !mob.dead && !mob.hidden;
+    expect(ui.aimMon).toBe(stays ? mob : null);
+    if (stays) {
+      mob.dead = true;
+      expireLook();
+      expect(ui.aimMon).toBeNull();
+    }
+  }
+});
+
+it('警戒と発見を区別する。体力の表示中に変わらない説明や転移の案内は点滅しない', () => {
+  Object.assign(graphics.camera.position, { x: player.x, y: player.eye, z: player.z });
+  Object.assign(ui, { lookEl: { innerHTML: '' }, lookHTML: '', lookPend: '' });
+  const m = {
+    x: player.x,
+    y: 0.72,
+    z: player.z - 0.86,
+    ty: { ch: 'A', name: '天使', col: [1, 0.8, 0.2], scale: 1 },
+    visible: true,
+    hp: 12,
+    maxHp: 12,
+  };
+  currentLocation.monsters = [m];
+  const read = () => {
+    look();
+    clock.gameTimeSeconds += 0.6;
+    look();
+    return ui.lookEl.innerHTML;
+  };
+  expect(read()).toContain('こちらに気づいていない');
+  m.aware = 0.4;
+  expireLook();
+  expect(ui.lookEl.innerHTML).toBe('');
+  expect(read()).toContain('辺りを警戒');
+  m.noticed = true;
+  expireLook();
+  expect(ui.lookEl.innerHTML).toBe('');
+  expect(read()).toContain('こちらに気づいている');
+  m.hp = 11.75;
+  expireLook();
+  expect(ui.lookEl.innerHTML).toBe('');
+  const hp = read();
+  expect(hp).toContain('12/12');
+  Object.assign(m, { hp: 11.05, aware: 0.2, flee: 3 });
+  expireLook();
+  expect(ui.lookEl.innerHTML).toBe(hp);
+  ui.lookHTML = ui.lookEl.innerHTML = '転移中';
+  m.hidden = true;
+  expireLook();
+  expect(ui.aimMon).toBeNull();
+  expect(ui.lookEl.innerHTML).toBe('転移中');
+  expect(read()).toContain('浮遊する巻物');
+  m.hidden = false;
+  expireLook();
+  expect(ui.lookEl.innerHTML).toBe('');
+  expect(ui.aimMon).toBeNull();
+});
+
+it('開き始めたり燃え落ちたりした扉を、閉じていると案内し続けない。転移の表示には触れない', () => {
+  Object.assign(graphics.camera.position, { x: player.x, y: player.eye, z: player.z });
+  for (const patch of [{ o: 0.2 }, { gone: true }]) {
+    const door = { bx: player.x, bz: player.z - 1.24, o: 0 };
+    currentLocation.level.doors = [door];
+    Object.assign(ui, { lookEl: { innerHTML: '' }, lookHTML: '', lookPend: '' });
+    look();
+    clock.gameTimeSeconds += 0.6;
+    look();
+    expireLook();
+    expect(ui.lookEl.innerHTML).toContain('木の扉');
+    Object.assign(door, patch);
+    expireLook();
+    expect(ui.lookEl.innerHTML).toBe('');
+    look();
+    clock.gameTimeSeconds += 0.6;
+    look();
+    expect(ui.lookEl.innerHTML).not.toContain('閉ざされている');
+  }
+  const door = { bx: player.x, bz: player.z - 1.24, o: 0 };
+  currentLocation.level.doors = [door];
+  look();
+  clock.gameTimeSeconds += 0.6;
+  look();
+  expect(ui.lookEl.innerHTML).toContain('木の扉');
+  ui.lookHTML = ui.lookEl.innerHTML = '転移中';
+  door.o = 1;
+  expireLook();
+  expect(ui.lookEl.innerHTML).toBe('転移中');
 });
 
 function shot(patch) {

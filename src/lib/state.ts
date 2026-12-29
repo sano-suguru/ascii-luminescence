@@ -331,7 +331,9 @@ export interface Ui {
   plFailed: boolean;
   /** 装備の画面を開けた時の両手（handsKey の key と、写し snap）。閉じた時に変わっていれば、付け替えの詠唱をする。閉じている間は null */
   packSnap: { key: string; snap: HandsSnap } | null;
-  aimMon: Monster | null;
+  aimMon: Mob | null;
+  /** 視界の次の更新を待つ間に、説明が古くなったか。 */
+  lookChanged: (() => boolean) | null;
   /** 視線を動かすたびに説明が切り替わらないよう、同じ対象を見続けてから表示する。 */
   lookPend: string;
   lookPendT: number;
@@ -421,6 +423,7 @@ export const ui: Ui = {
   plFailed: false,
   packSnap: null,
   aimMon: null,
+  lookChanged: null,
   lookPend: '',
   lookPendT: 0,
   lookHTML: '',

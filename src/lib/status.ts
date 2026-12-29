@@ -60,6 +60,7 @@ export function placeLabel(): string {
 // 視界の再計算は約0.1秒おき。転移や暗転では次の計算を待つと一度前の場所を説明してしまう。
 export function clearLook(): void {
   ui.aimMon = null;
+  ui.lookChanged = null;
   ui.lookPend = '';
   ui.lookPendT = 0;
   if (ui.lookHTML) {
