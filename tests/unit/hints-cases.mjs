@@ -44,7 +44,7 @@ export function fakeArrowCanvas() {
     log.push(`${id}=createRadialGradient(${a.map(String).join(',')})`);
     return { id, addColorStop: (o, c) => void log.push(`${id}.addColorStop(${o},${c})`) };
   };
-  const cv = { clientWidth: 960, clientHeight: 540, getContext: (k) => (k === '2d' ? ctx : null) },
+  const cv = { style: { visibility: '' }, clientWidth: 960, clientHeight: 540, getContext: (k) => (k === '2d' ? ctx : null) },
     sizes = [];
   // キャンバスの大きさを書いた時も記録する
   for (const p of ['width', 'height']) {

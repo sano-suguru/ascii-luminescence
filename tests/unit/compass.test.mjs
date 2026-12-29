@@ -43,9 +43,22 @@ it('方位の輪は階段を上・右・下に示し、同じ方角の門の印�
       }
     }
     expect(ui.arrowsDrawn).toBe(true);
+    expect(cv.style.visibility).toBe('');
+    currentLocation.level = { stairs: north, finalVault: true };
+    labels.length = 0;
+    drawArrows();
+    expect(labels).toEqual([]);
+    expect(cv.style.visibility).toBe('hidden');
+    drawArrows();
+    expect(cv.style.visibility).toBe('hidden');
+    currentLocation.level = { stairs: north };
+    drawArrows();
+    expect(labels.map(({ ch }) => ch)).toEqual(['^', '>']);
+    expect(cv.style.visibility).toBe('');
     ui.menuOpen = true;
     drawArrows();
     expect(ui.arrowsDrawn).toBe(false);
+    expect(cv.style.visibility).toBe('hidden');
   } finally {
     for (const [o, old] of pairs) Object.assign(o, old);
     restore();

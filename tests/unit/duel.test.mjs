@@ -1,9 +1,9 @@
-import { beforeEach, afterEach, expect, it } from 'vitest';
-import { facingLord, lordInView, duelText } from '../../src/lib/duel.ts';
+import { beforeEach, afterEach, expect, it, vi } from 'vitest';
+import { facingLord, lordInView, duelText, drawDuel } from '../../src/lib/duel.ts';
 import { MOVES } from '../../src/lib/moves.ts';
 import { lang, LANGS } from '../../src/lib/lang.ts';
-import { currentLocation, player, graphics, blaze } from '../../src/lib/state.ts';
-import { cellCenter, MAP_WIDTH as W, CELL_COUNT, SF_FOLIAGE, TILE_WALL, TILE_PILLAR, TILE_FLOOR } from '../../src/lib/world.ts';
+import { currentLocation, player, graphics, blaze, ui } from '../../src/lib/state.ts';
+import { cellCenter, MAP_WIDTH as W, CELL_COUNT, LQ_WATER, SF_FOLIAGE, TILE_WALL, TILE_PILLAR, TILE_FLOOR } from '../../src/lib/world.ts';
 
 let old, lord, floor;
 const here = 10 * W + 12,
@@ -23,6 +23,7 @@ beforeEach(() => {
     vaultCell: new Uint8Array(CELL_COUNT),
     surface: new Uint8Array(CELL_COUNT),
     liquid: new Uint8Array(CELL_COUNT),
+    bridge: new Uint8Array(CELL_COUNT),
     doorAt: new Int16Array(CELL_COUNT).fill(-1),
     doors: [{ o: 0 }],
   };
@@ -37,6 +38,77 @@ beforeEach(() => {
 });
 afterEach(() => {
   for (const [o, v] of old) Object.assign(o, v);
+});
+
+it('見えている主が技を出す時は、同じ主の照準の説明と遅れて出た登場の大見出しだけを退ける', () => {
+  const tag = { textContent: '', className: '', style: { getPropertyValue: () => '', setProperty() {} } };
+  const look = { hidden: false, innerHTML: 'こちらに気づいている' };
+  const classList = new Set(['show']);
+  const title = { classList: { contains: (key) => classList.has(key), remove: (key) => classList.delete(key) } };
+  const before = [ui.lookEl, ui.aimMon, ui.lookHTML, ui.lookPend];
+  vi.stubGlobal('document', { getElementById: (id) => (id === 'duel' ? tag : id === 'stratum' ? title : null) });
+  try {
+    ui.lookEl = look;
+    ui.lookHTML = ui.lookPend = look.innerHTML;
+    ui.aimMon = lord;
+    drawDuel(lordInView());
+    expect(look.hidden).toBe(false);
+    expect(classList.has('show')).toBe(true);
+    lord.act = { phase: 'tell', mv: MOVES['lord:K'].find((m) => m.shape?.t === 'wet'), zones: [] };
+    lord.wind = 1;
+    drawDuel(lordInView());
+    expect(look.hidden).toBe(true);
+    expect(tag.textContent).toBe('大波');
+    expect(classList.has('show')).toBe(false);
+    ui.lookHTML = '転移中　動くと中断';
+    drawDuel(lordInView());
+    expect(look.hidden).toBe(false);
+    ui.lookHTML = ui.lookPend;
+    classList.add('show');
+    ui.aimMon = currentLocation.monsters[0];
+    drawDuel(lordInView());
+    expect(classList.has('show')).toBe(false);
+    expect(look.hidden).toBe(false);
+    ui.aimMon = lord;
+    drawDuel(lordInView());
+    expect(look.hidden).toBe(true);
+    lord.act.phase = 'rest';
+    drawDuel(lordInView());
+    expect(look.hidden).toBe(false);
+    lord.act.phase = 'tell';
+    drawDuel(lordInView());
+    expect(look.hidden).toBe(true);
+    floor.tile[mid] = TILE_PILLAR;
+    drawDuel(lordInView());
+    expect(look.hidden).toBe(false);
+    expect(tag.textContent).toBe('');
+  } finally {
+    drawDuel();
+    [ui.lookEl, ui.aimMon, ui.lookHTML, ui.lookPend] = before;
+    vi.unstubAllGlobals();
+  }
+});
+
+it('大波の内側でだけ岸へ促す。橋に上がる、柱で切る、放ち終えると合図を外す', () => {
+  const mv = MOVES['lord:K'].find((m) => m.shape?.t === 'wet');
+  const z = { x: lord.x, z: lord.z, left: 1, delay: 0, yaw: 0 };
+  lord.wind = 1;
+  lord.act = { mv, phase: 'tell', zones: [z] };
+  const action = () => duelText(lord).action;
+  expect(action()).toBe('大波');
+  floor.liquid[here] = LQ_WATER;
+  expect(action()).toBe('大波　岸へ');
+  floor.bridge[here] = 1;
+  expect(action()).toBe('大波');
+  floor.bridge[here] = 0;
+  floor.tile[mid] = TILE_PILLAR;
+  expect(action()).toBe('大波');
+  floor.tile[mid] = TILE_FLOOR;
+  Object.assign(lang, { cur: 'en', table: LANGS.en.table, missing: new Set() });
+  expect(action()).toBe('Wave! Get ashore');
+  z.left = 0;
+  expect(action()).toBe('Great wave');
+  expect(lang.missing.size).toBe(0);
 });
 
 it('主を見ながら戦う間だけ表示する。階の移動中や転移後、背中を向けたコマでは消える', () => {

@@ -1,7 +1,8 @@
 import { it, expect, beforeEach, afterEach } from 'vitest';
 import { currentLocation, player, fight, blaze, graphics, renderCounts } from '../../src/lib/state.ts';
-import { CELL_COUNT, MAP_WIDTH, TILE_FLOOR, TILE_WALL, SF_FOLIAGE, LQ_WATER, cellCenter } from '../../src/lib/world.ts';
+import { CELL, CELL_COUNT, MAP_WIDTH, TILE_FLOOR, TILE_WALL, SF_FOLIAGE, LQ_WATER, cellCenter } from '../../src/lib/world.ts';
 import { MOVES } from '../../src/lib/moves.ts';
+import { drawActs } from '../../src/lib/acts.ts';
 import { glyphParams, glyphPositions } from '../../src/lib/particles.ts';
 import { G_DISC, glyphIndex } from '../../src/lib/glyphs.ts';
 import { danger, drawTell } from '../../src/lib/tells.ts';
@@ -92,6 +93,32 @@ it('技の範囲から出た瞬間、または放った直後に消える。ま�
   player.x = m.x;
   zone.left = 0;
   expect(danger()).toBe(Infinity);
+});
+it('大波の字は届く水にだけ立つ。岸・橋・範囲外や壁の向こうに漏らさず、敵を隠したら消す', () => {
+  const m = enemy(pc + 2),
+    l = currentLocation.level;
+  graphics.camera = { position: { x: player.x, y: 1.6, z: player.z } };
+  m.act = { phase: 'tell', mv: MOVES['lord:K'].find((v) => v.shape?.t === 'wet'), zones: [{ x: m.x, z: m.z, yaw: 0, left: 1, delay: 0 }] };
+  const marks = () => {
+    renderCounts.dynamicGlyphCount = 0;
+    drawActs(0);
+    return [
+      ...new Set(
+        Array.from(
+          { length: renderCounts.dynamicGlyphCount },
+          (_, i) => Math.floor(glyphPositions[3 * i + 2] / CELL) * MAP_WIDTH + Math.floor(glyphPositions[3 * i] / CELL),
+        ),
+      ),
+    ];
+  };
+  expect(marks()).toEqual([]);
+  for (const i of [pc, pc + 1, pc + 10, pc + 3]) l.liquid[i] = LQ_WATER;
+  l.bridge[pc + 1] = 1;
+  expect(marks()).toEqual([pc, pc + 3]);
+  l.tile[pc + 1] = TILE_WALL;
+  expect(marks()).toEqual([pc + 3]);
+  m.visible = false;
+  expect(marks()).toEqual([]);
 });
 it('水面を伝う攻撃は、橋の上なら消える。草の裏から届く危険は足元だけで、壁越しには届かない', () => {
   const m = enemy(pc + 3),
