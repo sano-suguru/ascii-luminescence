@@ -669,7 +669,10 @@ export function checkEvents(first?: boolean): void {
       lz = (((currentLocation.lockCell / MAP_WIDTH) | 0) + 0.5) * CELL;
     if (Math.hypot(player.x - lx, player.z - lz) > 1.6) currentLocation.lockCell = -1;
   }
-  if (ui.started && !currentLocation.transition && currentLevel().upstairs >= 0 && currentLocation.lockCell !== currentLevel().upstairs) {
+  // 細剣で斬り抜ける間は階段と門を通り過ぎられる。着地してその場にいるなら、いつもどおり移る。
+  // 崩れた穴は避けられない。
+  const canLeave = ui.started && !player.lunge;
+  if (canLeave && !currentLocation.transition && currentLevel().upstairs >= 0 && currentLocation.lockCell !== currentLevel().upstairs) {
     const ux = ((currentLevel().upstairs % MAP_WIDTH) + 0.5) * CELL,
       uz = (((currentLevel().upstairs / MAP_WIDTH) | 0) + 0.5) * CELL;
     if (Math.hypot(player.x - ux, player.z - uz) < STAIR_RADIUS) {
@@ -678,12 +681,7 @@ export function checkEvents(first?: boolean): void {
       msg(say('<b style="color:#c9b8ff">&lt;</b>上り階段を上り、来た道を引き返す……'));
     }
   }
-  if (
-    ui.started &&
-    !currentLocation.transition &&
-    currentLevel().bstairs &&
-    currentLocation.lockCell !== must(currentLevel().bstairs).cell
-  ) {
+  if (canLeave && !currentLocation.transition && currentLevel().bstairs && currentLocation.lockCell !== must(currentLevel().bstairs).cell) {
     const bx = ((must(currentLevel().bstairs).cell % MAP_WIDTH) + 0.5) * CELL,
       bz = (((must(currentLevel().bstairs).cell / MAP_WIDTH) | 0) + 0.5) * CELL;
     if (Math.hypot(player.x - bx, player.z - bz) < STAIR_RADIUS) {
@@ -694,7 +692,7 @@ export function checkEvents(first?: boolean): void {
       );
     }
   }
-  if (ui.started && !currentLocation.transition && currentLevel().portal && currentLocation.lockCell !== must(currentLevel().portal).cell) {
+  if (canLeave && !currentLocation.transition && currentLevel().portal && currentLocation.lockCell !== must(currentLevel().portal).cell) {
     const px2 = ((must(currentLevel().portal).cell % MAP_WIDTH) + 0.5) * CELL,
       pz2 = (((must(currentLevel().portal).cell / MAP_WIDTH) | 0) + 0.5) * CELL;
     if (Math.hypot(player.x - px2, player.z - pz2) < 1.0) {
@@ -712,7 +710,7 @@ export function checkEvents(first?: boolean): void {
     msg(say('<b style="color:#ffa060">:</b>崩れた穴へ身を投じ、下の階層へと落ちていく……'));
   }
   if (
-    ui.started &&
+    canLeave &&
     !currentLocation.transition &&
     currentLocation.lockCell !== currentLevel().stairs &&
     Math.hypot(player.x - sx, player.z - sz) < STAIR_RADIUS &&
