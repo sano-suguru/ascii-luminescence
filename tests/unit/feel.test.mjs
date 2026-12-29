@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FEEL, feltFrom, impact, lurchOf, stopMs } from '../../src/lib/feel.ts';
 import { RUNE_DEF } from '../../src/lib/runes.ts';
 import { renderCounts, clock, fight, player, vfx } from '../../src/lib/state.ts';
@@ -42,11 +42,34 @@ describe('当たりの手応え', () => {
     expect(lurchOf(heavy)).toEqual([0, 0]);
   });
   it('続けて当たっても、止まり続けない', () => {
-    impact(mob(), 'gwave', [1, 1, 1]);
-    const u = fight.hitStopUntil;
-    expect(u).toBeGreaterThan(0);
-    for (let k = 0; k < 5; k++) impact(mob(), 'gwave', [1, 1, 1]);
-    expect(fight.hitStopUntil - u).toBeLessThan(20);
+    // 一振りで何体にも当たる間隔を、ほかのテストにCPUを譲った長さで決めない。
+    let now = 1000;
+    const timer = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const hit = () => impact(mob(), 'gwave', [1, 1, 1]);
+    try {
+      hit();
+      const duration = stopMs('gwave', false),
+        first = fight.hitStopUntil;
+      expect(first).toBe(now + duration);
+      for (let k = 0; k < 5; k++) {
+        now += 2;
+        hit();
+      }
+      const end = fight.hitStopUntil;
+      expect(end - first).toBeLessThan(20);
+      expect(end).toBe(now + duration);
+      // 一度動けるようになったら、次の90ミリ秒は止めない。
+      for (const elapsed of [0, 45, 90]) {
+        now = end + elapsed;
+        hit();
+        expect(fight.hitStopUntil).toBe(end);
+      }
+      now = end + 91;
+      hit();
+      expect(fight.hitStopUntil).toBe(now + duration);
+    } finally {
+      timer.mockRestore();
+    }
   });
   it.each([
     ['前', 0, 0, -3, 0, 1],

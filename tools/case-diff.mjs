@@ -27,12 +27,12 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * 比べる時も指紋を更新する時も、本体の node_modules を Node で直に動かす。
  * 一時的な作業場所で pnpm exec を走らせると、pnpm が走らせる前に依存を確かめ、記録した場所（本体）と違うので入れ直し、
  * リンクした本体の node_modules を、一時的な作業場所から見た道で張り直してしまう（作業場所を消すと、本体の three などが切れる）
- * @param {'vitest' | 'oxfmt'} name
+ * @param {'vitest' | 'oxfmt' | 'oxlint' | 'tsc'} name
  * @param {string[]} args
  * @returns {[string, string[]]}
  */
-function localTool(name, args) {
-  const dir = join(ROOT, 'node_modules', name),
+export function localTool(name, args) {
+  const dir = join(ROOT, 'node_modules', name === 'tsc' ? 'typescript' : name),
     bin = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).bin;
   return [process.execPath, [join(dir, typeof bin === 'string' ? bin : bin[name]), ...args]];
 }
