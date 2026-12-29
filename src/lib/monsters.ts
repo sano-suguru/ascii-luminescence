@@ -175,6 +175,15 @@ export const canStep = (m: Stepper, i: number): boolean =>
  * 始めのマスは 0 歩（歩けるかは見ない）。掃除機と修復機が、行ける仕事を選び、仕事の所への道を選ぶのに使う
  */
 export function walkSteps(m: Stepper, starts: readonly number[], limit: number): Int16Array {
+  return stepMap(m, starts, limit);
+}
+
+function passable(m: Stepper, j: number, fly: boolean): boolean {
+  return fly ? flyOpen(...cellCenter(j)) : canStep(m, j);
+}
+
+/** 戻り道だけ調べる時は、現在地に届いた所で終える。飛ぶ物だけは水や裂け目の上も通れる。 */
+function stepMap(m: Stepper, starts: readonly number[], limit: number, until = -1, fly = false): Int16Array {
   const d = new Int16Array(CELL_COUNT).fill(-1),
     q: number[] = [];
   for (const s of starts)
@@ -185,12 +194,14 @@ export function walkSteps(m: Stepper, starts: readonly number[], limit: number):
   for (let h = 0; h < q.length; h++) {
     const c = nth(q, h),
       dc = d[c] ?? 0;
+    if (c === until) break;
     if (dc >= limit) continue;
     const cx = c % MAP_WIDTH;
     for (const [dx, dz] of CARDINAL_DIRECTIONS) {
       if (cx + dx < 0 || cx + dx >= MAP_WIDTH) continue; // 行の端で回り込まない
       const j = c + dz * MAP_WIDTH + dx;
-      if (j < 0 || j >= CELL_COUNT || d[j] !== -1 || !canStep(m, j)) continue;
+      if (j < 0 || j >= CELL_COUNT || d[j] !== -1) continue;
+      if (!passable(m, j, fly)) continue;
       d[j] = dc + 1;
       q.push(j);
     }
@@ -217,6 +228,38 @@ function nearer(m: Mob, opts: Mob['dir'][], steps: Int16Array): boolean {
     m.tz = m.cz + d[1];
   }
   return shortest < CELL_COUNT;
+}
+
+// 封を解くために必ず倒す群れ。見失ったら、壁や閉じた鉄格子を回り込んで
+// 階段の前の部屋に戻る。その中なら普段どおり歩く。相手の所在は参照しない。
+function backToSeal(m: Mob): Mob['dir'] | undefined {
+  if (m.noticed || m.g === undefined || m.g !== currentLevel().stairGuard) return;
+  const end = currentLevel().stairs;
+  if (end < 0) return;
+  const here = m.cz * MAP_WIDTH + m.cx;
+  // 持ち場にいる間はほとんどの場合、縦横を一度ずつ進むだけで着く。
+  // 実際に通れるのを確かめた時だけ、全体の歩数表を作らずに済ませる。
+  const dx = (end % MAP_WIDTH) - m.cx,
+    dz = Math.floor(end / MAP_WIDTH) - m.cz,
+    fly = !!m.ty.flier;
+  const length = Math.abs(dx) + Math.abs(dz);
+  if (length <= 4) {
+    const clear = (first: number, n: number, second: number) => {
+      let i = here;
+      for (let k = 1; k < length; k++) {
+        i += k <= n ? first : second;
+        if (!passable(m, i, fly)) return false;
+      }
+      return true;
+    };
+    const ax = Math.sign(dx),
+      az = Math.sign(dz) * MAP_WIDTH;
+    if (clear(ax, Math.abs(dx), az) || (dx && dz && clear(az, Math.abs(dz), ax))) return;
+  }
+  const steps = stepMap(m, [end], CELL_COUNT, here, fly),
+    d = nth(steps, here);
+  if (d <= 4) return;
+  return CARDINAL_DIRECTIONS.find(([dx, dz]) => m.cx + dx >= 0 && m.cx + dx < MAP_WIDTH && steps[here + dx + dz * MAP_WIDTH] === d - 1);
 }
 
 // 初めは主の間で待つ。静かな間が長い時は、入口へ向かう道の半ばと降り口の手前を交互に見回る。
@@ -278,6 +321,13 @@ export function chooseNext(m: Mob): void {
   let goal = null;
   if (m.noticed && hostile(m) && !((m.flee ?? NaN) > 0)) goal = [player.x, player.z];
   if (!goal && m.goal && clock.gameTimeSeconds < (m.goalT ?? NaN)) goal = m.goal;
+  const back = !goal && backToSeal(m);
+  if (back) {
+    m.dir = back;
+    m.tx = m.cx + back[0];
+    m.tz = m.cz + back[1];
+    return;
+  }
   if (!goal && m.route && m.route.length && !m.noticed) {
     const rc = m.route[m.ri % m.route.length];
     if (rc === m.cz * MAP_WIDTH + m.cx) m.ri++;
@@ -684,8 +734,9 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
     if (m.flitT <= 0) {
       m.flitT = 0.25 + visualRandom() * 0.5;
       const a = visualRandom() * 6.28;
-      const tx = m.noticed ? player.x + Math.cos(a) * 2.5 : m.x + Math.cos(a) * 3,
-        tz = m.noticed ? player.z + Math.sin(a) * 2.5 : m.z + Math.sin(a) * 3;
+      const back = backToSeal(m),
+        tx = back ? (m.cx + back[0] + 0.5) * CELL : m.noticed ? player.x + Math.cos(a) * 2.5 : m.x + Math.cos(a) * 3,
+        tz = back ? (m.cz + back[1] + 0.5) * CELL : m.noticed ? player.z + Math.sin(a) * 2.5 : m.z + Math.sin(a) * 3;
       const dx = tx - m.x,
         dz = tz - m.z,
         d = Math.hypot(dx, dz) || 1,
