@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { installBrain } from '../../tools/play/brain.mjs';
 afterEach(() => vi.unstubAllGlobals());
 const here = 112;
-function road(arrows, crown = -1, blocked = [], items = []) {
+function road(arrows, crown = -1, blocked = [], items = [], market) {
   const aisle = { arrows, crown };
   const map = new Uint8Array(15 * 15).fill(1);
   for (const i of blocked) map[i] = 2;
@@ -28,6 +28,7 @@ function road(arrows, crown = -1, blocked = [], items = []) {
     hands: { L: hand(), R: hand(), B: [] },
     legends: 3,
     aisle,
+    market,
   };
   vi.stubGlobal('KeyboardEvent', class {});
   vi.stubGlobal('window', {
@@ -87,4 +88,20 @@ it('今いる所や入れない所で足踏みしない', () => {
 it('拾える物を先に取り、まだ見えない冠は探さない', () => {
   expect(road([[here, 113]], 115, [], [{ kind: 'coin', i: 96 }])()).toMatchObject({ i: 96, why: '拾う' });
   expect(road([])()).toMatchObject({ why: 'ぶらつく' });
+});
+it('町では方位に出た次の印を一歩ずつたどり、案内が終わると見ていた仕事台へ向かう', () => {
+  const market = { shops: [110, 99], step: 97, gifts: 0, guide: 'book', read: false };
+  const next = road([], -1, [], [], market);
+  expect(next()).toMatchObject({ i: 97, why: '工房の印' });
+  market.step = 113;
+  expect(next()).toMatchObject({ i: 113, why: '工房の印' });
+  market.step = -1;
+  delete market.guide;
+  market.gifts++;
+  expect(next()).toMatchObject({ i: 110, why: '仕事台' });
+  market.shops.shift();
+  expect(next()).toMatchObject({ i: 99, why: '仕事台' });
+});
+it('印や仕事台が塞がれている時は別の通れる仕事台を選ぶ', () => {
+  expect(road([], -1, [97, 110], [], { shops: [110, 99], step: 97 })()).toMatchObject({ i: 99, why: '仕事台' });
 });

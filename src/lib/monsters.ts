@@ -1,3 +1,4 @@
+import { offerGuide, shopCalls, underfoot } from './street-guide.ts';
 import { lookup, must, nth } from './array.ts';
 import { banner, bannerTop } from './banner.ts';
 import { actStep } from './acts.ts';
@@ -705,9 +706,17 @@ export function updateMonster(m: Mob, dt: number, t: number): void {
         say`${must(adventure.history).beast}の話を聞くと、子どもたちは眠れなくなる。`,
         say('壁の彫刻を読んでごらん。この世界の昔話が刻んであるよ。'),
       ];
-      msg(
-        say`<b style="color:${css(ty.col)}">G</b><span style="color:${css(ty.col)}">ノーム</span>「${nth(L, Math.floor(visualRandom() * L.length))}」`,
-      );
+      // 昔話の抽選は従来どおり。姿の見えない相手や、壁を隔てた隣人は道を教えない。
+      const tale = nth(L, Math.floor(visualRandom() * L.length));
+      if (canIdentify(m) && losClear(player.x, player.eye, player.z, m.x, 0.7, m.z)) {
+        const shop =
+          ui.started && !currentLocation.transition
+            ? offerGuide(currentLevel(), adventure.runSeed, underfoot(player.x, player.z), adventure.runState.trades)
+            : undefined;
+        msg(
+          say`<b style="color:${css(ty.col)}">G</b><span style="color:${css(ty.col)}">ノーム</span>「${shop ? say(shopCalls[shop]) : tale}」`,
+        );
+      }
     }
   } else if (ty.form !== 'eel' || eelAbove(m.surf)) {
     const sr = ui.started ? stealth.range * (m.sleep ? 0.5 : 1) : 0;

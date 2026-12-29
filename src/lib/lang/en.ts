@@ -134,6 +134,10 @@ export const EN: Readonly<Record<string, string>> = {
   '氷の中の足跡は、こちらへ向かっている。': 'The footprints in the ice lead towards you.',
   '対の文字を結ぶ線が、書きかけの地図に残る。': 'An unfinished map traces lines between matching runes.',
   '冷えた灰を払うと、火の鳥の羽が現れた。': 'Beneath the cold ash lies a feather from a firebird.',
+  '製本屋が昔の地図を綴じてるよ。足元の & をたどってごらん。':
+    'The bookbinder is stitching old maps together. Follow the & marks underfoot.',
+  '橋大工の所へ行くかい？　足元の = をたどっておいで。': 'Looking for the bridgewright? Follow the = marks underfoot.',
+  '灯籠屋に今夜の火が届いたよ。足元の * をたどってごらん。': "Tonight's flame has reached the lamplighter. Follow the * marks underfoot.",
   製本屋のしおり: "Bookbinder's bookmark",
   橋大工の定規: "Bridgewright's rule",
   灯籠屋の火打ち石: "Lamplighter's flint",

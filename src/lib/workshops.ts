@@ -167,7 +167,12 @@ export function bearing(
     nearest = { kind, cell };
   };
   if (l.stratum.k === 'town') {
-    for (const s of workshops(l, seed)) if (!known.includes(s.kind)) test(s.kind, s.door);
+    // 方位は教わった工房の戸口を指し続ける。角を曲がる場所は路地の印から読む。
+    for (const s of workshops(l, seed)) {
+      if (known.includes(s.kind)) continue;
+      if (l.lanterns?.guide === s.kind) return { kind: s.kind, cell: s.door };
+      test(s.kind, s.door);
+    }
     return nearest;
   }
   for (const kind of known) {

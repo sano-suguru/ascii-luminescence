@@ -436,10 +436,12 @@ export function installBrain(opt) {
   const doneBranch = new Set();
   const label = () =>
     e.branch ? `支道:${e.branch.key}${e.branch.lvl}` : e.realm ? `異界:${e.realm}` : e.inter ? `特別:${e.inter}` : `深度${e.depth}`;
+  // 工房の仕事台や道案内を発見した時、品や石の話を受け取った時。一歩進むたびには数えない。
+  const marketSign = (m) => (m ? [m.shops.length, m.guide, m.gifts, m.read].join('/') : '');
   const note = () => {
     // 何か起きたか：起きている敵が近くに見える・新しい部屋・部屋の出来事・新しく見た物や取った物・傷・階を移る
     const foes = e.mobs.some((m) => m.hostile && !m.sleep && Math.hypot(m.x - e.x, m.z - e.z) < 18),
-      s = `${e.place}|${e.rooms}|${e.happen}|${e.items.length}|${e.items.filter((o) => o.locked).length}|${e.rec.kills}|${e.legends}|${e.arrows.length > 0 ? 1 : 0}|${e.stairsSeen}|${!!e.branchDoor}|${!!e.portal}`;
+      s = `${e.place}|${e.rooms}|${e.happen}|${e.items.length}|${e.items.filter((o) => o.locked).length}|${e.rec.kills}|${e.legends}|${e.arrows.length > 0 ? 1 : 0}|${e.stairsSeen}|${!!e.branchDoor}|${!!e.portal}|${marketSign(e.market)}`;
     if (foes || s !== sig || e.hp < lastHp - 0.4 || e.levelUp || e.altar) {
       sig = s;
       lastEvent = now();
@@ -859,6 +861,12 @@ export function installBrain(opt) {
       add(li, 'レバー', 6, true);
     }
     if (cand.length) return cand.reduce((a, b) => (b.s < a.s ? b : a));
+    if (e.market && now() - place.in < S.look) {
+      const { step, shops } = e.market;
+      if (step >= 0 && ok(step) && cost(step) > 0 && cost(step) < 1e8) return { i: step, j: step, why: '工房の印' };
+      for (const cell of shops) if (cost(cell) < 1e8) add(cell, '仕事台', 0, true);
+      if (cand.length) return cand.reduce((a, b) => (b.s < a.s ? b : a));
+    }
     if (e.aisle) {
       // 地図の冠を目指す。まだ見ていなければ、既知の矢印の先端のうち一番近い所へ。
       // 行けない場所や今いるマスは飛ばす。光の跡の切れ目ではふつうの探索に戻る。
@@ -925,6 +933,7 @@ export function installBrain(opt) {
     const i = far[Math.floor(rnd() * far.length)];
     return { i, j: i, why: 'ぶらつく' };
   };
+  let lastMarket = '';
   const travel = () => {
     if (now() < free) {
       walk(freeDir[0], freeDir[1], false);
@@ -945,6 +954,11 @@ export function installBrain(opt) {
       ban.set(goal.i, now() + 60);
       goal = null;
     }
+    const signs = marketSign(e.market);
+    if (goal?.why === '見て回る' && signs && lastMarket !== signs) goal = null;
+    lastMarket = signs;
+    if (goal?.why === '工房の印' && e.market?.step !== goal.i) goal = null;
+    if (goal?.why === '仕事台' && !e.market?.shops.includes(goal.i)) goal = null;
     // 歩くうちに道の続きが見えたら、前の矢印の先で立ち止まらない。
     if (goal?.why === '光の跡' && e.aisle?.arrows.some(([a]) => a === goal.i)) goal = null;
     if (goal && goal.why === '見て回る' && !frontier(goal.i)) goal = null;

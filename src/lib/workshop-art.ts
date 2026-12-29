@@ -1,3 +1,6 @@
+import { shopTrail, underfoot } from './street-guide.ts';
+import { nth } from './array.ts';
+import { flashK } from './calm.ts';
 import { trades, workshops } from './workshops.ts';
 import { currentLocation, adventure, player } from './state.ts';
 import { cellCenter } from './world.ts';
@@ -13,6 +16,7 @@ const { sin, cos, PI } = Math;
 export function drawWorkshops(t: number) {
   const l = currentLocation.level;
   if (!l || l.stratum.k !== 'town') return;
+  drawShopTrail(t);
   for (const { kind, door, cell, street } of workshops(l, adventure.runSeed)) {
     const [x, z] = cellCenter(cell),
       [sx, sz] = cellCenter(street);
@@ -126,5 +130,69 @@ export function drawWorkshops(t: number) {
         put(0.11 * sin(t * 2 - j), 0.49 + 0.14 * j, 0.07 * cos(j), j % 2 ? '^' : '*', 0.27, 1.68, j < 3 ? ember : bone);
     }
     if (!taken) put(0, (kind === 'book' ? 2.14 : 1.73) + 0.085 * cos(1.8 * t), 0, rune, 0.5, 1.78);
+  }
+}
+
+// 道案内の灯（緑の + ）と重なっても区別できるように、印の列は道の脇。粒の流れは工房までの歩数でつなぐ。
+function drawShopTrail(t: number) {
+  const l = currentLocation.level;
+  if (!l?.lanterns?.guide) return;
+  const road = shopTrail(l, adventure.runSeed, underfoot(player.x, player.z));
+  if (!road) return;
+  const { rune, color } = trades[road.kind];
+  const amount = flashK();
+  for (let k = 1; k < road.path.length; k++) {
+    const cell = nth(road.path, k);
+    if (currentLocation.visibleCellStamps[cell] !== currentLocation.fovStamp) break;
+    const [x, z] = cellCenter(cell),
+      [ax, az] = cellCenter(nth(road.path, k - 1));
+    const dx = x - ax,
+      dz = z - az;
+    // 角の手前で曲がる方へ印を持ち上げる。真下に入る前に減光する。
+    const next = road.path[k + 1];
+    if (next !== undefined && next - cell !== cell - nth(road.path, k - 1)) {
+      const [bx, bz] = cellCenter(next);
+      const d = Math.hypot(x - player.x, z - player.z);
+      const rise = sstep(1.15, 2.9, d) * sstep(0, 4, 13 - d);
+      for (let j = 1; j <= 4; j++) {
+        const a = j / 4,
+          gain = rise * (j === 4 ? 1.52 : 1);
+        if (gain < 0.01) continue;
+        addDynamicGlyph(
+          x + 0.45 * a * (bx - x),
+          0.26 + 0.61 * a,
+          z + 0.45 * a * (bz - z),
+          glyphIndex(j === 4 ? rune : '.'),
+          j === 4 ? 0.38 : 0.21,
+          color[0] * gain,
+          color[1] * gain,
+          color[2] * gain,
+          0,
+          0,
+        );
+      }
+    }
+    for (let j = 0; j < 4; j++) {
+      const f = 1 - j / 4;
+      const px = ax + f * dx - 0.16 * dz,
+        pz = az + f * dz + 0.16 * dx;
+      const d = Math.hypot(px - player.x, pz - player.z);
+      const glow = sstep(0.8, 2.4, d) * sstep(0, 4, 15 - d);
+      if (glow < 0.01) continue;
+      const phase = 2.4 * t + 1.65 * (road.remaining - k + 1 - f);
+      const gain = glow * (1.48 + 0.46 * amount * cos(phase));
+      addDynamicGlyph(
+        px,
+        0.29 + 0.075 * amount * sin(phase),
+        pz,
+        glyphIndex(j === 0 ? rune : '.'),
+        j === 0 ? 0.42 : 0.2,
+        color[0] * gain,
+        color[1] * gain,
+        color[2] * gain,
+        0,
+        0,
+      );
+    }
   }
 }

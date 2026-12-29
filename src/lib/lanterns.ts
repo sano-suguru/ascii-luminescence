@@ -8,7 +8,7 @@ import { branchAtDepth } from './strata.ts';
 import { BRANCHES, FINAL_DEPTH, CURRENT_LAYOUT, type Layout } from './world.ts';
 import { say } from './lang.ts';
 import { landmarks } from './landmarks.ts';
-import { beforePorticos } from './workshops.ts';
+import { beforePorticos, trades, type Trade } from './workshops.ts';
 import { distances, steps, unsafeFloor } from './routes.ts';
 import { CELL_COUNT, MAP_WIDTH as W, LQ_WATER, SF_BRIM } from './world.ts';
 
@@ -33,6 +33,7 @@ export interface Lanterns {
   stands: Stand[];
   region: string;
   chosen?: Light;
+  guide?: Trade;
   spent: boolean;
   heard?: boolean;
   sign?: number;
@@ -322,6 +323,7 @@ export function isLanterns(x: unknown): x is Lanterns {
             f && Number.isInteger(f.i) && f.i >= 0 && f.i < CELL_COUNT && typeof f.lit === 'boolean' && !stands.some((s) => s.i === f.i),
         ) &&
         flags[0].i !== flags[1].i)) &&
+    (!('guide' in x) || (region === 'town' && typeof x.guide === 'string' && Object.hasOwn(trades, x.guide))) &&
     (chosen === undefined || stands.some((s) => s.light === chosen)) &&
     (!('read' in x) || typeof x.read === 'boolean') &&
     (sign === undefined || (typeof sign === 'number' && Number.isInteger(sign) && sign >= 0 && sign < CELL_COUNT)) &&
