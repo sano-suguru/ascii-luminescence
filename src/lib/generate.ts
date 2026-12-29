@@ -803,12 +803,15 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     }
     for (let it = 0; it < 5; it++) {
       const ng = new Uint8Array(N);
-      for (let y = 1; y < UH - 1; y++)
-        for (let x = 1; x < UW - 1; x++) {
-          let n = 0;
-          // x・y は 1 から幅・高さ-2 までなので、まわりのマスはどれも範囲の中（?? 0 は型のため）
-          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) n += g[(y + dy) * W + x + dx] ?? 0;
-          ng[y * W + x] = edgeOf(x, y) < 2 ? 0 : n >= 5 ? 1 : n < 4 ? 0 : (g[y * W + x] ?? 0);
+      // 外周2マスは常に岩。内側だけ、周囲の8マスを上段・左右・下段に分けて数える。
+      for (let y = 2; y < UH - 2; y++)
+        for (let x = 2; x < UW - 2; x++) {
+          const i = y * W + x,
+            top = (g[i - W - 1] ?? 0) + (g[i - W] ?? 0) + (g[i - W + 1] ?? 0),
+            sides = (g[i - 1] ?? 0) + (g[i + 1] ?? 0),
+            bottom = (g[i + W - 1] ?? 0) + (g[i + W] ?? 0) + (g[i + W + 1] ?? 0),
+            n = top + sides + bottom;
+          ng[i] = n >= 5 ? 1 : n < 4 ? 0 : (g[i] ?? 0);
         }
       g = ng;
     }
