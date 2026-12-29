@@ -424,7 +424,7 @@ export function drawMap(): void {
     context.fillText('%', MINIMAP_PADDING + (c + 0.5) * MINIMAP_CELL_WIDTH, MINIMAP_PADDING + (r + 0.5) * MINIMAP_CELL_HEIGHT);
   }
   for (const m of currentLocation.monsters) {
-    if (m.dead || !m.visible) continue;
+    if (m.dead || m.drawHide || m.down !== undefined || !m.visible) continue;
     const c = m.cx - ox,
       r = m.cz - oy;
     if (c < 0 || r < 0 || c >= MINIMAP_COLUMNS || r >= MINIMAP_ROWS) continue;

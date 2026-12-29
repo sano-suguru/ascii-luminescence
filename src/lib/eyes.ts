@@ -4,6 +4,7 @@ import { must, nth } from './array.ts';
 import { altarOpts, guardedNow } from './altars.ts';
 import { arrowTargets } from './arrows.ts';
 import { knownAisle } from './dais.ts';
+import { canIdentify } from './cover.ts';
 import { hurtPlayer } from './combat.ts';
 import { atkType, isTwo } from './gear.ts';
 import { descentSealed, legendAll } from './legend.ts';
@@ -139,7 +140,7 @@ export function eyesNow() {
         }))
       : null,
     mobs: currentLocation.monsters
-      .filter((m) => m.visible && !m.dead && (seekable(m) || hostile(m)))
+      .filter((m) => canIdentify(m) && (seekable(m) || hostile(m)))
       .map((m) => ({
         id: m.seq,
         key: m.key,
