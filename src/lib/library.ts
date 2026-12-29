@@ -1,9 +1,9 @@
 import type { Inscribe } from './architecture.ts';
 import { nth } from './array.ts';
 import type { Door, Level } from './generate.ts';
-import { amber, bone, ice, stone, type Frame } from './landscape.ts';
+import { amber, bone, ice, stone, silk, violet, type Frame } from './landscape.ts';
 import { distances, steps, unsafeFloor } from './routes.ts';
-import { cellCenter } from './world.ts';
+import { cellCenter, CELL } from './world.ts';
 
 // 一冊ずつ立てた背表紙の上に、部屋からは連続した翼に見える開いた本を渡す。
 // 前後から読める頁は頭上に限り、足元と敵の高さには背表紙だけを壁に沿わせる。
@@ -41,7 +41,7 @@ export function archiveShelf({ mark }: Frame, index: number, length: number) {
 }
 
 interface Index {
-  pages: number[];
+  pages: { cell: number; toward: number; turn: boolean }[];
   doors: Set<Door>;
   shortcut: Set<number>;
 }
@@ -52,18 +52,23 @@ const records = new WeakMap<Level, Index>();
 export function libraryIndex(l: Level): Index {
   const record = records.get(l);
   if (record) return record;
-  const pages: number[] = [],
+  const pages: Index['pages'] = [],
     doors = new Set<Door>(),
     shortcut = new Set<number>();
   const index = { pages, doors, shortcut };
+  // 罠や陣を欠く旧データでは、安全な向きを選べない。通常の扉として扱う。
+  if (!l.traps || !l.teles) return index;
   records.set(l, index);
   if (!l.stratum.realm || l.stratum.k !== 'maze' || l.stairs < 0) return index;
   const blocked = unsafeFloor(l);
   if (l.upstairs >= 0) blocked.add(l.upstairs);
   if (l.gate) blocked.add(l.gate.cell);
   const away = distances(l, l.stairs, blocked);
+  // 陣と罠の文字を覆わず、罠の真上へ印を向けない。発見や使用の前後で変化しない。
+  const traps = new Set(l.traps.map((t) => t.i));
+  const circles = new Set(l.teles.flatMap(({ a, b }) => [a, b]));
   // 迷路の終わりにだけ付箋を残す。開閉や再訪、今の立ち位置では動かない。
-  for (let i = l.start; nth(away, i) > 0;) {
+  for (let i = l.start, previous = 0; nth(away, i) > 0;) {
     const c = i,
       distance = nth(away, c);
     const step = steps.find((v) => away[c + v] === distance - 1);
@@ -71,8 +76,11 @@ export function libraryIndex(l: Level): Index {
     if (distance <= 24) {
       const door = l.doors.find((d) => (d.i === c && d.j === c + step) || (d.j === c && d.i === c + step));
       if (door) doors.add(door);
-      if (distance >= 3 && distance % 3 === 0) pages.push(c);
+      const turn = previous !== 0 && previous !== step;
+      if (distance >= 2 && (distance % 3 === 0 || turn) && !traps.has(c) && !traps.has(c + step) && !circles.has(c))
+        pages.push({ cell: c, toward: c + step, turn });
     }
+    previous = step;
     i += step;
   }
   for (const { a, b } of l.teles) {
@@ -110,21 +118,41 @@ export function leaves(l: Level, put: Inscribe): void {
       }
     }
   }
-  for (const i of pages) {
+  // 紙片の金の綴じ目が階段側を向く。角では三つの字が少し浮いて、どちらに折れるかを先に見せる。
+  for (const { cell: i, toward, turn } of pages) {
     const [x, z] = cellCenter(i),
-      a = i * 2.39;
-    const cs = Math.cos(a),
-      sn = Math.sin(a);
-    for (let k = -1; k <= 1; k++) {
+      [tx, tz] = cellCenter(toward);
+    const dx = (tx - x) / CELL,
+      dz = (tz - z) / CELL,
+      a = Math.atan2(-dx, -dz);
+    for (const side of [-1, 1]) {
+      for (let j = 0; j < 3; j++) {
+        const d = 0.29 - 0.158 * j,
+          u = side * (0.067 + 0.132 * j);
+        put(
+          x + dx * d - dz * u,
+          0.112 + 0.062 * j,
+          z + dz * d + dx * u,
+          a,
+          0.237,
+          j === 0 ? '=' : side < 0 ? '\\' : '/',
+          j === 0 ? amber : silk,
+          1.26,
+          i,
+        );
+      }
+    }
+    for (let k = 1; k <= 3; k++) {
+      const v = 0.31 + 0.19 * k;
       put(
-        x + k * 0.16 * cs,
-        0.11 + 0.06 * Math.abs(k),
-        z - k * 0.16 * sn,
+        x + dx * v,
+        0.126 + (turn ? 0.143 : 0.034) * k,
+        z + dz * v,
         a,
-        0.23,
-        k < 0 ? '\\' : k > 0 ? '/' : '=',
-        k ? bone : amber,
-        0.91,
+        turn && k === 3 ? 0.288 : 0.178,
+        turn && k === 3 ? 'ᛜ' : '.',
+        bone,
+        k === 3 ? 1.72 : 1.17,
         i,
       );
     }
@@ -150,4 +178,72 @@ export function leaves(l: Level, put: Inscribe): void {
       }
     }
   }
+}
+
+// 表紙・小口・開いた頁をずらして重ねる。見上げると綴じ目から飛び出す字が読める。
+// 天井の低い書庫でも下端を目より上に保ち、端から回ればそのまま裏側へ抜けられる。
+export function openBook({ mark, haze, radius, top, variant }: Frame, distance: number) {
+  const width = Math.min(radius, 4.55, Math.max(1.92, distance * 0.48));
+  const deep = Math.min(1.56, width * 0.34);
+  const base = 2.38;
+  const height = Math.max(0.42, Math.min(top - base - 0.1, 2.5));
+  const n = Math.ceil(width / 0.19);
+  const w = width / n;
+  const clasp = variant === 0 ? 'ᚱ' : variant === 1 ? 'ᚺ' : 'ᛜ';
+  for (const side of [-1, 1]) {
+    // 小口の二本の明るい曲線を暗い背表紙から離して、本の厚みを出す。
+    const leafY = (u: number) => base + height * (0.373 * u + 0.239 * Math.sin(Math.PI * u));
+    for (let k = 1; k <= n; k++) {
+      const u = k / n,
+        x = side * k * w;
+      const y = leafY(u);
+      const corner = k === n;
+      mark(x, base + height * 0.365 * u, -deep, corner ? '+' : k % 6 === 0 ? 'ᛁ' : '=', 0.31, corner ? amber : bone, corner ? 1.56 : 0.97);
+      mark(x, y + height * 0.145, -deep + 0.13, corner ? '|' : '-', 0.22, violet, 0.95);
+      mark(x * 0.99, y + height * 0.246, -deep + 0.21, corner ? '*' : '-', 0.286, bone, 1.73);
+      mark(x * 0.95, y + height * 0.472, deep, '-', 0.274, ice, 1.29);
+      if (k >= 2 && k < n - 1) {
+        for (let j = 0; j < 4; j++) {
+          if ((k + j * 7 + variant) % 6 === 0) continue;
+          const a = (j + 1) / 5;
+          const bright = (k + j * 9 + variant) % 13 === 2;
+          mark(
+            x * 0.93,
+            y + height * (0.26 + a * 0.21),
+            deep * (2 * a - 1),
+            bright ? clasp : k % 4 === 0 ? 'ᛁ' : '.',
+            bright ? 0.24 : 0.18,
+            bright ? ice : violet,
+            bright ? 1.52 : 0.85,
+          );
+        }
+      }
+    }
+    for (let k = 0; k <= 12; k++) {
+      const u = k / 12,
+        x = side * width * (1 - 0.05 * u);
+      const y = leafY(1) + height * (0.246 + 0.226 * u);
+      mark(x, y, deep * (2 * u - 1), k % 4 === 0 ? '*' : '.', 0.24, silk, 1.4, side * 0.76);
+    }
+    // 端の一葉を扇のように起こし、開いた本の輪郭を遠くからでも残す。
+    for (let k = 1; k <= n; k++) {
+      const u = k / n;
+      mark(
+        side * width * u * 0.65,
+        base + height * (0.18 + 0.8 * Math.sin(u * 1.54)),
+        -0.34 * deep,
+        k === n ? clasp : k % 2 === 0 ? '-' : '.',
+        k === n ? 0.37 : 0.233,
+        k === n ? bone : ice,
+        k === n ? 1.84 : 1.42,
+      );
+    }
+    haze(side * width * 0.54, base + height * 0.5, 0, width * 1.47, height * 1.64, violet, 0.12, side * 0.19);
+  }
+  for (let k = 0; k <= 13; k++) {
+    const u = k / 13;
+    mark(0, base + height * (0.105 + 0.356 * u), deep * (2 * u - 1), 'I', 0.24, amber, 0.99);
+  }
+  mark(0, base + 0.06, -deep - 0.09, clasp, 0.525, amber, 1.82);
+  haze(0, base + height * 0.36, -deep * 0.94, 1.3, 1.7, amber, 0.127);
 }

@@ -924,7 +924,7 @@ export const EN: Readonly<Record<string, string>> = {
   転移の魔法陣: 'Teleport circle',
   '中で立ち止まると、階段に近い方の陣へ飛ぶ': 'Stand still here to reach a circle closer to the stairs',
   本の印の扉: 'Book door',
-  '近づけば開く。紙片は階段の近くに落ちている': 'Approach to open. Loose pages mark the way near the stairs',
+  '近づけば開く。紙片から浮かぶ字は階段の方へ流れる': 'Approach to open. Letters rise from the pages toward the stairs',
   '中で立ち止まると、同じ文字の陣へ転移する': 'Stand still inside to travel to the matching rune',
   '転移中　動くと中断': 'Teleporting   Move to cancel',
   滝: 'Waterfall',
