@@ -305,12 +305,17 @@ export function updatePlayer(dt: number): void {
       !!(k['ShiftLeft'] || k['ShiftRight']) && !stealth.sneak,
     );
     // make impassable terrain legible: say what is in the way; at a chasm's edge, keep pushing to jump (as in Brogue).
-    // 王の影を倒した後の見せ場では、飛び降りさせない（階を作り直すと、結果の画面が出ないまま残る）
     if (len && blocked && blocked !== 'wall' && !adventure.won) {
+      // 鉄格子や溶岩を押していた時間を、隣の裂け目の踏み切りに足さない。
+      if (edge.k !== blocked) edge.t = 0;
       edge.t += dt;
       edge.k = blocked;
       edge.idle = 0;
-      if (blocked === 'chasm') {
+      if (blocked === 'chasm' && currentLocation.finalEncounter) {
+        // 最深部で下へ進むと同じ階が作り直され、戦っていた王が無傷で再び現れてしまう。
+        edge.t = 0;
+        edge.hint = showHint(say('ここが闇の底だ。裂け目の下に足場はない'));
+      } else if (blocked === 'chasm') {
         edge.hint = showHint(
           say`裂け目の縁だ。このまま進み続けると飛び降りる <b>[${'#'.repeat(Math.min(5, Math.floor(edge.t / 0.24)))}${'-'.repeat(5 - Math.min(5, Math.floor(edge.t / 0.24)))}]</b>`,
         );
