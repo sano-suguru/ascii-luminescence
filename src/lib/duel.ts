@@ -40,15 +40,20 @@ export function drawDuel(m?: Mob, top = 0): void {
   if (!m) {
     if (ui.lookEl?.hidden) ui.lookEl.hidden = false;
     if (tag.textContent) tag.textContent = '';
+    delete tag.dataset['health'];
     tag.className = '';
     return;
   }
   const { action, pressure, casting, rest, ratio } = duelText(m);
   const style = casting ? 'tell' : rest ? 'rest' : '';
   if (tag.className !== style) tag.className = style;
-  // 体を狙ったまま予兆を読めるようにする。別の敵や足元の説明には触れない。
-  // 転移中は同じ場所を進行表示に使うため、実際に出ているのが照準の説明かも見る。
-  const hide = casting && ui.aimMon === m && ui.lookHTML === ui.lookPend;
+  // 体を狙ったまま足元の予兆が見えるように、同じ主の名は上だけにまとめる。
+  // 転移の進み具合、足場や別の敵の説明は残す。傷の数は技が出ていない時に目盛りの下へ。
+  const hide = ui.aimMon === m && ui.lookHTML === ui.lookPend;
+  if (!casting && ratio < 1) {
+    const health = Math.ceil(m.hp ?? 0) + '/' + m.maxHp;
+    if (tag.dataset['health'] !== health) tag.dataset['health'] = health;
+  } else if (tag.dataset['health'] !== undefined) delete tag.dataset['health'];
   if (ui.lookEl && ui.lookEl.hidden !== hide) ui.lookEl.hidden = hide;
   if (casting) {
     // 先に技が始まり、主の姿に気づいてから大きな名前が出る場合もある。
