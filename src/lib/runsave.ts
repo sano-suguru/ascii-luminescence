@@ -172,7 +172,8 @@ export function isRunSave(x: unknown): x is RunSave {
       x['layout'] === 10 ||
       x['layout'] === 11 ||
       x['layout'] === 12 ||
-      x['layout'] === 13) &&
+      x['layout'] === 13 ||
+      x['layout'] === 14) &&
     isObj(p) &&
     typeof p['depth'] === 'number' &&
     isObj(l) &&
