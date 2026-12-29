@@ -8,6 +8,7 @@
 //   node tools/play.mjs --lord all --weapon all --runs 2 --skill expert
 //              主との戦いだけを、そこまで進んだ体（下の LORDS のレベルと体力。性質は火と氷）で始める。勝つか倒れるまで。lair・crypt・nest・sunken・snake・final も書ける
 //   --lang en  英語で遊ぶ（既定は ja。英語の無い文が出たら、エラーに数える）
+//   --backtrack  支道の主を倒した後や異界を抜ける時、来た階段で本道へ引き返し、その先の特別階も訪ねる
 //   --fresh   解放前の状態から始める。 --viewport 1280x800 で撮影しない時も画面の寸法を合わせる
 //   --resume   同じ組み立て・条件で勝敗まで記録済みの周を再利用（--twice は常に遊び直す）
 //   --jobs 4   同時に走らせる数        --max 150   1周の上限（遊ぶ人の時間の分）        --out 名前   記録の置き場 tests/out/play/<名前>.json
@@ -46,6 +47,7 @@ const runs = Number(arg('--runs', '20')),
   maxMin = Number(arg('--max', '150')),
   name = arg('--out', 'play'),
   locale = arg('--lang', 'ja') === 'en' ? 'en-US' : 'ja-JP',
+  backtrack = process.argv.includes('--backtrack'),
   fresh = process.argv.includes('--fresh'),
   twice = process.argv.includes('--twice'),
   resume = process.argv.includes('--resume'),
@@ -64,10 +66,21 @@ if (skills.some((s) => !['expert', 'novice'].includes(s)) || weapons.some((w) =>
   console.error('--skill は expert・novice・both、--weapon は ' + WEAPONS.join('・') + '・all');
   process.exit(2);
 }
+if (backtrack && lordArg) {
+  console.error('--backtrack は通しプレイ用。--lord の試合とは分けて使う。');
+  process.exit(2);
+}
 const SKILL_NAME = { expert: '慣れた人', novice: '初めての人' };
 
 const runDir = (opt, repeat = false) =>
-  join(OUT, 'play', name, [opt.skill, opt.seed, opt.lord, opt.weapon, repeat ? 'again' : null].filter((v) => v != null).join('-'));
+  join(
+    OUT,
+    'play',
+    name,
+    [opt.skill, opt.seed, opt.lord, opt.weapon, opt.backtrack ? 'backtrack' : null, repeat ? 'again' : null]
+      .filter((v) => v != null)
+      .join('-'),
+  );
 
 /** 1周 */
 async function play(browser, base, opt, repeat = false) {
@@ -217,7 +230,8 @@ const todo = [];
 for (const skill of skills)
   for (const lord of lords)
     for (const weapon of weapons)
-      for (let k = 0; k < runs; k++) todo.push({ seed: seed0 + k, skill, weapon, maxMin, fresh, ...(lord ? { lord } : {}) });
+      for (let k = 0; k < runs; k++)
+        todo.push({ seed: seed0 + k, skill, weapon, maxMin, fresh, ...(backtrack ? { backtrack } : {}), ...(lord ? { lord } : {}) });
 const all = await withBrowser(async ({ browser, base }) => {
   const out = [],
     version = playVersion(ROOT, browser.version());

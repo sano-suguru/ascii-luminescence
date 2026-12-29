@@ -434,6 +434,8 @@ export function installBrain(opt) {
   };
   const visits = new Map();
   const doneBranch = new Set();
+  // 支道の最下層を出発した時の訪問記録。途中でまた下へ落ちても同じ往復を繰り返さない。
+  const returning = new Map();
   const label = () =>
     e.branch ? `支道:${e.branch.key}${e.branch.lvl}` : e.realm ? `異界:${e.realm}` : e.inter ? `特別:${e.inter}` : `深度${e.depth}`;
   // 工房の仕事台や道案内を発見した時、品や石の話を受け取った時。一歩進むたびには数えない。
@@ -908,6 +910,17 @@ export function installBrain(opt) {
         if (c < 1e8) return { i: sp.i, j, why: '泉', exact: true };
       }
     }
+    // 上の階に戻る調査でも、まだ見たことのない階段へは向かわない。
+    // 主と決着する前や、出口へ通じる道の分からない異界では引き返さない。
+    if (opt.backtrack && !opt.lord && e.depth < 12 && ok(e.up)) {
+      const origin = e.branch && returning.get(e.branch.key);
+      const last = e.branch && e.branch.lvl === e.branch.len;
+      const back = last ? e.rec.lordGone && (!origin || origin === place) : !!origin;
+      if ((back || (e.realm && way && !e.sealed)) && enter(e.up)) {
+        if (last) returning.set(e.branch.key, place);
+        return { i: e.up, j: e.up, why: '上り階段', exact: true };
+      }
+    }
     // 封じられた最深部の手前の口は、取り残した伝説の物のある支道なので、一度行った所でも行く
     if (e.branchDoor && ((e.sealed && e.depth === 12) || !doneBranch.has(e.branchDoor.key)) && ok(e.branchDoor.i) && enter(e.branchDoor.i))
       return { i: e.branchDoor.i, j: e.branchDoor.i, why: '支道', exact: true };
@@ -1065,7 +1078,8 @@ export function installBrain(opt) {
       // 主が見えない：倒したか（倒した数が増えていて、その階の主がもういない）
       // 王を倒すとその歩で勝利画面になるので、姿が消えてから1.5秒は待てない。
       const leaving = opt.lord && e.moving;
-      if (e.won || (e.rec.kills > lord.kills && (leaving || now() - lord.seen > 1.5) && e.rec.lordGone)) {
+      // 最深部で亡霊を倒した後に王が一時的に消えても、冒険の勝利が決まるまでは続ける。
+      if (e.won || (!e.final && e.rec.kills > lord.kills && (leaving || now() - lord.seen > 1.5) && e.rec.lordGone)) {
         lord.win = true;
         lord.sec = Math.round(now() - lord.t0);
         lord.hurt = Math.round(lord.hurt);

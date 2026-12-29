@@ -107,6 +107,20 @@ it('主を倒してすぐ階を出ても、見失っただけの時と区別す�
   eyes.moving = true;
   expect(run(1)).toMatchObject({ result: '勝ち', lords: [{ win: true }] });
 });
+it.each([undefined, 'final'])('最深部は王が一時消えても、旅の勝利が決まるまで一戦として数える（%s）', (lord) => {
+  const { boss, eyes, run } = arena(lord);
+  eyes.final = true;
+  eyes.mobs = [];
+  eyes.rec.kills++;
+  eyes.rec.lordGone = true;
+  expect(run(65)).toBeNull();
+  expect(window.__play.rec.lords).toMatchObject([{ win: false }]);
+  eyes.rec.lordGone = false;
+  eyes.mobs = [boss];
+  expect(run(3)).toBeNull();
+  eyes.won = true;
+  expect(run(1)).toMatchObject({ result: '勝ち', lords: [{ win: true }] });
+});
 it('通しでは主が生きている階から戻っても続ける', () => {
   const { eyes, run } = arena();
   eyes.mobs = [];
