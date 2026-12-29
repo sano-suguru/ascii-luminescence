@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, it, expect, vi } from 'vitest';
-import { aimTarget, aimPoint, groundPoint, reflectDir, shotFrame } from '../../src/lib/aim.ts';
+import { traceBeam, assistPoint, aimTarget, aimPoint, groundPoint, reflectDir, shotFrame } from '../../src/lib/aim.ts';
 import { simPath } from '../../src/lib/chantfx.ts';
 import { fireBeam } from '../../src/lib/combat.ts';
 import { shooterStep, shotDue, updateFoeShots } from '../../src/lib/foeshots.ts';
@@ -149,4 +149,95 @@ it('速い矢はすり抜けず、反射は円柱の法線に従う。貫通は�
   for (let n = 0; n < 3; n++) updateProjs(0.05);
   expect(through.dead).toBe(true);
   expect(reflectDir(34, 1, 27, [1, 0, 0], [-1, 0, 0])).toEqual([-1, 0, 0]);
+});
+
+it('顔の上を狙った時、主の額まで照準と飛ぶ道が続く。頭上や横に広がった腕だけには当てない', () => {
+  currentLocation.level.tile[i] = TILE_FLOOR;
+  currentLocation.level.ceil.fill(14);
+  const m = { ty: { scale: 3.6, form: 'deepkraken', habitat: 'deep' }, visible: true, x: 39, y: 0, z: 27, rise: 1 };
+  currentLocation.monsters = [m];
+  const sp = specOf('R');
+  for (const y of [1.5, 3.7, 6.2]) {
+    if (y > 6) m.rise = 0; // 主の頭は常に水面の上にある
+    ui.targetCheckedAtSeconds = -1;
+    player.pitch = Math.atan2(y - player.eye, 8);
+    expect(aimTarget()).toBe(m);
+    expect(aimPoint()[0]).toBeLessThan(39);
+    expect(simPath(sp).hitM).toBe(m);
+    const aim = assistPoint([31, 1.2, 27], 'beam');
+    if (y >= 3.7) expect(aim[1]).toBeGreaterThan(3);
+  }
+  for (const [height, z] of [
+    [11, 27],
+    [2, 33],
+  ]) {
+    ui.targetCheckedAtSeconds = -1;
+    player.pitch = Math.atan2(height - player.eye, 8);
+    m.z = z;
+    expect(aimTarget()).toBeNull();
+    expect(simPath(sp).hitM).toBeNull();
+  }
+});
+
+it('姿が消えた瞬間から、杖・隕鉄・矢・光線が示す場所はそこに何もいない時と同じ', () => {
+  currentLocation.level.tile[i] = TILE_FLOOR;
+  const summary = () => [aimPoint(), groundPoint([31, 1.6, 27], [1, 0, 0]), assistPoint([31, 1.2, 27], 'bolt'), simPath(specOf('R'))];
+  const empty = summary();
+  for (const state of [{ visible: false }, { hidden: true }, { drawHide: true }, { down: 0 }, { rise: 0.15 }]) {
+    const m = { ty: { scale: 1, habitat: 'deep' }, visible: true, x: 39, y: 1, z: 27, rise: 1 };
+    currentLocation.monsters = [m];
+    ui.targetCheckedAtSeconds = -1;
+    expect(aimTarget()).toBe(m);
+    Object.assign(m, state);
+    expect(summary()).toEqual(empty);
+    expect(aimTarget()).toBeNull();
+  }
+});
+
+it('長さを伸ばした光線は同じ刻みで進み、反射後に壁がなくても残りの長さを描く', () => {
+  gear.hands.R.atk.traits = [{ k: 'length', lv: 5 }];
+  currentLocation.level.tile[i] = TILE_FLOOR;
+  const sp = specOf('R');
+  const preview = simPath(sp);
+  expect(preview.end[0]).toBeGreaterThan(51);
+  const start = [31, 1.6, 27],
+    dir = [1, 0, 0];
+  currentLocation.level.tile[i] = TILE_PILLAR;
+  sp.aff.bounce = 1;
+  const next = traceBeam(sp, start, dir, 'preview');
+  const wall = vi.fn();
+  const hit = traceBeam(sp, start, dir, wall);
+  expect(wall).toHaveBeenCalledTimes(1);
+  expect(hit.end).toEqual(next.end);
+  expect(hit.pts).toHaveLength(3);
+  expect(hit.pts[1][0]).toBeGreaterThan(34);
+  expect(hit.pts.at(-1)[0]).toBeLessThan(18);
+});
+
+it('コウモリは体の真ん中を狙う。見えなくなれば直撃はしても予告に出さない', () => {
+  const sp = specOf('R'),
+    at = [31, 1.62, 27],
+    dir = [1, 0, 0];
+  currentLocation.level.tile[i] = TILE_FLOOR;
+  const m = { ty: { scale: 1, flier: true }, visible: true, x: 39, y: 1.62, z: 27 };
+  currentLocation.monsters = [m];
+  ui.targetCheckedAtSeconds = -1;
+  expect(assistPoint(at, 'beam')).toEqual([39, 1.62, 27]);
+  expect(traceBeam(sp, at, dir, 'preview').hitM).toBe(m);
+  m.visible = false;
+  const shown = traceBeam(sp, at, dir, 'preview');
+  expect(shown.hitM).toBeNull();
+  expect(shown.end[0]).toBe(43);
+  expect(traceBeam(sp, at, dir, vi.fn()).hitM).toBe(m);
+});
+
+it('扉を閉めた時、向こう側の体をまだ覚えていても手元と着弾の予告は手前で止まる', () => {
+  currentLocation.level.tile[i] = TILE_FLOOR;
+  currentLocation.level.doors = [{ o: 0, gone: false }];
+  currentLocation.level.doorAt[i] = 0;
+  currentLocation.monsters = [{ ty: { scale: 1 }, visible: true, x: 39, y: 1, z: 27 }];
+  ui.targetCheckedAtSeconds = -1;
+  expect(aimTarget()).toBeNull();
+  expect(aimPoint()[0]).toBeLessThan(34.5);
+  expect(simPath(specOf('R')).hitM).toBeNull();
 });
