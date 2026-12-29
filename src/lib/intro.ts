@@ -323,18 +323,20 @@ export function buildIntroPanel(): void {
     seen.add(st.n);
     layers.push(st);
   }
+  // 日本語の書体を一部しか読めていなくても、下の行の押せる所を横にずらさない。
+  const layerButton = (st: (typeof STRATA)[number]) => {
+    const name = say(st.name),
+      active = st.from === ui.startDepth;
+    const width = (visW(name) + 1) / 2;
+    return `<button class="sl${active ? ' on' : ''}" type="button" data-d="${st.from}" style="min-width:${width}em"><span class="mk">${active ? '&gt;' : ' '}</span>${name}</button>`;
+  };
   const layerRows = devOn
     ? [
         // 3つずつ並べる（1つずつだと、1280×800 で枠が縮み、文字が小さくなる）
         ...[layers.slice(0, 3), layers.slice(3)].map(
           (row, i) =>
-            `${f('|')} ${i ? '    ' : say('開始')} ` +
-            row
-              .map(
-                (st) =>
-                  `<button class="sl${st.from === ui.startDepth ? ' on' : ''}" type="button" data-d="${st.from}"><span class="mk">${st.from === ui.startDepth ? '&gt;' : ' '}</span>${say(st.name)}</button>`,
-              )
-              .join(' '),
+            `${f('|')} <span style="display:inline-block;min-width:2em">${i ? '    ' : say('開始')}</span> ` +
+            row.map(layerButton).join(' '),
         ),
         f('|'),
       ]

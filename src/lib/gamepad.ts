@@ -47,6 +47,10 @@ const trig: Record<'L' | 'R', Trig> = { L: { down: false, ref: 0 }, R: { down: f
 let padStick: [number, number] | null = null;
 /** 走っているか（左スティックを押し込むと走り、止まると終わる） */
 let run = false;
+// 歩いたり見回したりしている間に結果や選択肢が開いたら、倒していた方だけ中央に戻すまで待つ。
+let walking = false,
+  looking = false;
+const PICK_THRESHOLD = 0.55;
 /** 十字キーか左スティックを倒し続けている向きと、次に送るまでの秒 */
 let hold: { dx: number; dy: number; t: number } | null = null;
 /** 右スティックを端まで倒し続けている秒（振り向きを速くする） */
@@ -101,6 +105,7 @@ export function padStep(raw: number): void {
   if (!p || p.index !== index) {
     index = p?.index ?? -1;
     was = [];
+    walking = looking = false;
     trig.L.down = trig.R.down = false;
   }
   if (!p) return;
@@ -131,6 +136,7 @@ export function padStep(raw: number): void {
   } else {
     letGo();
     letCast(pulls);
+    walking = looking = false;
     clearPick();
   }
   was = now;
@@ -148,6 +154,8 @@ function inPlay(p: Gamepad, dt: number, hit: (i: number) => boolean, pulls: Reco
   const dead = padVal('dead'),
     [x, y] = shapeStick(axis(p, 0), axis(p, 1), dead, 1),
     far = Math.hypot(x, y);
+  walking = Math.max(Math.abs(axis(p, 0)), Math.abs(axis(p, 1))) > PICK_THRESHOLD;
+  looking = Math.hypot(axis(p, 2), axis(p, 3)) > Math.max(0.15, dead);
   thumb.stick = padStick = [x, y];
   if (hit(B.L3)) run = !run;
   if (far < 0.35) run = false;
@@ -194,10 +202,11 @@ function inScreen(
   syncPick(s);
   // 選ぶ向き：十字キーか左スティック（斜めは、大きく倒した方だけ）
   const lx = axis(p, 0),
-    ly = axis(p, 1),
-    side = Math.abs(lx) > Math.abs(ly),
-    dx = val(B.RIGHT) - val(B.LEFT) || (side && Math.abs(lx) > 0.55 ? Math.sign(lx) : 0),
-    dy = dx ? 0 : val(B.DOWN) - val(B.UP) || (!side && Math.abs(ly) > 0.55 ? Math.sign(ly) : 0);
+    ly = axis(p, 1);
+  if (!s.wait || Math.max(Math.abs(lx), Math.abs(ly)) <= PICK_THRESHOLD) walking = false;
+  const side = Math.abs(lx) > Math.abs(ly),
+    dx = val(B.RIGHT) - val(B.LEFT) || (!walking && side && Math.abs(lx) > PICK_THRESHOLD ? Math.sign(lx) : 0),
+    dy = dx ? 0 : val(B.DOWN) - val(B.UP) || (!walking && !side && Math.abs(ly) > PICK_THRESHOLD ? Math.sign(ly) : 0);
   if (!dx && !dy) hold = null;
   else if (!hold || hold.dx !== dx || hold.dy !== dy) {
     hold = { dx, dy, t: REPEAT.first };
@@ -208,6 +217,7 @@ function inScreen(
   }
   const dead = Math.max(0.15, padVal('dead')),
     [rx, ry] = shapeStick(axis(p, 2), axis(p, 3), dead, 1.5);
+  if (!s.wait || (!rx && !ry)) looking = false;
   if (s.id === 'gal') {
     // 図鑑：右スティックで回す・見下ろす、引き金で寄る・引く、R3 で戻す
     const on = !!(rx || ry);
@@ -216,7 +226,7 @@ function inScreen(
     const z = val(B.RT) - val(B.LT);
     if (Math.abs(z) > 0.1) galleryZoom(Math.exp(z * dt * 1.6));
     if (hit(B.R3) || hit(B.X)) galleryReset();
-  } else if (ry) scrollPick(s, ry * 900 * dt);
+  } else if (ry && !looking) scrollPick(s, ry * 900 * dt);
   if (hit(B.A)) pressPick(s);
   else if (hit(B.B)) backPick(s);
   else if (hit(B.X)) quickEquip(s);
