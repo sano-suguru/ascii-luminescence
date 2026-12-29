@@ -4295,7 +4295,7 @@ export function generateLevel(seed: number, depth: number, input: GenInput, env:
     bogList: rooms.flatMap((r) => r.bog).concat([...Array(N).keys()].filter((i) => nth(roomOf, i) < 0 && liquid[i] === LQ_BOG)),
   };
   if (!dais && layout >= 4 && !showroom) level.startYaw = entranceBearing(level);
-  if (lordType && branch && layout >= 5 && !showroom) seatLord(level, branch.key);
+  if (lordType && branch && layout >= 5 && !showroom) seatLord(level, branch.key, layout);
   return { level, lordType, beastType };
 }
 /** 生成の結果（階・その階の主の種類・忘れられた獣） */
