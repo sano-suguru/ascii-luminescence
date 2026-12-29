@@ -1,3 +1,4 @@
+import { trades, workshops } from './workshops.ts';
 import { lights } from './lanterns.ts';
 import { lookup, must, nth } from './array.ts';
 import { css } from './color.ts';
@@ -7,7 +8,7 @@ import { cellLight } from './lightmap.ts';
 import { TRAP_INFO } from './names.ts';
 import { clamp } from './rng.ts';
 import { TIER_COL } from './runes.ts';
-import { currentLevel, blaze, currentLocation, lantern, player, ui } from './state.ts';
+import { currentLevel, adventure, blaze, currentLocation, lantern, player, ui } from './state.ts';
 import {
   CELL,
   LQ_BOG,
@@ -335,6 +336,17 @@ export function drawMap(): void {
         MINIMAP_PADDING + (r + 0.5) * MINIMAP_CELL_HEIGHT,
       );
     }
+  if (level.stratum.k === 'town') {
+    for (const { kind, door } of workshops(level, adventure.runSeed)) {
+      if (!currentLocation.explored[door] || adventure.runState.trades?.includes(kind)) continue;
+      const c = (door % MAP_WIDTH) - ox,
+        r = Math.floor(door / MAP_WIDTH) - oy;
+      if (c < 0 || r < 0 || c >= MINIMAP_COLUMNS || r >= MINIMAP_ROWS) continue;
+      const { rune, color } = trades[kind];
+      context.fillStyle = context.shadowColor = css(color);
+      context.fillText(rune, MINIMAP_PADDING + (c + 0.5) * MINIMAP_CELL_WIDTH, MINIMAP_PADDING + (r + 0.5) * MINIMAP_CELL_HEIGHT);
+    }
+  }
   for (const it of level.items || []) {
     if (it.taken || !currentLocation.explored[it.i]) continue;
     if (!it.rune) continue;

@@ -2,7 +2,7 @@ import { trades, workshops } from './workshops.ts';
 import { currentLocation, adventure, player } from './state.ts';
 import { cellCenter } from './world.ts';
 import { addDynamicGlyph } from './particles.ts';
-import { glyphIndex } from './glyphs.ts';
+import { G_DISC, glyphIndex } from './glyphs.ts';
 import { sstep } from './math.ts';
 import { stone, bone, ember } from './landscape.ts';
 import type { Color } from './color.ts';
@@ -23,13 +23,31 @@ export function drawWorkshops(t: number) {
     const rightX = (sz - z) / 4,
       rightZ = (x - sx) / 4;
     const light = sstep(0, 6, 31 - d) * (taken ? 0.43 : 1);
-    const put = (u: number, y: number, v: number, ch: string, size: number, k: number, c: Color = color) => {
+    const put = (u: number, y: number, v: number, ch: string, size: number, k: number, c: Color = color, shield = false) => {
       const px = x + u * rightX - v * rightZ,
         pz = z + u * rightZ + v * rightX;
-      const near = sstep(0.5, 2.25, Math.hypot(player.x - px, player.z - pz));
+      const distance = Math.hypot(player.x - px, player.z - pz);
+      const near = sstep(0.5, 2.25, distance);
       if (near < 0.01) return;
-      const a = k * light * near;
-      addDynamicGlyph(px, y, pz, glyphIndex(ch), size, c[0] * a, c[1] * a, c[2] * a, 0, 0);
+      // 真下を歩くときは、視野に占める大きさを抑えて、看板の地を文字と一緒に小さくする。
+      const span = shield ? size * Math.min(1, distance / 2.35) : size;
+      const a = k * light * (shield ? Math.sqrt(near) : near);
+      if (shield) {
+        const push = 0.024 / distance;
+        addDynamicGlyph(
+          px + (px - player.x) * push,
+          y + (y - player.eye) * push,
+          pz + (pz - player.z) * push,
+          G_DISC,
+          span * 1.32 * Math.sqrt(near),
+          0.012,
+          0.009,
+          0.025,
+          0,
+          0,
+        );
+      }
+      addDynamicGlyph(px, y, pz, glyphIndex(ch), span, c[0] * a, c[1] * a, c[2] * a, 0, 0);
     };
     if (
       currentLocation.visibleCellStamps[door] === currentLocation.fovStamp ||
@@ -42,10 +60,12 @@ export function drawWorkshops(t: number) {
         }
         put(1.62 * side, 0.45, 3.26, 'v', 0.27, 1.65, bone);
       }
-      put(0, 2.64, 3.37, rune, 0.72, 1.87);
+      // 看板を通りへ張り出し、横から見ても明るい桁と重ならないようにする。
+      for (let j = 0; j < 6; j++) put(0, 3.34, 3.32 + 0.2 * j, j === 5 ? 'o' : '=', 0.21, 0.94, bone);
+      put(0, 2.64, 4.32, rune, 0.7, 1.53, color, true);
       for (let j = 0; j < 12; j++) {
         const a = (j * PI) / 6;
-        put(0.61 * cos(a), 2.66 + 0.56 * sin(a), 3.37, j % 3 ? '.' : '+', 0.2, j % 3 ? 0.62 : 1.28, bone);
+        put(0.61 * cos(a), 2.66 + 0.56 * sin(a), 4.32, j % 3 ? '.' : '+', 0.2, j % 3 ? 0.62 : 1.28, bone);
       }
     }
     if (currentLocation.visibleCellStamps[cell] !== currentLocation.fovStamp) continue;
