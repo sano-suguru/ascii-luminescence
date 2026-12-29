@@ -17,7 +17,7 @@ import { Props, castMap, openTo } from './shadecast.ts';
 import { flowW, sstep } from './math.ts';
 import { setNoiseSeed, vnoise } from './noise.ts';
 import { randomRange, randomInt, keyedRand, pick, rand, randAt, withRandAt, withVisualRand } from './random.ts';
-import { GLYPHS_PER_SECTION, noBounds } from './render.ts';
+import { GLYPHS_PER_SECTION, GLYPH_SPARE, noBounds } from './render.ts';
 import { clamp } from './rng.ts';
 import { FINE_SIZE, PACK } from './shaders.ts';
 import { adventure, currentLevel, graphics, currentLocation, hudInfo, staticLightPositions } from './state.ts';
@@ -149,8 +149,10 @@ const u16 = (v: number, max: number): number => Math.max(0, Math.min(65535, Math
  * cnt 個の文字の四角を三角形にする、頂点の番号。16ビットの 65535 は、WebGL2 では線を切る印として読まれ、頂点の番号にならないので、
  * 一番大きい番号（頂点の数 - 1）が 65535 以上なら32ビットにする
  */
-export function quadIndex(cnt: number): Uint16Array | Uint32Array {
-  const idx = cnt * 4 > 65535 ? new Uint32Array(cnt * 6) : new Uint16Array(cnt * 6);
+export function quadIndex(cnt: number, extra = 0): Uint16Array | Uint32Array {
+  // 予備に写す番号も先頭の範囲から選ぶので、必要な桁数は変わらない。
+  const n = (cnt + extra) * 6;
+  const idx = cnt * 4 > 65535 ? new Uint32Array(n) : new Uint16Array(n);
   for (let a = 0, i = 0, b = 0; a < cnt; a++, b += 4) {
     idx[i++] = b;
     idx[i++] = b + 2;
@@ -333,7 +335,7 @@ function buildChunks(w: GlyphWork, n: number): void {
   // 全区切りで四角を同じ順に描く。最大の区切り用の頂点番号を階に一つだけ持ち、範囲だけ変える。
   let largest = 0;
   for (let i = 0; i < NK; i += RANKS) largest = Math.max(largest, nth(start, i + RANKS) - nth(start, i));
-  const indices = sentAttr(quadIndex(largest), 1);
+  const indices = new THREE.BufferAttribute(quadIndex(largest, GLYPH_SPARE), 1).setUsage(THREE.DynamicDrawUsage);
   const inRefs = new Int16Array(CELL_COUNT).fill(-1);
   const part = new THREE.Box3(),
     center = new THREE.Vector3();
