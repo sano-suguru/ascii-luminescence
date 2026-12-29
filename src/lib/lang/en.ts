@@ -1096,6 +1096,7 @@ export const EN: Readonly<Record<string, string>> = {
   '氷の上だ。足が滑る。止まるにも、曲がるにも時間がかかる。': 'You are on ice. It is slippery, and slow to stop or turn on.',
   '裂け目の縁だ。このまま進み続けると飛び降りる <b>[{0}{1}]</b>': 'The edge of the chasm. Keep going and you will jump <b>[{0}{1}]</b>',
   '裂け目へ身を投じ、闇の中を下の階層へと落ちていく……': 'You throw yourself into the chasm, and fall through the dark to the level below…',
+  'ここが闇の底だ。裂け目の下に足場はない': 'The bottom of the dark. No ground lies below.',
   '溶岩の熱が行く手を阻んでいる。これ以上は近づけない': "The heat of the lava stops you. You can't get any closer",
   '鉄格子が行く手を塞いでいる。どこかに開ける仕掛けがあるはずだ': 'Iron bars block the way. Something, somewhere, must open them',
   '結晶に行く手を塞がれている。光は通るが、体は通れない': "Crystals block the way. Light can pass, but you can't",
