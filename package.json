@@ -12,6 +12,7 @@
     "fmt:check": "oxfmt --check",
     "test:unit": "vitest run",
     "typecheck": "tsc -p .",
+    "focus": "node tools/focus.mjs",
     "check": "node tools/check.mjs",
     "test": "node tests/run.mjs",
     "test:visual": "node tests/visual.mjs",
