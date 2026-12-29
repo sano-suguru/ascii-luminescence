@@ -82,6 +82,8 @@ const contents = async (pg, extra) => {
 };
 // 宝物庫の褒美を取って、目を覚ました番人のマスを集める（シード 202 の深さ3の宝物庫は、番人が目を覚ます）。番人は生き物の一覧の後ろに足される
 const vaultGuards = async (pg, extra) => {
+  // 宝のすぐ外に番人の立つ床がある。鉄格子を開け、歩いて通れる高さまで上げてから取る。
+  if (!(await pg.evaluate(() => dbg.open()))) throw Error('宝物庫の鉄格子を開けられない');
   await advance(pg, 2);
   await burn(pg, extra);
   const n0 = await pg.evaluate(() => {

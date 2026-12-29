@@ -1060,6 +1060,8 @@ export const EN: Readonly<Record<string, string>> = {
   '<span class="lab">ルーンは袋に入る。祭壇のそばでは、{0} の付け替えに詠唱はいらない':
     '<span class="lab">Runes go into your bag. Near an altar, swapping with {0} is instant',
   // 拾得
+  '石像の目から光が消えた。': "The light fades from the statues' eyes.",
+  '石像の目に光が灯った。宝の番人が目を覚ます。': "Light kindles in the statue's eyes. The guardian of the treasure is waking.",
   '石像の目に光が灯った。宝の番人たちが、目を覚ます。': "Light kindles in the statues' eyes. The guardians of the treasure are waking.",
   '天井が軋み、崩れ始めた。早く外へ。': 'The ceiling groans and starts to come down. Get out, quickly.',
   落石: 'falling rocks',
