@@ -36,7 +36,7 @@ import {
   vfx,
 } from './state.ts';
 import { SPECIALS } from './strata.ts';
-import { boxText, visW } from './text.ts';
+import { boxText, visW, wrapPlain } from './text.ts';
 import { trialOn } from './unlocks.ts';
 import { BRANCHES, CELL, MAP_HEIGHT, MAP_WIDTH, REALMS, TILE_WALL, TILE_CRYSTAL, cellCenter } from './world.ts';
 
@@ -175,10 +175,15 @@ function sndLine(): string {
 }
 const f = (t: string): string => `<span class="f">${t}</span>`;
 /** 年代記の枠の行（この探索の文明と、王たちの出来事。年代記が無ければ空）。案内の欄 #help と、メニューの中に出す */
-export function chronRows(compact = false): string[] {
+export function chronRows(compact = false, screenWidth = globalThis.innerWidth): string[] {
   const H = adventure.history;
   if (!H) return [];
-  const lines = [f(say`+-- 年代記 ── ${H.civ.name}（${H.civ.ep}）`)];
+  // メニューの文字を縮められる下限でも、左右の枠と余白を残す。長い時は縦に送る。
+  const width = screenWidth ? Math.max(32, Math.floor((screenWidth - 64) / 7) - 4) : Infinity;
+  const title = say`+-- 年代記 ── ${H.civ.name}（${H.civ.ep}）`;
+  const narrow = visW(title) + 4 > width;
+  const lines = [f(narrow ? '+-- ' + say('年代記') : title)];
+  if (narrow) lines.push(f('|') + ' ' + say`${H.civ.name}（${H.civ.ep}）`);
   for (const kind of adventure.runState.trades ?? []) {
     const item = trades[kind];
     lines.push(f('|') + ' ' + item.rune + ' ' + say(item.name) + (compact ? '' : '  ' + say(item.hint)));
@@ -199,7 +204,16 @@ export function chronRows(compact = false): string[] {
   const light = burning(lamps);
   if (light) lines.push(f('|') + ' ' + say(lights[light].name) + '  ' + say(lights[light].hint));
   lines.push(f('+------------------------------'));
-  return lines;
+  const edge = f('|');
+  return lines.flatMap((line) => {
+    if (!line.startsWith(edge) || visW(line) <= width) return [line];
+    // 本文だけを折る。タグをまたいで切ると、右端の縦線まで本文の色になる。
+    const text = line
+      .slice(edge.length)
+      .replace(/<[^>]*>/g, '')
+      .trimStart();
+    return wrapPlain(text, width - 3).map((t) => edge + '  ' + t);
+  });
 }
 /** 年代記を、案内の欄 #help に書く */
 export function renderChron(): void {

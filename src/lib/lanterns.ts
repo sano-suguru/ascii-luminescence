@@ -1,3 +1,4 @@
+import { isReading, type Reading } from './oracle.ts';
 import { nth } from './array.ts';
 import { ice, leaf, bone, amber, violet, silk } from './landscape.ts';
 import { keyedRand } from './random.ts';
@@ -38,6 +39,7 @@ export interface Lanterns {
   heard?: boolean;
   sign?: number;
   read?: boolean;
+  reading?: Reading;
 }
 const regions: Readonly<Record<string, { story: string; pool: readonly [Light, Light, Light] | readonly [Light] }>> = {
   maze: { story: '石工たちは、迷わぬよう角ごとに火を残した。', pool: ['stone', 'hush', 'wind'] },
@@ -326,6 +328,7 @@ export function isLanterns(x: unknown): x is Lanterns {
     (!('guide' in x) || (region === 'town' && typeof x.guide === 'string' && Object.hasOwn(trades, x.guide))) &&
     (chosen === undefined || stands.some((s) => s.light === chosen)) &&
     (!('read' in x) || typeof x.read === 'boolean') &&
+    (!('reading' in x) || (region === 'oracle' && 'read' in x && x.read === true && isReading(x.reading))) &&
     (sign === undefined || (typeof sign === 'number' && Number.isInteger(sign) && sign >= 0 && sign < CELL_COUNT)) &&
     (heard === undefined || typeof heard === 'boolean') &&
     typeof spent === 'boolean'

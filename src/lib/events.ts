@@ -9,7 +9,8 @@ import { boom } from './combat.ts';
 import type { Trap } from './generate.ts';
 import { glyphIndex } from './glyphs.ts';
 import { ignite, uploadCells } from './ground.ts';
-import { say } from './lang.ts';
+import { say, jp } from './lang.ts';
+import { chooseReading, verses, nextVerse } from './oracle.ts';
 import { oracleLegendHints } from './legend.ts';
 import { msg } from './log.ts';
 import { canStep, summon } from './monsters.ts';
@@ -17,7 +18,7 @@ import { TRAP_INFO, monsterName } from './names.ts';
 import { spawn } from './particles.ts';
 import { look, pickVisual, visualRandom, soundRandom } from './random.ts';
 import { steer } from './steer.ts';
-import { currentLevel, type Mob, adventure, blaze, clock, graphics, currentLocation, player, stealth, vfx } from './state.ts';
+import { logMessages, currentLevel, type Mob, adventure, blaze, clock, graphics, currentLocation, player, stealth, vfx } from './state.ts';
 import { clearLook, makeNoise } from './status.ts';
 import {
   CELL,
@@ -27,7 +28,6 @@ import {
   MAP_WIDTH,
   CELL_COUNT,
   PLAYER_RADIUS,
-  PROPHECIES,
   TILE_CHASM,
   TILE_FLOOR,
   TILE_WALL,
@@ -258,32 +258,37 @@ export function updateEvents(dt: number, t: number): void {
         }
       }
     } else if (ev.type === 'oracle') {
-      if (ev.done) continue;
+      if (ev.done) {
+        if (ev.recital) {
+          const last = logMessages.at(-1);
+          const line = nextVerse(ev.recital, dt, !!last && performance.now() - last.t < 2000);
+          if (line) msg(line);
+          if (!ev.recital.lines.length) delete ev.recital;
+        }
+        continue;
+      }
       const [ox2, oz2] = cellCenter(ev.cell);
       if (Math.hypot(ox2 - player.x, oz2 - player.z) < 3.4) {
         ev.done = true;
-        const ru = nth(must(adventure.history).rulers, Math.floor(visualRandom() * must(adventure.history).rulers.length));
-        const hp = [
-          say`${ru.title}${ru.name}の名を口にする者は、もういない。`,
-          say`${must(adventure.history).civ.name}の民が最後に見たものを、お前もやがて見るだろう。`,
-          say`${must(adventure.history).beast}は、まだどこかで眠っている。`,
-        ];
-        const a = [nth(hp, Math.floor(visualRandom() * hp.length)), nth(PROPHECIES, Math.floor(visualRandom() * PROPHECIES.length))];
+        const history = must(adventure.history),
+          reading = chooseReading(history);
+        const lines = verses(history, reading).map((text) => jp`<b style="color:#bfe4ff">「</b>${text}」`);
         sChime(ox2, oz2, 0.4);
-        setTimeout(() => sChime(ox2, oz2, 0.3), 500);
-        msg(say('<b style="color:#bfe4ff">?</b>巻物の文字がひとりでに光り、声なき声が告げる──'));
-        msg(say`<b style="color:#bfe4ff">「</b>${nth(a, 0)}」`);
-        msg(say`<b style="color:#bfe4ff">「</b>${nth(a, 1)}」`);
+        setTimeout(() => {
+          if (currentLocation.events.includes(ev)) sChime(ox2, oz2, 0.3);
+        }, 500);
         const lamps = currentLevel().lanterns;
         if (lamps?.region === 'oracle') {
           lamps.read = true;
+          lamps.reading = reading;
+          msg(say('<b style="color:#bfe4ff">?</b>巻物が光り、年代記に神託が浮かび上がった。'));
           const pair = lightReflection(currentLevel());
           if (pair) {
             currentLocation.events.push({ type: 'tele', ...pair, lock: -1 });
-            msg(say('<b style="color:#ffcf80">ᛞ</b>泉のそばに金の陣が灯った。中で立ち止まると、分かれ道に戻れる。'));
+            lines.unshift('<b style="color:#ffcf80">ᛞ</b>泉のそばに金の陣が灯った。中で立ち止まると、分かれ道に戻れる。');
           }
-        }
-        oracleLegendHints();
+        } else msg(say('<b style="color:#bfe4ff">?</b>巻物の文字がひとりでに光り、声なき声が告げる──'));
+        ev.recital = { lines: [...lines, ...oracleLegendHints()], wait: 2.4 };
         look(() => {
           for (let q = 0; q < 50; q++) {
             const an = visualRandom() * 6.28;
