@@ -887,7 +887,9 @@ export function installBrain(opt) {
     // 見えていても、まだ道の分からない階段は、見つけた事にしない
     const enter = (i) => flood(here, i).end >= 0; // 階を移る所へ、入れるか（角越しの隣まで行けるだけでは、入れない）
     const way = e.stairsSeen && enter(e.stairs);
-    if (!(full && (way || e.legendAll)) && !(e.legendAll && way)) {
+    // 最深部では王を待てる。ほかの階は三つを集めて長く歩いた後も、道が判明するまでは探索する。
+    const ready = way && (full || e.legendAll);
+    if (!ready && !(full && e.final && e.legendAll)) {
       let b = null;
       for (let i = 0; i < map.length; i++) {
         const c = r.cost[i];

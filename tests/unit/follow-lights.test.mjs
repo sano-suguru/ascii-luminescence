@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { installBrain } from '../../tools/play/brain.mjs';
 afterEach(() => vi.unstubAllGlobals());
 const here = 112;
-function road(arrows, crown = -1, blocked = [], items = [], market) {
+function road(arrows, crown = -1, blocked = [], items = [], market, late) {
   const aisle = { arrows, crown };
   const map = new Uint8Array(15 * 15).fill(1);
   for (const i of blocked) map[i] = 2;
@@ -43,7 +43,14 @@ function road(arrows, crown = -1, blocked = [], items = [], market) {
       advance: () => {},
     },
   });
-  installBrain({ seed: 647, skill: 'expert', maxMin: 3 });
+  installBrain({ seed: 647, skill: 'expert', maxMin: 8 });
+  if (late) {
+    // 探索の目安は330秒。そこまで操作だけを止め、同じ階で経過させる。
+    Object.assign(e, { moving: true, legendAll: true, aisle: undefined, place: 'lab', realm: 'lab', depth: 9, ...late });
+    map[here - 45] = 0;
+    window.__play.run(331 * 30);
+    e.moving = false;
+  }
   return () => {
     window.__play.run(3);
     return window.__play.peek().goal;
@@ -104,4 +111,11 @@ it('町では方位に出た次の印を一歩ずつたどり、案内が終わ�
 });
 it('印や仕事台が塞がれている時は別の通れる仕事台を選ぶ', () => {
   expect(road([], -1, [97, 110], [], { shops: [110, 99], step: 97 })()).toMatchObject({ i: 99, why: '仕事台' });
+});
+
+it('伝説の物が揃っていても、出口が見つからないうちは未探索の境を探す', () => {
+  expect(road([], -1, [], [], null, { stairsSeen: false })()).toMatchObject({ why: '見て回る', i: here - 30 });
+});
+it('出口まで行ける時は未探索の境よりも階段を優先する', () => {
+  expect(road([], -1, [], [], null, { stairsSeen: true, stairs: here + 4 })()).toMatchObject({ why: '下り階段', i: here + 4 });
 });
