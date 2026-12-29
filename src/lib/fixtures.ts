@@ -25,6 +25,26 @@ import { drawStairSeal } from './omens.ts';
 import { makeNoise } from './status.ts';
 import { CELL, CHASM_DEPTH, LQ_LAVA, MAP_WIDTH, CELL_COUNT, cellCenter } from './world.ts';
 
+// 扉の先端や結晶の下端、蜘蛛の糸は、中心から離れた所で目の前を横切る。見上げた時や泳ぐ時も一文字ずつ目との距離を見る。
+function passingGlyph(
+  x: number,
+  y: number,
+  z: number,
+  ch: number,
+  size: number,
+  r: number,
+  g: number,
+  b: number,
+  mode?: number,
+  yaw?: number,
+  open = 1,
+): void {
+  const d2 = (x - player.x) ** 2 + (y - player.eye) ** 2 + (z - player.z) ** 2;
+  const scale = d2 >= 1.44 ? 1 : 1 - open * (1 - sstep(0.02, 1.2, Math.sqrt(d2)));
+  const light = 0.25 + 0.75 * scale;
+  addDynamicGlyph(x, y, z, ch, size * scale, r * light, g * light, b * light, mode, yaw);
+}
+
 // 降り口のすぐ上では、中央の一文字が照準と床を隠す。近寄ると足元へたたみ、
 // 周囲を舞う文字は各々が目をかすめる距離で小さくする。封印と足場の輪は残す。
 function stairGlyph(x: number, y: number, z: number, ch: number, size: number, col: Color, glow: number): void {
@@ -183,6 +203,7 @@ export function drawFixtures(t: number, dt: number, onlyLight = false): void {
       case 'crystal': {
         // 光源の真下も通れる。近い時だけ結晶を頭上へ逃がし、目に重なる軌道の字を小さくする。
         const d = Math.sqrt(d2),
+          draw = d < 2.25 ? passingGlyph : addDynamicGlyph,
           lift = (1 - sstep(0.68, 2.38, d)) * Math.max(0, Math.min(3.24, (ceilAt(x, z) ?? 3.2) - 0.78) - ly),
           cy = ly + lift + Math.sin(t * 0.9 + f.ph) * 0.1,
           scale = 0.42 + 0.58 * sstep(0.28, 1.62, d),
@@ -221,7 +242,7 @@ export function drawFixtures(t: number, dt: number, onlyLight = false): void {
               lyy = a[1] + (b[1] - a[1]) * u,
               lz = a[2] + (b[2] - a[2]) * u;
             const br = 2.0 * (0.75 + 0.25 * Math.sin(t * 2 + ei + s)) * fl;
-            addDynamicGlyph(
+            draw(
               x + lx * cr + lz * sr,
               cy + lyy,
               z - lx * sr + lz * cr,
@@ -234,7 +255,7 @@ export function drawFixtures(t: number, dt: number, onlyLight = false): void {
           }
         }
         for (const v of V)
-          addDynamicGlyph(
+          draw(
             x + v[0] * cr + v[2] * sr,
             cy + v[1],
             z - v[0] * sr + v[2] * cr,
@@ -245,7 +266,7 @@ export function drawFixtures(t: number, dt: number, onlyLight = false): void {
             c2 * 2.8 * fl,
           );
         const cb = 3.6 * fl * near;
-        addDynamicGlyph(
+        draw(
           x,
           cy,
           z,
@@ -257,7 +278,7 @@ export function drawFixtures(t: number, dt: number, onlyLight = false): void {
         );
         for (let k = 0; k < 9; k++) {
           const a = t * 0.7 + (k / 9) * Math.PI * 2;
-          addDynamicGlyph(
+          draw(
             x + Math.cos(a) * 1.0,
             cy + Math.sin(t * 1.1 + k * 2) * 0.35,
             z + Math.sin(a) * 1.0,
@@ -1500,6 +1521,9 @@ export function drawDoors(_t: number, dt: number): void {
       wr = 0.62 * (k0 + (lr + l2[0] * k2) * 0.2),
       wg = 0.38 * (k0 + (lg + l2[1] * k2) * 0.2),
       wb = 0.22 * (k0 + (lb + l2[2] * k2) * 0.2);
+    // 視線を遮っている間は閉じた板のまま。開き具合に沿って、目の近くから順に小さくする。
+    const open = sstep(0.5, 0.74, d.o);
+    const draw = dd < 4.2 && open > 0 ? passingGlyph : addDynamicGlyph;
     for (let row = 0; row < 9; row++)
       for (let col = 0; col < 6; col++) {
         const u = (col + 0.5) * (1.9 / 6),
@@ -1514,9 +1538,9 @@ export function drawDoors(_t: number, dt: number): void {
           g *= 2.2;
           b *= 1.4;
         }
-        addDynamicGlyph(hx + tX * u, y, hz + tZ * u, glyphIndex(ch), 0.34, r, g, b, 2, yaw);
+        draw(hx + tX * u, y, hz + tZ * u, glyphIndex(ch), 0.34, r, g, b, 2, yaw, open);
         if (col < 5 && row < 8)
-          addDynamicGlyph(
+          draw(
             hx + tX * (u + 0.16) - Math.sin(yaw) * 0.07,
             y + 0.17,
             hz + tZ * (u + 0.16) - Math.cos(yaw) * 0.07,
@@ -1527,6 +1551,7 @@ export function drawDoors(_t: number, dt: number): void {
             b * 0.5,
             2,
             yaw,
+            open,
           );
       }
   }
@@ -1641,6 +1666,7 @@ export function drawWebs(t: number, skipLetters = false): void {
       sh = 0.85 + 0.15 * Math.sin(t * 1.3 + w.i),
       // 掛かって目の前にある巣は暗くする（明るいままだと、画面が白く飛んで、寄ってくる蜘蛛が見えない）
       k = (shaking ? 1.8 : 1) * sh * clamp((dd - 0.2) / 2, 0.1, 1);
+    const draw = dd < 2.3 ? passingGlyph : addDynamicGlyph;
     const jit = (w.shake ?? NaN) > 0 ? Math.sin(t * 40) * 0.04 : 0;
     for (let s2 = 0; s2 < 8; s2++) {
       const a = (s2 / 8) * Math.PI * 2,
@@ -1648,13 +1674,13 @@ export function drawWebs(t: number, skipLetters = false): void {
       for (let r = 1; r <= 4; r++) {
         const u = Math.cos(a) * r * 0.24 + jit,
           v = Math.sin(a) * r * 0.24;
-        addDynamicGlyph(x + tX * u, 1.3 + v, z + tZ * u, glyphIndex(ch), 0.2, 0.8 * k, 0.75 * k, 1.0 * k, 2, yaw);
+        draw(x + tX * u, 1.3 + v, z + tZ * u, glyphIndex(ch), 0.2, 0.8 * k, 0.75 * k, 1.0 * k, 2, yaw);
       }
     }
     for (const rr of [0.42, 0.84])
       for (let s2 = 0; s2 < 12; s2++) {
         const a = (s2 / 12) * Math.PI * 2 + 0.26;
-        addDynamicGlyph(
+        draw(
           x + tX * (Math.cos(a) * rr + jit),
           1.3 + Math.sin(a) * rr,
           z + tZ * (Math.cos(a) * rr + jit),
