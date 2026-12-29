@@ -1,3 +1,6 @@
+import { surfaced } from './aim.ts';
+import { mobInView } from './cover.ts';
+import { hostile } from './monsters.ts';
 import { inFormation } from './cave-forms.ts';
 import { lookup, must, nth } from './array.ts';
 import { clearLook } from './status.ts';
@@ -12,7 +15,7 @@ import { lights, type Light } from './lanterns.ts';
 import { foretold } from './legend.ts';
 import { libraryIndex } from './library.ts';
 import { CROSSING_SECONDS } from './circles.ts';
-import { DECO_K, DECO_NAMES, FIX_NAMES, TRAP_INFO, lookLine } from './names.ts';
+import { DECO_K, DECO_NAMES, FIX_NAMES, TRAP_INFO, lookLine, lookName } from './names.ts';
 import { BRANCH_OMEN, REALM_OMEN, SPECIAL_OMEN, STRATUM_OMEN, bypassedStop, omenOf, stairsGuarded } from './omens.ts';
 import type { Grave } from './progress.ts';
 import { RUNE_DEF, runeColor, thingLabel, runeTraits, traitName } from './runes.ts';
@@ -80,6 +83,16 @@ type Hit = (
 ) & { i?: number };
 /** まだ何も見ていない（型を Hit | null にするため。球に当てる処理の中で入れ替わる） */
 const noHit = (): Hit | null => null;
+
+// 足元を見る時や戦闘の最中は、手前を横切る飾りの長い説明で道や予兆を隠さない。
+// 見えていない敵の接近で表示が変わらないよう、目の前の相手だけを調べる。
+function keepPathClear(): boolean {
+  if (Math.hypot(player.vx, player.vz) > 1.8) return true;
+  return currentLocation.monsters.some(
+    (m) => m.noticed && !m.sleep && hostile(m) && surfaced(m) && Math.hypot(m.x - player.x, m.z - player.z) < 18 && mobInView(m),
+  );
+}
+const scenery = new Set(['brazier', 'crystal', 'lamp', 'fungus', 'abyss', 'fall', 'spring', 'orb', 'well', 'firefly', 'sun']);
 
 function oracleSeat(i: number | undefined): string | undefined {
   if (currentLocation.inter?.key !== 'oracle' || i === undefined) return;
@@ -337,7 +350,8 @@ export function look(): void {
   // 足元の書き置きは、床を見ていなくても出す（敵・物・残り火・罠を見ている時は、そちら）
   if (onlineState.nearbyNote && !(best && ['m', 'item', 'lantern', 'flag', 'shop', 'ember', 'trap'].includes(best.k)))
     best = { k: 'note', n: onlineState.nearbyNote };
-  let h = '';
+  let h = '',
+    lightName = '';
   if (best) {
     const i = best.i;
     if (best.k === 'm') {
@@ -364,6 +378,11 @@ export function look(): void {
         break;
       case 'lantern': {
         const d = lights[best.light];
+        if (!lamps?.chosen) lightName = lookName(d.rune, d.color, d.name);
+        if (keepPathClear()) {
+          h = lightName;
+          break;
+        }
         const hint = lamps?.chosen
           ? lamps.chosen !== best.light
             ? say('この階では、もう灯を選んだ')
@@ -611,6 +630,7 @@ export function look(): void {
             break;
           }
         }
+        if (scenery.has(best.f.type) && keepPathClear()) break;
         const n = lookup(FIX_NAMES, best.f.type);
         h = lookLine(n[0], best.f.col, n[1], n[2]);
         break;
@@ -675,6 +695,7 @@ export function look(): void {
         break;
       }
       case 'pillar': {
+        if (keepPathClear()) break;
         const f = currentLevel().formation;
         const kind = inFormation(f, must(i, 'マス i')) ? f.kind : undefined;
         if (kind === 'ribs') h = lookLine('Y', [1, 0.81, 0.56], say('巨獣の肋骨'), say('頭上に連なる肋骨。くぐって進むか、外側を回れる'));
@@ -748,6 +769,14 @@ export function look(): void {
         else if (lq === LQ_BOG) h = lookLine('~', [0.55, 0.6, 0.25], say('沼'), say('泥の泡がはじけ、ガスが立ち昇っている'));
         else if (lq === LQ_LAVA) h = lookLine('~', [1.0, 0.45, 0.12], say('溶岩'), say('灼熱の岩がゆっくりと流れ、空気が揺らいでいる'));
         else if (lq === LQ_WATER) h = lookLine('~', [0.35, 0.68, 1.0], say('浅い水'), say('水に足を取られて歩みが鈍る'));
+        else if (
+          (sf === SF_OBSIDIAN || sf === SF_LUMEN || sf === SF_GRASS) &&
+          !dc &&
+          (currentLevel().darkMul[must(i, 'マス i')] ?? 1) >= 0.4 &&
+          !currentLevel().glyph?.[must(i, 'マス i')] &&
+          keepPathClear()
+        )
+          break;
         else if (dc && dc.k && DECO_K[dc.k])
           h = lookLine(lookup(DECO_K, dc.k)[0], dc.col, lookup(DECO_K, dc.k)[1], lookup(DECO_K, dc.k)[2]);
         else if ((currentLevel().darkMul[must(i, 'マス i')] ?? NaN) < 0.4)
@@ -790,6 +819,8 @@ export function look(): void {
     ui.lookPendT = clock.gameTimeSeconds;
   }
   let show = clock.gameTimeSeconds - ui.lookPendT > 0.5 ? h : '';
+  // 同じ灯の前で立ち止まる・歩き出すたびに、名前まで一瞬消えないようにする。
+  if (!show && lightName && (ui.lookHTML === lightName || ui.lookHTML.startsWith(lightName + '<span>'))) show = lightName;
   if (currentLevel().teles?.length) {
     for (const ev of currentLocation.events)
       if (ev.type === 'tele' && ev.wait) {
