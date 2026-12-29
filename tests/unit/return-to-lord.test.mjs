@@ -5,7 +5,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 // 主が一度範囲を外れると、歩きに戻っても同じ個体を覚えている。
 // 目の前に戻った時に一度も手を出さず、再び何十秒も背を向け続けていないか。
-function arena() {
+function arena(lord) {
   const boss = {
     id: 1,
     boss: true,
@@ -64,7 +64,7 @@ function arena() {
       advance: () => {},
     },
   });
-  installBrain({ seed: 647, skill: 'expert', maxMin: 3 });
+  installBrain({ seed: 647, skill: 'expert', maxMin: 3, lord });
   const run = (n) => window.__play.run(n);
   run(5);
   expect(press).toHaveBeenCalled();
@@ -92,4 +92,25 @@ it('45秒を超えて届かない相手からはいったん離れる。短い�
   expect(press).not.toHaveBeenCalled();
   run(21 * 30);
   expect(press).toHaveBeenCalled();
+});
+
+it('主を指定した試合で別の階へ出たら、次の主と戦う前に離脱として終える', () => {
+  const { eyes, run } = arena('crypt');
+  eyes.place = 'another';
+  expect(run(1)).toMatchObject({ result: '離脱', lords: [{ win: false }], places: [{ key: 'crypt2' }] });
+});
+it('主を倒してすぐ階を出ても、見失っただけの時と区別する', () => {
+  const { eyes, run } = arena('crypt');
+  eyes.mobs = [];
+  eyes.rec.kills++;
+  eyes.rec.lordGone = true;
+  eyes.moving = true;
+  expect(run(1)).toMatchObject({ result: '勝ち', lords: [{ win: true }] });
+});
+it('通しでは主が生きている階から戻っても続ける', () => {
+  const { eyes, run } = arena();
+  eyes.mobs = [];
+  eyes.place = 'another';
+  expect(run(1)).toBeNull();
+  expect(window.__play.rec.places).toHaveLength(2);
 });
