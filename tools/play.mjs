@@ -8,6 +8,7 @@
 //   node tools/play.mjs --lord all --weapon all --runs 2 --skill expert
 //              主との戦いだけを、そこまで進んだ体（下の LORDS のレベルと体力。性質は火と氷）で始める。勝つか倒れるまで。lair・crypt・nest・sunken・snake・final も書ける
 //   --lang en  英語で遊ぶ（既定は ja。英語の無い文が出たら、エラーに数える）
+//   --fresh   解放前の状態から始める。 --viewport 1280x800 で撮影しない時も画面の寸法を合わせる
 //   --resume   同じ組み立て・条件で勝敗まで記録済みの周を再利用（--twice は常に遊び直す）
 //   --jobs 4   同時に走らせる数        --max 150   1周の上限（遊ぶ人の時間の分）        --out 名前   記録の置き場 tests/out/play/<名前>.json
 //   --trace    1秒ごとの道筋と、一番長く何もなかった区間を残す。--shots 30,60-90:5 で指定した歩だけ描いて撮る
@@ -17,6 +18,7 @@ import { join } from 'node:path';
 import { playRecord, playVersion } from './play/record.mjs';
 import { ROOT, OUT, arg, newPage, openTest, withBrowser } from '../tests/lib.mjs';
 import { installBrain } from './play/brain.mjs';
+import { installPace, playScreen } from './play/pace.mjs';
 import { installTrace, shotFrames } from './play/trace.mjs';
 
 const WEAPONS = ['blade', 'dash', 'bolt', 'orb', 'beam', 'rapid', 'star', 'rain', 'gsword', 'mstaff'];
@@ -43,10 +45,12 @@ const runs = Number(arg('--runs', '20')),
   maxMin = Number(arg('--max', '150')),
   name = arg('--out', 'play'),
   locale = arg('--lang', 'ja') === 'en' ? 'en-US' : 'ja-JP',
+  fresh = process.argv.includes('--fresh'),
   twice = process.argv.includes('--twice'),
   resume = process.argv.includes('--resume'),
   shots = shotFrames(arg('--shots', '')),
   trace = process.argv.includes('--trace') || shots.length > 0,
+  viewport = playScreen(arg('--viewport', ''), shots.length > 0),
   // 描くだけの段は飛ばして速くする（照準の段 cross は、照準の先を 0.1 秒ごとに探して覚えるので飛ばさない。飛ばしても遊びの中身が変わらない事は、--draw を付けた結果と比べて確かめる）
   draw = process.argv.includes('--draw');
 const SKIP = 'traps|swing|hands|omens|gallery|frozen|castfx|mob draw|debris|foeshots draw|particles|map|sound|seen|arrows|shades'.split(
@@ -67,7 +71,6 @@ const runDir = (opt, repeat = false) =>
 /** 1周 */
 async function play(browser, base, opt, repeat = false) {
   const dir = runDir(opt, repeat);
-  const viewport = shots.length ? { width: 960, height: 540 } : { width: 480, height: 270 };
   const errs = [],
     ctx = await browser.newContext({ locale, viewport }),
     pg = await newPage({ newPage: () => ctx.newPage() }, errs, { still: shots.length > 0 });
@@ -82,7 +85,7 @@ async function play(browser, base, opt, repeat = false) {
     await openTest(pg, base, `seed=${opt.seed}${L ? `&${L.q}&to=lord` : ''}`);
     await pg.evaluate(
       ({ opt, skip, L }) => {
-        window.__test.unlockAll(opt.skill === 'expert');
+        window.__test.unlockAll(!opt.fresh && opt.skill === 'expert');
         if (!L) {
           document.querySelector('#seedIn').value = String(opt.seed);
           document.querySelector('#enter').click();
@@ -100,6 +103,7 @@ async function play(browser, base, opt, repeat = false) {
       { opt, skip: draw ? [] : SKIP, L },
     );
     await pg.evaluate(installBrain, opt);
+    await pg.evaluate(installPace);
     if (trace) {
       mkdirSync(dir, { recursive: true });
       await pg.evaluate(installTrace, { shots, skip: draw ? [] : SKIP });
@@ -196,6 +200,7 @@ function summary(list) {
       .slice(0, 5)
       .map(([k, v]) => `${k}×${v}`)
       .join('、')}`,
+    `何も起きずに歩いた最長時間（中央値）${median(list.map((r) => Math.max(0, ...r.places.map((p) => p.pace?.quietWalk ?? 0)))).toFixed(1)}秒｜装備を選んだ時間（中央値）${median(list.map((r) => r.places.reduce((n, p) => n + (p.pace?.pack ?? 0), 0))).toFixed(1)}秒`,
     `動けなくなった所 ${list.reduce((n, r) => n + r.stuck.length, 0)}｜主 ${
       Object.entries(lords)
         .map(([k, o]) => `${k} ${o.win}/${o.n}${o.sec.length ? `（${median(o.sec)}秒）` : ''}`)
@@ -210,7 +215,7 @@ const todo = [];
 for (const skill of skills)
   for (const lord of lords)
     for (const weapon of weapons)
-      for (let k = 0; k < runs; k++) todo.push({ seed: seed0 + k, skill, weapon, maxMin, ...(lord ? { lord } : {}) });
+      for (let k = 0; k < runs; k++) todo.push({ seed: seed0 + k, skill, weapon, maxMin, fresh, ...(lord ? { lord } : {}) });
 const all = await withBrowser(async ({ browser, base }) => {
   const out = [],
     version = playVersion(ROOT, browser.version());
@@ -221,7 +226,7 @@ const all = await withBrowser(async ({ browser, base }) => {
         const n = next++,
           opt = todo[n],
           t0 = Date.now(),
-          record = playRecord(runDir(opt), { version, opt, draw, trace, shots, locale }),
+          record = playRecord(runDir(opt), { version, opt, draw, trace, shots, locale, viewport }),
           saved = resume && !twice ? record.load() : null;
         if (!saved) record.start();
         const r = saved ?? (await play(browser, base, opt));
