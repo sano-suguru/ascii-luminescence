@@ -260,7 +260,6 @@ export function tick(realDeltaSeconds: number, draw: boolean): void {
     drawRise(t);
     drawEnding(t);
   });
-  flushDyn();
   inPhase('particles', () => updateParticles(dt, t));
   updateVisibilityAndMap(dt);
   updateGuide(dt);
@@ -291,8 +290,10 @@ export function tick(realDeltaSeconds: number, draw: boolean): void {
   inPhase('events', () => updateEvents(dt, t));
   withTestCam(() => {
     cullChunks();
-    if (draw && (ui.started || ui.gallery || ui.introMode !== 'main' || !behindTitle()))
+    if (draw && (ui.started || ui.gallery || ui.introMode !== 'main' || !behindTitle())) {
+      flushDyn();
       must(graphics.composer, '後処理をつなぐ部品').render(dt);
+    }
   });
   if (!TEST) updateAdaptiveQuality(realDeltaSeconds);
 }

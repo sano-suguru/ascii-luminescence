@@ -659,6 +659,10 @@ export function initTestApi(): void {
         const d0 = renderCounts.dynamicGlyphCount,
           p0 = renderCounts.particleCount;
         let d1 = 0;
+        // 直後に別の視点から測るときのため、上書きするフレームの文字を退避する。
+        const pos = glyphPositions.slice(0, d0 * 3),
+          col = glyphColors.slice(0, d0 * 3),
+          params = glyphParams.slice(0, d0 * 4);
         const pts: [number, number, number][] = [];
         try {
           // 王の影などの大きな体が描画上限で切れないよう、画面用の文字を一時的に数から外す。
@@ -671,6 +675,9 @@ export function initTestApi(): void {
             pts.push([nth(glyphPositions, k * 3), nth(glyphPositions, k * 3 + 1), nth(glyphPositions, k * 3 + 2)]);
         } finally {
           graphics.drawBodyOnly = false;
+          glyphPositions.set(pos);
+          glyphColors.set(col);
+          glyphParams.set(params);
           renderCounts.dynamicGlyphCount = d0;
           renderCounts.particleCount = p0;
         }
