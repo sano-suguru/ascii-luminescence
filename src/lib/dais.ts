@@ -58,24 +58,24 @@ export function raiseDais(g: Floor, start: number, seed: number, avoid: Readonly
   let center = -1,
     best = -Infinity;
   for (let z = 5; z < g.height - 5; z++)
-    for (let x = 5; x < g.width - 5; x++) {
+    seat: for (let x = 5; x < g.width - 5; x++) {
       const c = z * W + x,
-        d = nth(dist, c),
-        dx = x - (start % W),
+        d = nth(dist, c);
+      if (d < 9 || !dry(c) || decor.has(c)) continue;
+      const dx = x - (start % W),
         dz = z - Math.floor(start / W),
         span = Math.hypot(dx, dz);
-      if (!dry(c) || decor.has(c) || d < 9 || span < 7) continue;
+      if (span < 7) continue;
       let score = -Math.abs(d - 16) * 1.32 - (d - span) * 0.51 - (bridge[c] ? 9 : 0);
-      let hole = 0;
+      // 5×5 に足場を張れない候補は、その場で次へ。採点の順番と乱数の消費は保つ。
       for (let a = -3; a <= 3; a++)
         for (let b = -3; b <= 3; b++) {
           const i = c + a + b * W;
           if (!can(i)) {
-            if (Math.abs(a) <= 2 && Math.abs(b) <= 2) hole++;
+            if (Math.abs(a) <= 2 && Math.abs(b) <= 2) continue seat;
           } else if (dry(i) && !bridge[i]) score += 0.63;
           if (decor.has(i)) score -= 0.46;
         }
-      if (hole) continue;
       for (let k = 1; k < span; k++) {
         const i = start + Math.round((dx * k) / span) + Math.round((dz * k) / span) * W;
         if (tile[i] !== TILE_FLOOR && tile[i] !== TILE_CHASM) {

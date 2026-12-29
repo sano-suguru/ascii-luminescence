@@ -12,12 +12,76 @@ export interface Light {
 /** topLights が読む灯り。迷宮の生成の灯りは、作ったばかりだと vis がまだ null（ref を使って選ぶ時は、入っていること） */
 export type LitLight = Omit<Light, 'vis'> & { vis: ArrayLike<number> | null };
 
+// マスの中心に置いた灯りは、同じ方向へ同じ刻みで進む。通過するマスと、
+// その中で柱の芯から 0.5 未満まで寄るかだけを覚える。壁や柱の有無は毎回調べる。
+interface Pass {
+  offset: number;
+  pillar: boolean;
+}
+interface Ray {
+  dx: number;
+  dz: number;
+  dist: number;
+  path: Pass[];
+}
+const RADIUS = 9;
+const samples = (dist: number): number => Math.max(1, Math.ceil(dist / 0.3));
+const hitsPillar = (x: number, z: number, a: number, b: number): boolean => Math.hypot(x - (a + 0.5) * CELL, z - (b + 0.5) * CELL) < 0.5;
+let rays: Ray[] | undefined;
+
+function centered(): Ray[] {
+  const out: Ray[] = [];
+  for (let dz = -RADIUS; dz <= RADIUS; dz++)
+    for (let dx = -RADIUS; dx <= RADIUS; dx++) {
+      const dist = Math.hypot(dx * CELL, dz * CELL);
+      if (dist > RADIUS * CELL) continue;
+      const path: Pass[] = [];
+      const steps = samples(dist);
+      // 通常の灯りと同じ間隔で進み、同じマスへの連続した歩みをまとめる。
+      for (let s = 1; s < steps; s++) {
+        const t = s / steps,
+          x = CELL / 2 + dx * CELL * t,
+          z = CELL / 2 + dz * CELL * t,
+          a = Math.floor(x / CELL),
+          b = Math.floor(z / CELL);
+        if (a === dx && b === dz) break;
+        const offset = b * MAP_WIDTH + a,
+          pillar = hitsPillar(x, z, a, b),
+          last = path.at(-1);
+        if (last?.offset === offset) last.pillar ||= pillar;
+        else path.push({ offset, pillar });
+      }
+      out.push({ dx, dz, dist, path });
+    }
+  return out;
+}
+
 /** 灯りから見えるマス（壁と柱で遮る）。tile はマスごとのタイルの種類 */
 export function computeVis(L: Pick<Light, 'x' | 'z' | 'rad'>, tile: ArrayLike<number>, visible?: (cell: number) => void): Uint8Array {
   const vis = new Uint8Array(CELL_COUNT);
   const lcx = Math.floor(L.x / CELL),
     lcz = Math.floor(L.z / CELL),
-    r = Math.ceil(L.rad / CELL) + 1;
+    reach = L.rad + CELL;
+  if (reach <= RADIUS * CELL && L.x === (lcx + 0.5) * CELL && L.z === (lcz + 0.5) * CELL) {
+    const origin = lcz * MAP_WIDTH + lcx;
+    rays ??= centered();
+    direction: for (const { dx, dz, dist, path } of rays) {
+      if (dist > reach) continue;
+      const cx = lcx + dx,
+        cz = lcz + dz;
+      if (cx < 0 || cz < 0 || cx >= MAP_WIDTH || cz >= MAP_HEIGHT) continue;
+      for (const step of path) {
+        const t = tile[origin + step.offset];
+        if (t === TILE_WALL || (t === TILE_PILLAR && step.pillar)) continue direction;
+      }
+      const i = cz * MAP_WIDTH + cx;
+      vis[i] = 1;
+      visible?.(i);
+    }
+    return vis;
+  }
+  // 壁付きの松明など中心からずれた灯りや、広い範囲を照らす灯りは位置からたどる。
+  const r = Math.ceil(L.rad / CELL) + 1;
   for (let dz = -r; dz <= r; dz++)
     for (let dx = -r; dx <= r; dx++) {
       const cx = lcx + dx,
@@ -29,7 +93,7 @@ export function computeVis(L: Pick<Light, 'x' | 'z' | 'rad'>, tile: ArrayLike<nu
         ddz = tz - L.z,
         dist = Math.hypot(ddx, ddz);
       if (dist > L.rad + CELL) continue;
-      const steps = Math.max(1, Math.ceil(dist / 0.3));
+      const steps = samples(dist);
       let ok = true,
         px = -1,
         pz = -1;
@@ -51,7 +115,7 @@ export function computeVis(L: Pick<Light, 'x' | 'z' | 'rad'>, tile: ArrayLike<nu
           ok = false;
           break;
         }
-        if (tt === TILE_PILLAR && Math.hypot(sx - (ccx + 0.5) * CELL, sz - (ccz + 0.5) * CELL) < 0.5) {
+        if (tt === TILE_PILLAR && hitsPillar(sx, sz, ccx, ccz)) {
           ok = false;
           break;
         }
