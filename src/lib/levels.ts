@@ -91,6 +91,7 @@ import { glyphIndex } from './glyphs.ts';
 import { standStill } from './acts.ts';
 import { MORPH_SEC, transformShadow } from './bodies/auras.ts';
 import { shadowKingScale } from './bodies/lastking.ts';
+import { starBearing } from './star-well.ts';
 import { reflection, lightReflection } from './reflection.ts';
 import { keepRubbings } from './save.ts';
 import { dropRun } from './runsave.ts';
@@ -263,8 +264,8 @@ export function generate(seed: number, depth: number): Level {
   // 古い探索の生成結果は変えず、以前と同じく生成後に上り階段を背にする。
   const l: Level = r.level;
   if (layout < 4 || currentLocation.showroomGen) l.startYaw = previousBearing(l);
-  else if (layout >= 5 && l.upstairs >= 0) {
-    const view = firstBearing(l);
+  else if ((layout >= 5 && l.upstairs >= 0) || (layout >= 13 && l.stratum.k === 'oracle')) {
+    const view = l.stratum.k === 'oracle' ? starBearing(l) : firstBearing(l);
     if (view !== l.startYaw) l.entryYaw = view;
   }
   if (r.lordType) MONSTER_TYPES['lord'] = r.lordType;

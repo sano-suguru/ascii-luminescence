@@ -1,10 +1,11 @@
 import { must, nth } from './array.ts';
+import { clearAhead } from './arrival.ts';
 import type { Level } from './generate.ts';
 import type { Inscribe } from './architecture.ts';
 import type { Shaft } from './shafts.ts';
 import { amber, bone, ice, stone, violet, landscapeFrame } from './landscape.ts';
 import { distances, steps, unsafeFloor } from './routes.ts';
-import { cellCenter, MAP_WIDTH as W } from './world.ts';
+import { cellCenter, TILE_WALL, MAP_WIDTH as W } from './world.ts';
 
 const { cos, sin, PI } = Math;
 
@@ -25,8 +26,130 @@ export function starPath(l: Level, seat: number): number[] {
   return [];
 }
 
-function starThread(l: Level, seat: number, put: Inscribe): void {
+// 泉に向かう星を先までたどれる方角。すぐ壁や階段に当たる場合は元の通りを向く。
+export function starBearing(l: Level): number {
+  const fallback = l.startYaw;
+  const cell = l.rooms.find((r) => r.vault?.k === 'oracle')?.valtar?.[0];
+  if (cell === undefined) return fallback;
+  const path = starPath(l, cell);
+  const avoid = unsafeFloor(l);
+  avoid.add(l.stairs);
+  for (const trap of l.traps) avoid.add(trap.i);
+  const [x, z] = cellCenter(l.start);
+  for (let k = Math.min(10, path.length - 1); k > 0; k--) {
+    const [u, v] = cellCenter(nth(path, k));
+    const d = Math.hypot(u - x, v - z);
+    if (d < 4 || d > 16) continue;
+    const yaw = Math.atan2(x - u, z - v);
+    const length = Math.max(6, d);
+    if (clearAhead(l, l.start, yaw, length, avoid, l.gate?.cell) >= length) return yaw;
+  }
+  return fallback;
+}
+
+// 星の道で最初にくぐる門。木の扉を開ける前から、左右の壁に下がる飾りが見える。
+// 一枚の面にせず、奥の翼と手前の尾羽が歩くと離れるようにする。
+function starGate(l: Level, path: readonly number[], seed: number, put: Inscribe, shafts: Shaft[]): void {
+  const room = nth(l.roomOf, l.start);
+  const turn = path.findIndex((i) => nth(l.roomOf, i) !== room);
+  if (turn < 1) return;
+  const cell = nth(path, turn - 1),
+    next = nth(path, turn),
+    step = next - cell;
+  const across = Math.abs(step) === 1 ? step * W : -step / W;
+  const [x, z] = cellCenter(cell),
+    [u, v] = cellCenter(next);
+  const yaw = Math.atan2(x - u, z - v),
+    height = nth(l.ceil, cell);
+  const { mark, rng } = landscapeFrame(l, { cell, span: 3, height, yaw, variant: 0 }, seed, put, shafts);
+  const wings = rng() < 0.5;
+  const peak = height - 0.18;
+  const rise = peak - 2.16;
+  if (rise <= 0) return;
+  // 頭の上の金の星と、扉に向かって絞られる二重の弓。
+  for (const side of [-1, 1]) {
+    for (let j = 0; j <= 19; j++) {
+      const t = j / 19,
+        angle = (t * PI) / 2;
+      const dx = side * (0.16 + 1.52 * sin(angle));
+      const h = 2.16 + rise * cos(angle);
+      mark(dx, h, 0.57 - 0.9 * t * t, j % 4 ? '=' : 'ᛜ', j % 4 ? 0.21 : 0.31, j % 4 ? ice : bone, j % 4 ? 1 : 1.53);
+      mark(dx, h - 0.12, 0.2 - 1.48 * t * t, j % 4 ? '.' : '-', 0.2, violet, 1.2);
+    }
+    // 先の低い羽、根元で星の環を吊るす。星を追う方向から見ると、環が外へ離れていく。
+    for (let wing = 1; wing <= 3; wing++) {
+      const pos = cell + side * across * wing;
+      if (nth(l.roomOf, pos) !== room) break;
+      const wall = nth(l.tile, pos + step) === TILE_WALL;
+      for (let j = 0; j < 12; j++) {
+        const t = j / 12,
+          dx = wing * 2 - 0.9 + t * 1.86;
+        const y = peak - 0.12 - rise * (0.13 + 0.7 * (1 - t) ** 2);
+        const knot = j % 4 === 0;
+        mark(dx * side, y, 0.68 - 0.76 * t, knot ? '*' : '~', knot ? 0.31 : 0.22, knot ? bone : ice, knot ? 1.32 : 0.94);
+        if (!knot || !wall) continue;
+        // 文字の帳は壁の手前だけ。横に通路があれば、頭より下には垂らさない。
+        const bottom = wing === 1 ? 0.25 + 1.1 * t : 0.6 + 0.45 * (wing - 2) + 0.85 * t;
+        const count = Math.ceil((y - bottom) / 0.22);
+        for (let k = 1; k <= count; k++) {
+          const f = k / count;
+          const end = k === count;
+          mark(
+            (dx + 0.45 * f * t) * side,
+            y - (y - bottom) * f,
+            0.74 - 0.72 * t * (1 - f),
+            end ? 'ᛜ' : k % 2 ? '|' : ':',
+            end ? 0.34 : 0.24,
+            end ? bone : k % 2 ? stone : ice,
+            end ? 1.47 : 0.81,
+          );
+        }
+      }
+    }
+    // 星図の双翼、または軸を違えて交わる二つの環。斜めからも形が分かるよう奥行きを付ける。
+    if (wings) {
+      for (let j = 0; j <= 26; j++) {
+        const t = j / 26,
+          x = side * (1.14 + 2.47 * t),
+          z = -0.12 - 2.43 * t;
+        const y = 2.22 + 0.59 * rise * sin(PI * t) + 0.18 * t;
+        mark(x, y, z, j % 5 ? '=' : 'ᛜ', j % 5 ? 0.21 : 0.35, j % 5 ? ice : bone, j % 5 ? 0.96 : 1.47);
+        mark(
+          x,
+          2.15 + 0.39 * rise * t,
+          z + 0.62 * sin(PI * t),
+          j % 5 ? '.' : '*',
+          j % 5 ? 0.18 : 0.29,
+          j % 5 ? violet : ice,
+          j % 5 ? 1.02 : 1.37,
+        );
+        if (j % 5 === 0 && j > 0 && j < 20) mark(x, y - 0.31, z + 0.32, '|', 0.33, amber, 1.12);
+      }
+    } else {
+      const h = 2.13 + rise * 0.46;
+      for (let j = 0; j < 32; j++) {
+        const a = (j * PI) / 16;
+        const x = side * (2.1 + 0.82 * cos(a));
+        mark(
+          x,
+          h + 0.36 * sin(a) + 0.12 * cos(a),
+          -0.98 - 0.66 * sin(a),
+          j % 8 ? 'o' : '*',
+          j % 8 ? 0.17 : 0.32,
+          j % 8 ? amber : bone,
+          j % 8 ? 0.86 : 1.44,
+        );
+        mark(x, h + 0.22 * cos(a) - 0.17 * sin(a), -0.98 + 0.85 * sin(a), j % 8 ? '.' : 'ᛜ', 0.22, ice, 1.05);
+      }
+      mark(side * 2.1, h, -0.98, '*', 0.46, bone, 1.5);
+    }
+  }
+  mark(0, peak - 0.36, 0.57, 'ᛜ', 0.56, bone, 1.64);
+}
+
+function starThread(l: Level, seat: number, seed: number, put: Inscribe, shafts: Shaft[]): void {
   const path = starPath(l, seat);
+  starGate(l, path, seed, put, shafts);
   for (let k = 1; k < path.length; k++) {
     const i = nth(path, k);
     if (l.rooms[nth(l.roomOf, i)]?.vault?.k === 'oracle') continue;
@@ -62,7 +185,7 @@ function starThread(l: Level, seat: number, put: Inscribe): void {
 export function starWell(l: Level, seed: number, put: Inscribe, shafts: Shaft[]): void {
   const cell = l.rooms.find((r) => r.vault?.k === 'oracle')?.valtar?.[0];
   if (cell === undefined || nth(l.ceil, cell) < 8) return;
-  starThread(l, cell, put);
+  starThread(l, cell, seed, put, shafts);
   const { mark, haze, rng } = landscapeFrame(l, { cell, span: 6, height: nth(l.ceil, cell), yaw: 0, variant: 0 }, seed, put, shafts);
   const face = (u: number, v: number) => Math.atan2(u, v);
   // 八本の肋が中央の文字盤を支える。下端は像や井戸の上。通り道には足を置かない。

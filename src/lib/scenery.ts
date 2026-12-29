@@ -405,7 +405,15 @@ export function buildScenery(l: Level & LevelExtra, region: string, seed: number
     if (site.kind === 'bell') foundryBell(f);
     if (region === 'volcano') crucible(f);
     if (region === 'bigroom') pavilion(f);
-    if (region === 'oracle' && !l.rooms[nth(l.roomOf, site.cell)]?.flatCeiling) astrolabe(f);
+    if (region === 'oracle') {
+      // 星の門の真上には、もう一つの星座を重ねない。
+      const room = nth(l.roomOf, site.cell);
+      if (
+        !l.rooms[room]?.flatCeiling &&
+        (room !== nth(l.roomOf, l.start) || !l.rooms.some((r) => r.flatCeiling && r.vault?.k === 'oracle'))
+      )
+        astrolabe(f);
+    }
     if (region === 'fortress') forge(f);
   }
   if (region === 'oracle') starWell(l, seed, put, shafts);
