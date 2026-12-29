@@ -164,6 +164,28 @@ function outside(c: Chunk, part: number, eye: Vector3): boolean {
   if (first < c.ends[0]) return false;
   return section.distanceToPoint(eye) >= (first >= c.ends[1] ? FADE_FINE : FADE_BACK);
 }
+// 共通の頂点番号の後ろに、今回の視野に残った四角の番号を詰める領域。16ビットなら48 KiB。
+// 入りきらない時と、省ける数が少ない時は、元の連続した範囲をそのまま使う。
+export const GLYPH_SPARE = 4096;
+const visibleRanges: number[] = [];
+
+/** 両端は視野に入っている。中にある、画面の外のまとまりを飛ばしても、描画順は保つ。 */
+function interior(c: Chunk, start: number, end: number, eye: Vector3): number {
+  visibleRanges.length = 0;
+  let from = start,
+    count = 0;
+  for (let i = start + GLYPHS_PER_SECTION; i + GLYPHS_PER_SECTION < end; i += GLYPHS_PER_SECTION) {
+    if (!outside(c, i / GLYPHS_PER_SECTION, eye)) continue;
+    if (from < i) {
+      visibleRanges.push(from, i);
+      count += i - from;
+    }
+    from = i + GLYPHS_PER_SECTION;
+  }
+  visibleRanges.push(from, end);
+  return count + end - from;
+}
+
 /** 点 p から箱 b の一番近い所までの距離 */
 const toBox = (b: Box3, p: Vector3): number => b.distanceToPoint(p);
 /**
@@ -181,6 +203,9 @@ export function cullChunks(): void {
   updateSight();
   if (sight.n !== n0) for (const c of graphics.chunks) c.seen = sight.all || c.refs.some((r) => sight.cells[r]);
   hudInfo.chunksDrawn = 0;
+  const indices = graphics.chunks[0]?.mesh.geometry.index;
+  const tail = indices ? indices.count - 6 * GLYPH_SPARE : 0;
+  let cursor = tail;
   for (const c of graphics.chunks) {
     const d = c.seen ? toBox(c.box, graphics.camera.position) : Infinity;
     c.mesh.visible = d < maxD && _frus.intersectsBox(c.box);
@@ -195,10 +220,29 @@ export function cullChunks(): void {
       while (last >= first && outside(c, last, graphics.camera.position)) last--;
       start = Math.min(end, first * GLYPHS_PER_SECTION);
       end = Math.min(end, (last + 1) * GLYPHS_PER_SECTION);
+      if (indices && cursor < indices.count && end - start >= 6 * GLYPHS_PER_SECTION) {
+        const count = interior(c, start, end, graphics.camera.position);
+        // 部分転送の手間に見合うように、4組以上、かつ全体の2割以上が消える時に限る。
+        if (end - start - count >= 4 * GLYPHS_PER_SECTION && count <= (end - start) * 0.8 && cursor + 6 * count <= indices.count) {
+          start = cursor / 6;
+          for (let i = 0; i < visibleRanges.length; i += 2) {
+            const a = nth(visibleRanges, i) * 6,
+              b = nth(visibleRanges, i + 1) * 6;
+            indices.array.copyWithin(cursor, a, b);
+            cursor += b - a;
+          }
+          end = cursor / 6;
+        }
+      }
     }
     c.mesh.geometry.setDrawRange(start * 6, (end - start) * 6);
     c.mesh.visible = end > start;
     hudInfo.chunksDrawn += end - start;
+  }
+  if (indices && cursor > tail) {
+    indices.clearUpdateRanges();
+    indices.addUpdateRange(tail, cursor - tail);
+    indices.needsUpdate = true;
   }
 }
 
