@@ -6,7 +6,7 @@ import { chantHand } from './gear.ts';
 import { say } from './lang.ts';
 import { padKey } from './padset.ts';
 import { saveMeta } from './save.ts';
-import { currentLevel, type Guide, adventure, gear, guide, currentLocation, keys, player, saved, ui } from './state.ts';
+import { currentLevel, type Guide, adventure, clock, gear, guide, currentLocation, keys, player, saved, ui } from './state.ts';
 import { clearHint, isPaused, showHint } from './status.ts';
 import { byInput } from './touch.ts';
 import { CELL, cellCenter } from './world.ts';
@@ -25,6 +25,8 @@ interface Lesson {
   text: () => string;
   /** この秒だけ出し続けたら、できていなくても済みにする */
   max: number;
+  /** 攻撃を受けた直後や目の前で交戦している時は読むのを後にする */
+  quiet?: boolean;
 }
 /** 見えていて、r m より近い敵（穏やかな生き物と、倒れた物は除く） */
 const foeNear = (r: number, ok: (m: (typeof currentLocation.monsters)[number]) => boolean): boolean =>
@@ -55,10 +57,12 @@ const far = (i: number): number => {
   return Math.hypot(x - player.x, z - player.z);
 };
 
+const incoming = () => foeNear(11, (m) => (m.wind ?? 0) > 0 || (m.charge ?? 0) > 0);
+
 export const LESSONS: Lesson[] = [
   {
     id: 'roll',
-    when: () => foeNear(11, (m) => (m.wind ?? 0) > 0 || (m.charge ?? 0) > 0),
+    when: incoming,
     done: () => !!player.roll,
     text: () =>
       say`<b class="evade">!</b> 左右の印が閉じる直前に ${byInput('<b>Space</b>', say('<b>[回避]</b>'), `<b>${padKey('LB')}</b>`)} で回避`,
@@ -82,6 +86,7 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: 'pack',
+    quiet: true,
     when: () => gear.bag.length > 0,
     done: () => ui.invOpen,
     text: () =>
@@ -102,6 +107,7 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: 'stairs',
+    quiet: true,
     when: () =>
       !currentLocation.branch &&
       !currentLocation.realm &&
@@ -115,6 +121,7 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: 'run',
+    quiet: true,
     when: (g) => g.walked > 14 && !foeNear(18, () => true),
     done: (g) => g.ran > 0.8,
     text: () =>
@@ -123,6 +130,7 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: 'look',
+    quiet: true,
     when: (g) => g.walked > 40 && !foeNear(18, () => true),
     done: () => ui.helpOn || ui.menuOpen,
     text: () =>
@@ -171,9 +179,14 @@ export function updateGuide(dt: number): void {
   for (const l of LESSONS) if (!past.includes(l.id) && l.done(g)) finish(l.id);
   if (isPaused()) return;
   const now = LESSONS.find((l) => l.id === g.id);
-  if ((now?.id === 'hide' || now?.id === 'stairs') && !now.when(g)) {
+  const since = clock.gameTimeSeconds - (player.lastHurt ?? -Infinity);
+  const wait = (l: Lesson) =>
+    l.quiet &&
+    ((since >= 0 && since < 1.8) ||
+      foeNear(13, (m) => !m.sleep && (!!m.noticed || m.aware > 0.5 || (m.wind ?? 0) > 0 || (m.charge ?? 0) > 0) && mobInView(m)));
+  if (now && (wait(now) || ((now.id === 'hide' || now.id === 'stairs') && !now.when(g)))) {
     dismiss(0.5);
-    if (g.t >= 2) finish(now.id);
+    if ((now.id === 'hide' || now.id === 'stairs') && g.t >= 2) finish(now.id);
   } else if (now) {
     // ほかの一言（塞がれた・音量など）に替わっていたら、それが消えるのを待って出し直す
     if (!ui.hintHTML) g.n = showHint(now.text());
@@ -186,8 +199,8 @@ export function updateGuide(dt: number): void {
       finish(now.id);
       return;
     }
-  } else if ((g.gap -= dt) > 0) return;
-  const next = LESSONS.find((l) => !past.includes(l.id) && (l.id === g.id || l.when(g)));
+  } else if ((g.gap -= dt) > 0 && (past.includes('roll') || !incoming())) return;
+  const next = LESSONS.find((l) => !past.includes(l.id) && (l.id === g.id || (l.when(g) && !wait(l))));
   if (!next || next.id === g.id || (!now && ui.hintHTML)) return;
   g.id = next.id;
   g.t = 0;

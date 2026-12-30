@@ -3,7 +3,7 @@ import * as combat from '../../src/lib/combat.ts';
 import { beginCast, releaseCast } from '../../src/lib/chant.ts';
 import { gen, loadEnv } from './gen-places.ts';
 import { LESSONS, updateGuide } from '../../src/lib/guide.ts';
-import { adventure, gear, guide, graphics, currentLocation, player, saved, ui } from '../../src/lib/state.ts';
+import { adventure, clock, gear, guide, graphics, currentLocation, player, saved, ui } from '../../src/lib/state.ts';
 import { clearHint, showHint } from '../../src/lib/status.ts';
 import { cellCenter } from '../../src/lib/world.ts';
 
@@ -14,6 +14,8 @@ beforeEach(() => {
   vi.stubGlobal('document', { getElementById: (id) => (id === 'hint' ? el : null) });
   vi.stubGlobal('localStorage', { setItem() {}, getItem: () => null });
   old = {
+    hurt: player.lastHurt,
+    time: clock.gameTimeSeconds,
     camera: graphics.camera,
     yaw: player.yaw,
     pitch: player.pitch,
@@ -44,6 +46,8 @@ afterEach(() => {
   saved.progress = old.progress;
   gear.hands = old.hands;
   player.roll = null;
+  player.lastHurt = old.hurt;
+  clock.gameTimeSeconds = old.time;
   player.yaw = old.yaw;
   player.pitch = old.pitch;
   graphics.camera = old.camera;
@@ -68,6 +72,40 @@ test('始めに歩き方が出て、歩くと消え、二度と出ない', () =>
   }
   expect(saved.progress.guide).toContain('move');
   expect(el.innerHTML).toBe('');
+});
+test('攻撃を受けたら階段の説明を退け、戦いが収まってから読み直せる', () => {
+  saved.progress.guide.push('move', 'cast');
+  const i = currentLocation.level.stairs;
+  currentLocation.explored[i] = 1;
+  [player.x, player.z] = cellCenter(i);
+  run(1.5);
+  expect(el.innerHTML).toContain('下り階段');
+  clock.gameTimeSeconds = player.lastHurt = 125;
+  run(0.1);
+  expect(el.innerHTML).toBe('');
+  clock.gameTimeSeconds += 1.6;
+  run(1);
+  expect(el.innerHTML).toBe('');
+  expect(saved.progress.guide).not.toContain('stairs');
+  clock.gameTimeSeconds += 0.5;
+  run(0.1);
+  expect(el.innerHTML).toContain('下り階段');
+});
+test('見えない敵や背後の敵で装備の説明を消さない。目の前の敵の回避は遅らせない', () => {
+  saved.progress.guide.push('move', 'cast');
+  gear.bag = [{ type: 'bolt' }];
+  run(1.5);
+  expect(el.innerHTML).toContain('装備');
+  currentLocation.monsters = [foe({ visible: false }), foe({ x: player.x - 1.5 })];
+  run(0.1);
+  expect(el.innerHTML).toContain('装備');
+  currentLocation.monsters = [foe({})];
+  run(0.1);
+  expect(el.innerHTML).toBe('');
+  expect(saved.progress.guide).not.toContain('pack');
+  currentLocation.monsters = [foe({ wind: 0.4 })];
+  run(0.1);
+  expect(el.innerHTML).toContain('Space');
 });
 test('指で遊ぶ時は、指の操作で書く', () => {
   ui.touch = true;
