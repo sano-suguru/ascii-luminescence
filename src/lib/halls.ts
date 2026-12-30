@@ -1,4 +1,5 @@
 import { nth } from './array.ts';
+import { aqueducts, drawAqueduct } from './aqueduct.ts';
 import type { Level } from './generate.ts';
 import type { Inscribe } from './architecture.ts';
 import { amber, bone, dark, ember, landscapeFrame, ice, stone, violet, type Frame } from './landscape.ts';
@@ -138,6 +139,7 @@ export function forge(f: Frame): void {
 
 // 屋根のある区画ごとに上階を増築する。壁の位置は変えず、階高と窓の間隔を棟ごとに保つ。
 function streets(l: Level, seed: number, put: Inscribe, shafts: Shaft[]): void {
+  const roofs = [];
   const seen = new Uint8Array(CELL_COUNT);
   for (let cell = 0; cell < CELL_COUNT; cell++) {
     const n = nth(l.vaultCell, cell);
@@ -201,9 +203,13 @@ function streets(l: Level, seed: number, put: Inscribe, shafts: Shaft[]): void {
       }
     }
     const h = y0 + floors * 1.13;
+    if (nth(l.ceil, center) >= 11.3) roofs.push({ x, z, height: h });
     put(x, h + 1.62, z, 0, 0.54, temple ? 'ᛜ' : 'ᛏ', col, 1.42, center);
     shafts.push({ x, y: h - 0.8, z, width: dx * 4, height: 8, color: col, light: temple ? 0.13 : 0.069, leanX: 0, leanZ: 0 });
   }
+  const r = nth(l.rooms, 1);
+  const [cx, cz] = cellCenter(r.cy * W + r.cx);
+  for (const span of aqueducts(roofs, cx, cz)) drawAqueduct(span, put);
 }
 
 // 地下の町の人が、天井を穿って水を引いた時計塔。井桁の下に落ちる水は深い水面の上に限る。
